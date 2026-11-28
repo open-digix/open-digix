@@ -112,13 +112,84 @@ export class BuilderDraftController {
     @Param('version') versionParam: string,
     @Body() body: unknown,
     @CurrentTenantContext() context: TenantContext,
+    @Headers('Idempotency-Key') idempotencyKeyHeader?: string,
   ): Promise<NormalizedDraftResponse> {
     const applicationId = parseApplicationId(appId);
     const version = parseDraftVersion(versionParam);
     const input = parseNormalizeDraftBody(body);
+    const tenantId = context.membership.tenant.id;
+    const existingDraft = await this.draftService.getDraft(
+      tenantId,
+      applicationId,
+      version,
+    );
+    const idempotencyKey = parseIdempotencyKey(idempotencyKeyHeader);
+
+    if (existingDraft.schemaVersion === '2.5' && !idempotencyKey) {
+      throw new BadRequestException({
+        error: {
+          code: 'MISSING_IDEMPOTENCY_KEY',
+          message: 'Idempotency-Key is required for v2.5 draft updates.',
+        },
+      });
+    }
+
+    const payload = {
+      sourceRevisionId: input.sourceRevisionId ?? null,
+    };
+    const scope = idempotencyKey
+      ? {
+          tenantId,
+          applicationId,
+          actorMembershipId: context.membership.id,
+          action: 'app.draft.normalize',
+          idempotencyKey,
+        }
+      : undefined;
+
+    if (scope) {
+      const claim = await this.idempotency.claim(scope, payload);
+      if (claim.kind === 'replay') {
+        if (claim.responseStatus >= 400) {
+          throw new HttpException(
+            claim.responseBody as string | Record<string, unknown>,
+            claim.responseStatus,
+          );
+        }
+        return claim.responseBody as NormalizedDraftResponse;
+      }
+
+      try {
+        const result = await this.draftService.normalizeDraft({
+          tenantId,
+          tenantSlug: context.membership.tenant.slug,
+          applicationId,
+          version,
+          createdByMembershipId: context.membership.id,
+          sourceRevisionId: input.sourceRevisionId,
+        });
+        const response = toNormalizedDraftResponse(result);
+        await this.idempotency.complete(
+          scope,
+          payload,
+          HttpStatus.OK,
+          response,
+        );
+        return response;
+      } catch (error) {
+        const response = toHttpErrorResponse(error);
+        await this.idempotency.fail(
+          scope,
+          payload,
+          response.status,
+          response.body,
+        );
+        throw error;
+      }
+    }
 
     const result = await this.draftService.normalizeDraft({
-      tenantId: context.membership.tenant.id,
+      tenantId,
       tenantSlug: context.membership.tenant.slug,
       applicationId,
       version,
@@ -126,16 +197,7 @@ export class BuilderDraftController {
       sourceRevisionId: input.sourceRevisionId,
     });
 
-    return {
-      revisionId: result.revisionId,
-      revisionNo: result.revisionNo,
-      lockVersion: result.lockVersion,
-      snapshotChecksum: result.snapshotChecksum,
-      definition: result.definition,
-      sourceMappings: result.sourceMappings,
-      openIssues: result.openIssues,
-      createdAt: result.createdAt.toISOString(),
-    };
+    return toNormalizedDraftResponse(result);
   }
 
   @Patch(':appId/drafts/:version')
@@ -282,6 +344,28 @@ function toPatchedDraftResponse(result: {
     revisionNo: result.revisionNo,
     lockVersion: result.lockVersion,
     snapshotChecksum: result.snapshotChecksum,
+    createdAt: result.createdAt.toISOString(),
+  };
+}
+
+function toNormalizedDraftResponse(result: {
+  readonly revisionId: string;
+  readonly revisionNo: number;
+  readonly lockVersion: number;
+  readonly snapshotChecksum: string;
+  readonly definition: BuilderApplicationDefinitionV1;
+  readonly sourceMappings: readonly BuilderSourceMapping[];
+  readonly openIssues: readonly BuilderOpenIssue[];
+  readonly createdAt: Date;
+}): NormalizedDraftResponse {
+  return {
+    revisionId: result.revisionId,
+    revisionNo: result.revisionNo,
+    lockVersion: result.lockVersion,
+    snapshotChecksum: result.snapshotChecksum,
+    definition: result.definition,
+    sourceMappings: result.sourceMappings,
+    openIssues: result.openIssues,
     createdAt: result.createdAt.toISOString(),
   };
 }

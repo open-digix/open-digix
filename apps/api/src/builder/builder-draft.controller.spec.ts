@@ -195,6 +195,58 @@ describe('BuilderDraftController', () => {
       });
     });
 
+    it('requires Idempotency-Key when normalizing a v2.5 draft', async () => {
+      getDraft.mockResolvedValueOnce({
+        ...draftDetailsResult,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: '2026-11-demo-1',
+      });
+
+      await expect(
+        controller.normalize(appId, '1', {}, context),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(normalizeDraft).not.toHaveBeenCalled();
+      expect(idempotency.claim).not.toHaveBeenCalled();
+    });
+
+    it('claims and completes idempotency when normalizing a v2.5 draft', async () => {
+      getDraft.mockResolvedValueOnce({
+        ...draftDetailsResult,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: '2026-11-demo-1',
+      });
+      idempotency.claim.mockResolvedValueOnce({
+        kind: 'claimed',
+        requestHash: 'normalize-hash',
+      });
+
+      const response = await controller.normalize(
+        appId,
+        '1',
+        {},
+        context,
+        'draft-normalize-1',
+      );
+      const payload = { sourceRevisionId: null };
+      const scope = {
+        tenantId: context.membership.tenant.id,
+        applicationId: appId,
+        actorMembershipId: context.membership.id,
+        action: 'app.draft.normalize',
+        idempotencyKey: 'draft-normalize-1',
+      };
+
+      expect(idempotency.claim).toHaveBeenCalledWith(scope, payload);
+      expect(idempotency.complete).toHaveBeenCalledWith(
+        scope,
+        payload,
+        200,
+        response,
+      );
+      expect(response.createdAt).toBe(createdAt.toISOString());
+    });
+
     it('uses app permission and tenant context without tenant role guard', () => {
       const handler = Object.getOwnPropertyDescriptor(
         BuilderDraftController.prototype,
