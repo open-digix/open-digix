@@ -46,6 +46,7 @@ integration('CRM HTTP guards and persistence (isolated database)', () => {
   const reader = randomUUID();
   const role = randomUUID();
   const readerRole = randomUUID();
+  const otherAppRole = randomUUID();
   const customerIds: string[] = [];
   let contactId: string;
   let opportunityId: string;
@@ -133,8 +134,9 @@ integration('CRM HTTP guards and persistence (isolated database)', () => {
     );
     await pool.query(
       `INSERT INTO application_versions (tenant_id, application_id, version,
-         schema_version, status, definition, definition_checksum, created_by_membership_id)
-       VALUES ($1, $2, 1, '2.5', 'published', $3::jsonb, $4, $5)`,
+          schema_version, status, definition, definition_checksum, created_by_membership_id)
+        VALUES ($1, $2, 1, '2.5', 'published', $3::jsonb, $4, $5),
+               ($1, $6, 1, '2.5', 'published', $3::jsonb, $4, $5)`,
       [
         tenant,
         application,
@@ -146,6 +148,7 @@ integration('CRM HTTP guards and persistence (isolated database)', () => {
         }),
         'a'.repeat(64),
         member,
+        otherApplication,
       ],
     );
     await pool.query(
@@ -164,9 +167,20 @@ integration('CRM HTTP guards and persistence (isolated database)', () => {
     }
     await pool.query(
       `INSERT INTO application_role_permissions
-        (tenant_id, application_id, role_id, permission)
-       VALUES ($1, $2, $3, 'crm.customers.customers.read')`,
+         (tenant_id, application_id, role_id, permission)
+        VALUES ($1, $2, $3, 'crm.customers.customers.read')`,
       [tenant, application, readerRole],
+    );
+    await pool.query(
+      `INSERT INTO application_roles (id, tenant_id, application_id, code, name)
+       VALUES ($1, $2, $3, 'contact_reader', 'Contact reader')`,
+      [otherAppRole, tenant, otherApplication],
+    );
+    await pool.query(
+      `INSERT INTO application_role_permissions
+         (tenant_id, application_id, role_id, permission)
+       VALUES ($1, $2, $3, 'crm.customers.contacts.read')`,
+      [tenant, otherApplication, otherAppRole],
     );
     await pool.query(
       `INSERT INTO app_membership_roles
@@ -287,6 +301,20 @@ integration('CRM HTTP guards and persistence (isolated database)', () => {
       .set('authorization', 'Bearer owner')
       .set('x-tenant-id', tenant)
       .expect(403);
+    await pool.query(
+      `INSERT INTO app_membership_roles
+         (tenant_id, application_id, membership_id, role_id)
+       VALUES ($1, $2, $3, $4)`,
+      [tenant, otherApplication, member, otherAppRole],
+    );
+    // With contacts.read on App B, App A's contact must remain invisible.
+    await request(app.getHttpServer())
+      .get(
+        `/v1/apps/${otherApplication}/customers/${firstCustomer}/contacts/${contactIds[0]}`,
+      )
+      .set('authorization', 'Bearer owner')
+      .set('x-tenant-id', tenant)
+      .expect(404);
     await request(app.getHttpServer())
       .get(detailPath)
       .set('authorization', 'Bearer owner')
