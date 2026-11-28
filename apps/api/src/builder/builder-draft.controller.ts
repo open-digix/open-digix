@@ -1,13 +1,17 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
+  HttpException,
   HttpStatus,
   Param,
   Patch,
   Post,
 } from '@nestjs/common';
+import { IdempotencyService } from '../idempotency/idempotency.service';
 import type { TenantContext } from '../identity/identity.types';
 import { RequireAppPermission } from '../identity/app-permission.decorator';
 import { CurrentTenantContext } from '../identity/tenant-context.decorator';
@@ -62,7 +66,10 @@ export interface PatchedDraftResponse {
 
 @Controller('v1/apps')
 export class BuilderDraftController {
-  constructor(private readonly draftService: BuilderDraftService) {}
+  constructor(
+    private readonly draftService: BuilderDraftService,
+    private readonly idempotency: IdempotencyService,
+  ) {}
 
   @Get(':appId/drafts/:version')
   @RequireAppPermission('app.draft.read')
@@ -138,13 +145,87 @@ export class BuilderDraftController {
     @Param('version') versionParam: string,
     @Body() body: unknown,
     @CurrentTenantContext() context: TenantContext,
+    @Headers('Idempotency-Key') idempotencyKeyHeader?: string,
   ): Promise<PatchedDraftResponse> {
     const applicationId = parseApplicationId(appId);
     const version = parseDraftVersion(versionParam);
     const input = parsePatchDraftBody(body);
+    const tenantId = context.membership.tenant.id;
+    const existingDraft = await this.draftService.getDraft(
+      tenantId,
+      applicationId,
+      version,
+    );
+    const idempotencyKey = parseIdempotencyKey(idempotencyKeyHeader);
+
+    if (existingDraft.schemaVersion === '2.5' && !idempotencyKey) {
+      throw new BadRequestException({
+        error: {
+          code: 'MISSING_IDEMPOTENCY_KEY',
+          message: 'Idempotency-Key is required for v2.5 draft updates.',
+        },
+      });
+    }
+
+    const payload = {
+      lockVersion: input.lockVersion,
+      definition: input.definition,
+      designMetadata: input.designMetadata ?? null,
+    };
+    const scope = idempotencyKey
+      ? {
+          tenantId,
+          applicationId,
+          actorMembershipId: context.membership.id,
+          action: 'app.draft.write',
+          idempotencyKey,
+        }
+      : undefined;
+
+    if (scope) {
+      const claim = await this.idempotency.claim(scope, payload);
+      if (claim.kind === 'replay') {
+        if (claim.responseStatus >= 400) {
+          throw new HttpException(
+            claim.responseBody as string | Record<string, unknown>,
+            claim.responseStatus,
+          );
+        }
+        return claim.responseBody as PatchedDraftResponse;
+      }
+
+      try {
+        const result = await this.draftService.patchDraft({
+          tenantId,
+          applicationId,
+          version,
+          lockVersion: input.lockVersion,
+          definition: input.definition,
+          designMetadata: input.designMetadata,
+          createdByMembershipId: context.membership.id,
+        });
+        const response = toPatchedDraftResponse(result);
+        await this.idempotency.complete(
+          scope,
+          payload,
+          HttpStatus.OK,
+          response,
+        );
+        return response;
+      } catch (error) {
+        const response = toHttpErrorResponse(error);
+        await this.idempotency.fail(
+          scope,
+          payload,
+          response.status,
+          response.body,
+        );
+        throw error;
+      }
+    }
 
     const res = await this.draftService.patchDraft({
-      tenantId: context.membership.tenant.id,
+      tenantId,
       applicationId,
       version,
       lockVersion: input.lockVersion,
@@ -153,13 +234,7 @@ export class BuilderDraftController {
       createdByMembershipId: context.membership.id,
     });
 
-    return {
-      revisionId: res.revisionId,
-      revisionNo: res.revisionNo,
-      lockVersion: res.lockVersion,
-      snapshotChecksum: res.snapshotChecksum,
-      createdAt: res.createdAt.toISOString(),
-    };
+    return toPatchedDraftResponse(res);
   }
 
   @Post(':appId/drafts/:version/validate')
@@ -179,4 +254,52 @@ export class BuilderDraftController {
       version,
     );
   }
+}
+
+function parseIdempotencyKey(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const key = value.trim();
+  if (!key || key.length > 255) {
+    throw new BadRequestException({
+      error: {
+        code: 'INVALID_IDEMPOTENCY_KEY',
+        message: 'Idempotency-Key must contain 1 to 255 characters.',
+      },
+    });
+  }
+  return key;
+}
+
+function toPatchedDraftResponse(result: {
+  readonly revisionId: string;
+  readonly revisionNo: number;
+  readonly lockVersion: number;
+  readonly snapshotChecksum: string;
+  readonly createdAt: Date;
+}): PatchedDraftResponse {
+  return {
+    revisionId: result.revisionId,
+    revisionNo: result.revisionNo,
+    lockVersion: result.lockVersion,
+    snapshotChecksum: result.snapshotChecksum,
+    createdAt: result.createdAt.toISOString(),
+  };
+}
+
+function toHttpErrorResponse(error: unknown): {
+  readonly status: number;
+  readonly body: unknown;
+} {
+  if (error instanceof HttpException) {
+    return { status: error.getStatus(), body: error.getResponse() };
+  }
+  return {
+    status: HttpStatus.INTERNAL_SERVER_ERROR,
+    body: {
+      error: {
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'The draft update could not be completed.',
+      },
+    },
+  };
 }

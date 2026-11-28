@@ -1,4 +1,6 @@
 import type { TenantContext } from '../identity/identity.types';
+import { BadRequestException } from '@nestjs/common';
+import type { IdempotencyService } from '../idempotency/idempotency.service';
 import { REQUIRED_APP_PERMISSION } from '../identity/app-permission.decorator';
 import { REQUIRED_ROLES } from '../identity/roles.decorator';
 import { TENANT_CONTEXT_REQUIRED } from '../identity/tenant-context.decorator';
@@ -79,10 +81,26 @@ describe('BuilderDraftController', () => {
     createdAt,
   };
 
+  const v25Definition = {
+    schemaVersion: '2.5' as const,
+    tenantId: context.membership.tenant.id,
+    appId,
+    version: 1,
+    name: 'Laptop Request',
+    features: [],
+    roles: [],
+    pages: [],
+  };
+
   let getDraft: jest.Mock;
   let normalizeDraft: jest.Mock;
   let patchDraft: jest.Mock;
   let validateDraft: jest.Mock;
+  let idempotency: {
+    claim: jest.Mock;
+    complete: jest.Mock;
+    fail: jest.Mock;
+  };
   let controller: BuilderDraftController;
 
   beforeEach(() => {
@@ -94,13 +112,21 @@ describe('BuilderDraftController', () => {
       snapshotChecksum: 'a'.repeat(64),
       issues: [],
     });
+    idempotency = {
+      claim: jest.fn(),
+      complete: jest.fn().mockResolvedValue(undefined),
+      fail: jest.fn().mockResolvedValue(undefined),
+    };
 
-    controller = new BuilderDraftController({
-      getDraft,
-      normalizeDraft,
-      patchDraft,
-      validateDraft,
-    } as unknown as BuilderDraftService);
+    controller = new BuilderDraftController(
+      {
+        getDraft,
+        normalizeDraft,
+        patchDraft,
+        validateDraft,
+      } as unknown as BuilderDraftService,
+      idempotency as unknown as IdempotencyService,
+    );
   });
 
   describe('GET :appId/drafts/:version', () => {
@@ -213,6 +239,101 @@ describe('BuilderDraftController', () => {
         snapshotChecksum: patchedResult.snapshotChecksum,
         createdAt: createdAt.toISOString(),
       });
+    });
+
+    it('requires Idempotency-Key when updating a v2.5 draft', async () => {
+      getDraft.mockResolvedValueOnce({
+        ...draftDetailsResult,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: '2026-11-demo-1',
+      });
+
+      await expect(
+        controller.patch(
+          appId,
+          '1',
+          { lockVersion: 1, definition: v25Definition },
+          context,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(patchDraft).not.toHaveBeenCalled();
+      expect(idempotency.claim).not.toHaveBeenCalled();
+    });
+
+    it('claims and completes idempotency for a v2.5 draft update', async () => {
+      getDraft.mockResolvedValueOnce({
+        ...draftDetailsResult,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: '2026-11-demo-1',
+      });
+      idempotency.claim.mockResolvedValueOnce({
+        kind: 'claimed',
+        requestHash: 'request-hash',
+      });
+
+      const response = await controller.patch(
+        appId,
+        '1',
+        { lockVersion: 1, definition: v25Definition },
+        context,
+        'draft-save-1',
+      );
+      const payload = {
+        lockVersion: 1,
+        definition: v25Definition,
+        designMetadata: null,
+      };
+      const scope = {
+        tenantId: context.membership.tenant.id,
+        applicationId: appId,
+        actorMembershipId: context.membership.id,
+        action: 'app.draft.write',
+        idempotencyKey: 'draft-save-1',
+      };
+
+      expect(idempotency.claim).toHaveBeenCalledWith(scope, payload);
+      expect(idempotency.complete).toHaveBeenCalledWith(
+        scope,
+        payload,
+        200,
+        response,
+      );
+      expect(response.createdAt).toBe(createdAt.toISOString());
+    });
+
+    it('replays a completed idempotent v2.5 draft update without writing again', async () => {
+      getDraft.mockResolvedValueOnce({
+        ...draftDetailsResult,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: '2026-11-demo-1',
+      });
+      const replay = {
+        revisionId: patchedResult.revisionId,
+        revisionNo: patchedResult.revisionNo,
+        lockVersion: patchedResult.lockVersion,
+        snapshotChecksum: patchedResult.snapshotChecksum,
+        createdAt: createdAt.toISOString(),
+      };
+      idempotency.claim.mockResolvedValueOnce({
+        kind: 'replay',
+        status: 'completed',
+        responseStatus: 200,
+        responseBody: replay,
+      });
+
+      await expect(
+        controller.patch(
+          appId,
+          '1',
+          { lockVersion: 1, definition: v25Definition },
+          context,
+          'draft-save-1',
+        ),
+      ).resolves.toEqual(replay);
+
+      expect(patchDraft).not.toHaveBeenCalled();
+      expect(idempotency.complete).not.toHaveBeenCalled();
     });
 
     it('uses app permission and tenant context without tenant role guard', () => {
