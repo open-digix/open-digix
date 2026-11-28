@@ -122,6 +122,17 @@ describe('BuilderApplicationController', () => {
     );
   });
 
+  it('requires a verified tenant context when listing applications', () => {
+    const listHandler = Object.getOwnPropertyDescriptor(
+      BuilderApplicationController.prototype,
+      'list',
+    )?.value as object;
+
+    expect(Reflect.getMetadata(TENANT_CONTEXT_REQUIRED, listHandler)).toBe(
+      true,
+    );
+  });
+
   it('returns a structured bad request for an unavailable template', async () => {
     await expect(
       controller.create({ ...body, templateKey: 'purchase_v1' }, context),

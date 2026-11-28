@@ -9,7 +9,10 @@ import {
 } from '@nestjs/common';
 import type { TenantContext } from '../identity/identity.types';
 import { RequireRoles } from '../identity/roles.decorator';
-import { CurrentTenantContext } from '../identity/tenant-context.decorator';
+import {
+  CurrentTenantContext,
+  TenantScoped,
+} from '../identity/tenant-context.decorator';
 import { BuilderApplicationService } from './builder-application.service';
 import { parseCreateBuilderApplicationBody } from './create-builder-application.input';
 
@@ -43,6 +46,7 @@ export class BuilderApplicationController {
   constructor(private readonly applications: BuilderApplicationService) {}
 
   @Get()
+  @TenantScoped()
   async list(
     @CurrentTenantContext() context: TenantContext,
   ): Promise<readonly BuilderApplicationListItemResponse[]> {
