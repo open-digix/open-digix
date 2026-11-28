@@ -22,6 +22,7 @@ import { FeatureModuleModule } from './feature-modules/feature-module.module';
 import { CrmModule } from './crm/crm.module';
 import { WorkflowModule } from './workflow/workflow.module';
 import { MaterialsModule } from './materials/materials.module';
+import { PurchaseRequestsModule } from './purchase-requests/purchase-requests.module';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { MaterialsModule } from './materials/materials.module';
     CrmModule,
     WorkflowModule,
     MaterialsModule,
+    PurchaseRequestsModule,
   ],
   controllers: [AppController, HealthController],
   providers: [
