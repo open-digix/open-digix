@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { BuilderDraftService } from './builder-draft.service';
 import {
@@ -468,8 +469,8 @@ describe('BuilderDraftService', () => {
         pinnedCatalogVersion: 'old-catalog-version',
       });
 
-      await expect(
-        service.patchDraft({
+      const result = await service
+        .patchDraft({
           tenantId,
           applicationId,
           version: 1,
@@ -485,17 +486,27 @@ describe('BuilderDraftService', () => {
             roles: [],
             pages: [],
           },
-        }),
-      ).rejects.toMatchObject({
-        response: {
-          error: {
-            code: 'DRAFT_VALIDATION_FAILED',
-            issues: expect.arrayContaining([
-              expect.objectContaining({ code: 'CATALOG_VERSION_MISMATCH' }),
-            ]),
-          },
-        },
-      });
+        })
+        .then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+
+      expect(result).toBeInstanceOf(UnprocessableEntityException);
+      if (!(result instanceof UnprocessableEntityException)) return;
+
+      const response = result.getResponse();
+      expect(typeof response).toBe('object');
+      if (typeof response !== 'object' || response === null) return;
+
+      const errorResponse = response as {
+        error: { code: string; issues: readonly { code: string }[] };
+      };
+      expect(errorResponse.error.code).toBe('DRAFT_VALIDATION_FAILED');
+      const issues = errorResponse.error.issues;
+      expect(
+        issues.some((issue) => issue.code === 'CATALOG_VERSION_MISMATCH'),
+      ).toBe(true);
       expect(repository.updateDraftRevision).not.toHaveBeenCalled();
     });
   });

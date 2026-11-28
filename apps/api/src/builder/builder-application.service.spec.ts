@@ -22,7 +22,9 @@ describe('BuilderApplicationService', () => {
     lockVersion: 1,
   };
 
-  let createDraft: jest.Mock;
+  let createDraft: jest.MockedFunction<
+    BuilderApplicationRepository['createDraft']
+  >;
   let service: BuilderApplicationService;
 
   beforeEach(() => {
@@ -113,16 +115,18 @@ describe('BuilderApplicationService', () => {
       presetVersion: 1,
     });
 
-    expect(createDraft).toHaveBeenCalledWith(
-      expect.objectContaining({
-        initialDefinition: expect.objectContaining({
-          startingPoint: 'crm',
-          features: [
-            { id: 'crm.customers', version: 1 },
-            { id: 'crm.opportunities', version: 1 },
-          ],
-        }),
-      }),
-    );
+    const input = createDraft.mock.calls[0]?.[0];
+    expect(input).toBeDefined();
+    if (!input) return;
+
+    const definition = input.initialDefinition as {
+      startingPoint: string;
+      features: readonly { id: string; version: number }[];
+    };
+    expect(definition.startingPoint).toBe('crm');
+    expect(definition.features).toEqual([
+      { id: 'crm.customers', version: 1 },
+      { id: 'crm.opportunities', version: 1 },
+    ]);
   });
 });

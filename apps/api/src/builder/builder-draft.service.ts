@@ -6,7 +6,6 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { CatalogService } from '../catalog/catalog.service';
-import type { CatalogComponent } from '../catalog/catalog.types';
 import { AppV2Validator, type AppV2Issue } from '../validator/app-v2.validator';
 import { builderJsonChecksum } from './builder-checksum';
 import {
@@ -298,7 +297,7 @@ export class BuilderDraftService {
           component,
           [1],
         ]),
-      ) as Partial<Record<CatalogComponent, readonly number[]>>,
+      ),
     });
     const issues = [...scopeIssues, ...result.issues];
     if (!result.valid || scopeIssues.length > 0) {
