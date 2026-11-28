@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Post,
@@ -24,9 +25,45 @@ export interface CreatedBuilderApplicationResponse {
   readonly pinnedCatalogVersion?: string;
 }
 
+export interface BuilderApplicationListItemResponse {
+  readonly appId: string;
+  readonly appKey: string;
+  readonly name: string;
+  readonly status: string;
+  readonly schemaVersion: string;
+  readonly version: number;
+  readonly versionStatus: string;
+  readonly lockVersion: number;
+  readonly snapshotChecksum: string;
+  readonly pinnedCatalogVersion: string | null;
+}
+
 @Controller('v1/apps')
 export class BuilderApplicationController {
   constructor(private readonly applications: BuilderApplicationService) {}
+
+  @Get()
+  async list(
+    @CurrentTenantContext() context: TenantContext,
+  ): Promise<readonly BuilderApplicationListItemResponse[]> {
+    const applications = await this.applications.listAccessibleApplications(
+      context.membership.tenant.id,
+      context.membership.id,
+    );
+
+    return applications.map((application) => ({
+      appId: application.appId,
+      appKey: application.appKey,
+      name: application.name,
+      status: application.appStatus,
+      schemaVersion: application.schemaVersion,
+      version: application.version,
+      versionStatus: application.versionStatus,
+      lockVersion: application.lockVersion,
+      snapshotChecksum: application.snapshotChecksum,
+      pinnedCatalogVersion: application.pinnedCatalogVersion,
+    }));
+  }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)

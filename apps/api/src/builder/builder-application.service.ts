@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   BuilderApplicationRepository,
+  type AccessibleBuilderApplication,
   type CreatedBuilderApplication,
 } from './builder-application.repository';
 import { builderJsonChecksum } from './builder-checksum';
@@ -77,5 +78,12 @@ export class BuilderApplicationService {
           }
         : {}),
     });
+  }
+
+  listAccessibleApplications(
+    tenantId: string,
+    membershipId: string,
+  ): Promise<readonly AccessibleBuilderApplication[]> {
+    return this.repository.listAccessibleApplications(tenantId, membershipId);
   }
 }

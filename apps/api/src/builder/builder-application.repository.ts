@@ -30,6 +30,19 @@ export interface CreatedBuilderApplication {
   readonly lockVersion: number;
 }
 
+export interface AccessibleBuilderApplication {
+  readonly appId: string;
+  readonly appKey: string;
+  readonly name: string;
+  readonly appStatus: string;
+  readonly schemaVersion: string;
+  readonly version: number;
+  readonly versionStatus: string;
+  readonly lockVersion: number;
+  readonly snapshotChecksum: string;
+  readonly pinnedCatalogVersion: string | null;
+}
+
 interface ApplicationRow extends QueryResultRow {
   id: string;
   app_key: string;
@@ -43,6 +56,51 @@ interface ApplicationVersionRow extends QueryResultRow {
   status: 'draft';
   lock_version: number;
 }
+
+interface AccessibleApplicationRow extends QueryResultRow {
+  app_id: string;
+  app_key: string;
+  name: string;
+  app_status: string;
+  schema_version: string;
+  version: number;
+  version_status: string;
+  lock_version: number;
+  definition_checksum: string;
+  pinned_catalog_version: string | null;
+}
+
+const LIST_ACCESSIBLE_APPLICATIONS_QUERY = `
+  SELECT
+    a.id AS app_id,
+    a.app_key,
+    a.name,
+    a.status AS app_status,
+    v.schema_version,
+    v.version,
+    v.status AS version_status,
+    v.lock_version,
+    v.definition_checksum,
+    v.pinned_catalog_version
+  FROM applications a
+  JOIN application_versions v
+    ON v.tenant_id = a.tenant_id
+   AND v.application_id = a.id
+  WHERE a.tenant_id = $1
+    AND EXISTS (
+      SELECT 1
+      FROM app_membership_roles amr
+      JOIN application_role_permissions arp
+        ON arp.tenant_id = amr.tenant_id
+       AND arp.application_id = amr.application_id
+       AND arp.role_id = amr.role_id
+      WHERE amr.tenant_id = a.tenant_id
+        AND amr.application_id = a.id
+        AND amr.membership_id = $2
+        AND arp.permission = 'app.draft.read'
+    )
+  ORDER BY a.updated_at DESC, a.id, v.version DESC
+`;
 
 const CREATE_APPLICATION_QUERY = `
   INSERT INTO applications (
@@ -80,6 +138,29 @@ export class BuilderApplicationRepository {
     @Inject(DATABASE_POOL) private readonly pool: Pool,
     private readonly aclBootstrap: ApplicationAclBootstrapService,
   ) {}
+
+  async listAccessibleApplications(
+    tenantId: string,
+    membershipId: string,
+  ): Promise<readonly AccessibleBuilderApplication[]> {
+    const result = await this.pool.query<AccessibleApplicationRow>(
+      LIST_ACCESSIBLE_APPLICATIONS_QUERY,
+      [tenantId, membershipId],
+    );
+
+    return result.rows.map((row) => ({
+      appId: row.app_id,
+      appKey: row.app_key,
+      name: row.name,
+      appStatus: row.app_status,
+      schemaVersion: row.schema_version,
+      version: row.version,
+      versionStatus: row.version_status,
+      lockVersion: row.lock_version,
+      snapshotChecksum: row.definition_checksum,
+      pinnedCatalogVersion: row.pinned_catalog_version,
+    }));
+  }
 
   async createDraft(
     input: CreateBuilderApplicationInput,

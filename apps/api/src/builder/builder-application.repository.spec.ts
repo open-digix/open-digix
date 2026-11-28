@@ -40,6 +40,7 @@ describe('BuilderApplicationRepository', () => {
     aclBootstrap = { initialize: jest.fn().mockResolvedValue(undefined) };
     const pool = {
       connect: jest.fn().mockResolvedValue({ query, release }),
+      query,
     };
     repository = new BuilderApplicationRepository(
       pool as unknown as Pool,
@@ -98,6 +99,49 @@ describe('BuilderApplicationRepository', () => {
     );
     expect(query).toHaveBeenNthCalledWith(4, 'COMMIT');
     expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists applications through the membership app permission query', async () => {
+    query.mockResolvedValueOnce({
+      rows: [
+        {
+          app_id: applicationRow.id,
+          app_key: input.appKey,
+          name: input.name,
+          app_status: 'draft',
+          schema_version: '1.0',
+          version: 1,
+          version_status: 'draft',
+          lock_version: 1,
+          definition_checksum: 'b'.repeat(64),
+          pinned_catalog_version: null,
+        },
+      ],
+    });
+
+    await expect(
+      repository.listAccessibleApplications(
+        input.tenantId,
+        input.createdByMembershipId,
+      ),
+    ).resolves.toEqual([
+      {
+        appId: applicationRow.id,
+        appKey: input.appKey,
+        name: input.name,
+        appStatus: 'draft',
+        schemaVersion: '1.0',
+        version: 1,
+        versionStatus: 'draft',
+        lockVersion: 1,
+        snapshotChecksum: 'b'.repeat(64),
+        pinnedCatalogVersion: null,
+      },
+    ]);
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('app.draft.read'),
+      [input.tenantId, input.createdByMembershipId],
+    );
   });
 
   it('stores absent optional application metadata as null', async () => {
