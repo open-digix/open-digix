@@ -56,6 +56,8 @@ describe('BuilderDraftController', () => {
     sourceMappings: [],
     openIssues: [],
     createdAt,
+    schemaVersion: '1.0',
+    pinnedCatalogVersion: null,
   };
 
   const normalizedResult = {
@@ -122,6 +124,8 @@ describe('BuilderDraftController', () => {
         sourceMappings: [],
         openIssues: [],
         createdAt: createdAt.toISOString(),
+        schemaVersion: '1.0',
+        pinnedCatalogVersion: null,
       });
     });
 

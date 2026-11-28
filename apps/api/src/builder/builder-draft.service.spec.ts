@@ -8,6 +8,8 @@ import {
   BuilderVersionConflictError,
   type BuilderDraftRepository,
 } from './builder-draft.repository';
+import type { AppV2Validator } from '../validator/app-v2.validator';
+import type { CatalogService } from '../catalog/catalog.service';
 
 describe('BuilderDraftService', () => {
   const tenantId = '11111111-1111-4111-8111-111111111111';
@@ -28,6 +30,8 @@ describe('BuilderDraftService', () => {
     versionStatus: 'draft',
     lockVersion: 1,
     currentRevisionId: null,
+    schemaVersion: '1.0',
+    pinnedCatalogVersion: null,
   };
 
   const sourceRevisionRecord = {
@@ -89,6 +93,12 @@ describe('BuilderDraftService', () => {
   let semanticValidator: {
     validate: jest.Mock;
   };
+  let appV2Validator: {
+    validate: jest.Mock;
+  };
+  let catalog: {
+    getFeatures: jest.Mock;
+  };
   let service: BuilderDraftService;
 
   beforeEach(() => {
@@ -101,6 +111,15 @@ describe('BuilderDraftService', () => {
     };
     semanticValidator = {
       validate: jest.fn().mockReturnValue({ valid: true, issues: [] }),
+    };
+    appV2Validator = {
+      validate: jest.fn().mockReturnValue({ valid: true, issues: [] }),
+    };
+    catalog = {
+      getFeatures: jest.fn().mockReturnValue({
+        catalogVersion: '2026-11-demo-1',
+        features: [],
+      }),
     };
     repository = {
       findApplicationVersion: jest.fn().mockResolvedValue(appVersionRecord),
@@ -120,6 +139,8 @@ describe('BuilderDraftService', () => {
         sourceMappings: [],
         openIssues: [],
         createdAt,
+        schemaVersion: '1.0',
+        pinnedCatalogVersion: null,
       }),
       findSourceRevision: jest.fn().mockResolvedValue(sourceRevisionRecord),
       saveNormalizedDraft: jest.fn().mockResolvedValue({
@@ -145,6 +166,8 @@ describe('BuilderDraftService', () => {
       normalizer,
       schemaValidator,
       semanticValidator,
+      appV2Validator as unknown as AppV2Validator,
+      catalog as unknown as CatalogService,
     );
   });
 
@@ -327,6 +350,153 @@ describe('BuilderDraftService', () => {
           definition: normalizedResult.definition,
         }),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('validates v2.5 drafts before persisting', async () => {
+      repository.findApplicationVersion.mockResolvedValueOnce({
+        ...appVersionRecord,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: '2026-11-demo-1',
+      });
+      const definition = {
+        schemaVersion: '2.5',
+        tenantId,
+        appId: applicationId,
+        version: 1,
+        name: 'Laptop Request',
+        features: [],
+        roles: [],
+        pages: [],
+      };
+
+      await service.patchDraft({
+        tenantId,
+        applicationId,
+        version: 1,
+        lockVersion: 1,
+        createdByMembershipId,
+        definition,
+      });
+
+      expect(appV2Validator.validate).toHaveBeenCalledWith(
+        definition,
+        expect.objectContaining({
+          target: 'draft',
+          workflowTriggers: [],
+          systemPermissions: [],
+        }),
+      );
+      expect(repository.updateDraftRevision).toHaveBeenCalled();
+    });
+
+    it('rejects invalid v2.5 drafts without persisting', async () => {
+      repository.findApplicationVersion.mockResolvedValueOnce({
+        ...appVersionRecord,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: '2026-11-demo-1',
+      });
+      appV2Validator.validate.mockReturnValueOnce({
+        valid: false,
+        issues: [
+          {
+            code: 'UNKNOWN_PERMISSION',
+            path: '/roles/0/permissions/0',
+            message: 'Permission is not registered.',
+          },
+        ],
+      });
+
+      await expect(
+        service.patchDraft({
+          tenantId,
+          applicationId,
+          version: 1,
+          lockVersion: 1,
+          createdByMembershipId,
+          definition: {
+            schemaVersion: '2.5',
+            tenantId,
+            appId: applicationId,
+            version: 1,
+            name: 'Laptop Request',
+            features: [],
+            roles: [],
+            pages: [],
+          },
+        }),
+      ).rejects.toMatchObject({
+        response: { error: { code: 'DRAFT_VALIDATION_FAILED' } },
+      });
+      expect(repository.updateDraftRevision).not.toHaveBeenCalled();
+    });
+
+    it('rejects v2.5 definitions outside the verified route scope', async () => {
+      repository.findApplicationVersion.mockResolvedValueOnce({
+        ...appVersionRecord,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: '2026-11-demo-1',
+      });
+
+      await expect(
+        service.patchDraft({
+          tenantId,
+          applicationId,
+          version: 1,
+          lockVersion: 1,
+          createdByMembershipId,
+          definition: {
+            schemaVersion: '2.5',
+            tenantId: '99999999-9999-4999-8999-999999999999',
+            appId: applicationId,
+            version: 1,
+            name: 'Laptop Request',
+            features: [],
+            roles: [],
+            pages: [],
+          },
+        }),
+      ).rejects.toMatchObject({
+        response: { error: { code: 'DRAFT_VALIDATION_FAILED' } },
+      });
+      expect(repository.updateDraftRevision).not.toHaveBeenCalled();
+    });
+
+    it('rejects v2.5 drafts when the catalog pin is unavailable', async () => {
+      repository.findApplicationVersion.mockResolvedValueOnce({
+        ...appVersionRecord,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: 'old-catalog-version',
+      });
+
+      await expect(
+        service.patchDraft({
+          tenantId,
+          applicationId,
+          version: 1,
+          lockVersion: 1,
+          createdByMembershipId,
+          definition: {
+            schemaVersion: '2.5',
+            tenantId,
+            appId: applicationId,
+            version: 1,
+            name: 'Laptop Request',
+            features: [],
+            roles: [],
+            pages: [],
+          },
+        }),
+      ).rejects.toMatchObject({
+        response: {
+          error: {
+            code: 'DRAFT_VALIDATION_FAILED',
+            issues: expect.arrayContaining([
+              expect.objectContaining({ code: 'CATALOG_VERSION_MISMATCH' }),
+            ]),
+          },
+        },
+      });
+      expect(repository.updateDraftRevision).not.toHaveBeenCalled();
     });
   });
 

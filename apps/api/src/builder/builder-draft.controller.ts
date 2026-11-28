@@ -48,6 +48,8 @@ export interface DraftDetailsResponse {
   readonly sourceMappings: readonly BuilderSourceMapping[];
   readonly openIssues: readonly BuilderOpenIssue[];
   readonly createdAt: string | null;
+  readonly schemaVersion: string;
+  readonly pinnedCatalogVersion: string | null;
 }
 
 export interface PatchedDraftResponse {
@@ -90,6 +92,8 @@ export class BuilderDraftController {
       sourceMappings: draft.sourceMappings,
       openIssues: draft.openIssues,
       createdAt: draft.createdAt ? draft.createdAt.toISOString() : null,
+      schemaVersion: draft.schemaVersion,
+      pinnedCatalogVersion: draft.pinnedCatalogVersion,
     };
   }
 

@@ -6,7 +6,7 @@ import type {
 
 export interface PatchDraftInput {
   readonly lockVersion: number;
-  readonly definition: BuilderApplicationDefinitionV1;
+  readonly definition: BuilderApplicationDefinitionV1 | Record<string, unknown>;
   readonly designMetadata?: BuilderDesignMetadata;
 }
 
@@ -90,7 +90,8 @@ export function parsePatchDraftBody(body: unknown): PatchDraftInput {
 
   return {
     lockVersion,
-    definition: record.definition as unknown as BuilderApplicationDefinitionV1,
+    definition: record.definition as
+      BuilderApplicationDefinitionV1 | Record<string, unknown>,
     ...(designMetadata ? { designMetadata } : {}),
   };
 }

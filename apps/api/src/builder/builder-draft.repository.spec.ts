@@ -76,6 +76,8 @@ describe('BuilderDraftRepository', () => {
             version_status: 'draft',
             lock_version: 1,
             current_revision_id: null,
+            schema_version: '1.0',
+            pinned_catalog_version: null,
           },
         ],
       });
@@ -95,6 +97,8 @@ describe('BuilderDraftRepository', () => {
         versionStatus: 'draft',
         lockVersion: 1,
         currentRevisionId: null,
+        schemaVersion: '1.0',
+        pinnedCatalogVersion: null,
       });
       expect(poolQuery).toHaveBeenCalledWith(expect.any(String), [
         tenantId,
@@ -127,6 +131,8 @@ describe('BuilderDraftRepository', () => {
             version: 1,
             version_status: 'draft',
             lock_version: 2,
+            schema_version: '1.0',
+            pinned_catalog_version: null,
             version_definition: {},
             version_definition_checksum: 'a'.repeat(64),
             revision_id: draftRevisionId,
@@ -156,6 +162,8 @@ describe('BuilderDraftRepository', () => {
         sourceMappings: [],
         openIssues: [],
         createdAt,
+        schemaVersion: '1.0',
+        pinnedCatalogVersion: null,
       });
     });
 
