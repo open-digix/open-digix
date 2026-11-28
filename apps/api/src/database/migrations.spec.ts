@@ -13,6 +13,7 @@ describe('database migrations', () => {
       '0008_erp_inventory_receipts',
       '0009_erp_purchase_request_constraints',
       '0010_crm_foundation',
+      '0011_builder_drafts_v25',
     ]);
   });
 
@@ -172,5 +173,11 @@ describe('database migrations', () => {
     expect(sql).toContain('CONSTRAINT opportunity_stage_events_opportunity_fk');
     expect(sql).toContain('CONSTRAINT opportunity_stage_events_version_unique');
     expect(sql).toContain('CONSTRAINT opportunities_stage_valid');
+  });
+
+  it('adds the server-owned catalog pin for Builder v2.5 versions', () => {
+    const sql = migrations[10].sql;
+    expect(sql).toContain('ADD COLUMN pinned_catalog_version varchar(80)');
+    expect(sql).toContain('application_versions_pinned_catalog_version_format');
   });
 });

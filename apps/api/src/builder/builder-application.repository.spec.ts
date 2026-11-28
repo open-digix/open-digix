@@ -1,6 +1,7 @@
 import type { Pool } from 'pg';
 import { ApplicationAclBootstrapService } from '../identity/application-acl-bootstrap.service';
 import { BuilderApplicationRepository } from './builder-application.repository';
+import { builderJsonChecksum } from './builder-checksum';
 
 describe('BuilderApplicationRepository', () => {
   const input = {
@@ -89,8 +90,9 @@ describe('BuilderApplicationRepository', () => {
         input.tenantId,
         applicationRow.id,
         input.schemaVersion,
-        input.initialDefinition,
-        input.definitionChecksum,
+        JSON.stringify({}),
+        builderJsonChecksum({}),
+        null,
         input.createdByMembershipId,
       ],
     );

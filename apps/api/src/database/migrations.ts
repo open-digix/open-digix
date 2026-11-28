@@ -8,6 +8,7 @@ import { erpPurchaseRequestsMigration } from './migrations/0007-erp-purchase-req
 import { erpInventoryReceiptsMigration } from './migrations/0008-erp-inventory-receipts';
 import { erpPurchaseRequestConstraintsMigration } from './migrations/0009-erp-purchase-request-constraints';
 import { crmFoundationMigration } from './migrations/0010-crm-foundation';
+import { builderV25FoundationMigration } from './migrations/0011-builder-drafts-v25';
 
 export interface Migration {
   id: string;
@@ -26,4 +27,5 @@ export const migrations: readonly Migration[] = [
   erpInventoryReceiptsMigration,
   erpPurchaseRequestConstraintsMigration,
   crmFoundationMigration,
+  builderV25FoundationMigration,
 ];

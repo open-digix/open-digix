@@ -52,6 +52,7 @@ describe('BuilderApplicationController', () => {
     } as unknown as BuilderApplicationService);
   });
 
+
   it('creates a draft using only the verified tenant context', async () => {
     await expect(controller.create(body, context)).resolves.toEqual({
       appId: '33333333-3333-4333-8333-333333333333',

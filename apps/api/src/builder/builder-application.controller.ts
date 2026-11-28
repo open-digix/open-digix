@@ -20,6 +20,8 @@ export interface CreatedBuilderApplicationResponse {
   readonly version: number;
   readonly versionStatus: 'draft';
   readonly lockVersion: number;
+  readonly schemaVersion?: '2.5';
+  readonly pinnedCatalogVersion?: string;
 }
 
 @Controller('v1/apps')
@@ -50,6 +52,17 @@ export class BuilderApplicationController {
       name: input.name,
       goal: input.goal,
       departmentRefs: input.departmentRefs,
+      ...(input.schemaVersion
+        ? {
+            schemaVersion: input.schemaVersion,
+            ...(input.startingPoint
+              ? { startingPoint: input.startingPoint }
+              : {}),
+            ...(input.presetVersion !== undefined
+              ? { presetVersion: input.presetVersion }
+              : {}),
+          }
+        : {}),
     });
 
     return {
@@ -60,6 +73,7 @@ export class BuilderApplicationController {
       version: created.version,
       versionStatus: created.versionStatus,
       lockVersion: created.lockVersion,
+      ...(input.schemaVersion ? { schemaVersion: input.schemaVersion } : {}),
     };
   }
 }

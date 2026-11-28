@@ -79,6 +79,41 @@ describe('parseCreateBuilderApplicationBody', () => {
       '/templateKey',
     );
   });
+
+  it('accepts the v2.5 creation contract without a goal', () => {
+    expect(
+      parseCreateBuilderApplicationBody({
+        schemaVersion: '2.5',
+        appKey: 'crm_app',
+        name: 'CRM app',
+        startingPoint: 'crm',
+        presetVersion: 1,
+      }),
+    ).toEqual({
+      schemaVersion: '2.5',
+      appKey: 'crm_app',
+      name: 'CRM app',
+      departmentRefs: [],
+      startingPoint: 'crm',
+      presetVersion: 1,
+    });
+  });
+
+  it('rejects v2.5 template keys and invalid preset metadata', () => {
+    expectInvalid(
+      {
+        schemaVersion: '2.5',
+        appKey: 'crm_app',
+        name: 'CRM app',
+        templateKey: 'legacy_template',
+        startingPoint: 'finance',
+        presetVersion: 0,
+      },
+      '/templateKey',
+      '/startingPoint',
+      '/presetVersion',
+    );
+  });
 });
 
 function expectInvalid(body: unknown, ...paths: string[]): void {

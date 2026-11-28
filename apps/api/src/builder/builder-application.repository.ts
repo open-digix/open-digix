@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Pool, PoolClient, QueryResultRow } from 'pg';
 import { DATABASE_POOL } from '../database/database.module';
 import { ApplicationAclBootstrapService } from '../identity/application-acl-bootstrap.service';
+import { builderJsonChecksum } from './builder-checksum';
 
 export interface CreateBuilderApplicationInput {
   readonly tenantId: string;
@@ -14,6 +15,8 @@ export interface CreateBuilderApplicationInput {
   readonly schemaVersion: string;
   readonly initialDefinition: Readonly<Record<string, unknown>>;
   readonly definitionChecksum: string;
+  readonly pinnedCatalogVersion?: string;
+  readonly presetVersion?: number;
 }
 
 export interface CreatedBuilderApplication {
@@ -64,9 +67,10 @@ const CREATE_APPLICATION_VERSION_QUERY = `
     status,
     definition,
     definition_checksum,
+    pinned_catalog_version,
     created_by_membership_id
   )
-  VALUES ($1, $2, 1, $3, 'draft', $4, $5, $6)
+  VALUES ($1, $2, 1, $3, 'draft', $4, $5, $6, $7)
   RETURNING id, version, status, lock_version
 `;
 
@@ -138,14 +142,20 @@ async function insertApplicationVersion(
   input: CreateBuilderApplicationInput,
   applicationId: string,
 ): Promise<ApplicationVersionRow> {
+  const definition =
+    input.schemaVersion === '2.5'
+      ? { ...input.initialDefinition, appId: applicationId }
+      : input.initialDefinition;
+  const definitionChecksum = builderJsonChecksum(definition);
   const result = await client.query<ApplicationVersionRow>(
     CREATE_APPLICATION_VERSION_QUERY,
     [
       input.tenantId,
       applicationId,
       input.schemaVersion,
-      input.initialDefinition,
-      input.definitionChecksum,
+      JSON.stringify(definition),
+      definitionChecksum,
+      input.pinnedCatalogVersion ?? null,
       input.createdByMembershipId,
     ],
   );
