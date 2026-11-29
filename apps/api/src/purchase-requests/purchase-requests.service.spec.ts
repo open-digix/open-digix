@@ -244,6 +244,30 @@ describe('PurchaseRequestsService', () => {
     );
   });
 
+  it('reconciles an already submitted request by retrying workflow start', async () => {
+    const submitted = { ...request, status: 'submitted' as const };
+    repository.findById.mockResolvedValueOnce(submitted);
+
+    await expect(
+      service.submit({
+        tenantId: request.tenantId,
+        applicationId: request.applicationId,
+        actorMembershipId: request.requesterMembershipId,
+        purchaseRequestId: request.id,
+        idempotencyKey: 'submit-reconcile-1',
+        expectedVersion: 1,
+      }),
+    ).resolves.toBe(submitted);
+
+    expect(workflow.startIfConfigured).toHaveBeenCalledWith(
+      expect.objectContaining({
+        purchaseRequestId: request.id,
+        businessRecordId: request.businessRecordId,
+      }),
+    );
+    expect(optimisticVersion.update).not.toHaveBeenCalled();
+  });
+
   it('blocks the requester from approving their own request', async () => {
     const submitted = { ...request, status: 'submitted' as const };
     repository.findById.mockResolvedValueOnce(submitted);
