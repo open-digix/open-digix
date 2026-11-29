@@ -3,7 +3,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { IdempotencyService } from '../idempotency/idempotency.service';
+import {
+  IdempotencyService,
+  replayIdempotencyClaim,
+} from '../idempotency/idempotency.service';
 import type { IdempotencyScope } from '../idempotency/idempotency.types';
 import { InventoryRepository } from './inventory.repository';
 import type {
@@ -42,7 +45,7 @@ export class InventoryService {
     };
     const claim = await this.idempotency.claim(scope, payload);
     if (claim.kind === 'replay') {
-      return claim.responseBody as InventoryReceiptRecord;
+      return replayIdempotencyClaim<InventoryReceiptRecord>(claim);
     }
 
     try {

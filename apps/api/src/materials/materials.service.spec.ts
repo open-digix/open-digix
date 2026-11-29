@@ -97,6 +97,31 @@ describe('MaterialsService', () => {
     expect(repository.create).not.toHaveBeenCalled();
   });
 
+  it('replays a failed idempotent response as the original HTTP error', async () => {
+    idempotency.claim.mockResolvedValueOnce({
+      kind: 'replay',
+      responseStatus: 409,
+      responseBody: {
+        error: { code: 'MATERIAL_SKU_TAKEN', message: 'duplicate' },
+      },
+      status: 'failed',
+    });
+
+    await expect(
+      service.create({
+        tenantId: material.tenantId,
+        applicationId: material.applicationId,
+        actorMembershipId: material.createdByMembershipId,
+        idempotencyKey: 'create-1',
+        body: { sku: material.sku, name: material.name, unit: material.unit },
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { error: { code: 'MATERIAL_SKU_TAKEN' } },
+    });
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
   it('returns a conflict when no published app version is available', async () => {
     repository.getPublishedFeatureStatus.mockResolvedValueOnce('missing');
     repository.create.mockResolvedValueOnce(null);

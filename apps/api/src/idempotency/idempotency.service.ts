@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, HttpException, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { IdempotencyRepository } from './idempotency.repository';
 import {
@@ -107,6 +107,21 @@ export class IdempotencyService {
       throw new IdempotencyClaimLostError();
     }
   }
+}
+
+export function replayIdempotencyClaim<T>(claim: IdempotencyClaim): T {
+  if (claim.kind !== 'replay') {
+    throw new Error('Only replay claims can be replayed.');
+  }
+
+  if (claim.status === 'failed') {
+    throw new HttpException(
+      claim.responseBody as string | Record<string, unknown>,
+      claim.responseStatus,
+    );
+  }
+
+  return claim.responseBody as T;
 }
 
 export function hashIdempotencyPayload(payload: unknown): string {

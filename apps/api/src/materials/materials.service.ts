@@ -3,7 +3,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { IdempotencyService } from '../idempotency/idempotency.service';
+import {
+  IdempotencyService,
+  replayIdempotencyClaim,
+} from '../idempotency/idempotency.service';
 import type { IdempotencyScope } from '../idempotency/idempotency.types';
 import { OptimisticVersionService } from '../versioning/optimistic-version.service';
 import { MaterialsRepository } from './materials.repository';
@@ -41,7 +44,9 @@ export class MaterialsService {
     );
     const payload = { applicationId: input.applicationId, ...input.body };
     const claim = await this.idempotency.claim(scope, payload);
-    if (claim.kind === 'replay') return claim.responseBody as MaterialRecord;
+    if (claim.kind === 'replay') {
+      return replayIdempotencyClaim<MaterialRecord>(claim);
+    }
 
     try {
       const material = await this.repository.create({
@@ -129,7 +134,9 @@ export class MaterialsService {
       ...input.body,
     };
     const claim = await this.idempotency.claim(scope, payload);
-    if (claim.kind === 'replay') return claim.responseBody as MaterialRecord;
+    if (claim.kind === 'replay') {
+      return replayIdempotencyClaim<MaterialRecord>(claim);
+    }
 
     try {
       const material = await this.optimisticVersion.update({

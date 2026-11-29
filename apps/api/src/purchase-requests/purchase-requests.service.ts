@@ -5,7 +5,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
-import { IdempotencyService } from '../idempotency/idempotency.service';
+import {
+  IdempotencyService,
+  replayIdempotencyClaim,
+} from '../idempotency/idempotency.service';
 import type { IdempotencyScope } from '../idempotency/idempotency.types';
 import { OptimisticVersionService } from '../versioning/optimistic-version.service';
 import { PurchaseRequestsRepository } from './purchase-requests.repository';
@@ -45,8 +48,9 @@ export class PurchaseRequestsService {
     );
     const payload = { applicationId: input.applicationId, ...input.body };
     const claim = await this.idempotency.claim(scope, payload);
-    if (claim.kind === 'replay')
-      return claim.responseBody as PurchaseRequestRecord;
+    if (claim.kind === 'replay') {
+      return replayIdempotencyClaim<PurchaseRequestRecord>(claim);
+    }
 
     try {
       const request = await this.repository.create({
@@ -68,8 +72,9 @@ export class PurchaseRequestsService {
       await this.idempotency.complete(scope, payload, 201, request);
       return request;
     } catch (error) {
-      await this.completeFailure(scope, payload, error);
-      throw error;
+      const normalizedError = normalizePurchaseRequestError(error);
+      await this.completeFailure(scope, payload, normalizedError);
+      throw normalizedError;
     }
   }
 
@@ -199,6 +204,18 @@ export class PurchaseRequestsService {
               'The purchase request was not found in the selected application.',
           },
         });
+      }
+      if (config.toStatus === 'submitted' && current.status === 'submitted') {
+        await this.workflow.startIfConfigured({
+          tenantId: input.tenantId,
+          applicationId: input.applicationId,
+          applicationVersionId: current.applicationVersionId,
+          purchaseRequestId: current.id,
+          businessRecordId: current.businessRecordId,
+          requesterMembershipId: current.requesterMembershipId,
+        });
+        await this.idempotency.complete(scope, payload, 200, current);
+        return current;
       }
       if (current.status !== config.fromStatus) {
         throw new ConflictException({

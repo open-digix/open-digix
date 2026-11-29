@@ -93,6 +93,26 @@ describe('InventoryService', () => {
     expect(repository.receive).not.toHaveBeenCalled();
   });
 
+  it('replays a failed receive as the original HTTP error', async () => {
+    idempotency.claim.mockResolvedValueOnce({
+      kind: 'replay',
+      status: 'failed',
+      responseStatus: 409,
+      responseBody: {
+        error: {
+          code: 'PURCHASE_REQUEST_NOT_RECEIVABLE',
+          message: 'not receivable',
+        },
+      },
+    });
+
+    await expect(service.receive(input)).rejects.toMatchObject({
+      status: 409,
+      response: { error: { code: 'PURCHASE_REQUEST_NOT_RECEIVABLE' } },
+    });
+    expect(repository.receive).not.toHaveBeenCalled();
+  });
+
   it('rejects an unapproved request', async () => {
     repository.receive.mockResolvedValueOnce(null);
     await expect(service.receive(input)).rejects.toBeInstanceOf(
