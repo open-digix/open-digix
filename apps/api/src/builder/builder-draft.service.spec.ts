@@ -6,11 +6,13 @@ import {
 } from '@nestjs/common';
 import { BuilderDraftService } from './builder-draft.service';
 import {
+  BuilderReconciliationConflictError,
   BuilderVersionConflictError,
   type BuilderDraftRepository,
 } from './builder-draft.repository';
 import { UnsupportedBuilderWorkflowError } from './builder-workflow.compiler';
 import type { WorkflowDeploymentService } from '../workflow/workflow-deployment.service';
+import { WorkflowRequestError } from '../workflow/workflow.client';
 import type { AppV2Validator } from '../validator/app-v2.validator';
 import type { CatalogService } from '../catalog/catalog.service';
 
@@ -692,6 +694,54 @@ describe('BuilderDraftService', () => {
         response: { error: { code: 'RECONCILIATION_NOT_REQUIRED' } },
       });
       expect(workflowDeployment.verifyProcessDefinition).not.toHaveBeenCalled();
+    });
+
+    it('keeps reconciliation required when Flowable verification fails', async () => {
+      repository.findApplicationVersion.mockResolvedValueOnce({
+        ...appVersionRecord,
+        versionStatus: 'reconciliation_required',
+        workflowDeploymentId: 'deployment-1',
+        workflowDefinitionId: 'definition-1',
+      });
+      workflowDeployment.verifyProcessDefinition.mockRejectedValueOnce(
+        new WorkflowRequestError(
+          'Flowable unavailable',
+          'network',
+          undefined,
+          true,
+        ),
+      );
+
+      await expect(
+        service.reconcilePublish(
+          { tenantId, applicationId, version: 1 },
+          createdByMembershipId,
+        ),
+      ).rejects.toMatchObject({
+        response: { error: { code: 'RECONCILIATION_VERIFY_FAILED' } },
+      });
+      expect(repository.reconcilePublish).not.toHaveBeenCalled();
+    });
+
+    it('returns a conflict when reconciliation state changed before update', async () => {
+      repository.findApplicationVersion.mockResolvedValueOnce({
+        ...appVersionRecord,
+        versionStatus: 'reconciliation_required',
+        workflowDeploymentId: 'deployment-1',
+        workflowDefinitionId: 'definition-1',
+      });
+      repository.reconcilePublish.mockRejectedValueOnce(
+        new BuilderReconciliationConflictError(),
+      );
+
+      await expect(
+        service.reconcilePublish(
+          { tenantId, applicationId, version: 1 },
+          createdByMembershipId,
+        ),
+      ).rejects.toMatchObject({
+        response: { error: { code: 'RECONCILIATION_STATE_CHANGED' } },
+      });
     });
 
     it('marks reconciliation when workflow deployment succeeds but publish fails', async () => {

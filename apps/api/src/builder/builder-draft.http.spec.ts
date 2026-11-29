@@ -295,4 +295,29 @@ describe('BuilderDraftController HTTP integration', () => {
       response.body,
     );
   });
+
+  it('requires an idempotency key for reconciliation', async () => {
+    const response = await request(app.getHttpServer())
+      .post(`/v1/apps/${appId}/drafts/1/publish/reconcile`)
+      .expect(400);
+
+    expect((response.body as { error: { code: string } }).error.code).toBe(
+      'MISSING_IDEMPOTENCY_KEY',
+    );
+    expect(reconcilePublish).not.toHaveBeenCalled();
+  });
+
+  it('replays a completed reconciliation without calling the service again', async () => {
+    const first = await request(app.getHttpServer())
+      .post(`/v1/apps/${appId}/drafts/1/publish/reconcile`)
+      .set('Idempotency-Key', 'http-publish-reconcile-replay')
+      .expect(200);
+    const second = await request(app.getHttpServer())
+      .post(`/v1/apps/${appId}/drafts/1/publish/reconcile`)
+      .set('Idempotency-Key', 'http-publish-reconcile-replay')
+      .expect(200);
+
+    expect(second.body).toEqual(first.body);
+    expect(reconcilePublish).toHaveBeenCalledTimes(1);
+  });
 });
