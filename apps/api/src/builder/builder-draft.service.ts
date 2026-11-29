@@ -15,8 +15,11 @@ import {
 import { builderJsonChecksum } from './builder-checksum';
 import {
   BuilderDraftRepository,
+  BuilderPublishedVersionError,
+  BuilderPublishConflictError,
   BuilderVersionConflictError,
   type DraftDetailsRecord,
+  type PublishedDraftResult,
   type SavedNormalizedDraftResult,
 } from './builder-draft.repository';
 import { BuilderManifestSchemaValidator } from './builder-manifest-schema.validator';
@@ -30,6 +33,7 @@ import type {
   BuilderValidationResult,
 } from './builder.types';
 import type { PreviewDraftInput } from './preview-draft.input';
+import { BuilderPublishContextService } from './builder-publish-context.service';
 
 export interface NormalizeDraftCommand {
   readonly tenantId: string;
@@ -106,6 +110,7 @@ export class BuilderDraftService {
     private readonly semanticValidator: BuilderSemanticValidator,
     private readonly appV2Validator: AppV2Validator,
     private readonly catalog: CatalogService,
+    private readonly publishContext: BuilderPublishContextService,
   ) {}
 
   async getDraft(
@@ -332,14 +337,7 @@ export class BuilderDraftService {
     const result = this.appV2Validator.validate(value, {
       target: 'draft',
       catalog,
-      workflowTriggers: [],
-      systemPermissions: [],
-      componentVersions: Object.fromEntries(
-        ['form', 'table', 'detail', 'metric', 'action'].map((component) => [
-          component,
-          [1],
-        ]),
-      ),
+      ...this.publishContext.getContext(),
     });
     const issues = [...scopeIssues, ...result.issues];
     if (!result.valid || scopeIssues.length > 0) {
@@ -401,14 +399,7 @@ export class BuilderDraftService {
     const validation = this.appV2Validator.validate(definition, {
       target: 'draft',
       catalog: this.catalog.getFeatures(),
-      workflowTriggers: [],
-      systemPermissions: [],
-      componentVersions: Object.fromEntries(
-        ['form', 'table', 'detail', 'metric', 'action'].map((component) => [
-          component,
-          [1],
-        ]),
-      ),
+      ...this.publishContext.getContext(),
     });
 
     if (!validation.valid) {
@@ -540,14 +531,7 @@ export class BuilderDraftService {
       },
       pinnedCatalogVersion: draft.pinnedCatalogVersion ?? '',
       inUseFeatureIds: [],
-      workflowTriggers: [],
-      systemPermissions: [],
-      componentVersions: Object.fromEntries(
-        ['form', 'table', 'detail', 'metric', 'action'].map((component) => [
-          component,
-          [1],
-        ]),
-      ),
+      ...this.publishContext.getContext(),
     });
 
     if (!validation.valid) {
@@ -567,6 +551,48 @@ export class BuilderDraftService {
       snapshotChecksum: draft.snapshotChecksum,
       definition,
     };
+  }
+
+  async publishDraft(
+    command: PublishDraftCommand,
+    publishedByMembershipId: string,
+  ): Promise<PublishedDraftResult> {
+    const draft = await this.getDraft(
+      command.tenantId,
+      command.applicationId,
+      command.version,
+    );
+    await this.validatePublishDraft(command);
+
+    try {
+      return await this.repository.publishDraft({
+        tenantId: command.tenantId,
+        applicationId: command.applicationId,
+        applicationVersionId: draft.versionId,
+        version: command.version,
+        lockVersion: command.lockVersion,
+        expectedChecksum: command.expectedChecksum,
+        publishedByMembershipId,
+      });
+    } catch (error) {
+      if (error instanceof BuilderPublishedVersionError) {
+        throw new ConflictException({
+          error: {
+            code: 'PUBLISHED_VERSION_IMMUTABLE',
+            message: 'A published application version cannot be changed.',
+          },
+        });
+      }
+      if (error instanceof BuilderPublishConflictError) {
+        throw new ConflictException({
+          error: {
+            code: 'PUBLISH_PRECONDITION_FAILED',
+            message: 'The draft changed before publishing. Reload and retry.',
+          },
+        });
+      }
+      throw error;
+    }
   }
 }
 

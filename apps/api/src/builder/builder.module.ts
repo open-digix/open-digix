@@ -15,6 +15,7 @@ import { BuilderSourceController } from './builder-source.controller';
 import { BuilderSourceNormalizer } from './builder-source.normalizer';
 import { BuilderSourceRepository } from './builder-source.repository';
 import { BuilderSourceService } from './builder-source.service';
+import { BuilderPublishContextService } from './builder-publish-context.service';
 
 @Module({
   imports: [IdentityModule, CatalogModule, ValidatorModule, IdempotencyModule],
@@ -33,6 +34,7 @@ import { BuilderSourceService } from './builder-source.service';
     BuilderSourceNormalizer,
     BuilderManifestSchemaValidator,
     BuilderSemanticValidator,
+    BuilderPublishContextService,
   ],
   exports: [
     BuilderApplicationService,

@@ -29,6 +29,7 @@ import {
 } from './normalize-draft.input';
 import { parsePatchDraftBody } from './patch-draft.input';
 import { parsePreviewDraftBody } from './preview-draft.input';
+import { parsePublishDraftBody } from './publish-draft.input';
 
 export interface NormalizedDraftResponse {
   readonly revisionId: string;
@@ -68,6 +69,14 @@ export interface PatchedDraftResponse {
 export type PreviewDraftResponse = Awaited<
   ReturnType<BuilderDraftService['previewDraft']>
 >;
+
+export interface PublishDraftResponse {
+  readonly appId: string;
+  readonly version: number;
+  readonly publishedAt: string;
+  readonly checksum: string;
+  readonly lockVersion: number;
+}
 
 @Controller('v1/apps')
 export class BuilderDraftController {
@@ -342,6 +351,87 @@ export class BuilderDraftController {
       input,
     );
   }
+
+  @Post(':appId/drafts/:version/publish')
+  @HttpCode(HttpStatus.OK)
+  @RequireAppPermission('app.publish')
+  async publish(
+    @Param('appId') appId: string,
+    @Param('version') versionParam: string,
+    @Body() body: unknown,
+    @CurrentTenantContext() context: TenantContext,
+    @Headers('Idempotency-Key') idempotencyKeyHeader?: string,
+  ): Promise<PublishDraftResponse> {
+    const applicationId = parseApplicationId(appId);
+    const version = parseDraftVersion(versionParam);
+    const input = parsePublishDraftBody(body);
+    const idempotencyKey = resolveIdempotencyKey(
+      idempotencyKeyHeader,
+      input.idempotencyKey,
+    );
+    if (!idempotencyKey) {
+      throw new BadRequestException({
+        error: {
+          code: 'MISSING_IDEMPOTENCY_KEY',
+          message: 'Idempotency-Key is required for publish.',
+        },
+      });
+    }
+
+    const tenantId = context.membership.tenant.id;
+    const scope = {
+      tenantId,
+      applicationId,
+      actorMembershipId: context.membership.id,
+      action: 'app.publish',
+      idempotencyKey,
+    };
+    const payload = {
+      expectedChecksum: input.expectedChecksum,
+      lockVersion: input.lockVersion,
+    };
+    const claim = await this.idempotency.claim(scope, payload);
+    if (claim.kind === 'replay') {
+      if (claim.responseStatus >= 400) {
+        throw new HttpException(
+          claim.responseBody as string | Record<string, unknown>,
+          claim.responseStatus,
+        );
+      }
+      return claim.responseBody as PublishDraftResponse;
+    }
+
+    try {
+      const result = await this.draftService.publishDraft(
+        {
+          tenantId,
+          applicationId,
+          version,
+          expectedChecksum: input.expectedChecksum,
+          lockVersion: input.lockVersion,
+        },
+        context.membership.id,
+      );
+      const response: PublishDraftResponse = {
+        appId: applicationId,
+        version,
+        publishedAt: result.publishedAt.toISOString(),
+        checksum: result.snapshotChecksum,
+        lockVersion: result.lockVersion,
+      };
+      await this.idempotency.complete(scope, payload, HttpStatus.OK, response);
+      return response;
+    } catch (error) {
+      const response = toHttpErrorResponse(error);
+      await this.idempotency.fail(
+        scope,
+        payload,
+        response.status,
+        response.body,
+      );
+      throw error;
+    }
+  }
 }
 
 function parseIdempotencyKey(value: string | undefined): string | undefined {
@@ -356,6 +446,22 @@ function parseIdempotencyKey(value: string | undefined): string | undefined {
     });
   }
   return key;
+}
+
+function resolveIdempotencyKey(
+  headerValue: string | undefined,
+  bodyValue: string | undefined,
+): string | undefined {
+  const header = parseIdempotencyKey(headerValue);
+  if (header && bodyValue && header !== bodyValue) {
+    throw new BadRequestException({
+      error: {
+        code: 'IDEMPOTENCY_KEY_MISMATCH',
+        message: 'Header and body idempotency keys must match.',
+      },
+    });
+  }
+  return header ?? bodyValue;
 }
 
 function toPatchedDraftResponse(result: {

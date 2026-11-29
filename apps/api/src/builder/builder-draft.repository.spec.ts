@@ -1,7 +1,9 @@
 import type { Pool } from 'pg';
 import type { AuditService } from '../audit/audit.service';
 import {
+  BuilderPublishConflictError,
   BuilderDraftRepository,
+  BuilderPublishedVersionError,
   BuilderVersionConflictError,
 } from './builder-draft.repository';
 import type { BuilderApplicationDefinitionV1 } from './builder.types';
@@ -428,6 +430,115 @@ describe('BuilderDraftRepository', () => {
       expect(clientQuery).toHaveBeenCalledWith('ROLLBACK');
       expect(auditRecord).not.toHaveBeenCalled();
       expect(clientRelease).toHaveBeenCalled();
+    });
+  });
+
+  describe('publishDraft', () => {
+    it('publishes and audits the locked snapshot in one transaction', async () => {
+      clientQuery
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              status: 'draft',
+              lock_version: 1,
+              definition_checksum: 'a'.repeat(64),
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              lock_version: 2,
+              definition_checksum: 'a'.repeat(64),
+              published_at: createdAt,
+            },
+          ],
+        })
+        .mockResolvedValueOnce(undefined);
+
+      const result = await repository.publishDraft({
+        tenantId,
+        applicationId,
+        applicationVersionId: versionId,
+        version: 1,
+        lockVersion: 1,
+        expectedChecksum: 'a'.repeat(64),
+        publishedByMembershipId: createdByMembershipId,
+      });
+
+      expect(result).toEqual({
+        version: 1,
+        lockVersion: 2,
+        snapshotChecksum: 'a'.repeat(64),
+        publishedAt: createdAt,
+      });
+      expect(auditRecord).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'app.published',
+          actorMembershipId: createdByMembershipId,
+          resourceId: applicationId,
+          metadata: {
+            appId: applicationId,
+            versionId,
+            version: 1,
+            environment: 'local',
+          },
+        }),
+        expect.objectContaining({ query: clientQuery }),
+      );
+      expect(clientQuery).toHaveBeenLastCalledWith('COMMIT');
+    });
+
+    it('rolls back when the lock or checksum is stale', async () => {
+      clientQuery.mockResolvedValueOnce(undefined).mockResolvedValueOnce({
+        rows: [
+          {
+            status: 'draft',
+            lock_version: 2,
+            definition_checksum: 'a'.repeat(64),
+          },
+        ],
+      });
+
+      await expect(
+        repository.publishDraft({
+          tenantId,
+          applicationId,
+          applicationVersionId: versionId,
+          version: 1,
+          lockVersion: 1,
+          expectedChecksum: 'a'.repeat(64),
+          publishedByMembershipId: createdByMembershipId,
+        }),
+      ).rejects.toBeInstanceOf(BuilderPublishConflictError);
+      expect(clientQuery).toHaveBeenCalledWith('ROLLBACK');
+      expect(auditRecord).not.toHaveBeenCalled();
+    });
+
+    it('does not publish an already published version', async () => {
+      clientQuery.mockResolvedValueOnce(undefined).mockResolvedValueOnce({
+        rows: [
+          {
+            status: 'published',
+            lock_version: 2,
+            definition_checksum: 'a'.repeat(64),
+          },
+        ],
+      });
+
+      await expect(
+        repository.publishDraft({
+          tenantId,
+          applicationId,
+          applicationVersionId: versionId,
+          version: 1,
+          lockVersion: 2,
+          expectedChecksum: 'a'.repeat(64),
+          publishedByMembershipId: createdByMembershipId,
+        }),
+      ).rejects.toBeInstanceOf(BuilderPublishedVersionError);
+      expect(clientQuery).toHaveBeenCalledWith('ROLLBACK');
     });
   });
 });

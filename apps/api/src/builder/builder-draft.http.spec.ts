@@ -71,6 +71,7 @@ describe('BuilderDraftController HTTP integration', () => {
   let app: INestApplication<App>;
   let getDraft: jest.Mock;
   let patchDraft: jest.Mock;
+  let publishDraft: jest.Mock;
   let idempotency: {
     claim: jest.Mock;
     complete: jest.Mock;
@@ -81,6 +82,12 @@ describe('BuilderDraftController HTTP integration', () => {
   beforeEach(async () => {
     getDraft = jest.fn().mockResolvedValue(draft);
     patchDraft = jest.fn().mockResolvedValue(patched);
+    publishDraft = jest.fn().mockResolvedValue({
+      version: 1,
+      lockVersion: 2,
+      snapshotChecksum: 'a'.repeat(64),
+      publishedAt: new Date('2026-11-29T10:02:00.000Z'),
+    });
     idempotency = {
       claim: jest.fn().mockImplementation((scope: IdempotencyScope) => {
         const responseBody = completed.get(scope.idempotencyKey);
@@ -114,7 +121,7 @@ describe('BuilderDraftController HTTP integration', () => {
       providers: [
         {
           provide: BuilderDraftService,
-          useValue: { getDraft, patchDraft },
+          useValue: { getDraft, patchDraft, publishDraft },
         },
         {
           provide: IdempotencyService,
@@ -186,5 +193,65 @@ describe('BuilderDraftController HTTP integration', () => {
       'VERSION_CONFLICT',
     );
     expect(idempotency.fail).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes a draft with checksum, lock and idempotency preconditions', async () => {
+    const response = await request(app.getHttpServer())
+      .post(`/v1/apps/${appId}/drafts/1/publish`)
+      .set('Idempotency-Key', 'http-publish-1')
+      .send({ expectedChecksum: 'a'.repeat(64), lockVersion: 1 })
+      .expect(200);
+
+    expect(response.body).toEqual({
+      appId,
+      version: 1,
+      publishedAt: '2026-11-29T10:02:00.000Z',
+      checksum: 'a'.repeat(64),
+      lockVersion: 2,
+    });
+    expect(publishDraft).toHaveBeenCalledWith(
+      {
+        tenantId: context.membership.tenant.id,
+        applicationId: appId,
+        version: 1,
+        expectedChecksum: 'a'.repeat(64),
+        lockVersion: 1,
+      },
+      context.membership.id,
+    );
+    expect(idempotency.complete).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'app.publish' }),
+      { expectedChecksum: 'a'.repeat(64), lockVersion: 1 },
+      200,
+      response.body,
+    );
+  });
+
+  it('replays a completed publish without calling the service again', async () => {
+    const body = { expectedChecksum: 'a'.repeat(64), lockVersion: 1 };
+    await request(app.getHttpServer())
+      .post(`/v1/apps/${appId}/drafts/1/publish`)
+      .set('Idempotency-Key', 'http-publish-replay')
+      .send(body)
+      .expect(200);
+    await request(app.getHttpServer())
+      .post(`/v1/apps/${appId}/drafts/1/publish`)
+      .set('Idempotency-Key', 'http-publish-replay')
+      .send(body)
+      .expect(200);
+
+    expect(publishDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires an idempotency key for publish', async () => {
+    const response = await request(app.getHttpServer())
+      .post(`/v1/apps/${appId}/drafts/1/publish`)
+      .send({ expectedChecksum: 'a'.repeat(64), lockVersion: 1 })
+      .expect(400);
+
+    expect((response.body as { error: { code: string } }).error.code).toBe(
+      'MISSING_IDEMPOTENCY_KEY',
+    );
+    expect(publishDraft).not.toHaveBeenCalled();
   });
 });

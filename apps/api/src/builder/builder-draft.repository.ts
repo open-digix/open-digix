@@ -22,6 +22,20 @@ export class BuilderVersionConflictError extends Error {
   }
 }
 
+export class BuilderPublishConflictError extends Error {
+  constructor() {
+    super('Published application version precondition failed');
+    this.name = 'BuilderPublishConflictError';
+  }
+}
+
+export class BuilderPublishedVersionError extends Error {
+  constructor() {
+    super('Application version is already published');
+    this.name = 'BuilderPublishedVersionError';
+  }
+}
+
 export interface ApplicationVersionRecord {
   readonly applicationId: string;
   readonly appKey: string;
@@ -88,6 +102,23 @@ export interface UpdateDraftRevisionInput {
   readonly openIssues: readonly BuilderOpenIssue[];
   readonly snapshotChecksum: string;
   readonly createdByMembershipId: string;
+}
+
+export interface PublishDraftInput {
+  readonly tenantId: string;
+  readonly applicationId: string;
+  readonly applicationVersionId: string;
+  readonly version: number;
+  readonly lockVersion: number;
+  readonly expectedChecksum: string;
+  readonly publishedByMembershipId: string;
+}
+
+export interface PublishedDraftResult {
+  readonly version: number;
+  readonly lockVersion: number;
+  readonly snapshotChecksum: string;
+  readonly publishedAt: Date;
 }
 
 interface ApplicationVersionRow extends QueryResultRow {
@@ -270,6 +301,29 @@ const UPDATE_APPLICATION_QUERY = `
   UPDATE applications
   SET updated_at = now()
   WHERE tenant_id = $1 AND id = $2
+`;
+
+const PUBLISH_VERSION_STATE_QUERY = `
+  SELECT status, lock_version, definition_checksum
+  FROM application_versions
+  WHERE tenant_id = $1 AND application_id = $2 AND id = $3
+  FOR UPDATE
+`;
+
+const PUBLISH_VERSION_QUERY = `
+  UPDATE application_versions
+  SET
+    status = 'published',
+    published_by_membership_id = $4,
+    published_at = now(),
+    lock_version = lock_version + 1
+  WHERE tenant_id = $1
+    AND application_id = $2
+    AND id = $3
+    AND status = 'draft'
+    AND lock_version = $5
+    AND definition_checksum = $6
+  RETURNING lock_version, definition_checksum, published_at
 `;
 
 @Injectable()
@@ -586,6 +640,86 @@ export class BuilderDraftRepository {
         lockVersion: updatedLockVersion,
         snapshotChecksum: input.snapshotChecksum,
         createdAt: createdRevision.created_at,
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async publishDraft(input: PublishDraftInput): Promise<PublishedDraftResult> {
+    const client = await this.pool.connect();
+
+    try {
+      await client.query('BEGIN');
+
+      const state = await client.query<{
+        status: string;
+        lock_version: number;
+        definition_checksum: string;
+      }>(PUBLISH_VERSION_STATE_QUERY, [
+        input.tenantId,
+        input.applicationId,
+        input.applicationVersionId,
+      ]);
+      const current = state.rows[0];
+      if (!current) {
+        throw new Error('Application version not found during publish');
+      }
+      if (current.status === 'published') {
+        throw new BuilderPublishedVersionError();
+      }
+      if (
+        current.status !== 'draft' ||
+        current.lock_version !== input.lockVersion ||
+        current.definition_checksum !== input.expectedChecksum
+      ) {
+        throw new BuilderPublishConflictError();
+      }
+
+      const published = await client.query<{
+        lock_version: number;
+        definition_checksum: string;
+        published_at: Date;
+      }>(PUBLISH_VERSION_QUERY, [
+        input.tenantId,
+        input.applicationId,
+        input.applicationVersionId,
+        input.publishedByMembershipId,
+        input.lockVersion,
+        input.expectedChecksum,
+      ]);
+      const row = published.rows[0];
+      if (!row) {
+        throw new BuilderPublishConflictError();
+      }
+
+      await this.audit.record(
+        {
+          tenantId: input.tenantId,
+          actorMembershipId: input.publishedByMembershipId,
+          action: AuditAction.APP_PUBLISHED,
+          resourceType: 'application',
+          resourceId: input.applicationId,
+          result: AuditResult.SUCCESS,
+          metadata: {
+            appId: input.applicationId,
+            versionId: input.applicationVersionId,
+            version: input.version,
+            environment: 'local',
+          },
+        },
+        client,
+      );
+
+      await client.query('COMMIT');
+      return {
+        version: input.version,
+        lockVersion: row.lock_version,
+        snapshotChecksum: row.definition_checksum,
+        publishedAt: row.published_at,
       };
     } catch (error) {
       await client.query('ROLLBACK');

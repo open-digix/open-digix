@@ -100,6 +100,9 @@ describe('BuilderDraftService', () => {
   let catalog: {
     getFeatures: jest.Mock;
   };
+  let publishContext: {
+    getContext: jest.Mock;
+  };
   let service: BuilderDraftService;
 
   beforeEach(() => {
@@ -120,6 +123,19 @@ describe('BuilderDraftService', () => {
       getFeatures: jest.fn().mockReturnValue({
         catalogVersion: '2026-11-demo-1',
         features: [],
+      }),
+    };
+    publishContext = {
+      getContext: jest.fn().mockReturnValue({
+        workflowTriggers: [],
+        systemPermissions: [],
+        componentVersions: {
+          form: [1],
+          table: [1],
+          detail: [1],
+          metric: [1],
+          action: [1],
+        },
       }),
     };
     repository = {
@@ -169,6 +185,7 @@ describe('BuilderDraftService', () => {
       semanticValidator,
       appV2Validator as unknown as AppV2Validator,
       catalog as unknown as CatalogService,
+      publishContext,
     );
   });
 
