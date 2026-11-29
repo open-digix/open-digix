@@ -18,7 +18,11 @@ import { describe, it, expect } from "vitest";
 import { resolveEndpoint, inferFeatureId } from "./endpoint-mapping";
 
 describe("Endpoint Mapping for CRM (B08 Contract)", () => {
-  const appId = "app-12345678-1234-4234-8234-123456789abc";
+  const appId = "11111111-1111-4111-8111-111111111111";
+  const customerId = "22222222-2222-4222-8222-222222222222";
+  const contactId = "33333333-3333-4333-8333-333333333333";
+  const opportunityId = "44444444-4444-4444-8444-444444444444";
+  const userId = "55555555-5555-4555-8555-555555555555";
 
   describe("Customers Mapping", () => {
     it("maps customers list without query", () => {
@@ -52,9 +56,9 @@ describe("Endpoint Mapping for CRM (B08 Contract)", () => {
         featureId: "crm.customers",
         resource: "customers",
         operation: "get",
-        id: "cust-uuid-1",
+        id: customerId,
       });
-      expect(res.path).toBe(`/v1/apps/${appId}/customers/cust-uuid-1`);
+      expect(res.path).toBe(`/v1/apps/${appId}/customers/${customerId}`);
       expect(res.method).toBe("GET");
     });
 
@@ -66,7 +70,7 @@ describe("Endpoint Mapping for CRM (B08 Contract)", () => {
           resource: "customers",
           operation: "get",
         })
-      ).toThrow("Customer id is required");
+      ).toThrow(/yêu cầu định dạng UUID/i);
     });
 
     it("maps customer create with Idempotency-Key and trimmed body", () => {
@@ -100,11 +104,11 @@ describe("Endpoint Mapping for CRM (B08 Contract)", () => {
         featureId: "crm.customers",
         resource: "contacts",
         operation: "list",
-        parentId: "cust-uuid-1",
+        parentId: customerId,
         query: { limit: 20 },
       });
       expect(res.path).toBe(
-        `/v1/apps/${appId}/customers/cust-uuid-1/contacts?limit=20`
+        `/v1/apps/${appId}/customers/${customerId}/contacts?limit=20`
       );
       expect(res.method).toBe("GET");
     });
@@ -115,11 +119,11 @@ describe("Endpoint Mapping for CRM (B08 Contract)", () => {
         featureId: "crm.customers",
         resource: "contacts",
         operation: "get",
-        parentId: "cust-uuid-1",
-        id: "contact-uuid-2",
+        parentId: customerId,
+        id: contactId,
       });
       expect(res.path).toBe(
-        `/v1/apps/${appId}/customers/cust-uuid-1/contacts/contact-uuid-2`
+        `/v1/apps/${appId}/customers/${customerId}/contacts/${contactId}`
       );
       expect(res.method).toBe("GET");
     });
@@ -131,14 +135,14 @@ describe("Endpoint Mapping for CRM (B08 Contract)", () => {
         resource: "contacts",
         operation: "create",
         actionName: "create_contact",
-        parentId: "cust-uuid-1",
+        parentId: customerId,
         payload: {
           name: "  Nguyễn Văn A  ",
         },
         idempotencyKey: "idem-contact-1",
       });
       expect(res.path).toBe(
-        `/v1/apps/${appId}/customers/cust-uuid-1/contacts`
+        `/v1/apps/${appId}/customers/${customerId}/contacts`
       );
       expect(res.method).toBe("POST");
       expect(res.headers).toEqual({ "Idempotency-Key": "idem-contact-1" });
@@ -154,7 +158,7 @@ describe("Endpoint Mapping for CRM (B08 Contract)", () => {
         featureId: "crm.customers",
         resource: "contacts",
         operation: "create",
-        parentId: "cust-uuid-1",
+        parentId: customerId,
         payload: {
           name: "Nguyễn Văn A",
           email: " a@example.com ",
@@ -185,9 +189,9 @@ describe("Endpoint Mapping for CRM (B08 Contract)", () => {
         featureId: "crm.opportunities",
         resource: "opportunities",
         operation: "get",
-        id: "opp-uuid-99",
+        id: opportunityId,
       });
-      expect(res.path).toBe(`/v1/apps/${appId}/opportunities/opp-uuid-99`);
+      expect(res.path).toBe(`/v1/apps/${appId}/opportunities/${opportunityId}`);
       expect(res.method).toBe("GET");
     });
 
@@ -198,9 +202,9 @@ describe("Endpoint Mapping for CRM (B08 Contract)", () => {
         resource: "opportunities",
         operation: "create",
         payload: {
-          customerId: "cust-uuid-1",
+          customerId: customerId,
           name: "Dự án mới",
-          assigneeId: "user-uuid-2",
+          assigneeId: userId,
           extra: "discarded",
         },
         idempotencyKey: "idem-opp-create",
@@ -209,9 +213,9 @@ describe("Endpoint Mapping for CRM (B08 Contract)", () => {
       expect(res.method).toBe("POST");
       expect(res.headers).toEqual({ "Idempotency-Key": "idem-opp-create" });
       expect(res.body).toEqual({
-        customerId: "cust-uuid-1",
+        customerId: customerId,
         name: "Dự án mới",
-        assigneeId: "user-uuid-2",
+        assigneeId: userId,
       });
     });
 
@@ -222,13 +226,13 @@ describe("Endpoint Mapping for CRM (B08 Contract)", () => {
         resource: "opportunities",
         operation: "action",
         actionName: "advance",
-        id: "opp-uuid-99",
+        id: opportunityId,
         expectedStage: "new",
         expectedVersion: 1,
         idempotencyKey: "idem-advance-1",
       });
       expect(res.path).toBe(
-        `/v1/apps/${appId}/opportunities/opp-uuid-99/actions/advance`
+        `/v1/apps/${appId}/opportunities/${opportunityId}/actions/advance`
       );
       expect(res.method).toBe("POST");
       expect(res.headers).toEqual({ "Idempotency-Key": "idem-advance-1" });
@@ -263,7 +267,89 @@ describe("Endpoint Mapping for CRM (B08 Contract)", () => {
           resource: "unknown_resource",
           operation: "list",
         })
-      ).toThrow("Không tìm thấy ánh xạ API");
+      ).toThrow("Thao tác hoặc tài nguyên yêu cầu không được hỗ trợ");
+    });
+  });
+
+  describe("Path Parameter Validation & Security (Anti-traversal / Injection)", () => {
+    it.each([
+      "../x",
+      "a/b",
+      "x?y=1",
+      "",
+      "   ",
+      "not-a-uuid",
+      "12345",
+      "../../etc/passwd",
+    ])("rejects invalid id '%s'", (badId) => {
+      expect(() =>
+        resolveEndpoint({
+          appId,
+          featureId: "crm.customers",
+          resource: "customers",
+          operation: "get",
+          id: badId,
+        })
+      ).toThrow(/yêu cầu định dạng UUID/i);
+    });
+
+    it.each([
+      "../x",
+      "a/b",
+      "x?y=1",
+      "",
+      "not-a-uuid",
+    ])("rejects invalid appId '%s'", (badAppId) => {
+      expect(() =>
+        resolveEndpoint({
+          appId: badAppId,
+          featureId: "crm.customers",
+          resource: "customers",
+          operation: "list",
+        })
+      ).toThrow(/yêu cầu định dạng UUID/i);
+    });
+
+    it.each([
+      "../x",
+      "a/b",
+      "x?y=1",
+      "",
+      "not-a-uuid",
+    ])("rejects invalid parentId '%s'", (badParentId) => {
+      expect(() =>
+        resolveEndpoint({
+          appId,
+          featureId: "crm.customers",
+          resource: "contacts",
+          operation: "list",
+          parentId: badParentId,
+        })
+      ).toThrow(/yêu cầu định dạng UUID/i);
+    });
+
+    it("accepts valid UUIDs and encodes dynamic segments safely", () => {
+      const res = resolveEndpoint({
+        appId,
+        featureId: "crm.customers",
+        resource: "customers",
+        operation: "get",
+        id: customerId,
+      });
+      expect(res.path).toBe(`/v1/apps/${appId}/customers/${customerId}`);
+    });
+
+    it("rejects cursor exceeding maximum length (512 chars)", () => {
+      const longCursor = "a".repeat(513);
+      expect(() =>
+        resolveEndpoint({
+          appId,
+          featureId: "crm.customers",
+          resource: "customers",
+          operation: "list",
+          query: { cursor: longCursor },
+        })
+      ).toThrow(/cursor/i);
     });
   });
 });

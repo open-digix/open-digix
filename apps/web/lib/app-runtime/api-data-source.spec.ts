@@ -27,7 +27,7 @@ vi.mock("./actions", () => ({
 }));
 
 describe("ApiDataSource (Contract B08)", () => {
-  const appId = "app-crm-uuid-1";
+  const appId = "11111111-1111-4111-8111-111111111111";
   let dataSource: ApiDataSource;
 
   beforeEach(() => {

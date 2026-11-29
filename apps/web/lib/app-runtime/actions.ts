@@ -17,7 +17,7 @@
 "use server";
 
 import { apiCall, ApiError, formatApiErrorVi } from "../api/server";
-import { resolveEndpoint } from "./endpoint-mapping";
+import { resolveEndpoint, isValidUuid } from "./endpoint-mapping";
 
 export interface ActionResult<T = unknown> {
   ok: boolean;
@@ -102,17 +102,45 @@ function handleApiError<T = unknown>(err: unknown): ActionResult<T> {
       issues: (err.issues || []) as unknown as readonly Record<string, unknown>[],
     };
   }
+  console.error("[RuntimeAction Server Error]:", err);
   return {
     ok: false,
     status: 500,
     code: "UNEXPECTED_ERROR",
-    message: err instanceof Error ? err.message : "Đã có lỗi không xác định xảy ra.",
+    message: "Đã có lỗi không xác định, vui lòng thử lại.",
   };
 }
 
 export async function runtimeListAction(
   params: RuntimeListActionParams
 ): Promise<ActionResult<{ items: Record<string, unknown>[]; nextCursor?: string | null }>> {
+  if (!isValidUuid(params.appId)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_FAILED",
+      message: "Mã ứng dụng (appId) không hợp lệ, yêu cầu định dạng UUID.",
+    };
+  }
+
+  if (params.query?.parentId !== undefined && !isValidUuid(params.query.parentId)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_FAILED",
+      message: "Mã bản ghi cha (parentId) không hợp lệ, yêu cầu định dạng UUID.",
+    };
+  }
+
+  if (params.query?.cursor && (typeof params.query.cursor !== "string" || params.query.cursor.length > 512)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_FAILED",
+      message: "Con trỏ phân trang (cursor) không hợp lệ hoặc vượt quá độ dài cho phép.",
+    };
+  }
+
   try {
     const resolved = resolveEndpoint({
       appId: params.appId,
@@ -150,6 +178,33 @@ export async function runtimeListAction(
 export async function runtimeGetAction(
   params: RuntimeGetActionParams
 ): Promise<ActionResult<Record<string, unknown>>> {
+  if (!isValidUuid(params.appId)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_FAILED",
+      message: "Mã ứng dụng (appId) không hợp lệ, yêu cầu định dạng UUID.",
+    };
+  }
+
+  if (!isValidUuid(params.id)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_FAILED",
+      message: "Mã bản ghi (id) không hợp lệ, yêu cầu định dạng UUID.",
+    };
+  }
+
+  if (params.parentId !== undefined && !isValidUuid(params.parentId)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_FAILED",
+      message: "Mã bản ghi cha (parentId) không hợp lệ, yêu cầu định dạng UUID.",
+    };
+  }
+
   try {
     const resolved = resolveEndpoint({
       appId: params.appId,
@@ -178,6 +233,24 @@ export async function runtimeGetAction(
 export async function runtimeSubmitAction(
   params: RuntimeSubmitActionParams
 ): Promise<ActionResult<Record<string, unknown>>> {
+  if (!isValidUuid(params.appId)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_FAILED",
+      message: "Mã ứng dụng (appId) không hợp lệ, yêu cầu định dạng UUID.",
+    };
+  }
+
+  if (params.parentId !== undefined && !isValidUuid(params.parentId)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_FAILED",
+      message: "Mã bản ghi cha (parentId) không hợp lệ, yêu cầu định dạng UUID.",
+    };
+  }
+
   try {
     const resolved = resolveEndpoint({
       appId: params.appId,
@@ -210,6 +283,33 @@ export async function runtimeSubmitAction(
 export async function runtimeRunAction(
   params: RuntimeRunActionParams
 ): Promise<ActionResult<Record<string, unknown>>> {
+  if (!isValidUuid(params.appId)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_FAILED",
+      message: "Mã ứng dụng (appId) không hợp lệ, yêu cầu định dạng UUID.",
+    };
+  }
+
+  if (params.id !== undefined && !isValidUuid(params.id)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_FAILED",
+      message: "Mã bản ghi (id) không hợp lệ, yêu cầu định dạng UUID.",
+    };
+  }
+
+  if (params.parentId !== undefined && !isValidUuid(params.parentId)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_FAILED",
+      message: "Mã bản ghi cha (parentId) không hợp lệ, yêu cầu định dạng UUID.",
+    };
+  }
+
   try {
     const resolved = resolveEndpoint({
       appId: params.appId,

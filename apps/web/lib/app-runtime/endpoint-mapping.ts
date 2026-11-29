@@ -16,6 +16,20 @@
 
 export type RuntimeOperation = "list" | "get" | "create" | "action";
 
+export const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function isValidUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID_PATTERN.test(value.trim());
+}
+
+export function validateAndEncodePathId(value: unknown, fieldName: string): string {
+  if (typeof value !== "string" || !UUID_PATTERN.test(value.trim())) {
+    throw new Error(`Mã ${fieldName} không hợp lệ, yêu cầu định dạng UUID.`);
+  }
+  return encodeURIComponent(value.trim());
+}
+
 export interface EndpointResolveParams {
   appId: string;
   featureId?: string;
@@ -60,12 +74,19 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
     resource: "customers",
     operation: "list",
     build: ({ appId, query }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
       const q = new URLSearchParams();
       if (query?.limit !== undefined) q.set("limit", String(query.limit));
-      if (query?.cursor) q.set("cursor", query.cursor);
+      if (query?.cursor) {
+        if (typeof query.cursor === "string" && query.cursor.length <= 512) {
+          q.set("cursor", query.cursor);
+        } else {
+          throw new Error("Con trỏ phân trang (cursor) không hợp lệ.");
+        }
+      }
       const qs = q.toString();
       return {
-        path: `/v1/apps/${appId}/customers${qs ? `?${qs}` : ""}`,
+        path: `/v1/apps/${cleanAppId}/customers${qs ? `?${qs}` : ""}`,
         method: "GET",
       };
     },
@@ -76,9 +97,10 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
     resource: "customers",
     operation: "get",
     build: ({ appId, id }) => {
-      if (!id) throw new Error("Customer id is required for get operation.");
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const cleanId = validateAndEncodePathId(id, "khách hàng (id)");
       return {
-        path: `/v1/apps/${appId}/customers/${id}`,
+        path: `/v1/apps/${cleanAppId}/customers/${cleanId}`,
         method: "GET",
       };
     },
@@ -90,6 +112,7 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
     operation: "create",
     actionName: "create",
     build: ({ appId, payload, idempotencyKey }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
       const raw = payload || {};
       const customerCode = String(raw.customerCode || raw.code || "").trim();
       const name = String(raw.name || "").trim();
@@ -101,7 +124,7 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
       }
 
       return {
-        path: `/v1/apps/${appId}/customers`,
+        path: `/v1/apps/${cleanAppId}/customers`,
         method: "POST",
         headers,
         body,
@@ -115,13 +138,20 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
     resource: "contacts",
     operation: "list",
     build: ({ appId, parentId, query }) => {
-      if (!parentId) throw new Error("CustomerId (parentId) is required for contacts list.");
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const cleanParentId = validateAndEncodePathId(parentId, "khách hàng cha (parentId)");
       const q = new URLSearchParams();
       if (query?.limit !== undefined) q.set("limit", String(query.limit));
-      if (query?.cursor) q.set("cursor", query.cursor);
+      if (query?.cursor) {
+        if (typeof query.cursor === "string" && query.cursor.length <= 512) {
+          q.set("cursor", query.cursor);
+        } else {
+          throw new Error("Con trỏ phân trang (cursor) không hợp lệ.");
+        }
+      }
       const qs = q.toString();
       return {
-        path: `/v1/apps/${appId}/customers/${parentId}/contacts${qs ? `?${qs}` : ""}`,
+        path: `/v1/apps/${cleanAppId}/customers/${cleanParentId}/contacts${qs ? `?${qs}` : ""}`,
         method: "GET",
       };
     },
@@ -132,9 +162,11 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
     resource: "contacts",
     operation: "get",
     build: ({ appId, parentId, id }) => {
-      if (!parentId || !id) throw new Error("CustomerId (parentId) and contactId (id) are required for contact get.");
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const cleanParentId = validateAndEncodePathId(parentId, "khách hàng cha (parentId)");
+      const cleanId = validateAndEncodePathId(id, "người liên hệ (id)");
       return {
-        path: `/v1/apps/${appId}/customers/${parentId}/contacts/${id}`,
+        path: `/v1/apps/${cleanAppId}/customers/${cleanParentId}/contacts/${cleanId}`,
         method: "GET",
       };
     },
@@ -146,7 +178,8 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
     operation: "create",
     actionName: "create",
     build: ({ appId, parentId, payload, idempotencyKey }) => {
-      if (!parentId) throw new Error("CustomerId (parentId) is required for create contact.");
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const cleanParentId = validateAndEncodePathId(parentId, "khách hàng cha (parentId)");
       const raw = payload || {};
       const name = String(raw.name || "").trim();
       const emailRaw = raw.email !== undefined && raw.email !== null ? String(raw.email).trim() : null;
@@ -159,7 +192,7 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
       }
 
       return {
-        path: `/v1/apps/${appId}/customers/${parentId}/contacts`,
+        path: `/v1/apps/${cleanAppId}/customers/${cleanParentId}/contacts`,
         method: "POST",
         headers,
         body,
@@ -173,12 +206,19 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
     resource: "opportunities",
     operation: "list",
     build: ({ appId, query }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
       const q = new URLSearchParams();
       if (query?.limit !== undefined) q.set("limit", String(query.limit));
-      if (query?.cursor) q.set("cursor", query.cursor);
+      if (query?.cursor) {
+        if (typeof query.cursor === "string" && query.cursor.length <= 512) {
+          q.set("cursor", query.cursor);
+        } else {
+          throw new Error("Con trỏ phân trang (cursor) không hợp lệ.");
+        }
+      }
       const qs = q.toString();
       return {
-        path: `/v1/apps/${appId}/opportunities${qs ? `?${qs}` : ""}`,
+        path: `/v1/apps/${cleanAppId}/opportunities${qs ? `?${qs}` : ""}`,
         method: "GET",
       };
     },
@@ -189,9 +229,10 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
     resource: "opportunities",
     operation: "get",
     build: ({ appId, id }) => {
-      if (!id) throw new Error("Opportunity id is required for get operation.");
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const cleanId = validateAndEncodePathId(id, "cơ hội (id)");
       return {
-        path: `/v1/apps/${appId}/opportunities/${id}`,
+        path: `/v1/apps/${cleanAppId}/opportunities/${cleanId}`,
         method: "GET",
       };
     },
@@ -203,6 +244,7 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
     operation: "create",
     actionName: "create",
     build: ({ appId, payload, idempotencyKey }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
       const raw = payload || {};
       const customerId = String(raw.customerId || raw.customer_id || "").trim();
       const name = String(raw.name || raw.title || "").trim();
@@ -216,7 +258,7 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
       }
 
       return {
-        path: `/v1/apps/${appId}/opportunities`,
+        path: `/v1/apps/${cleanAppId}/opportunities`,
         method: "POST",
         headers,
         body,
@@ -230,7 +272,8 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
     operation: "action",
     actionName: "advance",
     build: ({ appId, id, payload, idempotencyKey, expectedStage, expectedVersion }) => {
-      if (!id) throw new Error("Opportunity id is required for advance action.");
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const cleanId = validateAndEncodePathId(id, "cơ hội (id)");
       const raw = payload || {};
       const stage = (expectedStage || raw.expectedStage || raw.stage) as string;
       const version = Number(expectedVersion ?? raw.expectedVersion ?? raw.lock_version ?? raw.lockVersion);
@@ -246,7 +289,7 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
       }
 
       return {
-        path: `/v1/apps/${appId}/opportunities/${id}/actions/advance`,
+        path: `/v1/apps/${cleanAppId}/opportunities/${cleanId}/actions/advance`,
         method: "POST",
         headers,
         body,
@@ -299,9 +342,7 @@ export function resolveEndpoint(params: EndpointResolveParams): ResolvedEndpoint
   });
 
   if (!matched) {
-    throw new Error(
-      `Không tìm thấy ánh xạ API cho feature "${normalizedFeature}", resource "${params.resource}", operation "${params.operation}", action "${params.actionName || "none"}".`
-    );
+    throw new Error("Thao tác hoặc tài nguyên yêu cầu không được hỗ trợ.");
   }
 
   return matched.build(params);
