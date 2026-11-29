@@ -25,6 +25,14 @@ export interface FormComponentProps {
   onActionCompleted?: () => void;
   appId?: string;
   pageId?: string;
+  currentMembershipId?: string;
+  userRoles?: string[];
+}
+
+interface RequestLineFormItem {
+  id: string;
+  materialId: string;
+  quantity: number | string;
 }
 
 export default function FormComponent({
@@ -39,13 +47,34 @@ export default function FormComponent({
   const [feedbackType, setFeedbackType] = useState<"success" | "error" | "conflict">("success");
   const [activeIdempotencyKey, setActiveIdempotencyKey] = useState<string>("");
 
-  // Customer options for opportunities
+  // CRM: Customer options for opportunities
   const [customerOptions, setCustomerOptions] = useState<{ id: string; name: string }[]>([]);
   const [loadingCustomers, setLoadingCustomers] = useState(false);
 
+  // ERP: Material options for request lines
+  const [materialOptions, setMaterialOptions] = useState<
+    { id: string; sku: string; name: string; unit: string }[]
+  >([]);
+  const [loadingMaterials, setLoadingMaterials] = useState(false);
+  const [requestLines, setRequestLines] = useState<RequestLineFormItem[]>([
+    { id: "1", materialId: "", quantity: 1 },
+  ]);
+
+  // ERP: Post-creation submit action state
+  const [createdRequest, setCreatedRequest] = useState<{
+    id: string;
+    lockVersion: number;
+  } | null>(null);
+  const [isSubmittingWorkflow, setIsSubmittingWorkflow] = useState(false);
+
+  const isRequestResource =
+    resource === "requests" ||
+    resource === "purchase-requests" ||
+    resource === "purchase_requests";
+
   const ACTION_TITLES: Record<string, string> = {
-    "requests:create": "Tạo yêu cầu mua",
-    "requests:submit": "Gửi yêu cầu mua",
+    "requests:create": "Tạo yêu cầu mua sắm",
+    "requests:submit": "Gửi yêu cầu mua sắm",
     "materials:create": "Thêm vật tư mới",
     "customers:create": "Thêm khách hàng",
     "contacts:create": "Thêm người liên hệ",
@@ -56,7 +85,7 @@ export default function FormComponent({
   const actionKey = `${resource}:${action}`;
   const displayTitle = label || ACTION_TITLES[actionKey] || "Biểu mẫu nhập liệu";
 
-  // Load customer options if creating opportunity
+  // CRM: Load customer options if creating opportunity
   useEffect(() => {
     let isMounted = true;
     if (resource === "opportunities") {
@@ -83,17 +112,123 @@ export default function FormComponent({
     };
   }, [resource, dataSource]);
 
+  // ERP: Load material options if creating request in API mode
+  useEffect(() => {
+    let isMounted = true;
+    if (isRequestResource && !dataSource.isMock) {
+      dataSource
+        .list("materials", { limit: 100 })
+        .then((res) => {
+          if (!isMounted) return;
+          const list = (res.items || []).map((m) => ({
+            id: String(m.id || ""),
+            sku: String(m.sku || ""),
+            name: String(m.name || ""),
+            unit: String(m.unit || ""),
+          }));
+          setMaterialOptions(list);
+          if (list.length > 0) {
+            setRequestLines([
+              { id: "1", materialId: list[0].id, quantity: 1 },
+            ]);
+          }
+        })
+        .catch(() => {
+          if (isMounted) setMaterialOptions([]);
+        })
+        .finally(() => {
+          if (isMounted) setLoadingMaterials(false);
+        });
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [isRequestResource, dataSource]);
+
   const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
   ) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  // ERP request line handlers
+  const handleLineChange = (index: number, field: "materialId" | "quantity", value: string) => {
+    setRequestLines((prev) => {
+      const next = [...prev];
+      if (next[index]) {
+        next[index] = { ...next[index], [field]: value };
+      }
+      return next;
+    });
+  };
+
+  const handleAddLine = () => {
+    const defaultMat = materialOptions.find(
+      (m) => !requestLines.some((line) => line.materialId === m.id)
+    ) || materialOptions[0];
+    setRequestLines((prev) => [
+      ...prev,
+      {
+        id: String(Date.now()),
+        materialId: defaultMat?.id || "",
+        quantity: 1,
+      },
+    ]);
+  };
+
+  const handleRemoveLine = (index: number) => {
+    if (requestLines.length <= 1) return;
+    setRequestLines((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  // Immediate workflow submit after request created
+  const handleImmediateSubmitWorkflow = async () => {
+    if (!createdRequest || isSubmittingWorkflow) return;
+    setIsSubmittingWorkflow(true);
+    setFeedback(null);
+
+    const idempotencyKey =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `sub-wf-${Date.now()}`;
+
+    try {
+      const res = await dataSource.runAction(
+        "requests",
+        "submit",
+        {
+          id: createdRequest.id,
+          expectedVersion: createdRequest.lockVersion,
+        },
+        {
+          idempotencyKey,
+          expectedVersion: createdRequest.lockVersion,
+        }
+      );
+
+      if (res.success) {
+        setFeedbackType("success");
+        setFeedback("Đã gửi duyệt yêu cầu mua sắm thành công!");
+        setCreatedRequest(null);
+        onActionCompleted?.();
+      } else {
+        setFeedbackType("error");
+        setFeedback(res.message || "Không thể gửi duyệt yêu cầu.");
+      }
+    } catch (err: unknown) {
+      setFeedbackType("error");
+      setFeedback(err instanceof Error ? err.message : "Lỗi khi gửi duyệt.");
+    } finally {
+      setIsSubmittingWorkflow(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     setFeedback(null);
+    setCreatedRequest(null);
 
     // Keep same idempotencyKey on retry; generate new key on first submit
     const key =
@@ -104,7 +239,73 @@ export default function FormComponent({
     setActiveIdempotencyKey(key);
 
     try {
-      const res = await dataSource.submit(resource, action, formData, {
+      let payload: Record<string, unknown> = { ...formData };
+
+      // ERP API Mode: Custom payload for Requests
+      if (isRequestResource && !dataSource.isMock) {
+        if (requestLines.length === 0) {
+          setFeedbackType("error");
+          setFeedback("Vui lòng thêm ít nhất một dòng vật tư.");
+          setIsSubmitting(false);
+          return;
+        }
+
+        // Validate duplicates
+        const selectedMatIds = requestLines.map((l) => l.materialId).filter(Boolean);
+        const uniqueMatIds = new Set(selectedMatIds);
+        if (uniqueMatIds.size < selectedMatIds.length) {
+          setFeedbackType("error");
+          setFeedback("Không được chọn trùng vật tư giữa các dòng. Vui lòng gộp số lượng vào một dòng.");
+          setIsSubmitting(false);
+          return;
+        }
+
+        // Validate quantities
+        for (const line of requestLines) {
+          if (!line.materialId) {
+            setFeedbackType("error");
+            setFeedback("Vui lòng chọn vật tư cho tất cả các dòng.");
+            setIsSubmitting(false);
+            return;
+          }
+          const q = Number(line.quantity);
+          if (Number.isNaN(q) || q <= 0 || !Number.isInteger(q)) {
+            setFeedbackType("error");
+            setFeedback("Số lượng vật tư phải là số nguyên dương lớn hơn 0.");
+            setIsSubmitting(false);
+            return;
+          }
+        }
+
+        const bRecordId =
+          formData.businessRecordId?.trim() ||
+          (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `rec-${Date.now()}`);
+
+        payload = {
+          businessRecordId: bRecordId,
+          lines: requestLines.map((l) => ({
+            materialId: l.materialId,
+            quantity: Math.floor(Number(l.quantity)),
+          })),
+        };
+      } else if (resource === "materials") {
+        if (!formData.sku?.trim() || !formData.name?.trim() || !formData.unit?.trim()) {
+          setFeedbackType("error");
+          setFeedback("Vui lòng nhập đầy đủ Mã SKU, Tên vật tư và Đơn vị tính.");
+          setIsSubmitting(false);
+          return;
+        }
+        payload = {
+          sku: formData.sku.trim(),
+          name: formData.name.trim(),
+          unit: formData.unit.trim(),
+          ...(formData.note?.trim() ? { note: formData.note.trim() } : {}),
+        };
+      }
+
+      const res = await dataSource.submit(resource, action, payload, {
         idempotencyKey: key,
         featureId,
         parentId: formData.customerId || formData.parentId,
@@ -112,12 +313,32 @@ export default function FormComponent({
 
       if (res.success) {
         setFeedbackType("success");
-        setFeedback(res.message || "Đã lưu bản ghi thành công.");
         setFormData({});
-        setActiveIdempotencyKey(""); // Reset idempotency key for next new record
+        setActiveIdempotencyKey("");
+
+        // If request created in API mode, offer immediate submission for approval
+        const resData = (res.data || res) as Record<string, unknown>;
+        const createdId = String(resData.id || "");
+        const lockVer = Number(resData.lockVersion ?? resData.lock_version ?? 1);
+
+        if (isRequestResource && createdId) {
+          setCreatedRequest({ id: createdId, lockVersion: lockVer });
+          setFeedback("Đã tạo yêu cầu mua ở trạng thái Nháp thành công.");
+          if (materialOptions.length > 0) {
+            setRequestLines([{ id: "1", materialId: materialOptions[0].id, quantity: 1 }]);
+          }
+        } else {
+          setFeedback(res.message || "Đã lưu bản ghi thành công.");
+        }
+
         onActionCompleted?.();
       } else {
-        if (res.status === 409 || res.code === "CUSTOMER_CODE_EXISTS") {
+        if (
+          res.status === 409 ||
+          res.code === "CUSTOMER_CODE_EXISTS" ||
+          res.code === "MATERIAL_SKU_TAKEN" ||
+          res.code === "PURCHASE_REQUEST_ALREADY_EXISTS"
+        ) {
           setFeedbackType("conflict");
         } else {
           setFeedbackType("error");
@@ -158,26 +379,41 @@ export default function FormComponent({
                 ? "var(--ws-warning)"
                 : undefined,
           }}
+          data-testid="form-feedback-banner"
         >
-          <span
-            style={{
-              color:
-                feedbackType === "error"
-                  ? "var(--ws-danger)"
-                  : feedbackType === "conflict"
-                  ? "var(--ws-warning)"
-                  : undefined,
-              fontWeight: 500,
-            }}
-          >
-            {feedback}
-          </span>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+            <span
+              style={{
+                color:
+                  feedbackType === "error"
+                    ? "var(--ws-danger)"
+                    : feedbackType === "conflict"
+                    ? "var(--ws-warning)"
+                    : undefined,
+                fontWeight: 500,
+              }}
+            >
+              {feedback}
+            </span>
+            {createdRequest && (
+              <button
+                type="button"
+                disabled={isSubmittingWorkflow}
+                onClick={handleImmediateSubmitWorkflow}
+                className="button primary"
+                style={{ padding: "4px 12px", height: "auto", fontSize: 13 }}
+                data-testid="btn-submit-workflow-now"
+              >
+                {isSubmittingWorkflow ? "Đang gửi duyệt..." : "Gửi duyệt yêu cầu này ngay"}
+              </button>
+            )}
+          </div>
         </div>
       )}
 
       <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        {/* Resource: Requests */}
-        {resource === "requests" && (
+        {/* Resource: Requests - Mock Mode vs API Mode */}
+        {isRequestResource && dataSource.isMock && (
           <>
             <div>
               <label htmlFor="req-title" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
@@ -228,37 +464,195 @@ export default function FormComponent({
           </>
         )}
 
-        {/* Resource: Customers */}
-        {resource === "customers" && (
+        {/* Resource: Requests - API Mode (B07 Contract) */}
+        {isRequestResource && !dataSource.isMock && (
+          <>
+            <div>
+              <label htmlFor="req-business-id" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                Mã chứng từ liên kết (tùy chọn)
+              </label>
+              <input
+                id="req-business-id"
+                type="text"
+                name="businessRecordId"
+                value={formData.businessRecordId || ""}
+                onChange={handleChange}
+                placeholder="Để trống hệ thống sẽ tự sinh mã định danh duy nhất..."
+                className="input"
+              />
+            </div>
+
+            <div>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                <label style={{ fontSize: 13, fontWeight: 600, color: "var(--ws-text)" }}>
+                  Danh mục vật tư đề xuất *
+                </label>
+                <button
+                  type="button"
+                  onClick={handleAddLine}
+                  className="button secondary"
+                  style={{ padding: "4px 10px", fontSize: 12, height: "auto" }}
+                >
+                  + Thêm dòng vật tư
+                </button>
+              </div>
+
+              {loadingMaterials ? (
+                <p style={{ margin: 0, fontSize: 13, color: "var(--ws-muted)" }}>
+                  Đang tải danh mục vật tư...
+                </p>
+              ) : materialOptions.length === 0 ? (
+                <div className="info-banner" style={{ margin: 0 }}>
+                  Chưa có vật tư nào trong hệ thống. Vui lòng tạo vật tư ở danh mục vật tư trước.
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  {requestLines.map((line, idx) => (
+                    <div
+                      key={line.id}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 10,
+                        flexWrap: "wrap",
+                        padding: 10,
+                        background: "var(--ws-bg-surface-2)",
+                        borderRadius: 6,
+                        border: "1px solid var(--ws-border)",
+                      }}
+                    >
+                      <div style={{ flex: "2 1 200px" }}>
+                        <label
+                          htmlFor={`mat-sel-${line.id}`}
+                          style={{ display: "block", fontSize: 11, color: "var(--ws-muted)", marginBottom: 2 }}
+                        >
+                          Vật tư #{idx + 1}
+                        </label>
+                        <select
+                          id={`mat-sel-${line.id}`}
+                          value={line.materialId}
+                          onChange={(e) => handleLineChange(idx, "materialId", e.target.value)}
+                          className="select"
+                          style={{ width: "100%", height: 36 }}
+                          required
+                        >
+                          {materialOptions.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.sku} - {m.name} ({m.unit})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div style={{ flex: "1 1 100px" }}>
+                        <label
+                          htmlFor={`qty-inp-${line.id}`}
+                          style={{ display: "block", fontSize: 11, color: "var(--ws-muted)", marginBottom: 2 }}
+                        >
+                          Số lượng
+                        </label>
+                        <input
+                          id={`qty-inp-${line.id}`}
+                          type="number"
+                          min="1"
+                          step="1"
+                          required
+                          value={line.quantity}
+                          onChange={(e) => handleLineChange(idx, "quantity", e.target.value)}
+                          className="input"
+                          style={{ width: "100%", height: 36 }}
+                        />
+                      </div>
+
+                      {requestLines.length > 1 && (
+                        <div style={{ alignSelf: "flex-end" }}>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveLine(idx)}
+                            className="button secondary"
+                            title="Xóa dòng"
+                            style={{
+                              height: 36,
+                              padding: "0 10px",
+                              color: "var(--ws-danger)",
+                              borderColor: "var(--ws-border)",
+                            }}
+                          >
+                            Xóa
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+        {/* Resource: Materials */}
+        {resource === "materials" && (
           <>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
               <div>
-                <label htmlFor="cust-code" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
-                  Mã khách hàng *
+                <label htmlFor="mat-sku" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                  Mã SKU vật tư *
                 </label>
                 <input
-                  id="cust-code"
+                  id="mat-sku"
                   type="text"
-                  name="code"
+                  name="sku"
                   required
-                  value={formData.code || ""}
+                  value={formData.sku || ""}
                   onChange={handleChange}
-                  placeholder="Ví dụ: KH-001..."
+                  placeholder="Ví dụ: VT-STEEL-01..."
                   className="input"
                 />
               </div>
               <div>
-                <label htmlFor="cust-name" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
-                  Tên doanh nghiệp *
+                <label htmlFor="mat-name" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                  Tên vật tư *
                 </label>
                 <input
-                  id="cust-name"
+                  id="mat-name"
                   type="text"
                   name="name"
                   required
                   value={formData.name || ""}
                   onChange={handleChange}
-                  placeholder="Tên công ty/khách hàng..."
+                  placeholder="Ví dụ: Thép cuộn Ø8..."
+                  className="input"
+                />
+              </div>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+              <div>
+                <label htmlFor="mat-unit" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                  Đơn vị tính *
+                </label>
+                <input
+                  id="mat-unit"
+                  type="text"
+                  name="unit"
+                  required
+                  value={formData.unit || ""}
+                  onChange={handleChange}
+                  placeholder="Ví dụ: kg, cuộn, cây, mét..."
+                  className="input"
+                />
+              </div>
+              <div>
+                <label htmlFor="mat-note" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                  Ghi chú (tùy chọn)
+                </label>
+                <input
+                  id="mat-note"
+                  type="text"
+                  name="note"
+                  value={formData.note || ""}
+                  onChange={handleChange}
+                  placeholder="Ví dụ: Quy cách tiêu chuẩn ASTM..."
                   className="input"
                 />
               </div>
@@ -266,41 +660,75 @@ export default function FormComponent({
           </>
         )}
 
+        {/* Resource: Customers */}
+        {resource === "customers" && (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+            <div>
+              <label htmlFor="cust-code" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                Mã khách hàng *
+              </label>
+              <input
+                id="cust-code"
+                type="text"
+                name="code"
+                required
+                value={formData.code || ""}
+                onChange={handleChange}
+                placeholder="Ví dụ: KH-001..."
+                className="input"
+              />
+            </div>
+            <div>
+              <label htmlFor="cust-name" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                Tên doanh nghiệp *
+              </label>
+              <input
+                id="cust-name"
+                type="text"
+                name="name"
+                required
+                value={formData.name || ""}
+                onChange={handleChange}
+                placeholder="Tên công ty/khách hàng..."
+                className="input"
+              />
+            </div>
+          </div>
+        )}
+
         {/* Resource: Contacts */}
         {resource === "contacts" && (
-          <>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
-              <div>
-                <label htmlFor="ct-name" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
-                  Tên người liên hệ *
-                </label>
-                <input
-                  id="ct-name"
-                  type="text"
-                  name="name"
-                  required
-                  value={formData.name || ""}
-                  onChange={handleChange}
-                  placeholder="Họ và tên..."
-                  className="input"
-                />
-              </div>
-              <div>
-                <label htmlFor="ct-email" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
-                  Email
-                </label>
-                <input
-                  id="ct-email"
-                  type="email"
-                  name="email"
-                  value={formData.email || ""}
-                  onChange={handleChange}
-                  placeholder="email@example.com..."
-                  className="input"
-                />
-              </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+            <div>
+              <label htmlFor="ct-name" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                Tên người liên hệ *
+              </label>
+              <input
+                id="ct-name"
+                type="text"
+                name="name"
+                required
+                value={formData.name || ""}
+                onChange={handleChange}
+                placeholder="Họ và tên..."
+                className="input"
+              />
             </div>
-          </>
+            <div>
+              <label htmlFor="ct-email" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                Email
+              </label>
+              <input
+                id="ct-email"
+                type="email"
+                name="email"
+                value={formData.email || ""}
+                onChange={handleChange}
+                placeholder="email@example.com..."
+                className="input"
+              />
+            </div>
+          </div>
         )}
 
         {/* Resource: Opportunities */}
@@ -375,6 +803,7 @@ export default function FormComponent({
 
         {/* Fallback for other resources */}
         {resource !== "requests" &&
+          resource !== "materials" &&
           resource !== "customers" &&
           resource !== "contacts" &&
           resource !== "opportunities" && (

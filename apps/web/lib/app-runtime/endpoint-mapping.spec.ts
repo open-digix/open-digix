@@ -352,4 +352,267 @@ describe("Endpoint Mapping for CRM (B08 Contract)", () => {
       ).toThrow(/cursor/i);
     });
   });
+
+  describe("ERP Mapping (B07 Contract)", () => {
+    const materialId = "66666666-6666-4666-8666-666666666666";
+    const requestId = "77777777-7777-4777-8777-777777777777";
+    const receiptId = "88888888-8888-4888-8888-888888888888";
+
+    describe("Materials Mapping", () => {
+      it("maps materials list", () => {
+        const res = resolveEndpoint({
+          appId,
+          resource: "materials",
+          operation: "list",
+        });
+        expect(res.path).toBe(`/v1/apps/${appId}/materials`);
+        expect(res.method).toBe("GET");
+      });
+
+      it("maps material get", () => {
+        const res = resolveEndpoint({
+          appId,
+          resource: "materials",
+          operation: "get",
+          id: materialId,
+        });
+        expect(res.path).toBe(`/v1/apps/${appId}/materials/${materialId}`);
+        expect(res.method).toBe("GET");
+      });
+
+      it("maps material create with Idempotency-Key", () => {
+        const res = resolveEndpoint({
+          appId,
+          resource: "materials",
+          operation: "create",
+          actionName: "create",
+          payload: {
+            sku: "VT-01",
+            name: "Thép phi 10",
+            unit: "kg",
+            note: "Hàng tiêu chuẩn",
+          },
+          idempotencyKey: "idem-mat-1",
+        });
+        expect(res.path).toBe(`/v1/apps/${appId}/materials`);
+        expect(res.method).toBe("POST");
+        expect(res.headers).toEqual({ "Idempotency-Key": "idem-mat-1" });
+        expect(res.body).toEqual({
+          sku: "VT-01",
+          name: "Thép phi 10",
+          unit: "kg",
+          note: "Hàng tiêu chuẩn",
+        });
+      });
+
+      it("maps material update_note action", () => {
+        const res = resolveEndpoint({
+          appId,
+          resource: "materials",
+          operation: "action",
+          actionName: "update_note",
+          id: materialId,
+          payload: {
+            note: "Ghi chú mới",
+            expectedVersion: 2,
+          },
+          idempotencyKey: "idem-note-1",
+        });
+        expect(res.path).toBe(`/v1/apps/${appId}/materials/${materialId}/actions/update_note`);
+        expect(res.method).toBe("POST");
+        expect(res.body).toEqual({
+          note: "Ghi chú mới",
+          expectedVersion: 2,
+        });
+      });
+    });
+
+    describe("Purchase Requests Mapping", () => {
+      it("maps requests list with status query", () => {
+        const res = resolveEndpoint({
+          appId,
+          resource: "requests",
+          operation: "list",
+          query: { limit: 20, status: "submitted" },
+        });
+        expect(res.path).toBe(`/v1/apps/${appId}/purchase-requests?limit=20&status=submitted`);
+        expect(res.method).toBe("GET");
+      });
+
+      it("maps request detail (get)", () => {
+        const res = resolveEndpoint({
+          appId,
+          resource: "requests",
+          operation: "get",
+          id: requestId,
+        });
+        expect(res.path).toBe(`/v1/apps/${appId}/purchase-requests/${requestId}`);
+        expect(res.method).toBe("GET");
+      });
+
+      it("maps request history action", () => {
+        const res = resolveEndpoint({
+          appId,
+          resource: "requests",
+          operation: "action",
+          actionName: "history",
+          id: requestId,
+        });
+        expect(res.path).toBe(`/v1/apps/${appId}/purchase-requests/${requestId}/history`);
+        expect(res.method).toBe("GET");
+      });
+
+      it("maps request create with lines", () => {
+        const bRecId = "99999999-9999-4999-8999-999999999999";
+        const res = resolveEndpoint({
+          appId,
+          resource: "requests",
+          operation: "create",
+          actionName: "create",
+          payload: {
+            businessRecordId: bRecId,
+            lines: [{ materialId, quantity: 5 }],
+          },
+          idempotencyKey: "idem-req-create",
+        });
+        expect(res.path).toBe(`/v1/apps/${appId}/purchase-requests`);
+        expect(res.method).toBe("POST");
+        expect(res.headers).toEqual({ "Idempotency-Key": "idem-req-create" });
+        expect(res.body).toEqual({
+          businessRecordId: bRecId,
+          lines: [{ materialId, quantity: 5 }],
+        });
+      });
+
+      it("maps request submit action", () => {
+        const res = resolveEndpoint({
+          appId,
+          resource: "requests",
+          operation: "action",
+          actionName: "submit",
+          id: requestId,
+          expectedVersion: 1,
+        });
+        expect(res.path).toBe(`/v1/apps/${appId}/purchase-requests/${requestId}/actions/submit`);
+        expect(res.method).toBe("POST");
+        expect(res.body).toEqual({ expectedVersion: 1 });
+      });
+
+      it("maps request approve action", () => {
+        const res = resolveEndpoint({
+          appId,
+          resource: "requests",
+          operation: "action",
+          actionName: "approve",
+          id: requestId,
+          expectedVersion: 2,
+        });
+        expect(res.path).toBe(`/v1/apps/${appId}/purchase-requests/${requestId}/actions/approve`);
+        expect(res.method).toBe("POST");
+        expect(res.body).toEqual({ expectedVersion: 2 });
+      });
+
+      it("maps request reject action with mandatory reason", () => {
+        const res = resolveEndpoint({
+          appId,
+          resource: "requests",
+          operation: "action",
+          actionName: "reject",
+          id: requestId,
+          expectedVersion: 2,
+          reason: "Vượt ngân sách quý 4",
+        });
+        expect(res.path).toBe(`/v1/apps/${appId}/purchase-requests/${requestId}/actions/reject`);
+        expect(res.method).toBe("POST");
+        expect(res.body).toEqual({
+          expectedVersion: 2,
+          reason: "Vượt ngân sách quý 4",
+        });
+      });
+    });
+
+    describe("Workflow Tasks Mapping", () => {
+      it("maps workflow tasks list", () => {
+        const res = resolveEndpoint({
+          appId,
+          resource: "workflow_tasks",
+          operation: "list",
+        });
+        expect(res.path).toBe(`/v1/apps/${appId}/workflow-tasks`);
+        expect(res.method).toBe("GET");
+      });
+    });
+
+    describe("Receipts & Stock Mapping", () => {
+      it("maps receipt create (receive) with requestId and expectedVersion", () => {
+        const res = resolveEndpoint({
+          appId,
+          resource: "receipts",
+          operation: "create",
+          actionName: "create",
+          payload: {
+            requestId,
+            expectedVersion: 3,
+          },
+          idempotencyKey: "idem-rc-1",
+        });
+        expect(res.path).toBe(`/v1/apps/${appId}/receipts`);
+        expect(res.method).toBe("POST");
+        expect(res.headers).toEqual({ "Idempotency-Key": "idem-rc-1" });
+        expect(res.body).toEqual({
+          requestId,
+          expectedVersion: 3,
+        });
+      });
+
+      it("maps receipts list", () => {
+        const res = resolveEndpoint({
+          appId,
+          resource: "receipts",
+          operation: "list",
+        });
+        expect(res.path).toBe(`/v1/apps/${appId}/receipts`);
+        expect(res.method).toBe("GET");
+      });
+
+      it("maps receipt detail get", () => {
+        const res = resolveEndpoint({
+          appId,
+          resource: "receipts",
+          operation: "get",
+          id: receiptId,
+        });
+        expect(res.path).toBe(`/v1/apps/${appId}/receipts/${receiptId}`);
+        expect(res.method).toBe("GET");
+      });
+
+      it("maps stock list with materialId filter", () => {
+        const res = resolveEndpoint({
+          appId,
+          resource: "stock",
+          operation: "list",
+          query: { limit: 15, materialId },
+        });
+        expect(res.path).toBe(`/v1/apps/${appId}/stock?limit=15&materialId=${materialId}`);
+        expect(res.method).toBe("GET");
+      });
+    });
+
+    describe("Feature ID Inference for ERP", () => {
+      it("infers erp.materials", () => {
+        expect(inferFeatureId("materials")).toBe("erp.materials");
+      });
+
+      it("infers erp.purchase_requests for requests and tasks", () => {
+        expect(inferFeatureId("requests")).toBe("erp.purchase_requests");
+        expect(inferFeatureId("workflow_tasks")).toBe("erp.purchase_requests");
+        expect(inferFeatureId("workflow-tasks")).toBe("erp.purchase_requests");
+      });
+
+      it("infers erp.inventory for receipts and stock", () => {
+        expect(inferFeatureId("receipts")).toBe("erp.inventory");
+        expect(inferFeatureId("stock")).toBe("erp.inventory");
+      });
+    });
+  });
 });

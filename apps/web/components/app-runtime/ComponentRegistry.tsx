@@ -30,6 +30,8 @@ export interface ComponentRendererProps {
   onActionCompleted?: () => void;
   appId?: string;
   pageId?: string;
+  currentMembershipId?: string;
+  userRoles?: string[];
 }
 
 export type ComponentRenderer = React.ComponentType<ComponentRendererProps>;
@@ -106,21 +108,53 @@ export function RenderDynamicComponent({
   onActionCompleted,
   appId,
   pageId,
+  currentMembershipId,
+  userRoles,
 }: ComponentRendererProps) {
   const { type, componentVersion } = component;
 
   if (componentVersion === 1) {
     switch (type) {
       case "form":
-        return <FormComponent component={component} dataSource={dataSource} onActionCompleted={onActionCompleted} appId={appId} pageId={pageId} />;
+        return (
+          <FormComponent
+            component={component}
+            dataSource={dataSource}
+            onActionCompleted={onActionCompleted}
+            appId={appId}
+            pageId={pageId}
+            currentMembershipId={currentMembershipId}
+            userRoles={userRoles}
+          />
+        );
       case "table":
-        return <TableComponent component={component} dataSource={dataSource} onActionCompleted={onActionCompleted} appId={appId} pageId={pageId} />;
+        return (
+          <TableComponent
+            component={component}
+            dataSource={dataSource}
+            onActionCompleted={onActionCompleted}
+            appId={appId}
+            pageId={pageId}
+            currentMembershipId={currentMembershipId}
+            userRoles={userRoles}
+          />
+        );
       case "detail":
         return <DetailComponent component={component} dataSource={dataSource} onActionCompleted={onActionCompleted} />;
       case "metric":
         return <MetricComponent component={component} dataSource={dataSource} onActionCompleted={onActionCompleted} />;
       case "action":
-        return <ActionComponent component={component} dataSource={dataSource} onActionCompleted={onActionCompleted} appId={appId} pageId={pageId} />;
+        return (
+          <ActionComponent
+            component={component}
+            dataSource={dataSource}
+            onActionCompleted={onActionCompleted}
+            appId={appId}
+            pageId={pageId}
+            currentMembershipId={currentMembershipId}
+            userRoles={userRoles}
+          />
+        );
     }
   }
 

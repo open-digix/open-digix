@@ -26,6 +26,8 @@ export interface ActionComponentProps {
   onActionCompleted?: () => void;
   appId?: string;
   pageId?: string;
+  currentMembershipId?: string;
+  userRoles?: string[];
 }
 
 export default function ActionComponent({

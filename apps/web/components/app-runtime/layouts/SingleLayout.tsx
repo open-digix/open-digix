@@ -26,6 +26,8 @@ export interface SingleLayoutProps {
   onActionCompleted?: () => void;
   appId?: string;
   pageId?: string;
+  currentMembershipId?: string;
+  userRoles?: string[];
 }
 
 export default function SingleLayout({
@@ -34,6 +36,8 @@ export default function SingleLayout({
   onActionCompleted,
   appId,
   pageId,
+  currentMembershipId,
+  userRoles,
 }: SingleLayoutProps) {
   // Bố cục single: chỉ có vùng main
   const mainComponents = components.filter(
@@ -64,6 +68,8 @@ export default function SingleLayout({
           onActionCompleted={onActionCompleted}
           appId={appId}
           pageId={pageId}
+          currentMembershipId={currentMembershipId}
+          userRoles={userRoles}
         />
       ))}
     </div>

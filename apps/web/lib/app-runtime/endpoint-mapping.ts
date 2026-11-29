@@ -41,11 +41,14 @@ export interface EndpointResolveParams {
   query?: {
     limit?: number;
     cursor?: string | null;
+    status?: string;
+    materialId?: string;
   };
   payload?: Record<string, unknown>;
   idempotencyKey?: string;
   expectedStage?: string;
   expectedVersion?: number;
+  reason?: string;
 }
 
 export interface ResolvedEndpoint {
@@ -296,6 +299,459 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
       };
     },
   },
+
+  // 11. ERP Materials - List
+  {
+    featureId: "erp.materials",
+    resource: "materials",
+    operation: "list",
+    build: ({ appId, query }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const q = new URLSearchParams();
+      if (query?.limit !== undefined) q.set("limit", String(query.limit));
+      if (query?.cursor) {
+        if (typeof query.cursor === "string" && query.cursor.length <= 512) {
+          q.set("cursor", query.cursor);
+        } else {
+          throw new Error("Con trỏ phân trang (cursor) không hợp lệ.");
+        }
+      }
+      const qs = q.toString();
+      return {
+        path: `/v1/apps/${cleanAppId}/materials${qs ? `?${qs}` : ""}`,
+        method: "GET",
+      };
+    },
+  },
+  // 12. ERP Materials - Detail (Get)
+  {
+    featureId: "erp.materials",
+    resource: "materials",
+    operation: "get",
+    build: ({ appId, id }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const cleanId = validateAndEncodePathId(id, "vật tư (materialId)");
+      return {
+        path: `/v1/apps/${cleanAppId}/materials/${cleanId}`,
+        method: "GET",
+      };
+    },
+  },
+  // 13. ERP Materials - Create
+  {
+    featureId: "erp.materials",
+    resource: "materials",
+    operation: "create",
+    actionName: "create",
+    build: ({ appId, payload, idempotencyKey }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const raw = payload || {};
+      const sku = String(raw.sku || raw.code || "").trim();
+      const name = String(raw.name || "").trim();
+      const unit = String(raw.unit || "").trim();
+      const noteRaw = raw.note !== undefined && raw.note !== null ? String(raw.note).trim() : undefined;
+
+      const body: Record<string, unknown> = { sku, name, unit };
+      if (noteRaw) {
+        body.note = noteRaw;
+      }
+
+      const headers: Record<string, string> = {};
+      if (idempotencyKey) {
+        headers["Idempotency-Key"] = idempotencyKey;
+      }
+
+      return {
+        path: `/v1/apps/${cleanAppId}/materials`,
+        method: "POST",
+        headers,
+        body,
+      };
+    },
+  },
+  // 14. ERP Materials - Action Update Note
+  {
+    featureId: "erp.materials",
+    resource: "materials",
+    operation: "action",
+    actionName: "update_note",
+    build: ({ appId, id, payload, idempotencyKey, expectedVersion }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const cleanId = validateAndEncodePathId(id, "vật tư (materialId)");
+      const raw = payload || {};
+      const note = String(raw.note !== undefined ? raw.note : "").trim();
+      const version = Number(expectedVersion ?? raw.expectedVersion ?? raw.lock_version ?? raw.lockVersion);
+
+      const body = {
+        note,
+        expectedVersion: version,
+      };
+
+      const headers: Record<string, string> = {};
+      if (idempotencyKey) {
+        headers["Idempotency-Key"] = idempotencyKey;
+      }
+
+      return {
+        path: `/v1/apps/${cleanAppId}/materials/${cleanId}/actions/update_note`,
+        method: "POST",
+        headers,
+        body,
+      };
+    },
+  },
+
+  // 15. ERP Purchase Requests - List
+  {
+    featureId: "erp.purchase_requests",
+    resource: "requests",
+    operation: "list",
+    build: ({ appId, query }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const q = new URLSearchParams();
+      if (query?.limit !== undefined) q.set("limit", String(query.limit));
+      if (query?.status) q.set("status", String(query.status));
+      if (query?.cursor) {
+        if (typeof query.cursor === "string" && query.cursor.length <= 512) {
+          q.set("cursor", query.cursor);
+        } else {
+          throw new Error("Con trỏ phân trang (cursor) không hợp lệ.");
+        }
+      }
+      const qs = q.toString();
+      return {
+        path: `/v1/apps/${cleanAppId}/purchase-requests${qs ? `?${qs}` : ""}`,
+        method: "GET",
+      };
+    },
+  },
+  // 16. ERP Purchase Requests - Detail (Get)
+  {
+    featureId: "erp.purchase_requests",
+    resource: "requests",
+    operation: "get",
+    build: ({ appId, id }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const cleanId = validateAndEncodePathId(id, "yêu cầu mua (purchaseRequestId)");
+      return {
+        path: `/v1/apps/${cleanAppId}/purchase-requests/${cleanId}`,
+        method: "GET",
+      };
+    },
+  },
+  // 17. ERP Purchase Requests - History
+  {
+    featureId: "erp.purchase_requests",
+    resource: "requests",
+    operation: "action",
+    actionName: "history",
+    build: ({ appId, id }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const cleanId = validateAndEncodePathId(id, "yêu cầu mua (purchaseRequestId)");
+      return {
+        path: `/v1/apps/${cleanAppId}/purchase-requests/${cleanId}/history`,
+        method: "GET",
+      };
+    },
+  },
+  // 18. ERP Purchase Requests - Create
+  {
+    featureId: "erp.purchase_requests",
+    resource: "requests",
+    operation: "create",
+    actionName: "create",
+    build: ({ appId, payload, idempotencyKey }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const raw = payload || {};
+      const businessRecordId = validateAndEncodePathId(
+        raw.businessRecordId,
+        "mã giao dịch (businessRecordId)"
+      );
+
+      const rawLines = Array.isArray(raw.lines) ? raw.lines : [];
+      const lines = rawLines.map((line: Record<string, unknown>) => ({
+        materialId: validateAndEncodePathId(line.materialId, "vật tư (materialId)"),
+        quantity: Math.max(1, Math.floor(Number(line.quantity) || 1)),
+      }));
+
+      const body = {
+        businessRecordId,
+        lines,
+      };
+
+      const headers: Record<string, string> = {};
+      if (idempotencyKey) {
+        headers["Idempotency-Key"] = idempotencyKey;
+      }
+
+      return {
+        path: `/v1/apps/${cleanAppId}/purchase-requests`,
+        method: "POST",
+        headers,
+        body,
+      };
+    },
+  },
+  // 19. ERP Purchase Requests - Action Submit
+  {
+    featureId: "erp.purchase_requests",
+    resource: "requests",
+    operation: "action",
+    actionName: "submit",
+    build: ({ appId, id, payload, idempotencyKey, expectedVersion }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const cleanId = validateAndEncodePathId(id, "yêu cầu mua (purchaseRequestId)");
+      const raw = payload || {};
+      const version = Number(expectedVersion ?? raw.expectedVersion ?? raw.lock_version ?? raw.lockVersion);
+
+      const body = {
+        expectedVersion: version,
+      };
+
+      const headers: Record<string, string> = {};
+      if (idempotencyKey) {
+        headers["Idempotency-Key"] = idempotencyKey;
+      }
+
+      return {
+        path: `/v1/apps/${cleanAppId}/purchase-requests/${cleanId}/actions/submit`,
+        method: "POST",
+        headers,
+        body,
+      };
+    },
+  },
+  // 20. ERP Purchase Requests - Action Approve
+  {
+    featureId: "erp.purchase_requests",
+    resource: "requests",
+    operation: "action",
+    actionName: "approve",
+    build: ({ appId, id, payload, idempotencyKey, expectedVersion }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const cleanId = validateAndEncodePathId(id, "yêu cầu mua (purchaseRequestId)");
+      const raw = payload || {};
+      const version = Number(expectedVersion ?? raw.expectedVersion ?? raw.lock_version ?? raw.lockVersion);
+
+      const body = {
+        expectedVersion: version,
+      };
+
+      const headers: Record<string, string> = {};
+      if (idempotencyKey) {
+        headers["Idempotency-Key"] = idempotencyKey;
+      }
+
+      return {
+        path: `/v1/apps/${cleanAppId}/purchase-requests/${cleanId}/actions/approve`,
+        method: "POST",
+        headers,
+        body,
+      };
+    },
+  },
+  // 21. ERP Purchase Requests - Action Reject
+  {
+    featureId: "erp.purchase_requests",
+    resource: "requests",
+    operation: "action",
+    actionName: "reject",
+    build: ({ appId, id, payload, idempotencyKey, expectedVersion, reason }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const cleanId = validateAndEncodePathId(id, "yêu cầu mua (purchaseRequestId)");
+      const raw = payload || {};
+      const version = Number(expectedVersion ?? raw.expectedVersion ?? raw.lock_version ?? raw.lockVersion);
+      const rejectReason = String(reason || raw.reason || "").trim();
+
+      const body = {
+        expectedVersion: version,
+        reason: rejectReason,
+      };
+
+      const headers: Record<string, string> = {};
+      if (idempotencyKey) {
+        headers["Idempotency-Key"] = idempotencyKey;
+      }
+
+      return {
+        path: `/v1/apps/${cleanAppId}/purchase-requests/${cleanId}/actions/reject`,
+        method: "POST",
+        headers,
+        body,
+      };
+    },
+  },
+
+  // 22. ERP Workflow Tasks - List
+  {
+    featureId: "erp.purchase_requests",
+    resource: "workflow_tasks",
+    operation: "list",
+    build: ({ appId }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      return {
+        path: `/v1/apps/${cleanAppId}/workflow-tasks`,
+        method: "GET",
+      };
+    },
+  },
+  {
+    featureId: "erp.purchase_requests",
+    resource: "workflow-tasks",
+    operation: "list",
+    build: ({ appId }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      return {
+        path: `/v1/apps/${cleanAppId}/workflow-tasks`,
+        method: "GET",
+      };
+    },
+  },
+  {
+    featureId: "erp.purchase_requests",
+    resource: "tasks",
+    operation: "list",
+    build: ({ appId }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      return {
+        path: `/v1/apps/${cleanAppId}/workflow-tasks`,
+        method: "GET",
+      };
+    },
+  },
+
+  // 23. ERP Inventory Receipts - Create & Receive
+  {
+    featureId: "erp.inventory",
+    resource: "receipts",
+    operation: "create",
+    actionName: "create",
+    build: ({ appId, payload, idempotencyKey, expectedVersion }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const raw = payload || {};
+      const requestId = validateAndEncodePathId(
+        raw.requestId || raw.purchaseRequestId || raw.id,
+        "yêu cầu mua (requestId)"
+      );
+      const version = Number(expectedVersion ?? raw.expectedVersion ?? raw.lock_version ?? raw.lockVersion);
+
+      const body = {
+        requestId,
+        expectedVersion: version,
+      };
+
+      const headers: Record<string, string> = {};
+      if (idempotencyKey) {
+        headers["Idempotency-Key"] = idempotencyKey;
+      }
+
+      return {
+        path: `/v1/apps/${cleanAppId}/receipts`,
+        method: "POST",
+        headers,
+        body,
+      };
+    },
+  },
+  {
+    featureId: "erp.inventory",
+    resource: "receipts",
+    operation: "action",
+    actionName: "receive",
+    build: ({ appId, payload, idempotencyKey, expectedVersion }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const raw = payload || {};
+      const requestId = validateAndEncodePathId(
+        raw.requestId || raw.purchaseRequestId || raw.id,
+        "yêu cầu mua (requestId)"
+      );
+      const version = Number(expectedVersion ?? raw.expectedVersion ?? raw.lock_version ?? raw.lockVersion);
+
+      const body = {
+        requestId,
+        expectedVersion: version,
+      };
+
+      const headers: Record<string, string> = {};
+      if (idempotencyKey) {
+        headers["Idempotency-Key"] = idempotencyKey;
+      }
+
+      return {
+        path: `/v1/apps/${cleanAppId}/receipts`,
+        method: "POST",
+        headers,
+        body,
+      };
+    },
+  },
+  // 24. ERP Inventory Receipts - List
+  {
+    featureId: "erp.inventory",
+    resource: "receipts",
+    operation: "list",
+    build: ({ appId, query }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const q = new URLSearchParams();
+      if (query?.limit !== undefined) q.set("limit", String(query.limit));
+      if (query?.cursor) {
+        if (typeof query.cursor === "string" && query.cursor.length <= 512) {
+          q.set("cursor", query.cursor);
+        } else {
+          throw new Error("Con trỏ phân trang (cursor) không hợp lệ.");
+        }
+      }
+      const qs = q.toString();
+      return {
+        path: `/v1/apps/${cleanAppId}/receipts${qs ? `?${qs}` : ""}`,
+        method: "GET",
+      };
+    },
+  },
+  // 25. ERP Inventory Receipts - Detail (Get)
+  {
+    featureId: "erp.inventory",
+    resource: "receipts",
+    operation: "get",
+    build: ({ appId, id }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const cleanId = validateAndEncodePathId(id, "phiếu nhập (receiptId)");
+      return {
+        path: `/v1/apps/${cleanAppId}/receipts/${cleanId}`,
+        method: "GET",
+      };
+    },
+  },
+
+  // 26. ERP Inventory Stock - List
+  {
+    featureId: "erp.inventory",
+    resource: "stock",
+    operation: "list",
+    build: ({ appId, query }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
+      const q = new URLSearchParams();
+      if (query?.limit !== undefined) q.set("limit", String(query.limit));
+      if (query?.materialId) {
+        q.set(
+          "materialId",
+          validateAndEncodePathId(query.materialId, "vật tư (materialId)")
+        );
+      }
+      if (query?.cursor) {
+        if (typeof query.cursor === "string" && query.cursor.length <= 512) {
+          q.set("cursor", query.cursor);
+        } else {
+          throw new Error("Con trỏ phân trang (cursor) không hợp lệ.");
+        }
+      }
+      const qs = q.toString();
+      return {
+        path: `/v1/apps/${cleanAppId}/stock${qs ? `?${qs}` : ""}`,
+        method: "GET",
+      };
+    },
+  },
 ];
 
 /**
@@ -311,7 +767,12 @@ export function inferFeatureId(resource: string): string {
   if (resource === "materials") {
     return "erp.materials";
   }
-  if (resource === "requests") {
+  if (
+    resource === "requests" ||
+    resource === "workflow_tasks" ||
+    resource === "workflow-tasks" ||
+    resource === "tasks"
+  ) {
     return "erp.purchase_requests";
   }
   if (resource === "receipts" || resource === "stock") {
