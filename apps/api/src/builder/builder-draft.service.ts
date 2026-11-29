@@ -81,6 +81,22 @@ export interface PreviewDraftResult {
   };
 }
 
+export interface PublishDraftCommand {
+  readonly tenantId: string;
+  readonly applicationId: string;
+  readonly version: number;
+  readonly expectedChecksum: string;
+  readonly lockVersion: number;
+}
+
+export interface PublishValidationResult {
+  readonly appId: string;
+  readonly version: number;
+  readonly lockVersion: number;
+  readonly snapshotChecksum: string;
+  readonly definition: AppV2Definition;
+}
+
 @Injectable()
 export class BuilderDraftService {
   constructor(
@@ -462,15 +478,103 @@ export class BuilderDraftService {
       },
     };
   }
+
+  /**
+   * Validates the immutable snapshot that a future publish transaction will
+   * use. This checkpoint deliberately does not change application_versions,
+   * create an audit event, or deploy a workflow.
+   */
+  async validatePublishDraft(
+    command: PublishDraftCommand,
+  ): Promise<PublishValidationResult> {
+    const draft = await this.getDraft(
+      command.tenantId,
+      command.applicationId,
+      command.version,
+    );
+
+    if (draft.versionStatus === 'published') {
+      throw new ConflictException({
+        error: {
+          code: 'PUBLISHED_VERSION_IMMUTABLE',
+          message: 'A published application version cannot be published again.',
+        },
+      });
+    }
+
+    if (draft.versionStatus !== 'draft') {
+      throw new BadRequestException({
+        error: {
+          code: 'CANNOT_PUBLISH_NON_DRAFT',
+          message: 'Only a draft application version can be published.',
+        },
+      });
+    }
+
+    if (draft.lockVersion !== command.lockVersion) {
+      throw new ConflictException({
+        error: {
+          code: 'VERSION_CONFLICT',
+          message: 'The draft has changed. Reload it before publishing.',
+        },
+      });
+    }
+
+    if (draft.snapshotChecksum !== command.expectedChecksum) {
+      throw new ConflictException({
+        error: {
+          code: 'CHECKSUM_CONFLICT',
+          message: 'The draft checksum does not match the requested snapshot.',
+        },
+      });
+    }
+
+    const definition = draft.definition as unknown as AppV2Definition;
+    const validation = this.appV2Validator.validate(definition, {
+      target: 'published',
+      catalog: this.catalog.getFeatures(),
+      scope: {
+        tenantId: command.tenantId,
+        appId: command.applicationId,
+        version: command.version,
+      },
+      pinnedCatalogVersion: draft.pinnedCatalogVersion ?? '',
+      inUseFeatureIds: [],
+      workflowTriggers: [],
+      systemPermissions: [],
+      componentVersions: Object.fromEntries(
+        ['form', 'table', 'detail', 'metric', 'action'].map((component) => [
+          component,
+          [1],
+        ]),
+      ),
+    });
+
+    if (!validation.valid) {
+      throw new UnprocessableEntityException({
+        error: {
+          code: 'PUBLISH_VALIDATION_FAILED',
+          message: 'Draft cannot be published until validation succeeds.',
+          issues: validation.issues,
+        },
+      });
+    }
+
+    return {
+      appId: command.applicationId,
+      version: command.version,
+      lockVersion: draft.lockVersion,
+      snapshotChecksum: draft.snapshotChecksum,
+      definition,
+    };
+  }
 }
 
 function isVisibleToRole(
   visibleToRoles: readonly string[] | undefined,
   roleId: string,
 ): boolean {
-  return !visibleToRoles || 
-  
-  .includes(roleId);
+  return !visibleToRoles || visibleToRoles.includes(roleId);
 }
 
 function hasComponentPermission(

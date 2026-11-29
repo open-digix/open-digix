@@ -334,6 +334,182 @@ describe('BuilderDraftService', () => {
     });
   });
 
+  describe('validatePublishDraft', () => {
+    const publishDefinition = {
+      schemaVersion: '2.5',
+      tenantId,
+      appId: applicationId,
+      version: 1,
+      name: 'Materials',
+      features: [{ id: 'erp.materials', version: 1 }],
+      roles: [
+        {
+          id: 'buyer',
+          permissions: ['erp.materials.materials.read'],
+        },
+      ],
+      pages: [
+        {
+          id: 'materials',
+          path: 'materials',
+          layout: 'single' as const,
+          components: [
+            {
+              id: 'materials-table',
+              type: 'table',
+              featureId: 'erp.materials',
+              resource: 'materials',
+              zone: 'main' as const,
+            },
+          ],
+        },
+      ],
+    };
+
+    beforeEach(() => {
+      repository.findDraftDetails.mockResolvedValue({
+        applicationId,
+        appKey: 'materials',
+        appName: 'Materials',
+        appStatus: 'draft',
+        versionId,
+        version: 1,
+        versionStatus: 'draft',
+        lockVersion: 3,
+        revisionId: '66666666-6666-4666-8666-666666666666',
+        revisionNo: 2,
+        snapshotChecksum: 'a'.repeat(64),
+        definition: publishDefinition,
+        sourceMappings: [],
+        openIssues: [],
+        createdAt,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: '2026-11-demo-1',
+      });
+      catalog.getFeatures.mockReturnValue({
+        catalogVersion: '2026-11-demo-1',
+        features: [],
+      });
+    });
+
+    it('validates a matching draft snapshot with the published target', async () => {
+      const result = await service.validatePublishDraft({
+        tenantId,
+        applicationId,
+        version: 1,
+        expectedChecksum: 'a'.repeat(64),
+        lockVersion: 3,
+      });
+
+      expect(result).toEqual({
+        appId: applicationId,
+        version: 1,
+        lockVersion: 3,
+        snapshotChecksum: 'a'.repeat(64),
+        definition: publishDefinition,
+      });
+      expect(appV2Validator.validate).toHaveBeenCalledWith(
+        publishDefinition,
+        expect.objectContaining({
+          target: 'published',
+          scope: { tenantId, appId: applicationId, version: 1 },
+          pinnedCatalogVersion: '2026-11-demo-1',
+        }),
+      );
+      expect(repository.updateDraftRevision).not.toHaveBeenCalled();
+    });
+
+    it('rejects a stale lock version before validation', async () => {
+      await expect(
+        service.validatePublishDraft({
+          tenantId,
+          applicationId,
+          version: 1,
+          expectedChecksum: 'a'.repeat(64),
+          lockVersion: 2,
+        }),
+      ).rejects.toMatchObject({
+        response: { error: { code: 'VERSION_CONFLICT' } },
+      });
+      expect(appV2Validator.validate).not.toHaveBeenCalled();
+    });
+
+    it('rejects a stale checksum before validation', async () => {
+      await expect(
+        service.validatePublishDraft({
+          tenantId,
+          applicationId,
+          version: 1,
+          expectedChecksum: 'b'.repeat(64),
+          lockVersion: 3,
+        }),
+      ).rejects.toMatchObject({
+        response: { error: { code: 'CHECKSUM_CONFLICT' } },
+      });
+      expect(appV2Validator.validate).not.toHaveBeenCalled();
+    });
+
+    it('returns semantic publish issues without changing the draft', async () => {
+      appV2Validator.validate.mockReturnValueOnce({
+        valid: false,
+        issues: [
+          {
+            code: 'UNKNOWN_PERMISSION',
+            path: '/roles/0/permissions/0',
+            message: 'Permission is not available.',
+          },
+        ],
+      });
+
+      await expect(
+        service.validatePublishDraft({
+          tenantId,
+          applicationId,
+          version: 1,
+          expectedChecksum: 'a'.repeat(64),
+          lockVersion: 3,
+        }),
+      ).rejects.toMatchObject({
+        response: { error: { code: 'PUBLISH_VALIDATION_FAILED' } },
+      });
+      expect(repository.updateDraftRevision).not.toHaveBeenCalled();
+    });
+
+    it('does not republish an already published version', async () => {
+      repository.findDraftDetails.mockResolvedValueOnce({
+        applicationId,
+        appKey: 'materials',
+        appName: 'Materials',
+        appStatus: 'draft',
+        versionId,
+        version: 1,
+        versionStatus: 'published',
+        lockVersion: 3,
+        revisionId: '66666666-6666-4666-8666-666666666666',
+        revisionNo: 2,
+        snapshotChecksum: 'a'.repeat(64),
+        definition: publishDefinition,
+        sourceMappings: [],
+        openIssues: [],
+        createdAt,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: '2026-11-demo-1',
+      });
+
+      await expect(
+        service.validatePublishDraft({
+          tenantId,
+          applicationId,
+          version: 1,
+          expectedChecksum: 'a'.repeat(64),
+          lockVersion: 3,
+        }),
+      ).rejects.toMatchObject({
+        response: { error: { code: 'PUBLISHED_VERSION_IMMUTABLE' } },
+      });
+    });
+  });
+
   describe('normalizeDraft', () => {
     it('normalizes draft and persists draft revision successfully', async () => {
       const res = await service.normalizeDraft({
