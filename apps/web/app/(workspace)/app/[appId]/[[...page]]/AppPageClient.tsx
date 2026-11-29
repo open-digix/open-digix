@@ -19,20 +19,30 @@
 import { useMemo } from "react";
 import type { PublishedAppV25 } from "@/lib/app-runtime/types";
 import { MockDataSource } from "@/lib/app-runtime/data-source";
+import { ApiDataSource } from "@/lib/app-runtime/api-data-source";
 import AppRenderer from "@/components/app-runtime/AppRenderer";
 
 interface AppPageClientProps {
   app: PublishedAppV25;
   activePageId?: string;
+  recordId?: string;
   roleId?: string;
+  isApiMode?: boolean;
 }
 
 export default function AppPageClient({
   app,
   activePageId,
+  recordId,
   roleId,
+  isApiMode,
 }: AppPageClientProps) {
-  const dataSource = useMemo(() => new MockDataSource(), []);
+  const dataSource = useMemo(() => {
+    if (isApiMode) {
+      return new ApiDataSource(app.appId);
+    }
+    return new MockDataSource();
+  }, [isApiMode, app.appId]);
 
   return (
     <div className="app-runtime-container" data-testid="app-runtime-container">
@@ -40,6 +50,7 @@ export default function AppPageClient({
         app={app}
         dataSource={dataSource}
         activePageId={activePageId}
+        recordId={recordId}
         roleId={roleId}
       />
     </div>

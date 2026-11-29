@@ -18,6 +18,24 @@
 
 Mọi thay đổi đáng chú ý của dự án sẽ được ghi nhận tại đây.
 
+## [Chưa phát hành] - 29/11/2026
+
+### Trang ứng dụng CRM nối API thật B08 (F04 - PR 1, #108)
+- **Lớp nối dữ liệu tương thích ngược (`DataSource`, `ApiDataSource`, `MockDataSource`):**
+  - Mở rộng giao diện `DataSource` hỗ trợ `expectedVersion`, `idempotencyKey`, `parentId` và truy xuất lịch sử chuyển giai đoạn.
+  - Xây dựng `ApiDataSource` kết nối NestJS backend qua Server Actions (`runtimeListAction`, `runtimeGetAction`, `runtimeSubmitAction`, `runtimeRunAction`), giữ access token an toàn ở phía server, không đưa token ra trình duyệt.
+  - Bảng ánh xạ dùng chung cho CRM và ERP (`endpoint-mapping.ts`), tự động chuyển đổi featureId, resource, operation thành endpoint B08 chuẩn xác (`/v1/apps/:appId/customers`, `/v1/apps/:appId/customers/:id/contacts`, `/v1/apps/:appId/opportunities`, `/v1/apps/:appId/opportunities/:id/actions/advance`).
+  - Hỗ trợ `APP_CONFIG_API_MODE` ("mock" hoặc "api") và `RUNTIME_CRM_APP_ID`. Màn hình thông báo "Chưa cấu hình ứng dụng thử" thân thiện khi chưa có ID app thật.
+- **Thao tác nghiệp vụ CRM & Trạng thái màn hình:**
+  - Khách hàng: danh sách phân trang `nextCursor`, tạo mới với `Idempotency-Key`, xem chi tiết kèm danh sách người liên hệ và biểu mẫu thêm người liên hệ.
+  - Cơ hội bán hàng: danh sách, tạo mới có chọn khách hàng từ danh mục, xem chi tiết kèm lịch sử chuyển giai đoạn theo từng phiên bản lock.
+  - Hành động "Chuyển giai đoạn": chuyển tuần tự `new -> qualified -> proposal -> won` (nhãn tiếng Việt: Mới -> Đã xác định -> Đề xuất -> Thắng). Khóa nút khi đạt `won`. Xử lý xung đột 409 (`VERSION_CONFLICT`) với banner và nút tải lại dữ liệu mới nhất.
+  - Trang chi tiết bản ghi tại `/app/<appId>/<trang>/<mã>` hỗ trợ F5 và hiển thị trạng thái 404 nếu không tìm thấy.
+  - Chuyển đổi bảng sang dạng thẻ (`mobile-card-list`) trên màn hình hẹp (< 640px) với mã không xuống dòng.
+- **Dọn dẹp mã nguồn demo:**
+  - Chuyển hướng các trang cũ `/records/[id]` và `/tasks/[id]` về `/apps`.
+  - Loại bỏ `SAMPLE_RECORDS`, `SAMPLE_TASKS` và các interface không còn dùng trong `lib/mock/catalogs.ts`.
+
 ## [Chưa phát hành] - 26/11/2026
 
 ### Giao diện Sáng/Tối/Hệ thống, kính mờ và chuyển động (WEB-UI04 PR 2, #84)

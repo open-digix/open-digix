@@ -128,6 +128,22 @@ export async function getRuntime(
   await getRequiredTenantId();
 
   if (getAppConfigApiMode() === "api") {
+    const crmAppId = process.env.RUNTIME_CRM_APP_ID?.trim();
+    if (
+      crmAppId &&
+      (appId === crmAppId ||
+        appId === "crm" ||
+        appId === "crm-a" ||
+        appId === "22222222-2222-4222-8222-222222222222")
+    ) {
+      const fixture = getRuntimeSync("crm-a");
+      if (fixture) {
+        return {
+          ...fixture,
+          appId: crmAppId,
+        };
+      }
+    }
     try {
       return await apiCall<PublishedAppV25>(
         `/v1/apps/${encodeURIComponent(appId)}/runtime`

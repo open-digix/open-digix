@@ -14,7 +14,14 @@
  * limitations under the License.
  */
 
-import type { DataSource, DataSourceQuery, DataSourceListResult } from "./types";
+import type {
+  DataSource,
+  DataSourceQuery,
+  DataSourceListResult,
+  DataSourceSubmitOptions,
+  DataSourceActionOptions,
+  DataSourceOperationResult,
+} from "./types";
 
 interface SyntheticRecord {
   id: string;
@@ -28,7 +35,7 @@ export function encodeCursor(offset: number): string {
   return Buffer.from(`offset:${offset}`).toString("base64");
 }
 
-export function decodeCursor(cursor?: string): number {
+export function decodeCursor(cursor?: string | null): number {
   if (!cursor) return 0;
   try {
     const raw = typeof atob === "function" ? atob(cursor) : Buffer.from(cursor, "base64").toString("utf-8");
@@ -116,7 +123,12 @@ export class MockDataSource implements DataSource {
     };
   }
 
-  public async get(resource: string, id: string): Promise<Record<string, unknown> | null> {
+  public async get(
+    resource: string,
+    id: string,
+    options?: { parentId?: string; featureId?: string }
+  ): Promise<Record<string, unknown> | null> {
+    void options;
     const list = this.data[resource] || [];
     const item = list.find((it) => it.id === id);
     return item ? { ...item } : null;
@@ -125,8 +137,10 @@ export class MockDataSource implements DataSource {
   public async submit(
     resource: string,
     action: string,
-    payload: Record<string, unknown>
-  ): Promise<{ success: boolean; id?: string; message?: string }> {
+    payload: Record<string, unknown>,
+    options?: DataSourceSubmitOptions
+  ): Promise<DataSourceOperationResult> {
+    void options;
     if (!this.data[resource]) {
       this.data[resource] = [];
     }
@@ -157,14 +171,17 @@ export class MockDataSource implements DataSource {
       success: true,
       id,
       message: `Đã tạo ${viResource} mới thành công (${id}).`,
+      data: newRecord,
     };
   }
 
   public async runAction(
     resource: string,
     action: string,
-    payload?: Record<string, unknown>
-  ): Promise<{ success: boolean; message?: string }> {
+    payload?: Record<string, unknown>,
+    options?: DataSourceActionOptions
+  ): Promise<DataSourceOperationResult> {
+    void options;
     const list = this.data[resource] || [];
     const targetId = payload?.id as string | undefined;
 

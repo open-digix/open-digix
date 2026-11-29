@@ -72,6 +72,12 @@ Dừng bằng `docker compose down`. Volume giữ dữ liệu khi dừng; tránh
 
 - `REGISTRATION_API_MODE`: Chế độ kết nối API khi đăng ký doanh nghiệp. Mặc định là `api` (gọi trực tiếp `POST /v1/public/tenant-registrations` qua `API_INTERNAL_URL`). Đặt `mock` khi cần chạy giả lập offline hoặc kiểm thử không có backend.
 
+### Biến môi trường chế độ chạy ứng dụng (App Config & Runtime F04)
+
+- `APP_CONFIG_API_MODE`: Chế độ dữ liệu ứng dụng. Mặc định là `mock` (dùng dữ liệu mô phỏng trong `MockDataSource` và có banner "MẪU THỬ"). Đặt `api` để kết nối backend thật (CRM B08 / ERP B07).
+- `RUNTIME_CRM_APP_ID`: UUID của ứng dụng CRM đã publish trong cơ sở dữ liệu thật khi chạy `APP_CONFIG_API_MODE=api`. Khi chưa cấu hình biến này ở chế độ `api`, màn hình `/app/...` sẽ hiển thị thông báo "Chưa cấu hình ứng dụng thử" hướng dẫn cấu hình rõ ràng, tránh lỗi trắng.
+
+
 Luồng: trình duyệt mở Keycloak tại `localhost:8080` → Keycloak đưa người dùng về callback của Auth.js → server web dùng địa chỉ nội bộ `keycloak:8080` để đổi authorization code lấy token → dashboard gửi access token qua Gateway → API kiểm tra danh tính và membership. `AUTH_KEYCLOAK_ISSUER` phải giữ issuer công khai `localhost:8080`, còn `AUTH_KEYCLOAK_INTERNAL_URL` là địa chỉ chỉ container truy cập.
 
 Để kiểm tra, đăng nhập bằng tài khoản demo rồi xem tên người dùng và doanh nghiệp trên dashboard. Bấm **Đăng xuất** và mở trực tiếp `/dashboard`: ứng dụng phải yêu cầu đăng nhập lại. Phiên SSO Keycloak có thể còn hiệu lực nên lần đăng nhập kế tiếp có thể không hỏi lại mật khẩu. Access token hiện chưa được tự làm mới.

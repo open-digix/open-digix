@@ -24,12 +24,16 @@ export interface TwoColumnsLayoutProps {
   components: NormalizedComponent[];
   dataSource: DataSource;
   onActionCompleted?: () => void;
+  appId?: string;
+  pageId?: string;
 }
 
 export default function TwoColumnsLayout({
   components,
   dataSource,
   onActionCompleted,
+  appId,
+  pageId,
 }: TwoColumnsLayoutProps) {
   const mainComponents = components.filter((c) => c.zone === "main");
   const sideComponents = components.filter((c) => c.zone === "side");
@@ -69,6 +73,8 @@ export default function TwoColumnsLayout({
                 component={comp}
                 dataSource={dataSource}
                 onActionCompleted={onActionCompleted}
+                appId={appId}
+                pageId={pageId}
               />
             ))
           ) : (
@@ -90,6 +96,8 @@ export default function TwoColumnsLayout({
                 component={comp}
                 dataSource={dataSource}
                 onActionCompleted={onActionCompleted}
+                appId={appId}
+                pageId={pageId}
               />
             ))
           ) : (

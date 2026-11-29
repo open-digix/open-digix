@@ -90,27 +90,59 @@ export interface NormalizedApp extends Omit<PublishedAppV25, "pages"> {
 
 export interface DataSourceQuery {
   limit?: number;
-  cursor?: string;
+  cursor?: string | null;
   filter?: Record<string, unknown>;
+  parentId?: string;
+  featureId?: string;
 }
 
 export interface DataSourceListResult<T = Record<string, unknown>> {
   items: T[];
-  nextCursor?: string;
+  nextCursor?: string | null;
+}
+
+export interface DataSourceSubmitOptions {
+  idempotencyKey?: string;
+  parentId?: string;
+  featureId?: string;
+}
+
+export interface DataSourceActionOptions {
+  idempotencyKey?: string;
+  parentId?: string;
+  featureId?: string;
+  expectedVersion?: number;
+  expectedStage?: string;
+}
+
+export interface DataSourceOperationResult<T = Record<string, unknown>> {
+  success: boolean;
+  id?: string;
+  message?: string;
+  data?: T;
+  status?: number;
+  code?: string;
+  issues?: readonly Record<string, unknown>[];
 }
 
 export interface DataSource {
   isMock: boolean;
   list(resource: string, query?: DataSourceQuery): Promise<DataSourceListResult>;
-  get(resource: string, id: string): Promise<Record<string, unknown> | null>;
+  get(
+    resource: string,
+    id: string,
+    options?: { parentId?: string; featureId?: string }
+  ): Promise<Record<string, unknown> | null>;
   submit(
     resource: string,
     action: string,
-    data: Record<string, unknown>
-  ): Promise<{ success: boolean; id?: string; message?: string }>;
+    data: Record<string, unknown>,
+    options?: DataSourceSubmitOptions
+  ): Promise<DataSourceOperationResult>;
   runAction(
     resource: string,
     action: string,
-    payload?: Record<string, unknown>
-  ): Promise<{ success: boolean; message?: string }>;
+    payload?: Record<string, unknown>,
+    options?: DataSourceActionOptions
+  ): Promise<DataSourceOperationResult>;
 }

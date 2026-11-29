@@ -16,13 +16,15 @@
 
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import type { NormalizedComponent, DataSource } from "@/lib/app-runtime/types";
 
 export interface FormComponentProps {
   component: NormalizedComponent;
   dataSource: DataSource;
   onActionCompleted?: () => void;
+  appId?: string;
+  pageId?: string;
 }
 
 export default function FormComponent({
@@ -30,23 +32,60 @@ export default function FormComponent({
   dataSource,
   onActionCompleted,
 }: FormComponentProps) {
-  const { resource, action = "create", label } = component;
+  const { resource, featureId, action = "create", label } = component;
   const [formData, setFormData] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedbackType, setFeedbackType] = useState<"success" | "error" | "conflict">("success");
+  const [activeIdempotencyKey, setActiveIdempotencyKey] = useState<string>("");
+
+  // Customer options for opportunities
+  const [customerOptions, setCustomerOptions] = useState<{ id: string; name: string }[]>([]);
+  const [loadingCustomers, setLoadingCustomers] = useState(false);
 
   const ACTION_TITLES: Record<string, string> = {
     "requests:create": "Tạo yêu cầu mua",
     "requests:submit": "Gửi yêu cầu mua",
     "materials:create": "Thêm vật tư mới",
     "customers:create": "Thêm khách hàng",
+    "contacts:create": "Thêm người liên hệ",
+    "contacts:create_contact": "Thêm người liên hệ",
     "opportunities:create": "Tạo cơ hội bán hàng",
     "receipts:receive": "Nhập kho vật tư",
   };
   const actionKey = `${resource}:${action}`;
-  const displayTitle = label || ACTION_TITLES[actionKey] || "Biểu mẫu";
+  const displayTitle = label || ACTION_TITLES[actionKey] || "Biểu mẫu nhập liệu";
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Load customer options if creating opportunity
+  useEffect(() => {
+    let isMounted = true;
+    if (resource === "opportunities") {
+      dataSource
+        .list("customers", { limit: 50, featureId: "crm.customers" })
+        .then((res) => {
+          if (!isMounted) return;
+          const list = (res.items || []).map((c) => ({
+            id: String(c.id || ""),
+            name: String(c.name || c.customer_code || c.customerCode || c.id || ""),
+          }));
+          setCustomerOptions(list);
+          setFormData((prev) => (prev.customerId ? prev : { ...prev, customerId: list[0]?.id || "" }));
+        })
+        .catch(() => {
+          if (isMounted) setCustomerOptions([]);
+        })
+        .finally(() => {
+          if (isMounted) setLoadingCustomers(false);
+        });
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [resource, dataSource]);
+
+  const handleChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+  ) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
@@ -56,16 +95,37 @@ export default function FormComponent({
     setIsSubmitting(true);
     setFeedback(null);
 
+    // Keep same idempotencyKey on retry; generate new key on first submit
+    const key =
+      activeIdempotencyKey ||
+      (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `sub-${Date.now()}`);
+    setActiveIdempotencyKey(key);
+
     try {
-      const res = await dataSource.submit(resource, action, formData);
+      const res = await dataSource.submit(resource, action, formData, {
+        idempotencyKey: key,
+        featureId,
+        parentId: formData.customerId || formData.parentId,
+      });
+
       if (res.success) {
+        setFeedbackType("success");
         setFeedback(res.message || "Đã lưu bản ghi thành công.");
         setFormData({});
+        setActiveIdempotencyKey(""); // Reset idempotency key for next new record
         onActionCompleted?.();
       } else {
+        if (res.status === 409 || res.code === "CUSTOMER_CODE_EXISTS") {
+          setFeedbackType("conflict");
+        } else {
+          setFeedbackType("error");
+        }
         setFeedback(res.message || "Lỗi khi lưu bản ghi.");
       }
     } catch (err: unknown) {
+      setFeedbackType("error");
       const msg = err instanceof Error ? err.message : "Lỗi không xác định khi lưu.";
       setFeedback(msg);
     } finally {
@@ -89,18 +149,39 @@ export default function FormComponent({
         <div
           role="alert"
           className="info-banner"
-          style={{ marginBottom: 16 }}
+          style={{
+            marginBottom: 16,
+            borderColor:
+              feedbackType === "error"
+                ? "var(--ws-danger)"
+                : feedbackType === "conflict"
+                ? "var(--ws-warning)"
+                : undefined,
+          }}
         >
-          {feedback}
+          <span
+            style={{
+              color:
+                feedbackType === "error"
+                  ? "var(--ws-danger)"
+                  : feedbackType === "conflict"
+                  ? "var(--ws-warning)"
+                  : undefined,
+              fontWeight: 500,
+            }}
+          >
+            {feedback}
+          </span>
         </div>
       )}
 
       <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        {/* Resource: Requests */}
         {resource === "requests" && (
           <>
             <div>
               <label htmlFor="req-title" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
-                Tiêu đề yêu cầu mua
+                Tiêu đề yêu cầu mua *
               </label>
               <input
                 id="req-title"
@@ -116,7 +197,7 @@ export default function FormComponent({
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
               <div>
                 <label htmlFor="req-requester" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
-                  Người đề xuất
+                  Người đề xuất *
                 </label>
                 <input
                   id="req-requester"
@@ -147,12 +228,13 @@ export default function FormComponent({
           </>
         )}
 
+        {/* Resource: Customers */}
         {resource === "customers" && (
           <>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
               <div>
                 <label htmlFor="cust-code" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
-                  Mã khách hàng
+                  Mã khách hàng *
                 </label>
                 <input
                   id="cust-code"
@@ -161,13 +243,13 @@ export default function FormComponent({
                   required
                   value={formData.code || ""}
                   onChange={handleChange}
-                  placeholder="KH-..."
+                  placeholder="Ví dụ: KH-001..."
                   className="input"
                 />
               </div>
               <div>
                 <label htmlFor="cust-name" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
-                  Tên doanh nghiệp
+                  Tên doanh nghiệp *
                 </label>
                 <input
                   id="cust-name"
@@ -181,35 +263,59 @@ export default function FormComponent({
                 />
               </div>
             </div>
-            <div>
-              <label htmlFor="cust-industry" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
-                Lĩnh vực / Ngành nghề
-              </label>
-              <input
-                id="cust-industry"
-                type="text"
-                name="industry"
-                value={formData.industry || ""}
-                onChange={handleChange}
-                placeholder="Xây dựng, Bất động sản..."
-                className="input"
-              />
+          </>
+        )}
+
+        {/* Resource: Contacts */}
+        {resource === "contacts" && (
+          <>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+              <div>
+                <label htmlFor="ct-name" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                  Tên người liên hệ *
+                </label>
+                <input
+                  id="ct-name"
+                  type="text"
+                  name="name"
+                  required
+                  value={formData.name || ""}
+                  onChange={handleChange}
+                  placeholder="Họ và tên..."
+                  className="input"
+                />
+              </div>
+              <div>
+                <label htmlFor="ct-email" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                  Email
+                </label>
+                <input
+                  id="ct-email"
+                  type="email"
+                  name="email"
+                  value={formData.email || ""}
+                  onChange={handleChange}
+                  placeholder="email@example.com..."
+                  className="input"
+                />
+              </div>
             </div>
           </>
         )}
 
+        {/* Resource: Opportunities */}
         {resource === "opportunities" && (
           <>
             <div>
               <label htmlFor="opp-title" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
-                Tiêu đề cơ hội
+                Tên cơ hội bán hàng *
               </label>
               <input
                 id="opp-title"
                 type="text"
-                name="title"
+                name="name"
                 required
-                value={formData.title || ""}
+                value={formData.name || ""}
                 onChange={handleChange}
                 placeholder="Ví dụ: Cung cấp vật tư hoàn thiện DA..."
                 className="input"
@@ -217,31 +323,49 @@ export default function FormComponent({
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
               <div>
-                <label htmlFor="opp-cust" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
-                  Tên khách hàng
+                <label htmlFor="opp-cust-id" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                  Chọn khách hàng *
                 </label>
-                <input
-                  id="opp-cust"
-                  type="text"
-                  name="customerName"
-                  required
-                  value={formData.customerName || ""}
-                  onChange={handleChange}
-                  placeholder="Tên khách hàng..."
-                  className="input"
-                />
+                {customerOptions.length > 0 ? (
+                  <select
+                    id="opp-cust-id"
+                    name="customerId"
+                    required
+                    value={formData.customerId || ""}
+                    onChange={handleChange}
+                    className="select"
+                    style={{ width: "100%", height: 38 }}
+                  >
+                    {customerOptions.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    id="opp-cust-id"
+                    type="text"
+                    name="customerId"
+                    required
+                    value={formData.customerId || ""}
+                    onChange={handleChange}
+                    placeholder={loadingCustomers ? "Đang tải khách hàng..." : "Mã UUID khách hàng..."}
+                    className="input"
+                  />
+                )}
               </div>
               <div>
-                <label htmlFor="opp-val" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
-                  Giá trị dự kiến (VNĐ)
+                <label htmlFor="opp-assignee" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                  Mã người phụ trách (tùy chọn)
                 </label>
                 <input
-                  id="opp-val"
-                  type="number"
-                  name="value"
-                  value={formData.value || ""}
+                  id="opp-assignee"
+                  type="text"
+                  name="assigneeId"
+                  value={formData.assigneeId || ""}
                   onChange={handleChange}
-                  placeholder="100000000"
+                  placeholder="UUID thành viên phụ trách (nếu có)..."
                   className="input"
                 />
               </div>
@@ -249,23 +373,27 @@ export default function FormComponent({
           </>
         )}
 
-        {resource !== "requests" && resource !== "customers" && resource !== "opportunities" && (
-          <div>
-            <label htmlFor="misc-name" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
-              Thông tin bản ghi ({resource})
-            </label>
-            <input
-              id="misc-name"
-              type="text"
-              name="name"
-              required
-              value={formData.name || ""}
-              onChange={handleChange}
-              placeholder="Nhập thông tin..."
-              className="input"
-            />
-          </div>
-        )}
+        {/* Fallback for other resources */}
+        {resource !== "requests" &&
+          resource !== "customers" &&
+          resource !== "contacts" &&
+          resource !== "opportunities" && (
+            <div>
+              <label htmlFor="misc-name" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                Thông tin bản ghi ({resource}) *
+              </label>
+              <input
+                id="misc-name"
+                type="text"
+                name="name"
+                required
+                value={formData.name || ""}
+                onChange={handleChange}
+                placeholder="Nhập thông tin..."
+                className="input"
+              />
+            </div>
+          )}
 
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
           <button

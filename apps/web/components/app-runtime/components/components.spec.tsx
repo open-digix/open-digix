@@ -74,7 +74,7 @@ describe("components", () => {
 
     // Kiểm tra không có text "trang x / tổng y" hay tổng số bản ghi
     await waitFor(() => {
-      expect(screen.getByText(/THEP-H150/)).toBeDefined();
+      expect(screen.getAllByText(/THEP-H150/)[0]).toBeDefined();
     });
 
     expect(screen.queryByText(/\/ tổng/i)).toBeNull();

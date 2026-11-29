@@ -150,6 +150,7 @@ export async function apiCall<T>(
     method?: string;
     body?: unknown;
     tenantId?: string;
+    headers?: Record<string, string>;
   } = {},
 ): Promise<T> {
   const token = await getServerAccessToken();
@@ -184,6 +185,7 @@ export async function apiCall<T>(
   const headersInit: Record<string, string> = {
     Authorization: `Bearer ${token}`,
     "X-Tenant-Id": tenantId,
+    ...(options.headers || {}),
   };
 
   if (options.body !== undefined) {

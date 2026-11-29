@@ -24,6 +24,8 @@ export interface ActionComponentProps {
   component: NormalizedComponent;
   dataSource: DataSource;
   onActionCompleted?: () => void;
+  appId?: string;
+  pageId?: string;
 }
 
 export default function ActionComponent({
@@ -31,26 +33,45 @@ export default function ActionComponent({
   dataSource,
   onActionCompleted,
 }: ActionComponentProps) {
-  const { resource, action = "execute", label } = component;
+  const { resource, featureId, action = "execute", label } = component;
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [isError, setIsError] = useState(false);
 
   const actionLabel = label || `Thực hiện: ${action} (${resource})`;
 
   const handleConfirm = async () => {
     setIsProcessing(true);
     setMessage(null);
+    setIsError(false);
     try {
-      const res = await dataSource.runAction(resource, action);
+      const idempotencyKey =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `act-${Date.now()}`;
+
+      const res = await dataSource.runAction(
+        resource,
+        action,
+        {},
+        {
+          idempotencyKey,
+          featureId,
+        }
+      );
+
       if (res.success) {
+        setIsError(false);
         setMessage(res.message || `Đã thực hiện "${action}" thành công.`);
         setIsDialogOpen(false);
         onActionCompleted?.();
       } else {
+        setIsError(true);
         setMessage(res.message || "Không thể thực hiện hành động.");
       }
     } catch (err: unknown) {
+      setIsError(true);
       const msg = err instanceof Error ? err.message : "Lỗi không xác định khi thực hiện hành động.";
       setMessage(msg);
     } finally {
@@ -79,19 +100,31 @@ export default function ActionComponent({
           <div
             role="status"
             className="info-banner"
-            style={{ margin: "8px 0" }}
+            style={{
+              margin: "8px 0",
+              borderColor: isError ? "var(--ws-danger)" : undefined,
+            }}
           >
-            {message}
+            <span style={{ color: isError ? "var(--ws-danger)" : undefined }}>
+              {message}
+            </span>
           </div>
         )}
 
         <div>
           <button
             type="button"
+            disabled={isProcessing}
             onClick={() => setIsDialogOpen(true)}
             className="button primary"
           >
-            {action === "approve" ? "Phê duyệt ngay" : action === "advance" ? "Chuyển giai đoạn" : actionLabel}
+            {isProcessing
+              ? "Đang xử lý..."
+              : action === "approve"
+              ? "Phê duyệt ngay"
+              : action === "advance"
+              ? "Chuyển giai đoạn"
+              : actionLabel}
           </button>
         </div>
       </div>

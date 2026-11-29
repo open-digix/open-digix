@@ -27,6 +27,7 @@ import { isPageVisible, resolveVisibleComponents } from "@/lib/app-runtime/visib
 import { getRoleLabel } from "@/lib/tenant/types";
 import SingleLayout from "./layouts/SingleLayout";
 import TwoColumnsLayout from "./layouts/TwoColumnsLayout";
+import RecordDetailView from "./RecordDetailView";
 
 export interface AppRendererProps {
   app: PublishedAppV25;
@@ -34,6 +35,7 @@ export interface AppRendererProps {
   dataSource: DataSource;
   viewport?: "1280" | "375";
   activePageId?: string;
+  recordId?: string;
   onPageChange?: (pageId: string) => void;
   showMockBanner?: boolean;
 }
@@ -44,6 +46,7 @@ export default function AppRenderer({
   dataSource,
   viewport = "1280",
   activePageId: controlledPageId,
+  recordId,
   onPageChange,
   showMockBanner,
 }: AppRendererProps) {
@@ -198,15 +201,31 @@ export default function AppRenderer({
               Không có trang nào phù hợp với vai trò hiện tại.
             </p>
           </div>
+        ) : recordId ? (
+          <RecordDetailView
+            appId={normalizedApp.appId}
+            pageId={activePage.id}
+            recordId={recordId}
+            resource={
+              activePage.components.find((c) => c.resource)?.resource || "customers"
+            }
+            featureId={activePage.components.find((c) => c.featureId)?.featureId}
+            dataSource={dataSource}
+            onBack={() => router.push(`/app/${normalizedApp.appId}/${activePage.id}`)}
+          />
         ) : activePage.layout === "two_columns" ? (
           <TwoColumnsLayout
             components={visibleComponents}
             dataSource={dataSource}
+            appId={normalizedApp.appId}
+            pageId={activePage.id}
           />
         ) : (
           <SingleLayout
             components={visibleComponents}
             dataSource={dataSource}
+            appId={normalizedApp.appId}
+            pageId={activePage.id}
           />
         )}
       </main>
