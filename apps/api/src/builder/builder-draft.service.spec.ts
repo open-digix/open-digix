@@ -10,6 +10,7 @@ import {
   type BuilderDraftRepository,
 } from './builder-draft.repository';
 import { UnsupportedBuilderWorkflowError } from './builder-workflow.compiler';
+import type { WorkflowDeploymentService } from '../workflow/workflow-deployment.service';
 import type { AppV2Validator } from '../validator/app-v2.validator';
 import type { CatalogService } from '../catalog/catalog.service';
 
@@ -222,7 +223,7 @@ describe('BuilderDraftService', () => {
       catalog as unknown as CatalogService,
       publishContext,
       workflowCompiler,
-      workflowDeployment,
+      workflowDeployment as unknown as WorkflowDeploymentService,
     );
   });
 
