@@ -1,20 +1,28 @@
 import { BadRequestException } from '@nestjs/common';
 
 const IDENTIFIER_PATTERN = /^[a-z][a-z0-9_-]{1,63}$/;
+const SCHEMA_VERSION = '2.5' as const;
+const STARTING_POINTS = new Set(['erp', 'crm', 'blank']);
 const ALLOWED_KEYS = new Set([
   'appKey',
   'name',
   'goal',
   'departmentRefs',
   'templateKey',
+  'schemaVersion',
+  'startingPoint',
+  'presetVersion',
 ]);
 
 export interface CreateBuilderApplicationBody {
   readonly appKey: string;
   readonly name: string;
-  readonly goal: string;
+  readonly goal?: string;
   readonly departmentRefs: readonly string[];
   readonly templateKey?: string;
+  readonly schemaVersion?: typeof SCHEMA_VERSION;
+  readonly startingPoint?: 'erp' | 'crm' | 'blank';
+  readonly presetVersion?: number;
 }
 
 interface InputIssue {
@@ -40,9 +48,15 @@ export function parseCreateBuilderApplicationBody(
 
   const appKey = requiredString(body, 'appKey', 64, issues);
   const name = requiredString(body, 'name', 120, issues);
-  const goal = requiredString(body, 'goal', 2000, issues);
+  const schemaVersion = parseSchemaVersion(body.schemaVersion, issues);
+  const goal =
+    schemaVersion === SCHEMA_VERSION || body.goal !== undefined
+      ? optionalString(body, 'goal', 2000, issues)
+      : requiredString(body, 'goal', 2000, issues);
   const templateKey = optionalString(body, 'templateKey', 64, issues);
   const departmentRefs = parseDepartmentRefs(body.departmentRefs, issues);
+  const startingPoint = parseStartingPoint(body.startingPoint, issues);
+  const presetVersion = parsePresetVersion(body.presetVersion, issues);
 
   if (appKey && !IDENTIFIER_PATTERN.test(appKey)) {
     issues.push({
@@ -59,15 +73,82 @@ export function parseCreateBuilderApplicationBody(
     });
   }
 
+  if (schemaVersion !== SCHEMA_VERSION && startingPoint !== undefined) {
+    issues.push({
+      path: '/startingPoint',
+      message: 'startingPoint is only supported for schemaVersion 2.5.',
+    });
+  }
+  if (schemaVersion !== SCHEMA_VERSION && presetVersion !== undefined) {
+    issues.push({
+      path: '/presetVersion',
+      message: 'presetVersion is only supported for schemaVersion 2.5.',
+    });
+  }
+  if (schemaVersion === SCHEMA_VERSION && templateKey !== undefined) {
+    issues.push({
+      path: '/templateKey',
+      message: 'templateKey is only supported for schemaVersion 1.0.',
+    });
+  }
+
   if (issues.length > 0) throw invalidInput(issues);
 
   return {
     appKey: appKey!,
     name: name!,
-    goal: goal!,
+    ...(goal !== undefined ? { goal } : {}),
     departmentRefs,
     ...(templateKey ? { templateKey } : {}),
+    ...(schemaVersion ? { schemaVersion } : {}),
+    ...(startingPoint ? { startingPoint } : {}),
+    ...(presetVersion !== undefined ? { presetVersion } : {}),
   };
+}
+
+function parseSchemaVersion(
+  value: unknown,
+  issues: InputIssue[],
+): typeof SCHEMA_VERSION | undefined {
+  if (value === undefined) return undefined;
+  if (value !== SCHEMA_VERSION) {
+    issues.push({
+      path: '/schemaVersion',
+      message: 'schemaVersion must be 2.5 when provided.',
+    });
+    return undefined;
+  }
+  return SCHEMA_VERSION;
+}
+
+function parseStartingPoint(
+  value: unknown,
+  issues: InputIssue[],
+): 'erp' | 'crm' | 'blank' | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !STARTING_POINTS.has(value)) {
+    issues.push({
+      path: '/startingPoint',
+      message: 'startingPoint must be one of erp, crm or blank.',
+    });
+    return undefined;
+  }
+  return value as 'erp' | 'crm' | 'blank';
+}
+
+function parsePresetVersion(
+  value: unknown,
+  issues: InputIssue[],
+): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+    issues.push({
+      path: '/presetVersion',
+      message: 'presetVersion must be a positive integer.',
+    });
+    return undefined;
+  }
+  return value;
 }
 
 function requiredString(

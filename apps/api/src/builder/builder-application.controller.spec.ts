@@ -34,6 +34,7 @@ describe('BuilderApplicationController', () => {
   };
 
   let createBlankDraft: jest.Mock;
+  let listAccessibleApplications: jest.Mock;
   let controller: BuilderApplicationController;
 
   beforeEach(() => {
@@ -47,9 +48,37 @@ describe('BuilderApplicationController', () => {
       versionStatus: 'draft',
       lockVersion: 1,
     });
+    listAccessibleApplications = jest.fn().mockResolvedValue([
+      {
+        appId: '33333333-3333-4333-8333-333333333333',
+        appKey: 'blank_request',
+        name: 'Blank request',
+        appStatus: 'draft',
+        schemaVersion: '1.0',
+        version: 1,
+        versionStatus: 'draft',
+        lockVersion: 1,
+        snapshotChecksum: 'a'.repeat(64),
+        pinnedCatalogVersion: null,
+      },
+    ]);
     controller = new BuilderApplicationController({
       createBlankDraft,
+      listAccessibleApplications,
     } as unknown as BuilderApplicationService);
+  });
+
+  it('lists applications returned for the verified tenant membership', async () => {
+    await expect(controller.list(context)).resolves.toEqual([
+      expect.objectContaining({
+        appId: '33333333-3333-4333-8333-333333333333',
+        schemaVersion: '1.0',
+      }),
+    ]);
+    expect(listAccessibleApplications).toHaveBeenCalledWith(
+      context.membership.tenant.id,
+      context.membership.id,
+    );
   });
 
   it('creates a draft using only the verified tenant context', async () => {
@@ -89,6 +118,17 @@ describe('BuilderApplicationController', () => {
       'tenant_admin',
     ]);
     expect(Reflect.getMetadata(TENANT_CONTEXT_REQUIRED, createHandler)).toBe(
+      true,
+    );
+  });
+
+  it('requires a verified tenant context when listing applications', () => {
+    const listHandler = Object.getOwnPropertyDescriptor(
+      BuilderApplicationController.prototype,
+      'list',
+    )?.value as object;
+
+    expect(Reflect.getMetadata(TENANT_CONTEXT_REQUIRED, listHandler)).toBe(
       true,
     );
   });

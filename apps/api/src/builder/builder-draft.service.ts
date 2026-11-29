@@ -3,7 +3,10 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
+import { CatalogService } from '../catalog/catalog.service';
+import { AppV2Validator, type AppV2Issue } from '../validator/app-v2.validator';
 import { builderJsonChecksum } from './builder-checksum';
 import {
   BuilderDraftRepository,
@@ -37,7 +40,7 @@ export interface PatchDraftCommand {
   readonly version: number;
   readonly lockVersion: number;
   readonly createdByMembershipId: string;
-  readonly definition: BuilderApplicationDefinitionV1;
+  readonly definition: BuilderApplicationDefinitionV1 | Record<string, unknown>;
   readonly designMetadata?: BuilderDesignMetadata;
 }
 
@@ -59,6 +62,8 @@ export class BuilderDraftService {
     private readonly normalizer: BuilderSourceNormalizer,
     private readonly schemaValidator: BuilderManifestSchemaValidator,
     private readonly semanticValidator: BuilderSemanticValidator,
+    private readonly appV2Validator: AppV2Validator,
+    private readonly catalog: CatalogService,
   ) {}
 
   async getDraft(
@@ -197,6 +202,16 @@ export class BuilderDraftService {
       });
     }
 
+    if (appVersion.schemaVersion === '2.5') {
+      this.validateV25Draft(
+        command.definition,
+        command.tenantId,
+        command.applicationId,
+        command.version,
+        appVersion.pinnedCatalogVersion,
+      );
+    }
+
     const snapshotChecksum = builderJsonChecksum(command.definition);
     const metadata = command.designMetadata ?? {
       sourceMappings: [],
@@ -227,6 +242,72 @@ export class BuilderDraftService {
         });
       }
       throw error;
+    }
+  }
+
+  private validateV25Draft(
+    definition: BuilderApplicationDefinitionV1 | Record<string, unknown>,
+    tenantId: string,
+    applicationId: string,
+    version: number,
+    pinnedCatalogVersion: string | null,
+  ): void {
+    const value = definition as Record<string, unknown>;
+    const scopeIssues: AppV2Issue[] = [];
+    const catalog = this.catalog.getFeatures();
+    if (value.tenantId !== tenantId) {
+      scopeIssues.push({
+        code: 'SCOPE_MISMATCH',
+        path: '/tenantId',
+        message: 'Definition tenantId must match the verified tenant context.',
+      });
+    }
+    if (value.appId !== applicationId) {
+      scopeIssues.push({
+        code: 'SCOPE_MISMATCH',
+        path: '/appId',
+        message: 'Definition appId must match the route application.',
+      });
+    }
+    if (value.version !== version) {
+      scopeIssues.push({
+        code: 'SCOPE_MISMATCH',
+        path: '/version',
+        message: 'Definition version must match the route version.',
+      });
+    }
+    if (
+      !pinnedCatalogVersion ||
+      pinnedCatalogVersion !== catalog.catalogVersion
+    ) {
+      scopeIssues.push({
+        code: 'CATALOG_VERSION_MISMATCH',
+        path: '/features',
+        message: 'The draft catalog pin is not available on the server.',
+      });
+    }
+
+    const result = this.appV2Validator.validate(value, {
+      target: 'draft',
+      catalog,
+      workflowTriggers: [],
+      systemPermissions: [],
+      componentVersions: Object.fromEntries(
+        ['form', 'table', 'detail', 'metric', 'action'].map((component) => [
+          component,
+          [1],
+        ]),
+      ),
+    });
+    const issues = [...scopeIssues, ...result.issues];
+    if (!result.valid || scopeIssues.length > 0) {
+      throw new UnprocessableEntityException({
+        error: {
+          code: 'DRAFT_VALIDATION_FAILED',
+          message: 'Draft definition is invalid for the selected application.',
+          issues,
+        },
+      });
     }
   }
 

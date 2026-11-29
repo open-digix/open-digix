@@ -32,6 +32,8 @@ export interface ApplicationVersionRecord {
   readonly versionStatus: string;
   readonly lockVersion: number;
   readonly currentRevisionId: string | null;
+  readonly schemaVersion: string;
+  readonly pinnedCatalogVersion: string | null;
 }
 
 export interface DraftDetailsRecord {
@@ -50,6 +52,8 @@ export interface DraftDetailsRecord {
   readonly sourceMappings: readonly BuilderSourceMapping[];
   readonly openIssues: readonly BuilderOpenIssue[];
   readonly createdAt: Date | null;
+  readonly schemaVersion: string;
+  readonly pinnedCatalogVersion: string | null;
 }
 
 export interface SaveNormalizedDraftInput {
@@ -79,7 +83,7 @@ export interface UpdateDraftRevisionInput {
   readonly applicationVersionId: string;
   readonly version: number;
   readonly lockVersion: number;
-  readonly definition: BuilderApplicationDefinitionV1;
+  readonly definition: BuilderApplicationDefinitionV1 | Record<string, unknown>;
   readonly sourceMappings: readonly BuilderSourceMapping[];
   readonly openIssues: readonly BuilderOpenIssue[];
   readonly snapshotChecksum: string;
@@ -96,6 +100,8 @@ interface ApplicationVersionRow extends QueryResultRow {
   version_status: string;
   lock_version: number;
   current_revision_id: string | null;
+  schema_version: string;
+  pinned_catalog_version: string | null;
 }
 
 interface DraftDetailsRow extends QueryResultRow {
@@ -115,6 +121,8 @@ interface DraftDetailsRow extends QueryResultRow {
   design_metadata: BuilderDesignMetadata | null;
   snapshot_checksum: string | null;
   revision_created_at: Date | null;
+  schema_version: string;
+  pinned_catalog_version: string | null;
 }
 
 interface SourceRevisionRow extends QueryResultRow {
@@ -138,7 +146,9 @@ const FIND_APPLICATION_VERSION_QUERY = `
     v.version,
     v.status AS version_status,
     v.lock_version,
-    v.current_revision_id
+    v.current_revision_id,
+    v.schema_version,
+    v.pinned_catalog_version
   FROM applications a
   JOIN application_versions v
     ON v.tenant_id = a.tenant_id AND v.application_id = a.id
@@ -155,6 +165,8 @@ const FIND_DRAFT_DETAILS_QUERY = `
     v.version,
     v.status AS version_status,
     v.lock_version,
+    v.schema_version,
+    v.pinned_catalog_version,
     v.definition AS version_definition,
     v.definition_checksum AS version_definition_checksum,
     r.id AS revision_id,
@@ -289,6 +301,8 @@ export class BuilderDraftRepository {
       versionStatus: row.version_status,
       lockVersion: row.lock_version,
       currentRevisionId: row.current_revision_id,
+      schemaVersion: row.schema_version,
+      pinnedCatalogVersion: row.pinned_catalog_version,
     };
   }
 
@@ -328,6 +342,8 @@ export class BuilderDraftRepository {
       sourceMappings: metadata.sourceMappings ?? [],
       openIssues: metadata.openIssues ?? [],
       createdAt: row.revision_created_at,
+      schemaVersion: row.schema_version,
+      pinnedCatalogVersion: row.pinned_catalog_version,
     };
   }
 
