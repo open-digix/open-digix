@@ -299,4 +299,28 @@ describe('PurchaseRequestsService', () => {
       }),
     );
   });
+
+  it('does not close the workflow task when the request update fails', async () => {
+    const submitted = { ...request, status: 'submitted' as const };
+    repository.findById.mockResolvedValueOnce(submitted);
+    optimisticVersion.update.mockRejectedValueOnce(
+      new ConflictException({
+        error: { code: 'VERSION_CONFLICT', message: 'stale request' },
+      }),
+    );
+
+    await expect(
+      service.approve({
+        tenantId: request.tenantId,
+        applicationId: request.applicationId,
+        actorMembershipId: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+        purchaseRequestId: request.id,
+        idempotencyKey: 'approve-stale-1',
+        expectedVersion: 1,
+      }),
+    ).rejects.toMatchObject({
+      response: { error: { code: 'VERSION_CONFLICT' } },
+    });
+    expect(workflow.completeDecisionIfConfigured).not.toHaveBeenCalled();
+  });
 });

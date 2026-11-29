@@ -238,22 +238,6 @@ export class PurchaseRequestsService {
         });
       }
 
-      if (config.requiresDifferentApprover) {
-        await this.workflow.completeDecisionIfConfigured({
-          tenantId: input.tenantId,
-          applicationId: input.applicationId,
-          applicationVersionId: current.applicationVersionId,
-          purchaseRequestId: current.id,
-          businessRecordId: current.businessRecordId,
-          requesterMembershipId: current.requesterMembershipId,
-          actorMembershipId: input.actorMembershipId,
-          decision: config.toStatus === 'approved' ? 'approved' : 'rejected',
-          ...(config.rejectionReason
-            ? { rejectionReason: config.rejectionReason }
-            : {}),
-        });
-      }
-
       const updated = await this.optimisticVersion.update({
         expectedVersion: input.expectedVersion,
         updateIfVersionMatches: (expectedVersion) =>
@@ -277,6 +261,21 @@ export class PurchaseRequestsService {
             input.purchaseRequestId,
           ),
       });
+      if (config.requiresDifferentApprover) {
+        await this.workflow.completeDecisionIfConfigured({
+          tenantId: input.tenantId,
+          applicationId: input.applicationId,
+          applicationVersionId: updated.applicationVersionId,
+          purchaseRequestId: updated.id,
+          businessRecordId: updated.businessRecordId,
+          requesterMembershipId: updated.requesterMembershipId,
+          actorMembershipId: input.actorMembershipId,
+          decision: config.toStatus === 'approved' ? 'approved' : 'rejected',
+          ...(config.rejectionReason
+            ? { rejectionReason: config.rejectionReason }
+            : {}),
+        });
+      }
       if (config.toStatus === 'submitted') {
         await this.workflow.startIfConfigured({
           tenantId: input.tenantId,
