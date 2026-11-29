@@ -140,6 +140,61 @@ describe('PurchaseRequestsService', () => {
     expect(repository.create).not.toHaveBeenCalled();
   });
 
+  it('replays a failed create as the original HTTP error', async () => {
+    idempotency.claim.mockResolvedValueOnce({
+      kind: 'replay',
+      status: 'failed',
+      responseStatus: 409,
+      responseBody: {
+        error: {
+          code: 'PURCHASE_REQUEST_ALREADY_EXISTS',
+          message: 'duplicate',
+        },
+      },
+    });
+
+    await expect(
+      service.create({
+        tenantId: request.tenantId,
+        applicationId: request.applicationId,
+        actorMembershipId: request.requesterMembershipId,
+        idempotencyKey: 'request-1',
+        body: { businessRecordId: request.businessRecordId, lines: [] },
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { error: { code: 'PURCHASE_REQUEST_ALREADY_EXISTS' } },
+    });
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it('normalizes a duplicate business record into a conflict', async () => {
+    repository.create.mockRejectedValueOnce({
+      code: '23505',
+      constraint: 'purchase_requests_business_record_unique',
+    });
+
+    await expect(
+      service.create({
+        tenantId: request.tenantId,
+        applicationId: request.applicationId,
+        actorMembershipId: request.requesterMembershipId,
+        idempotencyKey: 'request-duplicate-1',
+        body: { businessRecordId: request.businessRecordId, lines: [] },
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { error: { code: 'PURCHASE_REQUEST_ALREADY_EXISTS' } },
+    });
+    expect(idempotency.fail).toHaveBeenCalled();
+    const failureCall = idempotency.fail.mock.calls[0] as unknown[];
+    expect(failureCall[2]).toBe(409);
+    const failureResponse = failureCall[3] as {
+      error: { code: string };
+    };
+    expect(failureResponse.error.code).toBe('PURCHASE_REQUEST_ALREADY_EXISTS');
+  });
+
   it('returns not found for an inaccessible request', async () => {
     repository.findById.mockResolvedValueOnce(null);
     await expect(

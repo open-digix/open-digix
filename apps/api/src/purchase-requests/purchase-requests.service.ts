@@ -187,7 +187,7 @@ export class PurchaseRequestsService {
     };
     const claim = await this.idempotency.claim(scope, payload);
     if (claim.kind === 'replay') {
-      return claim.responseBody as PurchaseRequestRecord;
+      return replayIdempotencyClaim<PurchaseRequestRecord>(claim);
     }
 
     try {
@@ -354,6 +354,23 @@ export class PurchaseRequestsService {
     };
     await this.idempotency.fail(scope, payload, status, response);
   }
+}
+
+function normalizePurchaseRequestError(error: unknown): unknown {
+  const databaseError = error as { code?: string; constraint?: string };
+  if (
+    databaseError.code === '23505' &&
+    databaseError.constraint === 'purchase_requests_business_record_unique'
+  ) {
+    return new ConflictException({
+      error: {
+        code: 'PURCHASE_REQUEST_ALREADY_EXISTS',
+        message:
+          'A purchase request already exists for the selected business record.',
+      },
+    });
+  }
+  return error;
 }
 
 interface PurchaseRequestActionInput {

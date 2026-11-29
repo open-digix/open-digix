@@ -14,6 +14,7 @@ describe('database migrations', () => {
       '0009_erp_purchase_request_constraints',
       '0010_crm_foundation',
       '0011_builder_drafts_v25',
+      '0012_erp_purchase_request_workflow',
     ]);
   });
 
@@ -179,5 +180,15 @@ describe('database migrations', () => {
     const sql = migrations[10].sql;
     expect(sql).toContain('ADD COLUMN pinned_catalog_version varchar(80)');
     expect(sql).toContain('application_versions_pinned_catalog_version_format');
+  });
+
+  it('keeps purchase request workflow records one-to-one', () => {
+    const sql = migrations[11].sql;
+    expect(sql).toContain(
+      'CONSTRAINT purchase_requests_business_record_unique',
+    );
+    expect(sql).toContain(
+      'UNIQUE (tenant_id, application_id, business_record_id)',
+    );
   });
 });
