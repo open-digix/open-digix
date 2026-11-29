@@ -160,4 +160,47 @@ describe('WorkflowDeploymentService', () => {
       retryable: false,
     });
   });
+
+  it('verifies a stored process definition belongs to the deployment and tenant', async () => {
+    request.mockResolvedValueOnce({
+      id: 'definition-1',
+      deploymentId: 'deployment-1',
+      tenantId: input.tenantId,
+    });
+
+    await expect(
+      service.verifyProcessDefinition({
+        tenantId: input.tenantId,
+        deploymentId: 'deployment-1',
+        definitionId: 'definition-1',
+      }),
+    ).resolves.toBeUndefined();
+
+    expect(request).toHaveBeenCalledWith(
+      '/service/repository/process-definitions/definition-1',
+      expect.objectContaining({
+        query: new URLSearchParams({ tenantId: input.tenantId }),
+      }),
+    );
+  });
+
+  it('rejects a process definition from another deployment', async () => {
+    request.mockResolvedValueOnce({
+      id: 'definition-1',
+      deploymentId: 'deployment-other',
+      tenantId: input.tenantId,
+    });
+
+    await expect(
+      service.verifyProcessDefinition({
+        tenantId: input.tenantId,
+        deploymentId: 'deployment-1',
+        definitionId: 'definition-1',
+      }),
+    ).rejects.toMatchObject({
+      kind: 'invalid_response',
+      status: 200,
+      retryable: false,
+    });
+  });
 });

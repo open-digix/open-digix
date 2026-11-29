@@ -25,6 +25,12 @@ export interface FindWorkflowDefinitionInput {
   processKey: string;
 }
 
+export interface VerifyWorkflowDefinitionInput {
+  tenantId: string;
+  deploymentId: string;
+  definitionId: string;
+}
+
 interface FlowableDeploymentResponse {
   id?: unknown;
   name?: unknown;
@@ -34,6 +40,12 @@ interface FlowableDeploymentResponse {
 
 interface FlowableProcessDefinitionListResponse {
   data?: unknown;
+}
+
+interface FlowableProcessDefinitionResponse {
+  id?: unknown;
+  deploymentId?: unknown;
+  tenantId?: unknown;
 }
 
 function validateIdentifier(value: string, field: string): void {
@@ -193,5 +205,34 @@ export class WorkflowDeploymentService {
     }
 
     return id;
+  }
+
+  async verifyProcessDefinition(
+    input: VerifyWorkflowDefinitionInput,
+  ): Promise<void> {
+    validateIdentifier(input.tenantId, 'tenantId');
+    validateIdentifier(input.deploymentId, 'deploymentId');
+    validateIdentifier(input.definitionId, 'definitionId');
+
+    const response =
+      await this.client.request<FlowableProcessDefinitionResponse>(
+        `/service/repository/process-definitions/${input.definitionId}`,
+        {
+          query: new URLSearchParams({ tenantId: input.tenantId }),
+        },
+      );
+
+    if (
+      response.id !== input.definitionId ||
+      response.deploymentId !== input.deploymentId ||
+      response.tenantId !== input.tenantId
+    ) {
+      throw new WorkflowRequestError(
+        'Workflow process definition does not match the published tenant scope',
+        'invalid_response',
+        200,
+        false,
+      );
+    }
   }
 }
