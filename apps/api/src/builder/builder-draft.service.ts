@@ -6,7 +6,12 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { CatalogService } from '../catalog/catalog.service';
-import { AppV2Validator, type AppV2Issue } from '../validator/app-v2.validator';
+import {
+  AppV2Validator,
+  normalizeAppV2Ui,
+  type AppV2Definition,
+  type AppV2Issue,
+} from '../validator/app-v2.validator';
 import { builderJsonChecksum } from './builder-checksum';
 import {
   BuilderDraftRepository,
@@ -24,6 +29,7 @@ import type {
   BuilderSourceMapping,
   BuilderValidationResult,
 } from './builder.types';
+import type { PreviewDraftInput } from './preview-draft.input';
 
 export interface NormalizeDraftCommand {
   readonly tenantId: string;
@@ -53,6 +59,26 @@ export interface NormalizedDraftResult {
   readonly sourceMappings: readonly BuilderSourceMapping[];
   readonly openIssues: readonly BuilderOpenIssue[];
   readonly createdAt: Date;
+}
+
+export interface PreviewDraftResult {
+  readonly appId: string;
+  readonly version: number;
+  readonly mode: 'preview';
+  readonly roleId: string;
+  readonly viewport: PreviewDraftInput['viewport'];
+  readonly snapshotChecksum: string;
+  readonly snapshot: {
+    readonly schemaVersion: '2.5';
+    readonly name: string;
+    readonly features: readonly { id: string; version: number }[];
+    readonly pages: readonly Record<string, unknown>[];
+  };
+  readonly sampleData: {
+    readonly label: 'Dữ liệu thử - chỉ xem';
+    readonly readOnly: true;
+    readonly records: readonly [];
+  };
 }
 
 @Injectable()
@@ -337,4 +363,143 @@ export class BuilderDraftService {
       issues: semanticResult.issues,
     };
   }
+
+  async previewDraft(
+    tenantId: string,
+    applicationId: string,
+    version: number,
+    input: PreviewDraftInput,
+  ): Promise<PreviewDraftResult> {
+    const draft = await this.getDraft(tenantId, applicationId, version);
+
+    if (draft.schemaVersion !== '2.5') {
+      throw new BadRequestException({
+        error: {
+          code: 'PREVIEW_NOT_SUPPORTED',
+          message: 'Preview is available for Builder v2.5 drafts only.',
+        },
+      });
+    }
+
+    const definition = draft.definition as unknown as AppV2Definition;
+    const validation = this.appV2Validator.validate(definition, {
+      target: 'draft',
+      catalog: this.catalog.getFeatures(),
+      workflowTriggers: [],
+      systemPermissions: [],
+      componentVersions: Object.fromEntries(
+        ['form', 'table', 'detail', 'metric', 'action'].map((component) => [
+          component,
+          [1],
+        ]),
+      ),
+    });
+
+    if (!validation.valid) {
+      throw new UnprocessableEntityException({
+        error: {
+          code: 'DRAFT_VALIDATION_FAILED',
+          message: 'Draft must be valid before it can be previewed.',
+          issues: validation.issues,
+        },
+      });
+    }
+
+    const role = definition.roles.find(
+      (candidate) => candidate.id === input.roleId,
+    );
+    if (!role) {
+      throw new BadRequestException({
+        error: {
+          code: 'PREVIEW_ROLE_NOT_FOUND',
+          message: `Role '${input.roleId}' is not defined by this draft.`,
+        },
+      });
+    }
+
+    const catalog = this.catalog.getFeatures();
+    const features = new Map(
+      catalog.features.map((feature) => [feature.id, feature]),
+    );
+    const selected = new Map(
+      definition.features.map((feature) => [feature.id, feature]),
+    );
+    const permissions = new Set(role.permissions);
+    const normalized = normalizeAppV2Ui(definition);
+    const pages = normalized.pages
+      .filter(
+        (page) =>
+          !page.hidden && isVisibleToRole(page.visibleToRoles, input.roleId),
+      )
+      .map((page) => ({
+        ...page,
+        components: page.components.filter(
+          (component) =>
+            !component.hidden &&
+            isVisibleToRole(component.visibleToRoles, input.roleId) &&
+            hasComponentPermission(component, features, selected, permissions),
+        ),
+      }))
+      .filter((page) => page.components.length > 0)
+      .map((page) => page as unknown as Record<string, unknown>);
+    return {
+      appId: applicationId,
+      version,
+      mode: 'preview',
+      roleId: input.roleId,
+      viewport: input.viewport,
+      snapshotChecksum: draft.snapshotChecksum,
+      snapshot: {
+        schemaVersion: '2.5',
+        name: draft.appName,
+        features: normalized.features,
+        pages,
+      },
+      sampleData: {
+        label: 'Dữ liệu thử - chỉ xem',
+        readOnly: true,
+        records: [],
+      },
+    };
+  }
+}
+
+function isVisibleToRole(
+  visibleToRoles: readonly string[] | undefined,
+  roleId: string,
+): boolean {
+  return !visibleToRoles || 
+  
+  .includes(roleId);
+}
+
+function hasComponentPermission(
+  component: {
+    readonly featureId: string;
+    readonly resource: string;
+    readonly action?: string;
+    readonly type: string;
+  },
+  features: ReadonlyMap<
+    string,
+    {
+      readonly actions: readonly {
+        resource: string;
+        action: string;
+        permission: string;
+      }[];
+    }
+  >,
+  selected: ReadonlyMap<string, { readonly version: number }>,
+  permissions: ReadonlySet<string>,
+): boolean {
+  const feature = features.get(component.featureId);
+  const selectedFeature = selected.get(component.featureId);
+  if (!feature || !selectedFeature) return false;
+  const action = component.action ?? 'read';
+  const binding = feature.actions.find(
+    (candidate) =>
+      candidate.resource === component.resource && candidate.action === action,
+  );
+  return Boolean(binding && permissions.has(binding.permission));
 }

@@ -192,6 +192,148 @@ describe('BuilderDraftService', () => {
     });
   });
 
+  describe('previewDraft', () => {
+    it('returns a role-filtered read-only preview without persistence', async () => {
+      const definition = {
+        schemaVersion: '2.5' as const,
+        tenantId,
+        appId: applicationId,
+        version: 1,
+        name: 'Materials',
+        features: [{ id: 'erp.materials', version: 1 }],
+        roles: [
+          {
+            id: 'buyer',
+            permissions: ['erp.materials.materials.read'],
+          },
+        ],
+        pages: [
+          {
+            id: 'materials',
+            label: 'Materials',
+            path: 'materials',
+            layout: 'single' as const,
+            components: [
+              {
+                id: 'materials-table',
+                type: 'table',
+                featureId: 'erp.materials',
+                resource: 'materials',
+                zone: 'main' as const,
+              },
+            ],
+          },
+        ],
+      };
+      repository.findDraftDetails.mockResolvedValueOnce({
+        applicationId,
+        appKey: 'materials',
+        appName: 'Materials',
+        appStatus: 'draft',
+        versionId,
+        version: 1,
+        versionStatus: 'draft',
+        lockVersion: 1,
+        revisionId: '66666666-6666-4666-8666-666666666666',
+        revisionNo: 1,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: '2026-11-demo-1',
+        definition,
+        snapshotChecksum: 'a'.repeat(64),
+        sourceMappings: [],
+        openIssues: [],
+        createdAt,
+      });
+      catalog.getFeatures.mockReturnValue({
+        catalogVersion: '2026-11-demo-1',
+        features: [
+          {
+            id: 'erp.materials',
+            version: 1,
+            domain: 'erp',
+            resources: ['materials'],
+            actions: [
+              {
+                resource: 'materials',
+                action: 'read',
+                permission: 'erp.materials.materials.read',
+              },
+            ],
+            permissions: ['erp.materials.materials.read'],
+            dependencies: [],
+            components: ['table'],
+            status: 'supported',
+          },
+        ],
+      });
+
+      const result = await service.previewDraft(tenantId, applicationId, 1, {
+        roleId: 'buyer',
+        viewport: 'desktop',
+      });
+
+      expect(result.appId).toBe(applicationId);
+      expect(result.mode).toBe('preview');
+      expect(result.roleId).toBe('buyer');
+      expect(result.viewport).toBe('desktop');
+      expect(result.snapshotChecksum).toBe('a'.repeat(64));
+      expect(result.snapshot.schemaVersion).toBe('2.5');
+      expect(result.snapshot.name).toBe('Materials');
+      expect(result.snapshot.features).toEqual([
+        { id: 'erp.materials', version: 1 },
+      ]);
+      expect(result.snapshot.pages).toHaveLength(1);
+      const firstPage = result.snapshot.pages[0] as
+        | {
+            readonly id?: string;
+            readonly components?: readonly { readonly id?: string }[];
+          }
+        | undefined;
+      expect(firstPage?.id).toBe('materials');
+      expect(firstPage?.components).toHaveLength(1);
+      expect(firstPage?.components?.[0]?.id).toBe('materials-table');
+      expect(result.sampleData.readOnly).toBe(true);
+      expect(result.sampleData.label).toBe('Dữ liệu thử - chỉ xem');
+      expect(result.sampleData.records).toEqual([]);
+      expect(repository.updateDraftRevision).not.toHaveBeenCalled();
+    });
+
+    it('rejects a role that is not defined by the draft', async () => {
+      repository.findDraftDetails.mockResolvedValueOnce({
+        ...appVersionRecord,
+        applicationId,
+        definition: {
+          schemaVersion: '2.5',
+          tenantId,
+          appId: applicationId,
+          version: 1,
+          name: 'Materials',
+          features: [],
+          roles: [],
+          pages: [],
+        },
+        snapshotChecksum: 'a'.repeat(64),
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: '2026-11-demo-1',
+      });
+
+      try {
+        await service.previewDraft(tenantId, applicationId, 1, {
+          roleId: 'buyer',
+          viewport: 'mobile',
+        });
+        throw new Error('Expected preview to reject an unknown role.');
+      } catch (error) {
+        expect(error).toBeInstanceOf(BadRequestException);
+        const response = (error as BadRequestException).getResponse() as {
+          error: { code: string; message: string };
+        };
+        expect(response.error.code).toBe('PREVIEW_ROLE_NOT_FOUND');
+        expect(response.error.message).toContain('buyer');
+      }
+    });
+  });
+
   describe('normalizeDraft', () => {
     it('normalizes draft and persists draft revision successfully', async () => {
       const res = await service.normalizeDraft({

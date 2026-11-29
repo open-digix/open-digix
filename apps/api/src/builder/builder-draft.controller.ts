@@ -28,6 +28,7 @@ import {
   parseNormalizeDraftBody,
 } from './normalize-draft.input';
 import { parsePatchDraftBody } from './patch-draft.input';
+import { parsePreviewDraftBody } from './preview-draft.input';
 
 export interface NormalizedDraftResponse {
   readonly revisionId: string;
@@ -63,6 +64,10 @@ export interface PatchedDraftResponse {
   readonly snapshotChecksum: string;
   readonly createdAt: string;
 }
+
+export type PreviewDraftResponse = Awaited<
+  ReturnType<BuilderDraftService['previewDraft']>
+>;
 
 @Controller('v1/apps')
 export class BuilderDraftController {
@@ -314,6 +319,27 @@ export class BuilderDraftController {
       context.membership.tenant.id,
       applicationId,
       version,
+    );
+  }
+
+  @Post(':appId/drafts/:version/preview')
+  @HttpCode(HttpStatus.OK)
+  @RequireAppPermission('app.draft.validate')
+  async preview(
+    @Param('appId') appId: string,
+    @Param('version') versionParam: string,
+    @Body() body: unknown,
+    @CurrentTenantContext() context: TenantContext,
+  ): Promise<PreviewDraftResponse> {
+    const applicationId = parseApplicationId(appId);
+    const version = parseDraftVersion(versionParam);
+    const input = parsePreviewDraftBody(body);
+
+    return this.draftService.previewDraft(
+      context.membership.tenant.id,
+      applicationId,
+      version,
+      input,
     );
   }
 }

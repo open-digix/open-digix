@@ -96,6 +96,7 @@ describe('BuilderDraftController', () => {
   let normalizeDraft: jest.Mock;
   let patchDraft: jest.Mock;
   let validateDraft: jest.Mock;
+  let previewDraft: jest.Mock;
   let idempotency: {
     claim: jest.Mock;
     complete: jest.Mock;
@@ -112,6 +113,25 @@ describe('BuilderDraftController', () => {
       snapshotChecksum: 'a'.repeat(64),
       issues: [],
     });
+    previewDraft = jest.fn().mockResolvedValue({
+      appId,
+      version: 1,
+      mode: 'preview',
+      roleId: 'designer',
+      viewport: 'desktop',
+      snapshotChecksum: 'a'.repeat(64),
+      snapshot: {
+        schemaVersion: '2.5',
+        name: 'Laptop Request',
+        features: [],
+        pages: [],
+      },
+      sampleData: {
+        label: 'Dữ liệu thử - chỉ xem',
+        readOnly: true,
+        records: [],
+      },
+    });
     idempotency = {
       claim: jest.fn(),
       complete: jest.fn().mockResolvedValue(undefined),
@@ -124,6 +144,7 @@ describe('BuilderDraftController', () => {
         normalizeDraft,
         patchDraft,
         validateDraft,
+        previewDraft,
       } as unknown as BuilderDraftService,
       idempotency as unknown as IdempotencyService,
     );
@@ -423,6 +444,40 @@ describe('BuilderDraftController', () => {
       const handler = Object.getOwnPropertyDescriptor(
         BuilderDraftController.prototype,
         'validate',
+      )?.value as object;
+
+      expect(Reflect.getMetadata(REQUIRED_ROLES, handler)).toBeUndefined();
+      expect(Reflect.getMetadata(TENANT_CONTEXT_REQUIRED, handler)).toBe(true);
+      expect(Reflect.getMetadata(REQUIRED_APP_PERMISSION, handler)).toEqual({
+        permission: 'app.draft.validate',
+        appIdParam: 'appId',
+      });
+    });
+  });
+
+  describe('POST :appId/drafts/:version/preview', () => {
+    it('previews a draft with the verified tenant context', async () => {
+      const response = await controller.preview(
+        appId,
+        '1',
+        { roleId: 'designer', viewport: 'desktop' },
+        context,
+      );
+
+      expect(previewDraft).toHaveBeenCalledWith(
+        context.membership.tenant.id,
+        appId,
+        1,
+        { roleId: 'designer', viewport: 'desktop' },
+      );
+      expect(response.mode).toBe('preview');
+      expect(response.sampleData.readOnly).toBe(true);
+    });
+
+    it('uses draft validation permission and tenant context', () => {
+      const handler = Object.getOwnPropertyDescriptor(
+        BuilderDraftController.prototype,
+        'preview',
       )?.value as object;
 
       expect(Reflect.getMetadata(REQUIRED_ROLES, handler)).toBeUndefined();
