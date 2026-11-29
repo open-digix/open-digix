@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { CatalogService } from '../catalog/catalog.service';
@@ -34,6 +35,15 @@ import type {
 } from './builder.types';
 import type { PreviewDraftInput } from './preview-draft.input';
 import { BuilderPublishContextService } from './builder-publish-context.service';
+import {
+  BuilderWorkflowCompiler,
+  UnsupportedBuilderWorkflowError,
+} from './builder-workflow.compiler';
+import {
+  WorkflowDeploymentService,
+  type WorkflowDeployment,
+} from '../workflow/workflow-deployment.service';
+import { WorkflowRequestError } from '../workflow/workflow.client';
 
 export interface NormalizeDraftCommand {
   readonly tenantId: string;
@@ -111,6 +121,8 @@ export class BuilderDraftService {
     private readonly appV2Validator: AppV2Validator,
     private readonly catalog: CatalogService,
     private readonly publishContext: BuilderPublishContextService,
+    private readonly workflowCompiler: BuilderWorkflowCompiler,
+    private readonly workflowDeployment: WorkflowDeploymentService,
   ) {}
 
   async getDraft(
@@ -562,7 +574,67 @@ export class BuilderDraftService {
       command.applicationId,
       command.version,
     );
-    await this.validatePublishDraft(command);
+    const validation = await this.validatePublishDraft(command);
+    let deployment: WorkflowDeployment | undefined;
+    let workflowDefinitionId: string | null = null;
+
+    try {
+      const compiled = this.workflowCompiler.compile(
+        validation.definition,
+        command.tenantId,
+        command.applicationId,
+        command.version,
+      );
+
+      if (compiled) {
+        deployment = await this.workflowDeployment.deployGeneratedDefinition({
+          tenantId: command.tenantId,
+          deploymentKey: compiled.processKey,
+          deploymentName: compiled.deploymentName,
+          resourceName: compiled.resourceName,
+          bpmnXml: compiled.bpmnXml,
+        });
+        workflowDefinitionId =
+          await this.workflowDeployment.findProcessDefinitionId({
+            tenantId: command.tenantId,
+            deploymentId: deployment.id,
+            processKey: compiled.processKey,
+          });
+      }
+    } catch (error) {
+      if (error instanceof UnsupportedBuilderWorkflowError) {
+        throw new UnprocessableEntityException({
+          error: {
+            code: 'WORKFLOW_NOT_SUPPORTED',
+            message: error.message,
+          },
+        });
+      }
+      if (error instanceof WorkflowRequestError) {
+        if (deployment) {
+          await this.markPublishReconciliationRequired(
+            command,
+            draft.versionId,
+            deployment.id,
+            workflowDefinitionId,
+          );
+          throw new ServiceUnavailableException({
+            error: {
+              code: 'PUBLISH_RECONCILIATION_REQUIRED',
+              message:
+                'Workflow was deployed but its definition could not be recorded. Reconciliation is required.',
+            },
+          });
+        }
+        throw new ServiceUnavailableException({
+          error: {
+            code: 'WORKFLOW_DEPLOY_FAILED',
+            message: 'Workflow definition could not be deployed.',
+          },
+        });
+      }
+      throw error;
+    }
 
     try {
       return await this.repository.publishDraft({
@@ -573,6 +645,8 @@ export class BuilderDraftService {
         lockVersion: command.lockVersion,
         expectedChecksum: command.expectedChecksum,
         publishedByMembershipId,
+        workflowDeploymentId: deployment?.id ?? null,
+        workflowDefinitionId,
       });
     } catch (error) {
       if (error instanceof BuilderPublishedVersionError) {
@@ -591,7 +665,44 @@ export class BuilderDraftService {
           },
         });
       }
+      if (deployment && workflowDefinitionId) {
+        await this.markPublishReconciliationRequired(
+          command,
+          draft.versionId,
+          deployment.id,
+          workflowDefinitionId,
+        );
+        throw new ServiceUnavailableException({
+          error: {
+            code: 'PUBLISH_RECONCILIATION_REQUIRED',
+            message:
+              'Workflow was deployed but the application could not be published. Reconciliation is required.',
+          },
+        });
+      }
       throw error;
+    }
+  }
+
+  private async markPublishReconciliationRequired(
+    command: PublishDraftCommand,
+    applicationVersionId: string,
+    workflowDeploymentId: string,
+    workflowDefinitionId: string | null,
+  ): Promise<void> {
+    try {
+      await this.repository.markPublishReconciliationRequired({
+        tenantId: command.tenantId,
+        applicationId: command.applicationId,
+        applicationVersionId,
+        lockVersion: command.lockVersion,
+        expectedChecksum: command.expectedChecksum,
+        workflowDeploymentId,
+        workflowDefinitionId,
+      });
+    } catch {
+      // The original failure remains a reconciliation case even when the
+      // best-effort marker update also cannot reach PostgreSQL.
     }
   }
 }

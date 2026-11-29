@@ -104,4 +104,60 @@ describe('WorkflowDeploymentService', () => {
       retryable: false,
     });
   });
+
+  it('finds the process definition created by the deployment', async () => {
+    request.mockResolvedValueOnce({
+      data: [
+        {
+          id: 'other-definition',
+          deploymentId: 'other-deployment',
+          key: input.deploymentKey,
+          tenantId: input.tenantId,
+        },
+        {
+          id: 'definition-1',
+          deploymentId: 'deployment-1',
+          key: input.deploymentKey,
+          tenantId: input.tenantId,
+        },
+      ],
+      total: 2,
+      start: 0,
+      size: 10,
+      order: 'asc',
+      sort: 'id',
+      totalPages: 1,
+      startIndex: 0,
+    });
+
+    await expect(
+      service.findProcessDefinitionId({
+        tenantId: input.tenantId,
+        deploymentId: 'deployment-1',
+        processKey: input.deploymentKey,
+      }),
+    ).resolves.toBe('definition-1');
+
+    const [path, options] = request.mock.calls[0];
+    expect(path).toBe('/service/repository/process-definitions');
+    expect(options?.query?.toString()).toBe(
+      'deploymentId=deployment-1&tenantId=tenant-beta',
+    );
+  });
+
+  it('fails closed when Flowable does not return a matching definition', async () => {
+    request.mockResolvedValueOnce({ data: [] });
+
+    await expect(
+      service.findProcessDefinitionId({
+        tenantId: input.tenantId,
+        deploymentId: 'deployment-1',
+        processKey: input.deploymentKey,
+      }),
+    ).rejects.toMatchObject({
+      kind: 'invalid_response',
+      status: 200,
+      retryable: false,
+    });
+  });
 });

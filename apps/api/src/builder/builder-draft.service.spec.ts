@@ -9,6 +9,7 @@ import {
   BuilderVersionConflictError,
   type BuilderDraftRepository,
 } from './builder-draft.repository';
+import { UnsupportedBuilderWorkflowError } from './builder-workflow.compiler';
 import type { AppV2Validator } from '../validator/app-v2.validator';
 import type { CatalogService } from '../catalog/catalog.service';
 
@@ -84,6 +85,8 @@ describe('BuilderDraftService', () => {
     findSourceRevision: jest.Mock;
     saveNormalizedDraft: jest.Mock;
     updateDraftRevision: jest.Mock;
+    publishDraft: jest.Mock;
+    markPublishReconciliationRequired: jest.Mock;
   };
   let normalizer: {
     normalize: jest.Mock;
@@ -102,6 +105,13 @@ describe('BuilderDraftService', () => {
   };
   let publishContext: {
     getContext: jest.Mock;
+  };
+  let workflowCompiler: {
+    compile: jest.Mock;
+  };
+  let workflowDeployment: {
+    deployGeneratedDefinition: jest.Mock;
+    findProcessDefinitionId: jest.Mock;
   };
   let service: BuilderDraftService;
 
@@ -137,6 +147,13 @@ describe('BuilderDraftService', () => {
           action: [1],
         },
       }),
+    };
+    workflowCompiler = {
+      compile: jest.fn().mockReturnValue(null),
+    };
+    workflowDeployment = {
+      deployGeneratedDefinition: jest.fn(),
+      findProcessDefinitionId: jest.fn(),
     };
     repository = {
       findApplicationVersion: jest.fn().mockResolvedValue(appVersionRecord),
@@ -174,6 +191,13 @@ describe('BuilderDraftService', () => {
         snapshotChecksum: 'b'.repeat(64),
         createdAt,
       }),
+      publishDraft: jest.fn().mockResolvedValue({
+        version: 1,
+        lockVersion: 2,
+        snapshotChecksum: 'a'.repeat(64),
+        publishedAt: createdAt,
+      }),
+      markPublishReconciliationRequired: jest.fn().mockResolvedValue(true),
     };
     normalizer = {
       normalize: jest.fn().mockReturnValue(normalizedResult),
@@ -186,6 +210,8 @@ describe('BuilderDraftService', () => {
       appV2Validator as unknown as AppV2Validator,
       catalog as unknown as CatalogService,
       publishContext,
+      workflowCompiler,
+      workflowDeployment,
     );
   });
 
@@ -524,6 +550,133 @@ describe('BuilderDraftService', () => {
       ).rejects.toMatchObject({
         response: { error: { code: 'PUBLISHED_VERSION_IMMUTABLE' } },
       });
+    });
+  });
+
+  describe('publishDraft', () => {
+    const command = {
+      tenantId,
+      applicationId,
+      version: 1,
+      expectedChecksum: 'a'.repeat(64),
+      lockVersion: 1,
+    };
+
+    it('publishes without workflow metadata when the draft has no workflow', async () => {
+      await expect(
+        service.publishDraft(command, createdByMembershipId),
+      ).resolves.toEqual({
+        version: 1,
+        lockVersion: 2,
+        snapshotChecksum: 'a'.repeat(64),
+        publishedAt: createdAt,
+      });
+
+      expect(workflowCompiler.compile).toHaveBeenCalled();
+      expect(
+        workflowDeployment.deployGeneratedDefinition,
+      ).not.toHaveBeenCalled();
+      expect(repository.publishDraft).toHaveBeenCalledWith(
+        expect.objectContaining({
+          applicationVersionId: versionId,
+          workflowDeploymentId: null,
+          workflowDefinitionId: null,
+        }),
+      );
+    });
+
+    it('deploys a compiled workflow before publishing the application version', async () => {
+      const compiled = {
+        workflowId: 'purchase-approval',
+        processKey: `${tenantId}:${applicationId}:v1:purchase-approval`,
+        deploymentName: 'DigiX purchase-approval v1',
+        resourceName: 'purchase-approval.bpmn20.xml',
+        bpmnXml: '<definitions />',
+      };
+      workflowCompiler.compile.mockReturnValueOnce(compiled);
+      workflowDeployment.deployGeneratedDefinition.mockResolvedValueOnce({
+        id: 'deployment-1',
+        name: compiled.deploymentName,
+        tenantId,
+        deploymentTime: '2026-11-29T00:00:00.000Z',
+      });
+      workflowDeployment.findProcessDefinitionId.mockResolvedValueOnce(
+        'definition-1',
+      );
+
+      await service.publishDraft(command, createdByMembershipId);
+
+      expect(workflowDeployment.deployGeneratedDefinition).toHaveBeenCalledWith(
+        {
+          tenantId,
+          deploymentKey: compiled.processKey,
+          deploymentName: compiled.deploymentName,
+          resourceName: compiled.resourceName,
+          bpmnXml: compiled.bpmnXml,
+        },
+      );
+      expect(workflowDeployment.findProcessDefinitionId).toHaveBeenCalledWith({
+        tenantId,
+        deploymentId: 'deployment-1',
+        processKey: compiled.processKey,
+      });
+      expect(repository.publishDraft).toHaveBeenCalledWith(
+        expect.objectContaining({
+          workflowDeploymentId: 'deployment-1',
+          workflowDefinitionId: 'definition-1',
+        }),
+      );
+    });
+
+    it('marks reconciliation when workflow deployment succeeds but publish fails', async () => {
+      workflowCompiler.compile.mockReturnValueOnce({
+        workflowId: 'purchase-approval',
+        processKey: `${tenantId}:${applicationId}:v1:purchase-approval`,
+        deploymentName: 'DigiX purchase-approval v1',
+        resourceName: 'purchase-approval.bpmn20.xml',
+        bpmnXml: '<definitions />',
+      });
+      workflowDeployment.deployGeneratedDefinition.mockResolvedValueOnce({
+        id: 'deployment-1',
+        name: 'DigiX purchase-approval v1',
+        tenantId,
+        deploymentTime: '2026-11-29T00:00:00.000Z',
+      });
+      workflowDeployment.findProcessDefinitionId.mockResolvedValueOnce(
+        'definition-1',
+      );
+      repository.publishDraft.mockRejectedValueOnce(
+        new Error('PostgreSQL unavailable'),
+      );
+
+      await expect(
+        service.publishDraft(command, createdByMembershipId),
+      ).rejects.toMatchObject({
+        response: { error: { code: 'PUBLISH_RECONCILIATION_REQUIRED' } },
+      });
+      expect(repository.markPublishReconciliationRequired).toHaveBeenCalledWith(
+        expect.objectContaining({
+          applicationVersionId: versionId,
+          workflowDeploymentId: 'deployment-1',
+          workflowDefinitionId: 'definition-1',
+        }),
+      );
+    });
+
+    it('rejects an unsupported workflow before changing the published state', async () => {
+      workflowCompiler.compile.mockImplementationOnce(() => {
+        throw new UnsupportedBuilderWorkflowError('Unsupported workflow');
+      });
+
+      await expect(
+        service.publishDraft(command, createdByMembershipId),
+      ).rejects.toMatchObject({
+        response: { error: { code: 'WORKFLOW_NOT_SUPPORTED' } },
+      });
+      expect(
+        workflowDeployment.deployGeneratedDefinition,
+      ).not.toHaveBeenCalled();
+      expect(repository.publishDraft).not.toHaveBeenCalled();
     });
   });
 

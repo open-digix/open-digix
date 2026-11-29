@@ -112,6 +112,8 @@ export interface PublishDraftInput {
   readonly lockVersion: number;
   readonly expectedChecksum: string;
   readonly publishedByMembershipId: string;
+  readonly workflowDeploymentId?: string | null;
+  readonly workflowDefinitionId?: string | null;
 }
 
 export interface PublishedDraftResult {
@@ -119,6 +121,16 @@ export interface PublishedDraftResult {
   readonly lockVersion: number;
   readonly snapshotChecksum: string;
   readonly publishedAt: Date;
+}
+
+export interface MarkPublishReconciliationRequiredInput {
+  readonly tenantId: string;
+  readonly applicationId: string;
+  readonly applicationVersionId: string;
+  readonly lockVersion: number;
+  readonly expectedChecksum: string;
+  readonly workflowDeploymentId: string;
+  readonly workflowDefinitionId: string | null;
 }
 
 interface ApplicationVersionRow extends QueryResultRow {
@@ -316,6 +328,8 @@ const PUBLISH_VERSION_QUERY = `
     status = 'published',
     published_by_membership_id = $4,
     published_at = now(),
+    workflow_deployment_id = $7,
+    workflow_definition_id = $8,
     lock_version = lock_version + 1
   WHERE tenant_id = $1
     AND application_id = $2
@@ -324,6 +338,21 @@ const PUBLISH_VERSION_QUERY = `
     AND lock_version = $5
     AND definition_checksum = $6
   RETURNING lock_version, definition_checksum, published_at
+`;
+
+const MARK_PUBLISH_RECONCILIATION_QUERY = `
+  UPDATE application_versions
+  SET
+    status = 'reconciliation_required',
+    workflow_deployment_id = $4,
+    workflow_definition_id = $5,
+    lock_version = lock_version + 1
+  WHERE tenant_id = $1
+    AND application_id = $2
+    AND id = $3
+    AND status = 'draft'
+    AND lock_version = $6
+    AND definition_checksum = $7
 `;
 
 @Injectable()
@@ -690,6 +719,8 @@ export class BuilderDraftRepository {
         input.publishedByMembershipId,
         input.lockVersion,
         input.expectedChecksum,
+        input.workflowDeploymentId ?? null,
+        input.workflowDefinitionId ?? null,
       ]);
       const row = published.rows[0];
       if (!row) {
@@ -727,5 +758,20 @@ export class BuilderDraftRepository {
     } finally {
       client.release();
     }
+  }
+
+  async markPublishReconciliationRequired(
+    input: MarkPublishReconciliationRequiredInput,
+  ): Promise<boolean> {
+    const result = await this.pool.query(MARK_PUBLISH_RECONCILIATION_QUERY, [
+      input.tenantId,
+      input.applicationId,
+      input.applicationVersionId,
+      input.workflowDeploymentId,
+      input.workflowDefinitionId,
+      input.lockVersion,
+      input.expectedChecksum,
+    ]);
+    return result.rowCount === 1;
   }
 }

@@ -19,11 +19,21 @@ export interface WorkflowDeployment {
   deploymentTime: string;
 }
 
+export interface FindWorkflowDefinitionInput {
+  tenantId: string;
+  deploymentId: string;
+  processKey: string;
+}
+
 interface FlowableDeploymentResponse {
   id?: unknown;
   name?: unknown;
   tenantId?: unknown;
   deploymentTime?: unknown;
+}
+
+interface FlowableProcessDefinitionListResponse {
+  data?: unknown;
 }
 
 function validateIdentifier(value: string, field: string): void {
@@ -122,5 +132,66 @@ export class WorkflowDeploymentService {
     }
 
     return deployment;
+  }
+
+  async findProcessDefinitionId(
+    input: FindWorkflowDefinitionInput,
+  ): Promise<string> {
+    validateIdentifier(input.tenantId, 'tenantId');
+    validateIdentifier(input.deploymentId, 'deploymentId');
+    validateIdentifier(input.processKey, 'processKey');
+
+    const response =
+      await this.client.request<FlowableProcessDefinitionListResponse>(
+        '/service/repository/process-definitions',
+        {
+          query: new URLSearchParams({
+            deploymentId: input.deploymentId,
+            tenantId: input.tenantId,
+          }),
+        },
+      );
+
+    if (!Array.isArray(response.data)) {
+      throw new WorkflowRequestError(
+        'Workflow process definition response is missing data',
+        'invalid_response',
+        200,
+        false,
+      );
+    }
+
+    const definitions = response.data.filter(
+      (candidate): candidate is Record<string, unknown> =>
+        typeof candidate === 'object' && candidate !== null,
+    );
+    const definition = definitions.find((record) => {
+      return (
+        record.deploymentId === input.deploymentId &&
+        record.key === input.processKey &&
+        record.tenantId === input.tenantId
+      );
+    });
+
+    if (typeof definition !== 'object' || definition === null) {
+      throw new WorkflowRequestError(
+        'Workflow process definition was not found for the deployment',
+        'invalid_response',
+        200,
+        false,
+      );
+    }
+
+    const id = definition.id;
+    if (typeof id !== 'string' || id.length === 0) {
+      throw new WorkflowRequestError(
+        'Workflow process definition response is missing id',
+        'invalid_response',
+        200,
+        false,
+      );
+    }
+
+    return id;
   }
 }
