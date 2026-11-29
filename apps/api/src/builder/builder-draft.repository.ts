@@ -36,6 +36,13 @@ export class BuilderPublishedVersionError extends Error {
   }
 }
 
+export class BuilderReconciliationConflictError extends Error {
+  constructor() {
+    super('Application version reconciliation precondition failed');
+    this.name = 'BuilderReconciliationConflictError';
+  }
+}
+
 export interface ApplicationVersionRecord {
   readonly applicationId: string;
   readonly appKey: string;
@@ -48,6 +55,8 @@ export interface ApplicationVersionRecord {
   readonly currentRevisionId: string | null;
   readonly schemaVersion: string;
   readonly pinnedCatalogVersion: string | null;
+  readonly workflowDeploymentId: string | null;
+  readonly workflowDefinitionId: string | null;
 }
 
 export interface DraftDetailsRecord {
@@ -131,6 +140,17 @@ export interface MarkPublishReconciliationRequiredInput {
   readonly expectedChecksum: string;
   readonly workflowDeploymentId: string;
   readonly workflowDefinitionId: string | null;
+  readonly publishedByMembershipId: string;
+}
+
+export interface ReconcilePublishInput {
+  readonly tenantId: string;
+  readonly applicationId: string;
+  readonly applicationVersionId: string;
+  readonly version: number;
+  readonly publishedByMembershipId: string;
+  readonly workflowDeploymentId: string;
+  readonly workflowDefinitionId: string;
 }
 
 interface ApplicationVersionRow extends QueryResultRow {
@@ -145,6 +165,8 @@ interface ApplicationVersionRow extends QueryResultRow {
   current_revision_id: string | null;
   schema_version: string;
   pinned_catalog_version: string | null;
+  workflow_deployment_id: string | null;
+  workflow_definition_id: string | null;
 }
 
 interface DraftDetailsRow extends QueryResultRow {
@@ -191,7 +213,9 @@ const FIND_APPLICATION_VERSION_QUERY = `
     v.lock_version,
     v.current_revision_id,
     v.schema_version,
-    v.pinned_catalog_version
+    v.pinned_catalog_version,
+    v.workflow_deployment_id,
+    v.workflow_definition_id
   FROM applications a
   JOIN application_versions v
     ON v.tenant_id = a.tenant_id AND v.application_id = a.id
@@ -346,6 +370,7 @@ const MARK_PUBLISH_RECONCILIATION_QUERY = `
     status = 'reconciliation_required',
     workflow_deployment_id = $4,
     workflow_definition_id = $5,
+    published_by_membership_id = $8,
     lock_version = lock_version + 1
   WHERE tenant_id = $1
     AND application_id = $2
@@ -353,6 +378,21 @@ const MARK_PUBLISH_RECONCILIATION_QUERY = `
     AND status = 'draft'
     AND lock_version = $6
     AND definition_checksum = $7
+`;
+
+const RECONCILE_PUBLISH_QUERY = `
+  UPDATE application_versions
+  SET
+    status = 'published',
+    published_at = now(),
+    lock_version = lock_version + 1
+  WHERE tenant_id = $1
+    AND application_id = $2
+    AND id = $3
+    AND status = 'reconciliation_required'
+    AND workflow_deployment_id = $5
+    AND workflow_definition_id = $6
+  RETURNING lock_version, definition_checksum, published_at
 `;
 
 @Injectable()
@@ -386,6 +426,8 @@ export class BuilderDraftRepository {
       currentRevisionId: row.current_revision_id,
       schemaVersion: row.schema_version,
       pinnedCatalogVersion: row.pinned_catalog_version,
+      workflowDeploymentId: row.workflow_deployment_id ?? null,
+      workflowDefinitionId: row.workflow_definition_id ?? null,
     };
   }
 
@@ -771,7 +813,66 @@ export class BuilderDraftRepository {
       input.workflowDefinitionId,
       input.lockVersion,
       input.expectedChecksum,
+      input.publishedByMembershipId,
     ]);
     return result.rowCount === 1;
+  }
+
+  async reconcilePublish(
+    input: ReconcilePublishInput,
+  ): Promise<PublishedDraftResult> {
+    const client = await this.pool.connect();
+
+    try {
+      await client.query('BEGIN');
+      const published = await client.query<{
+        lock_version: number;
+        definition_checksum: string;
+        published_at: Date;
+      }>(RECONCILE_PUBLISH_QUERY, [
+        input.tenantId,
+        input.applicationId,
+        input.applicationVersionId,
+        input.version,
+        input.workflowDeploymentId,
+        input.workflowDefinitionId,
+      ]);
+      const row = published.rows[0];
+      if (!row) {
+        throw new BuilderReconciliationConflictError();
+      }
+
+      await this.audit.record(
+        {
+          tenantId: input.tenantId,
+          actorMembershipId: input.publishedByMembershipId,
+          action: AuditAction.APP_PUBLISHED,
+          resourceType: 'application',
+          resourceId: input.applicationId,
+          result: AuditResult.SUCCESS,
+          metadata: {
+            appId: input.applicationId,
+            versionId: input.applicationVersionId,
+            version: input.version,
+            environment: 'local',
+            reconciled: true,
+          },
+        },
+        client,
+      );
+
+      await client.query('COMMIT');
+      return {
+        version: input.version,
+        lockVersion: row.lock_version,
+        snapshotChecksum: row.definition_checksum,
+        publishedAt: row.published_at,
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 }

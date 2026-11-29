@@ -80,6 +80,8 @@ describe('BuilderDraftRepository', () => {
             current_revision_id: null,
             schema_version: '1.0',
             pinned_catalog_version: null,
+            workflow_deployment_id: null,
+            workflow_definition_id: null,
           },
         ],
       });
@@ -101,6 +103,8 @@ describe('BuilderDraftRepository', () => {
         currentRevisionId: null,
         schemaVersion: '1.0',
         pinnedCatalogVersion: null,
+        workflowDeploymentId: null,
+        workflowDefinitionId: null,
       });
       expect(poolQuery).toHaveBeenCalledWith(expect.any(String), [
         tenantId,

@@ -34,6 +34,8 @@ describe('BuilderDraftService', () => {
     currentRevisionId: null,
     schemaVersion: '1.0',
     pinnedCatalogVersion: null,
+    workflowDeploymentId: null,
+    workflowDefinitionId: null,
   };
 
   const sourceRevisionRecord = {
@@ -87,6 +89,7 @@ describe('BuilderDraftService', () => {
     updateDraftRevision: jest.Mock;
     publishDraft: jest.Mock;
     markPublishReconciliationRequired: jest.Mock;
+    reconcilePublish: jest.Mock;
   };
   let normalizer: {
     normalize: jest.Mock;
@@ -112,6 +115,7 @@ describe('BuilderDraftService', () => {
   let workflowDeployment: {
     deployGeneratedDefinition: jest.Mock;
     findProcessDefinitionId: jest.Mock;
+    verifyProcessDefinition: jest.Mock;
   };
   let service: BuilderDraftService;
 
@@ -154,6 +158,7 @@ describe('BuilderDraftService', () => {
     workflowDeployment = {
       deployGeneratedDefinition: jest.fn(),
       findProcessDefinitionId: jest.fn(),
+      verifyProcessDefinition: jest.fn().mockResolvedValue(undefined),
     };
     repository = {
       findApplicationVersion: jest.fn().mockResolvedValue(appVersionRecord),
@@ -198,6 +203,12 @@ describe('BuilderDraftService', () => {
         publishedAt: createdAt,
       }),
       markPublishReconciliationRequired: jest.fn().mockResolvedValue(true),
+      reconcilePublish: jest.fn().mockResolvedValue({
+        version: 1,
+        lockVersion: 2,
+        snapshotChecksum: 'a'.repeat(64),
+        publishedAt: createdAt,
+      }),
     };
     normalizer = {
       normalize: jest.fn().mockReturnValue(normalizedResult),
@@ -624,8 +635,62 @@ describe('BuilderDraftService', () => {
         expect.objectContaining({
           workflowDeploymentId: 'deployment-1',
           workflowDefinitionId: 'definition-1',
+          publishedByMembershipId: createdByMembershipId,
         }),
       );
+    });
+
+    it('reconciles a published workflow after verifying the stored definition', async () => {
+      repository.findApplicationVersion.mockResolvedValueOnce({
+        ...appVersionRecord,
+        versionStatus: 'reconciliation_required',
+        workflowDeploymentId: 'deployment-1',
+        workflowDefinitionId: 'definition-1',
+      });
+      repository.reconcilePublish = jest.fn().mockResolvedValue({
+        version: 1,
+        lockVersion: 4,
+        snapshotChecksum: 'a'.repeat(64),
+        publishedAt: createdAt,
+      });
+
+      await expect(
+        service.reconcilePublish(
+          { tenantId, applicationId, version: 1 },
+          createdByMembershipId,
+        ),
+      ).resolves.toEqual({
+        version: 1,
+        lockVersion: 4,
+        snapshotChecksum: 'a'.repeat(64),
+        publishedAt: createdAt,
+      });
+      expect(workflowDeployment.verifyProcessDefinition).toHaveBeenCalledWith({
+        tenantId,
+        deploymentId: 'deployment-1',
+        definitionId: 'definition-1',
+      });
+      expect(repository.reconcilePublish).toHaveBeenCalledWith({
+        tenantId,
+        applicationId,
+        applicationVersionId: versionId,
+        version: 1,
+        publishedByMembershipId: createdByMembershipId,
+        workflowDeploymentId: 'deployment-1',
+        workflowDefinitionId: 'definition-1',
+      });
+    });
+
+    it('rejects reconciliation when the version is not marked for reconciliation', async () => {
+      await expect(
+        service.reconcilePublish(
+          { tenantId, applicationId, version: 1 },
+          createdByMembershipId,
+        ),
+      ).rejects.toMatchObject({
+        response: { error: { code: 'RECONCILIATION_NOT_REQUIRED' } },
+      });
+      expect(workflowDeployment.verifyProcessDefinition).not.toHaveBeenCalled();
     });
 
     it('marks reconciliation when workflow deployment succeeds but publish fails', async () => {

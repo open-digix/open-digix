@@ -72,6 +72,7 @@ describe('BuilderDraftController HTTP integration', () => {
   let getDraft: jest.Mock;
   let patchDraft: jest.Mock;
   let publishDraft: jest.Mock;
+  let reconcilePublish: jest.Mock;
   let idempotency: {
     claim: jest.Mock;
     complete: jest.Mock;
@@ -87,6 +88,12 @@ describe('BuilderDraftController HTTP integration', () => {
       lockVersion: 2,
       snapshotChecksum: 'a'.repeat(64),
       publishedAt: new Date('2026-11-29T10:02:00.000Z'),
+    });
+    reconcilePublish = jest.fn().mockResolvedValue({
+      version: 1,
+      lockVersion: 3,
+      snapshotChecksum: 'a'.repeat(64),
+      publishedAt: new Date('2026-11-29T10:03:00.000Z'),
     });
     idempotency = {
       claim: jest.fn().mockImplementation((scope: IdempotencyScope) => {
@@ -121,7 +128,12 @@ describe('BuilderDraftController HTTP integration', () => {
       providers: [
         {
           provide: BuilderDraftService,
-          useValue: { getDraft, patchDraft, publishDraft },
+          useValue: {
+            getDraft,
+            patchDraft,
+            publishDraft,
+            reconcilePublish,
+          },
         },
         {
           provide: IdempotencyService,
@@ -253,5 +265,34 @@ describe('BuilderDraftController HTTP integration', () => {
       'MISSING_IDEMPOTENCY_KEY',
     );
     expect(publishDraft).not.toHaveBeenCalled();
+  });
+
+  it('reconciles a deployed publish using only server-owned workflow metadata', async () => {
+    const response = await request(app.getHttpServer())
+      .post(`/v1/apps/${appId}/drafts/1/publish/reconcile`)
+      .set('Idempotency-Key', 'http-publish-reconcile-1')
+      .expect(200);
+
+    expect(response.body).toEqual({
+      appId,
+      version: 1,
+      publishedAt: '2026-11-29T10:03:00.000Z',
+      checksum: 'a'.repeat(64),
+      lockVersion: 3,
+    });
+    expect(reconcilePublish).toHaveBeenCalledWith(
+      {
+        tenantId: context.membership.tenant.id,
+        applicationId: appId,
+        version: 1,
+      },
+      context.membership.id,
+    );
+    expect(idempotency.complete).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'app.publish.reconcile' }),
+      { version: 1 },
+      200,
+      response.body,
+    );
   });
 });

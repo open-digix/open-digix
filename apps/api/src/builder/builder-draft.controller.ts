@@ -432,6 +432,73 @@ export class BuilderDraftController {
       throw error;
     }
   }
+
+  @Post(':appId/drafts/:version/publish/reconcile')
+  @HttpCode(HttpStatus.OK)
+  @RequireAppPermission('app.publish')
+  async reconcilePublish(
+    @Param('appId') appId: string,
+    @Param('version') versionParam: string,
+    @CurrentTenantContext() context: TenantContext,
+    @Headers('Idempotency-Key') idempotencyKeyHeader?: string,
+  ): Promise<PublishDraftResponse> {
+    const applicationId = parseApplicationId(appId);
+    const version = parseDraftVersion(versionParam);
+    const idempotencyKey = parseIdempotencyKey(idempotencyKeyHeader);
+    if (!idempotencyKey) {
+      throw new BadRequestException({
+        error: {
+          code: 'MISSING_IDEMPOTENCY_KEY',
+          message: 'Idempotency-Key is required for reconciliation.',
+        },
+      });
+    }
+
+    const tenantId = context.membership.tenant.id;
+    const scope = {
+      tenantId,
+      applicationId,
+      actorMembershipId: context.membership.id,
+      action: 'app.publish.reconcile',
+      idempotencyKey,
+    };
+    const payload = { version };
+    const claim = await this.idempotency.claim(scope, payload);
+    if (claim.kind === 'replay') {
+      if (claim.responseStatus >= 400) {
+        throw new HttpException(
+          claim.responseBody as string | Record<string, unknown>,
+          claim.responseStatus,
+        );
+      }
+      return claim.responseBody as PublishDraftResponse;
+    }
+
+    try {
+      const result = await this.draftService.reconcilePublish(
+        { tenantId, applicationId, version },
+        context.membership.id,
+      );
+      const response: PublishDraftResponse = {
+        appId: applicationId,
+        version,
+        publishedAt: result.publishedAt.toISOString(),
+        checksum: result.snapshotChecksum,
+        lockVersion: result.lockVersion,
+      };
+      await this.idempotency.complete(scope, payload, HttpStatus.OK, response);
+      return response;
+    } catch (error) {
+      const response = toHttpErrorResponse(error);
+      await this.idempotency.fail(
+        scope,
+        payload,
+        response.status,
+        response.body,
+      );
+      throw error;
+    }
+  }
 }
 
 function parseIdempotencyKey(value: string | undefined): string | undefined {

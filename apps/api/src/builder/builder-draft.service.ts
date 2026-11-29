@@ -16,6 +16,7 @@ import {
 import { builderJsonChecksum } from './builder-checksum';
 import {
   BuilderDraftRepository,
+  BuilderReconciliationConflictError,
   BuilderPublishedVersionError,
   BuilderPublishConflictError,
   BuilderVersionConflictError,
@@ -101,6 +102,12 @@ export interface PublishDraftCommand {
   readonly version: number;
   readonly expectedChecksum: string;
   readonly lockVersion: number;
+}
+
+export interface ReconcilePublishCommand {
+  readonly tenantId: string;
+  readonly applicationId: string;
+  readonly version: number;
 }
 
 export interface PublishValidationResult {
@@ -617,6 +624,7 @@ export class BuilderDraftService {
             draft.versionId,
             deployment.id,
             workflowDefinitionId,
+            publishedByMembershipId,
           );
           throw new ServiceUnavailableException({
             error: {
@@ -671,6 +679,7 @@ export class BuilderDraftService {
           draft.versionId,
           deployment.id,
           workflowDefinitionId,
+          publishedByMembershipId,
         );
         throw new ServiceUnavailableException({
           error: {
@@ -684,11 +693,85 @@ export class BuilderDraftService {
     }
   }
 
+  async reconcilePublish(
+    command: ReconcilePublishCommand,
+    publishedByMembershipId: string,
+  ): Promise<PublishedDraftResult> {
+    const applicationVersion = await this.repository.findApplicationVersion(
+      command.tenantId,
+      command.applicationId,
+      command.version,
+    );
+    if (!applicationVersion) {
+      throw new NotFoundException({
+        error: {
+          code: 'APP_VERSION_NOT_FOUND',
+          message: 'Application version was not found.',
+        },
+      });
+    }
+    if (
+      applicationVersion.versionStatus !== 'reconciliation_required' ||
+      !applicationVersion.workflowDeploymentId ||
+      !applicationVersion.workflowDefinitionId
+    ) {
+      throw new ConflictException({
+        error: {
+          code: 'RECONCILIATION_NOT_REQUIRED',
+          message: 'This application version does not require reconciliation.',
+        },
+      });
+    }
+
+    try {
+      await this.workflowDeployment.verifyProcessDefinition({
+        tenantId: command.tenantId,
+        deploymentId: applicationVersion.workflowDeploymentId,
+        definitionId: applicationVersion.workflowDefinitionId,
+      });
+    } catch (error) {
+      if (error instanceof WorkflowRequestError) {
+        throw new ServiceUnavailableException({
+          error: {
+            code: 'RECONCILIATION_VERIFY_FAILED',
+            message:
+              'The workflow deployment could not be verified. Reconciliation remains required.',
+          },
+        });
+      }
+      throw error;
+    }
+
+    try {
+      return await this.repository.reconcilePublish({
+        tenantId: command.tenantId,
+        applicationId: command.applicationId,
+        applicationVersionId: applicationVersion.versionId,
+        version: command.version,
+        publishedByMembershipId,
+        workflowDeploymentId: applicationVersion.workflowDeploymentId,
+        workflowDefinitionId: applicationVersion.workflowDefinitionId,
+      });
+    } catch (error) {
+      if (error instanceof BuilderReconciliationConflictError) {
+        throw new ConflictException({
+          error: {
+            code: 'RECONCILIATION_STATE_CHANGED',
+            message:
+              'The reconciliation state changed. Reload the application version and retry.',
+          },
+        });
+      }
+      throw error;
+    }
+  }
+
   private async markPublishReconciliationRequired(
     command: PublishDraftCommand,
     applicationVersionId: string,
     workflowDeploymentId: string,
     workflowDefinitionId: string | null,
+    publishedByMembershipId: string,
   ): Promise<void> {
     try {
       await this.repository.markPublishReconciliationRequired({
@@ -699,6 +782,7 @@ export class BuilderDraftService {
         expectedChecksum: command.expectedChecksum,
         workflowDeploymentId,
         workflowDefinitionId,
+        publishedByMembershipId,
       });
     } catch {
       // The original failure remains a reconciliation case even when the
