@@ -73,7 +73,7 @@ export default function FormComponent({
     resource === "purchase_requests";
 
   const ACTION_TITLES: Record<string, string> = {
-    "requests:create": "Tạo yêu cầu mua sắm",
+    "requests:create": "Tạo yêu cầu mua",
     "requests:submit": "Gửi yêu cầu mua sắm",
     "materials:create": "Thêm vật tư mới",
     "customers:create": "Thêm khách hàng",
@@ -112,10 +112,10 @@ export default function FormComponent({
     };
   }, [resource, dataSource]);
 
-  // ERP: Load material options if creating request in API mode
+  // ERP: Load material options if creating request (unified for mock & API)
   useEffect(() => {
     let isMounted = true;
-    if (isRequestResource && !dataSource.isMock) {
+    if (isRequestResource) {
       dataSource
         .list("materials", { limit: 100 })
         .then((res) => {
@@ -241,8 +241,8 @@ export default function FormComponent({
     try {
       let payload: Record<string, unknown> = { ...formData };
 
-      // ERP API Mode: Custom payload for Requests
-      if (isRequestResource && !dataSource.isMock) {
+      // ERP: Custom payload for Requests (unified for mock & API)
+      if (isRequestResource) {
         if (requestLines.length === 0) {
           setFeedbackType("error");
           setFeedback("Vui lòng thêm ít nhất một dòng vật tư.");
@@ -277,18 +277,20 @@ export default function FormComponent({
           }
         }
 
-        const bRecordId =
-          formData.businessRecordId?.trim() ||
-          (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-            ? crypto.randomUUID()
-            : `rec-${Date.now()}`);
+        const bRecordId = formData.businessRecordId?.trim() || "";
 
         payload = {
-          businessRecordId: bRecordId,
-          lines: requestLines.map((l) => ({
-            materialId: l.materialId,
-            quantity: Math.floor(Number(l.quantity)),
-          })),
+          ...(bRecordId ? { businessRecordId: bRecordId } : {}),
+          lines: requestLines.map((l) => {
+            const mat = materialOptions.find((m) => m.id === l.materialId);
+            return {
+              materialId: l.materialId,
+              quantity: Math.floor(Number(l.quantity)),
+              sku: mat?.sku,
+              name: mat?.name,
+              unit: mat?.unit,
+            };
+          }),
         };
       } else if (resource === "materials") {
         if (!formData.sku?.trim() || !formData.name?.trim() || !formData.unit?.trim()) {
@@ -412,60 +414,8 @@ export default function FormComponent({
       )}
 
       <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        {/* Resource: Requests - Mock Mode vs API Mode */}
-        {isRequestResource && dataSource.isMock && (
-          <>
-            <div>
-              <label htmlFor="req-title" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
-                Tiêu đề yêu cầu mua *
-              </label>
-              <input
-                id="req-title"
-                type="text"
-                name="title"
-                required
-                value={formData.title || ""}
-                onChange={handleChange}
-                placeholder="Ví dụ: Mua vật tư đợt 2 DA..."
-                className="input"
-              />
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
-              <div>
-                <label htmlFor="req-requester" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
-                  Người đề xuất *
-                </label>
-                <input
-                  id="req-requester"
-                  type="text"
-                  name="requester"
-                  required
-                  value={formData.requester || ""}
-                  onChange={handleChange}
-                  placeholder="Họ và tên..."
-                  className="input"
-                />
-              </div>
-              <div>
-                <label htmlFor="req-total" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
-                  Dự toán ước tính (VNĐ)
-                </label>
-                <input
-                  id="req-total"
-                  type="number"
-                  name="totalEstimated"
-                  value={formData.totalEstimated || ""}
-                  onChange={handleChange}
-                  placeholder="Ví dụ: 25000000"
-                  className="input"
-                />
-              </div>
-            </div>
-          </>
-        )}
-
-        {/* Resource: Requests - API Mode (B07 Contract) */}
-        {isRequestResource && !dataSource.isMock && (
+        {/* Resource: Requests (Unified B07 Contract for Mock and API) */}
+        {isRequestResource && (
           <>
             <div>
               <label htmlFor="req-business-id" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
@@ -830,7 +780,7 @@ export default function FormComponent({
             disabled={isSubmitting}
             className="button primary"
           >
-            {isSubmitting ? "Đang gửi..." : "Lưu dữ liệu"}
+            {isSubmitting ? "Đang gửi..." : isRequestResource ? "Lưu bản nháp" : "Lưu dữ liệu"}
           </button>
         </div>
       </form>

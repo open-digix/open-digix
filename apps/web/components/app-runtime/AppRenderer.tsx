@@ -75,6 +75,8 @@ export default function AppRenderer({
 
   // Trang đang được chọn (internal state)
   const [internalPageId, setInternalPageId] = useState<string>("");
+  const [actionCompletedVersion, setActionCompletedVersion] = useState(0);
+  const handleActionCompleted = () => setActionCompletedVersion((v) => v + 1);
 
   const activePage = useMemo(() => {
     if (internalPageId) {
@@ -222,8 +224,10 @@ export default function AppRenderer({
           />
         ) : activePage.layout === "two_columns" ? (
           <TwoColumnsLayout
+            key={actionCompletedVersion}
             components={visibleComponents}
             dataSource={dataSource}
+            onActionCompleted={handleActionCompleted}
             appId={normalizedApp.appId}
             pageId={activePage.id}
             currentMembershipId={currentMembershipId}
@@ -231,8 +235,10 @@ export default function AppRenderer({
           />
         ) : (
           <SingleLayout
+            key={actionCompletedVersion}
             components={visibleComponents}
             dataSource={dataSource}
+            onActionCompleted={handleActionCompleted}
             appId={normalizedApp.appId}
             pageId={activePage.id}
             currentMembershipId={currentMembershipId}

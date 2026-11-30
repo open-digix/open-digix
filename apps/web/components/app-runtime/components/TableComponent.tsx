@@ -168,8 +168,8 @@ export default function TableComponent({
 
   const renderMembershipCell = (val: unknown) => {
     if (!val) return "—";
-    const str = String(val);
-    if (currentMembershipId && str === currentMembershipId) {
+    const text = renderMembershipText(val, currentMembershipId);
+    if (text === "Bạn") {
       return (
         <span
           className="badge"
@@ -186,10 +186,10 @@ export default function TableComponent({
     }
     return (
       <span
-        title={str}
-        style={{ fontFamily: "monospace", fontSize: 12, color: "var(--ws-text-muted)" }}
+        title={String(val)}
+        style={{ fontSize: 13, color: "var(--ws-text)" }}
       >
-        {str.length > 8 ? `${str.slice(0, 8)}...` : str}
+        {text}
       </span>
     );
   };
@@ -334,6 +334,13 @@ export default function TableComponent({
       ];
     }
     if (resource === "materials") {
+      if (component.zone === "side") {
+        const sideCols = ["sku", "name", "unit"];
+        if (rawKeys.includes("stock")) {
+          sideCols.push("stock");
+        }
+        return sideCols.filter((c) => rawKeys.includes(c));
+      }
       const matCols = ["sku", "name", "unit", "createdByMembershipId", "lockVersion"];
       const available = matCols.filter((c) => rawKeys.includes(c));
       if (available.length > 0) return available;
@@ -379,7 +386,7 @@ export default function TableComponent({
         return true;
       })
       .slice(0, 5);
-  }, [rawKeys, isRequestResource, resource, isTaskResource, hasCodeOrSku]);
+  }, [rawKeys, isRequestResource, resource, isTaskResource, hasCodeOrSku, component.zone]);
 
   const getRecordDetailUrl = (row: Record<string, unknown>): string | null => {
     if (!appId || !pageId) return null;
@@ -501,11 +508,30 @@ export default function TableComponent({
       );
     }
 
-    if ((col === "name" || col === "title") && detailUrl) {
+    if (col === "name" || col === "title") {
+      const isSideZone = component.zone === "side";
       return (
-        <Link href={detailUrl} style={{ color: "var(--ws-text)", fontWeight: 600, textDecoration: "none" }}>
-          {String(val)}
-        </Link>
+        <span
+          title={String(val)}
+          style={{
+            display: "-webkit-box",
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: "vertical",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            wordBreak: "break-word",
+            lineHeight: 1.35,
+            maxWidth: isSideZone ? 180 : undefined,
+          }}
+        >
+          {detailUrl ? (
+            <Link href={detailUrl} style={{ color: "var(--ws-text)", fontWeight: 600, textDecoration: "none" }}>
+              {String(val)}
+            </Link>
+          ) : (
+            String(val)
+          )}
+        </span>
       );
     }
 
@@ -519,36 +545,36 @@ export default function TableComponent({
     return String(val);
   };
 
+  const showActionColumn = Boolean(appId && pageId && component.zone !== "side");
+
   return (
     <div
       className="panel"
       style={{ padding: 20 }}
       data-testid={`table-${component.id}`}
     >
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 16 }}>
+      <div className="table-header-toolbar">
         <div>
           <h4 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
             {displayTitle}
           </h4>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <div className="table-search-cluster">
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Tìm kiếm..."
             className="input"
-            style={{ padding: "6px 12px", height: "auto", fontSize: 13 }}
           />
           <button
             type="button"
             onClick={handleReload}
             title="Tải lại dữ liệu"
-            className="button secondary"
-            style={{ padding: "6px 10px", height: "auto" }}
+            className="button secondary reload-btn"
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.3" />
             </svg>
           </button>
@@ -620,7 +646,7 @@ export default function TableComponent({
                   {COLUMN_LABELS[col] || col}
                 </th>
               ))}
-              {appId && pageId && <th>Thao tác</th>}
+              {showActionColumn && <th>Thao tác</th>}
             </tr>
           </thead>
           <tbody>
@@ -633,7 +659,7 @@ export default function TableComponent({
                       <div className="skeleton" style={{ height: 16, width: "80%", borderRadius: 4 }} />
                     </td>
                   ))}
-                  {appId && pageId && (
+                  {showActionColumn && (
                     <td>
                       <div className="skeleton" style={{ height: 16, width: 60, borderRadius: 4 }} />
                     </td>
@@ -643,7 +669,7 @@ export default function TableComponent({
             ) : processedItems.length === 0 ? (
               <tr>
                 <td
-                  colSpan={columns.length + (appId && pageId ? 1 : 0)}
+                  colSpan={columns.length + (showActionColumn ? 1 : 0)}
                   style={{ textAlign: "center", padding: "32px 16px", color: "var(--ws-muted)" }}
                 >
                   {loadError
@@ -661,7 +687,7 @@ export default function TableComponent({
                         {renderCellContent(col, row[col], row)}
                       </td>
                     ))}
-                    {appId && pageId && (
+                    {showActionColumn && (
                       <td>
                         {detailUrl ? (
                           <Link

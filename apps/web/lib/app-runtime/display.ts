@@ -114,16 +114,63 @@ export function formatDateVi(val: unknown, includeTime = false): string {
   }
 }
 
+const MOCK_MEMBERSHIP_NAMES: Record<string, string> = {
+  "membership-dung": "Dũng",
+  dung: "Dũng",
+  "dung.demo": "Dũng",
+  "membership-khoa": "Khoa",
+  khoa: "Khoa",
+  "membership-tuan": "Tuấn",
+  tuan: "Tuấn",
+  "membership-yen": "Yến",
+  yen: "Yến",
+  "membership-bao": "Bảo",
+  bao: "Bảo",
+  "membership-an": "An",
+  an: "An",
+  "membership-linh": "Linh",
+  linh: "Linh",
+};
+
 export function renderMembershipText(id: unknown, currentId?: string): string {
   if (!id) return "—";
   const str = String(id).trim();
   if (!str) return "—";
-  if (currentId && str === currentId) return "Bạn";
-  const isUuidOrLongId =
-    /^[0-9a-f]{8}-[0-9a-f]{4}/i.test(str) || (str.length > 20 && !str.includes(" "));
-  if (isUuidOrLongId) {
-    return `${str.slice(0, 8)}...`;
+
+  // Check if current user
+  if (
+    str === "Bạn" ||
+    (currentId && (str === currentId || str.toLowerCase() === currentId.toLowerCase()))
+  ) {
+    return "Bạn";
   }
+
+  // Check mock membership names (for mock mode)
+  const lower = str.toLowerCase();
+  if (MOCK_MEMBERSHIP_NAMES[lower]) {
+    return MOCK_MEMBERSHIP_NAMES[lower];
+  }
+
+  // Already a formatted human name (contains spaces, e.g. "Nguyễn Văn Hùng")
+  if (str.includes(" ")) {
+    return str;
+  }
+
+  // Already formatted TV-xxxx
+  if (/^TV-[0-9a-z]{4}$/i.test(str)) {
+    return str.toUpperCase();
+  }
+
+  // In API mode: technical ID, UUID or membership string -> format as TV-xxxx without membership prefix
+  const clean = str.replace(/^(membership[-_]|user[-_])/i, "");
+  const alnum = clean.replace(/[^0-9a-z]/gi, "");
+  if (alnum.length >= 4) {
+    return `TV-${alnum.slice(0, 4).toLowerCase()}`;
+  }
+  if (clean.length > 0) {
+    return `TV-${clean.slice(0, 4).toLowerCase()}`;
+  }
+
   return str;
 }
 

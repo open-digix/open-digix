@@ -56,18 +56,19 @@ export default function Sidebar({
   onHideTip,
 }: SidebarProps) {
   const pathname = usePathname();
+
+  // App routing detection
+  const matchApp = pathname.match(/^\/app\/([^/]+)/);
+  const currentAppId = matchApp ? matchApp[1] : null;
+  const isInsideApp = Boolean(currentAppId);
+
   const isAppsActive =
-    (pathname === "/apps" || pathname.startsWith("/apps/") || pathname.startsWith("/app/")) &&
-    !pathname.startsWith("/builder");
+    (pathname === "/apps" || pathname.startsWith("/apps/")) && !isInsideApp;
   const isBuilderActive = pathname.startsWith("/builder");
 
   const canAccessBuilder = roles.some((r) =>
     ["designer", "publisher", "tenant_admin", "admin", "owner"].includes(r),
   );
-
-  // App routing detection
-  const matchApp = pathname.match(/^\/app\/([^/]+)/);
-  const currentAppId = matchApp ? matchApp[1] : null;
 
   const syncApp = currentAppId ? getRuntimeSync(currentAppId) : null;
   const [asyncApp, setAsyncApp] = useState<PublishedAppV25 | null>(null);
@@ -228,7 +229,7 @@ export default function Sidebar({
         <div className="nav-group-label">HỆ THỐNG</div>
         <Link
           href="/apps"
-          className={`nav-link ${isAppsActive ? "active" : ""}`}
+          className={`nav-link ${isAppsActive ? "active" : isInsideApp ? "in-app" : ""}`}
           aria-current={isAppsActive ? "page" : undefined}
           data-tip="Ứng dụng"
           onClick={onClose}
@@ -250,6 +251,7 @@ export default function Sidebar({
             <rect x="3" y="14" width="7" height="7" rx="1.5" />
           </svg>
           <span className="lbl">Ứng dụng</span>
+          {isInsideApp && <span className="in-app-indicator" title="Đang mở ứng dụng" aria-hidden="true" />}
         </Link>
 
         <Link

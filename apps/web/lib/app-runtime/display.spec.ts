@@ -94,11 +94,21 @@ describe("Unified Display Layer", () => {
   describe("Hiển thị người tạo (renderMembershipText)", () => {
     it("hiển thị 'Bạn' khi trùng với currentMembershipId", () => {
       expect(renderMembershipText("user-123", "user-123")).toBe("Bạn");
+      expect(renderMembershipText("membership-dung", "membership-dung")).toBe("Bạn");
     });
 
-    it("hiển thị mã rút gọn cho UUID hoặc mã kỹ thuật dài", () => {
+    it("hiển thị tên người dùng chế độ mẫu", () => {
+      expect(renderMembershipText("membership-dung")).toBe("Dũng");
+      expect(renderMembershipText("membership-khoa")).toBe("Khoa");
+      expect(renderMembershipText("membership-tuan")).toBe("Tuấn");
+      expect(renderMembershipText("membership-yen")).toBe("Yến");
+      expect(renderMembershipText("membership-bao")).toBe("Bảo");
+    });
+
+    it("hiển thị mã rút gọn TV-xxxx cho UUID hoặc mã kỹ thuật chế độ API", () => {
       const uuid = "11111111-1111-4111-8111-111111111111";
-      expect(renderMembershipText(uuid, "other-user")).toBe("11111111...");
+      expect(renderMembershipText(uuid, "other-user")).toBe("TV-1111");
+      expect(renderMembershipText("membership-1a2b3c4d", "other-user")).toBe("TV-1a2b");
     });
 
     it("hiển thị tên người dùng bình thường khi là tên họ tiếng Việt", () => {

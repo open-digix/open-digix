@@ -42,13 +42,15 @@ describe("components", () => {
 
     render(<FormComponent component={comp} dataSource={dataSource} />);
 
-    const titleInput = screen.getByPlaceholderText(/Mua vật tư đợt 2/);
-    fireEvent.change(titleInput, { target: { value: "Yêu cầu kiểm thử" } });
+    // Đợi tải danh mục vật tư
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Lưu bản nháp" })).toBeDefined();
+    });
 
-    const requesterInput = screen.getByPlaceholderText(/Họ và tên/);
-    fireEvent.change(requesterInput, { target: { value: "Nguyễn Văn A" } });
+    const docInput = screen.getByPlaceholderText(/Để trống hệ thống/);
+    fireEvent.change(docInput, { target: { value: "PR-TEST-001" } });
 
-    const submitBtn = screen.getByRole("button", { name: "Lưu dữ liệu" });
+    const submitBtn = screen.getByRole("button", { name: "Lưu bản nháp" });
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
