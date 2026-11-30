@@ -22,9 +22,10 @@ import type {
   DataSourceActionOptions,
   DataSourceOperationResult,
 } from "./types";
+import { STAGE_LABELS, getNextStage } from "./display";
 
 interface SyntheticRecord {
-  id: string;
+  id?: string;
   [key: string]: unknown;
 }
 
@@ -60,19 +61,294 @@ export class MockDataSource implements DataSource {
   public resetData() {
     this.data = {
       materials: [
-        { id: "VT-001", code: "THEP-H150", name: "Thép hình H150x150", unit: "Cây", stock: 120, unitPrice: 3250000, category: "Sắt thép" },
-        { id: "VT-002", code: "XM-HOLCIM", name: "Xi măng Holcim đa dụng", unit: "Bao 50kg", stock: 450, unitPrice: 92000, category: "Vật liệu thô" },
-        { id: "VT-003", code: "ONG-PVC-90", name: "Ống nhựa PVC D90 Bình Minh", unit: "Cây 4m", stock: 80, unitPrice: 185000, category: "Cấp thoát nước" },
-        { id: "VT-004", code: "SON-MAXILITE", name: "Sơn ngoại thất Maxilite", unit: "Thùng 18L", stock: 35, unitPrice: 1200000, category: "Sơn hoàn thiện" },
-        { id: "VT-005", code: "CAT-XAY-TO", name: "Cát xây tô sàng lọc", unit: "m³", stock: 200, unitPrice: 280000, category: "Vật liệu thô" },
-        { id: "VT-006", code: "GACH-4LO", name: "Gạch Tuynel 4 lỗ 8x8x18", unit: "Viên", stock: 15000, unitPrice: 1350, category: "Gạch ngói" },
+        {
+          id: "VT-001",
+          sku: "THEP-H150",
+          name: "Thép hình H150x150",
+          unit: "Cây",
+          stock: 120,
+          unitPrice: 3250000,
+          category: "Sắt thép",
+          createdByMembershipId: "membership-dung",
+          lockVersion: 1,
+          createdAt: "2026-11-20T08:00:00.000Z",
+          updatedAt: "2026-11-20T08:00:00.000Z",
+          note: "Thép kết cấu mạ kẽm tiêu chuẩn ASTM A36",
+        },
+        {
+          id: "VT-002",
+          sku: "XM-HOLCIM",
+          name: "Xi măng Holcim đa dụng",
+          unit: "Bao 50kg",
+          stock: 450,
+          unitPrice: 92000,
+          category: "Vật liệu thô",
+          createdByMembershipId: "membership-dung",
+          lockVersion: 1,
+          createdAt: "2026-11-20T08:00:00.000Z",
+          updatedAt: "2026-11-20T08:00:00.000Z",
+          note: "Bảo quản nơi khô ráo, kê cao cách mặt đất tối thiểu 20cm",
+        },
+        {
+          id: "VT-003",
+          sku: "ONG-PVC-90",
+          name: "Ống nhựa PVC D90 Bình Minh",
+          unit: "Cây 4m",
+          stock: 80,
+          unitPrice: 185000,
+          category: "Cấp thoát nước",
+          createdByMembershipId: "membership-dung",
+          lockVersion: 1,
+          createdAt: "2026-11-20T08:00:00.000Z",
+          updatedAt: "2026-11-20T08:00:00.000Z",
+          note: "Ống thoát nước trục đứng tháp A và tháp B",
+        },
+        {
+          id: "VT-004",
+          sku: "SON-MAXILITE",
+          name: "Sơn ngoại thất Maxilite",
+          unit: "Thùng 18L",
+          stock: 35,
+          unitPrice: 1200000,
+          category: "Sơn hoàn thiện",
+          createdByMembershipId: "membership-dung",
+          lockVersion: 1,
+          createdAt: "2026-11-20T08:00:00.000Z",
+          updatedAt: "2026-11-20T08:00:00.000Z",
+          note: "Màu xám nhạt hoàn thiện mặt ngoài",
+        },
+        {
+          id: "VT-005",
+          sku: "CAT-XAY-TO",
+          name: "Cát xây tô sàng lọc",
+          unit: "m³",
+          stock: 200,
+          unitPrice: 280000,
+          category: "Vật liệu thô",
+          createdByMembershipId: "membership-dung",
+          lockVersion: 1,
+          createdAt: "2026-11-20T08:00:00.000Z",
+          updatedAt: "2026-11-20T08:00:00.000Z",
+          note: "Cát vàng hạt trung đã qua sàng lọc bùn sét",
+        },
+        {
+          id: "VT-006",
+          sku: "GACH-4LO",
+          name: "Gạch Tuynel 4 lỗ 8x8x18",
+          unit: "Viên",
+          stock: 15000,
+          unitPrice: 1350,
+          category: "Gạch ngói",
+          createdByMembershipId: "membership-dung",
+          lockVersion: 1,
+          createdAt: "2026-11-20T08:00:00.000Z",
+          updatedAt: "2026-11-20T08:00:00.000Z",
+          note: "Gạch xây tường ngăn căn hộ",
+        },
       ],
       requests: [
-        { id: "PR-2026-001", title: "Mua thép hình đợt 1 DA Nam Long", requester: "Nguyễn Văn Hùng", date: "2026-11-20", status: "pending", totalEstimated: 39000000 },
-        { id: "PR-2026-002", title: "Bổ sung xi măng đổ sàn tầng 3", requester: "Trần Anh Khoa", date: "2026-11-22", status: "approved", totalEstimated: 41400000 },
-        { id: "PR-2026-003", title: "Mua phụ kiện ống nước tòa B", requester: "Phạm Minh Tuấn", date: "2026-11-24", status: "pending", totalEstimated: 14800000 },
-        { id: "PR-2026-004", title: "Sơn nước đợt hoàn thiện", requester: "Lê Hoàng Yến", date: "2026-11-25", status: "rejected", totalEstimated: 42000000 },
-        { id: "PR-2026-005", title: "Cát xây tô hoàn thiện tháp C", requester: "Đỗ Gia Bảo", date: "2026-11-26", status: "pending", totalEstimated: 56000000 },
+        {
+          id: "PR-2026-001",
+          businessRecordId: "PR-2026-001",
+          title: "Mua thép hình đợt 1 DA Nam Long",
+          requesterMembershipId: "membership-dung",
+          requester: "Nguyễn Văn Hùng",
+          status: "draft",
+          lockVersion: 1,
+          createdAt: "2026-11-20T08:30:00.000Z",
+          lines: [
+            {
+              materialId: "VT-001",
+              sku: "THEP-H150",
+              name: "Thép hình H150x150",
+              quantity: 12,
+              unit: "Cây",
+            },
+            {
+              materialId: "VT-002",
+              sku: "XM-HOLCIM",
+              name: "Xi măng Holcim đa dụng",
+              quantity: 50,
+              unit: "Bao 50kg",
+            },
+          ],
+          history: [
+            {
+              action: "Tạo yêu cầu",
+              actorMembershipId: "membership-dung",
+              occurredAt: "2026-11-20T08:30:00.000Z",
+              result: "success",
+            },
+          ],
+        },
+        {
+          id: "PR-2026-002",
+          businessRecordId: "PR-2026-002",
+          title: "Bổ sung xi măng đổ sàn tầng 3",
+          requesterMembershipId: "membership-khoa",
+          requester: "Trần Anh Khoa",
+          status: "submitted",
+          submittedAt: "2026-11-22T09:15:00.000Z",
+          lockVersion: 1,
+          createdAt: "2026-11-22T09:15:00.000Z",
+          lines: [
+            {
+              materialId: "VT-002",
+              sku: "XM-HOLCIM",
+              name: "Xi măng Holcim đa dụng",
+              quantity: 450,
+              unit: "Bao 50kg",
+            },
+          ],
+          history: [
+            {
+              action: "Tạo yêu cầu",
+              actorMembershipId: "membership-khoa",
+              occurredAt: "2026-11-22T09:15:00.000Z",
+              result: "success",
+            },
+            {
+              action: "Gửi duyệt yêu cầu",
+              actorMembershipId: "membership-khoa",
+              occurredAt: "2026-11-22T09:20:00.000Z",
+              result: "success",
+            },
+          ],
+        },
+        {
+          id: "PR-2026-003",
+          businessRecordId: "PR-2026-003",
+          title: "Mua phụ kiện ống nước tòa B",
+          requesterMembershipId: "membership-tuan",
+          requester: "Phạm Minh Tuấn",
+          approverMembershipId: "membership-approver",
+          status: "approved",
+          submittedAt: "2026-11-24T10:00:00.000Z",
+          decidedAt: "2026-11-24T14:30:00.000Z",
+          lockVersion: 2,
+          createdAt: "2026-11-24T10:00:00.000Z",
+          lines: [
+            {
+              materialId: "VT-003",
+              sku: "ONG-PVC-90",
+              name: "Ống nhựa PVC D90 Bình Minh",
+              quantity: 80,
+              unit: "Cây 4m",
+            },
+            {
+              materialId: "VT-005",
+              sku: "CAT-XAY-TO",
+              name: "Cát xây tô sàng lọc",
+              quantity: 50,
+              unit: "m³",
+            },
+            {
+              materialId: "VT-006",
+              sku: "GACH-4LO",
+              name: "Gạch Tuynel 4 lỗ 8x8x18",
+              quantity: 5000,
+              unit: "Viên",
+            },
+          ],
+          history: [
+            {
+              action: "Tạo yêu cầu",
+              actorMembershipId: "membership-tuan",
+              occurredAt: "2026-11-24T10:00:00.000Z",
+              result: "success",
+            },
+            {
+              action: "Gửi duyệt yêu cầu",
+              actorMembershipId: "membership-tuan",
+              occurredAt: "2026-11-24T10:15:00.000Z",
+              result: "success",
+            },
+            {
+              action: "Phê duyệt yêu cầu",
+              actorMembershipId: "membership-approver",
+              occurredAt: "2026-11-24T14:30:00.000Z",
+              result: "success",
+            },
+          ],
+        },
+        {
+          id: "PR-2026-004",
+          businessRecordId: "PR-2026-004",
+          title: "Sơn nước đợt hoàn thiện",
+          requesterMembershipId: "membership-yen",
+          requester: "Lê Hoàng Yến",
+          approverMembershipId: "membership-approver",
+          status: "rejected",
+          rejectionReason: "Vượt ngân sách dự kiến quý 4/2026 của phòng ban",
+          rejection_reason: "Vượt ngân sách dự kiến quý 4/2026 của phòng ban",
+          submittedAt: "2026-11-25T11:20:00.000Z",
+          decidedAt: "2026-11-25T16:00:00.000Z",
+          lockVersion: 2,
+          createdAt: "2026-11-25T11:20:00.000Z",
+          lines: [
+            {
+              materialId: "VT-004",
+              sku: "SON-MAXILITE",
+              name: "Sơn ngoại thất Maxilite",
+              quantity: 35,
+              unit: "Thùng 18L",
+            },
+          ],
+          history: [
+            {
+              action: "Tạo yêu cầu",
+              actorMembershipId: "membership-yen",
+              occurredAt: "2026-11-25T11:20:00.000Z",
+              result: "success",
+            },
+            {
+              action: "Gửi duyệt yêu cầu",
+              actorMembershipId: "membership-yen",
+              occurredAt: "2026-11-25T11:30:00.000Z",
+              result: "success",
+            },
+            {
+              action: "Từ chối yêu cầu",
+              actorMembershipId: "membership-approver",
+              occurredAt: "2026-11-25T16:00:00.000Z",
+              result: "success",
+            },
+          ],
+        },
+        {
+          id: "PR-2026-005",
+          businessRecordId: "PR-2026-005",
+          title: "Cát xây tô hoàn thiện tháp C",
+          requesterMembershipId: "membership-bao",
+          requester: "Đỗ Gia Bảo",
+          status: "submitted",
+          submittedAt: "2026-11-26T08:45:00.000Z",
+          lockVersion: 1,
+          createdAt: "2026-11-26T08:45:00.000Z",
+          lines: [
+            {
+              materialId: "VT-005",
+              sku: "CAT-XAY-TO",
+              name: "Cát xây tô sàng lọc",
+              quantity: 200,
+              unit: "m³",
+            },
+          ],
+          history: [
+            {
+              action: "Tạo yêu cầu",
+              actorMembershipId: "membership-bao",
+              occurredAt: "2026-11-26T08:45:00.000Z",
+              result: "success",
+            },
+            {
+              action: "Gửi duyệt yêu cầu",
+              actorMembershipId: "membership-bao",
+              occurredAt: "2026-11-26T09:00:00.000Z",
+              result: "success",
+            },
+          ],
+        },
       ],
       stock: [
         { id: "STK-01", warehouse: "Kho Tổng Tân Bình", materialId: "VT-001", materialName: "Thép hình H150x150", quantity: 80, reserved: 20 },
@@ -82,34 +358,343 @@ export class MockDataSource implements DataSource {
         { id: "STK-05", warehouse: "Kho Tổng Tân Bình", materialId: "VT-003", materialName: "Ống nhựa PVC D90", quantity: 80, reserved: 15 },
       ],
       receipts: [
-        { id: "RC-101", invoiceNumber: "HD-8842", supplier: "Công ty TNHH Thép Việt", receivedAt: "2026-11-18", status: "completed" },
-        { id: "RC-102", invoiceNumber: "HD-9120", supplier: "Xi măng Holcim VN", receivedAt: "2026-11-21", status: "completed" },
-        { id: "RC-103", invoiceNumber: "HD-9501", supplier: "Nhựa Bình Minh", receivedAt: "2026-11-23", status: "draft" },
+        {
+          id: "RC-101",
+          invoiceNumber: "HD-8842",
+          purchaseRequestId: "PR-2026-003",
+          supplier: "Công ty TNHH Thép Việt",
+          receivedByMembershipId: "membership-dung",
+          approvedByMembershipId: "membership-approver",
+          receivedAt: "2026-11-18",
+          createdAt: "2026-11-18T10:00:00.000Z",
+          status: "completed",
+        },
+        {
+          id: "RC-102",
+          invoiceNumber: "HD-9120",
+          purchaseRequestId: "PR-2026-003",
+          supplier: "Xi măng Holcim VN",
+          receivedByMembershipId: "membership-dung",
+          approvedByMembershipId: "membership-approver",
+          receivedAt: "2026-11-21",
+          createdAt: "2026-11-21T11:00:00.000Z",
+          status: "completed",
+        },
+        {
+          id: "RC-103",
+          invoiceNumber: "HD-9501",
+          purchaseRequestId: "PR-2026-003",
+          supplier: "Nhựa Bình Minh",
+          receivedByMembershipId: "membership-dung",
+          approvedByMembershipId: "membership-approver",
+          receivedAt: "2026-11-23",
+          createdAt: "2026-11-23T14:00:00.000Z",
+          status: "draft",
+        },
       ],
       customers: [
-        { id: "KH-001", code: "HOAPHAT", name: "Tập đoàn Hòa Phát", industry: "Sản xuất & Bất động sản", contactPerson: "Trần Đình Long", phone: "024.3984.xxxx", status: "active" },
-        { id: "KH-002", code: "NAMLONG", name: "Công ty Cổ phần Đầu tư Nam Long", industry: "Bất động sản dân dụng", contactPerson: "Nguyễn Xuân Quang", phone: "028.5416.xxxx", status: "active" },
-        { id: "KH-003", code: "DATXANH", name: "Đất Xanh Group", industry: "Xây dựng & Môi giới", contactPerson: "Lương Trí Thìn", phone: "028.6258.xxxx", status: "active" },
-        { id: "KH-004", code: "VINACONEX", name: "Tổng công ty CP VINACONEX", industry: "Hạ tầng giao thông", contactPerson: "Đào Ngọc Thanh", phone: "024.6284.xxxx", status: "lead" },
-        { id: "KH-005", code: "COTECCONS", name: "Coteccons Construction", industry: "Tổng thầu thi công", contactPerson: "Bolat Duisenov", phone: "028.3514.xxxx", status: "active" },
+        {
+          id: "KH-001",
+          customerCode: "HOAPHAT",
+          code: "HOAPHAT",
+          name: "Tập đoàn Hòa Phát",
+          industry: "Sản xuất & Bất động sản",
+          contactPerson: "Trần Đình Long",
+          phone: "024.3984.xxxx",
+          status: "active",
+          lockVersion: 1,
+          createdAt: "2026-11-15T08:00:00.000Z",
+          created_at: "2026-11-15T08:00:00.000Z",
+        },
+        {
+          id: "KH-002",
+          customerCode: "NAMLONG",
+          code: "NAMLONG",
+          name: "Công ty Cổ phần Đầu tư Nam Long",
+          industry: "Bất động sản dân dụng",
+          contactPerson: "Nguyễn Xuân Quang",
+          phone: "028.5416.xxxx",
+          status: "active",
+          lockVersion: 1,
+          createdAt: "2026-11-16T08:00:00.000Z",
+          created_at: "2026-11-16T08:00:00.000Z",
+        },
+        {
+          id: "KH-003",
+          customerCode: "DATXANH",
+          code: "DATXANH",
+          name: "Đất Xanh Group",
+          industry: "Xây dựng & Môi giới",
+          contactPerson: "Lương Trí Thìn",
+          phone: "028.6258.xxxx",
+          status: "active",
+          lockVersion: 1,
+          createdAt: "2026-11-17T08:00:00.000Z",
+          created_at: "2026-11-17T08:00:00.000Z",
+        },
+        {
+          id: "KH-004",
+          customerCode: "VINACONEX",
+          code: "VINACONEX",
+          name: "Tổng công ty CP VINACONEX",
+          industry: "Hạ tầng giao thông",
+          contactPerson: "Đào Ngọc Thanh",
+          phone: "024.6284.xxxx",
+          status: "lead",
+          lockVersion: 1,
+          createdAt: "2026-11-18T08:00:00.000Z",
+          created_at: "2026-11-18T08:00:00.000Z",
+        },
+        {
+          id: "KH-005",
+          customerCode: "COTECCONS",
+          code: "COTECCONS",
+          name: "Coteccons Construction",
+          industry: "Tổng thầu thi công",
+          contactPerson: "Bolat Duisenov",
+          phone: "028.3514.xxxx",
+          status: "active",
+          lockVersion: 1,
+          createdAt: "2026-11-19T08:00:00.000Z",
+          created_at: "2026-11-19T08:00:00.000Z",
+        },
       ],
       contacts: [
-        { id: "CT-01", name: "Nguyễn Văn An", customerId: "KH-001", role: "Trưởng phòng Mua hàng", email: "an.nv@hoaphat.example.com", phone: "0903.111.xxx" },
-        { id: "CT-02", name: "Lê Thị Bích", customerId: "KH-002", role: "Giám đốc Dự án", email: "bich.le@namlong.example.com", phone: "0918.222.xxx" },
-        { id: "CT-03", name: "Võ Quang Huy", customerId: "KH-003", role: "Chuyên viên Đấu thầu", email: "huy.vq@datxanh.example.com", phone: "0982.333.xxx" },
+        {
+          id: "CT-001",
+          name: "Trần Đình Long",
+          customerId: "KH-001",
+          customer_id: "KH-001",
+          role: "Chủ tịch HĐQT",
+          email: "long.td@hoaphat.example.com",
+          phone: "0903.111.xxx",
+          createdAt: "2026-11-16T10:00:00.000Z",
+          created_at: "2026-11-16T10:00:00.000Z",
+        },
+        {
+          id: "CT-002",
+          name: "Nguyễn Cảnh Triều",
+          customerId: "KH-001",
+          customer_id: "KH-001",
+          role: "Giám đốc Vật tư",
+          email: "trieu.nc@hoaphat.example.com",
+          phone: "0903.222.xxx",
+          createdAt: "2026-11-17T11:00:00.000Z",
+          created_at: "2026-11-17T11:00:00.000Z",
+        },
+        {
+          id: "CT-003",
+          name: "Lê Thị Bích",
+          customerId: "KH-002",
+          customer_id: "KH-002",
+          role: "Giám đốc Dự án",
+          email: "bich.le@namlong.example.com",
+          phone: "0918.222.xxx",
+          createdAt: "2026-11-18T09:30:00.000Z",
+          created_at: "2026-11-18T09:30:00.000Z",
+        },
+        {
+          id: "CT-004",
+          name: "Võ Quang Huy",
+          customerId: "KH-003",
+          customer_id: "KH-003",
+          role: "Chuyên viên Đấu thầu",
+          email: "huy.vq@datxanh.example.com",
+          phone: "0982.333.xxx",
+          createdAt: "2026-11-19T14:15:00.000Z",
+          created_at: "2026-11-19T14:15:00.000Z",
+        },
+        {
+          id: "CT-005",
+          name: "Đào Ngọc Thanh",
+          customerId: "KH-004",
+          customer_id: "KH-004",
+          role: "Phó Tổng Giám đốc",
+          email: "thanh.dn@vinaconex.example.com",
+          phone: "0904.555.xxx",
+          createdAt: "2026-11-20T16:00:00.000Z",
+          created_at: "2026-11-20T16:00:00.000Z",
+        },
       ],
       opportunities: [
-        { id: "OPP-001", title: "Cung cấp VLXD Giai đoạn 2 DA Akari City", customerName: "Nam Long", stage: "negotiation", value: 450000000, probability: 75 },
-        { id: "OPP-002", title: "Hợp đồng khung thép kết cấu 2027", customerName: "Hòa Phát", stage: "proposal", value: 1200000000, probability: 60 },
-        { id: "OPP-003", title: "Vật tư hoàn thiện tháp Aqua 1", customerName: "Đất Xanh", stage: "closed_won", value: 380000000, probability: 100 },
-        { id: "OPP-004", title: "Gói thầu cơ điện MEP gói 5", customerName: "Coteccons", stage: "qualification", value: 290000000, probability: 40 },
-        { id: "OPP-005", title: "Cung cấp ống và phụ kiện thoát nước DA Meyhomes", customerName: "VINACONEX", stage: "lead", value: 150000000, probability: 20 },
+        {
+          id: "OPP-001",
+          title: "Cung cấp VLXD Giai đoạn 2 DA Akari City",
+          name: "Cung cấp VLXD Giai đoạn 2 DA Akari City",
+          customerId: "KH-002",
+          customer_id: "KH-002",
+          customerName: "Nam Long",
+          stage: "new",
+          value: 450000000,
+          probability: 25,
+          lockVersion: 1,
+          lock_version: 1,
+          createdAt: "2026-11-20T08:00:00.000Z",
+          created_at: "2026-11-20T08:00:00.000Z",
+          history: [],
+        },
+        {
+          id: "OPP-002",
+          title: "Hợp đồng khung thép kết cấu 2027",
+          name: "Hợp đồng khung thép kết cấu 2027",
+          customerId: "KH-001",
+          customer_id: "KH-001",
+          customerName: "Hòa Phát",
+          stage: "qualified",
+          value: 1200000000,
+          probability: 50,
+          lockVersion: 2,
+          lock_version: 2,
+          createdAt: "2026-11-18T10:00:00.000Z",
+          created_at: "2026-11-18T10:00:00.000Z",
+          history: [
+            {
+              from_stage: "new",
+              to_stage: "qualified",
+              opportunity_lock_version: 1,
+              created_at: "2026-11-19T09:00:00.000Z",
+            },
+          ],
+        },
+        {
+          id: "OPP-003",
+          title: "Vật tư hoàn thiện tháp Aqua 1",
+          name: "Vật tư hoàn thiện tháp Aqua 1",
+          customerId: "KH-003",
+          customer_id: "KH-003",
+          customerName: "Đất Xanh",
+          stage: "proposal",
+          value: 380000000,
+          probability: 75,
+          lockVersion: 3,
+          lock_version: 3,
+          createdAt: "2026-11-15T14:00:00.000Z",
+          created_at: "2026-11-15T14:00:00.000Z",
+          history: [
+            {
+              from_stage: "new",
+              to_stage: "qualified",
+              opportunity_lock_version: 1,
+              created_at: "2026-11-16T10:00:00.000Z",
+            },
+            {
+              from_stage: "qualified",
+              to_stage: "proposal",
+              opportunity_lock_version: 2,
+              created_at: "2026-11-18T11:00:00.000Z",
+            },
+          ],
+        },
+        {
+          id: "OPP-004",
+          title: "Gói thầu cơ điện MEP gói 5",
+          name: "Gói thầu cơ điện MEP gói 5",
+          customerId: "KH-005",
+          customer_id: "KH-005",
+          customerName: "Coteccons",
+          stage: "won",
+          value: 290000000,
+          probability: 100,
+          lockVersion: 4,
+          lock_version: 4,
+          createdAt: "2026-11-10T09:00:00.000Z",
+          created_at: "2026-11-10T09:00:00.000Z",
+          history: [
+            {
+              from_stage: "new",
+              to_stage: "qualified",
+              opportunity_lock_version: 1,
+              created_at: "2026-11-11T09:00:00.000Z",
+            },
+            {
+              from_stage: "qualified",
+              to_stage: "proposal",
+              opportunity_lock_version: 2,
+              created_at: "2026-11-13T10:00:00.000Z",
+            },
+            {
+              from_stage: "proposal",
+              to_stage: "won",
+              opportunity_lock_version: 3,
+              created_at: "2026-11-15T15:00:00.000Z",
+            },
+          ],
+        },
+        {
+          id: "OPP-005",
+          title: "Cung cấp ống và phụ kiện thoát nước DA Meyhomes",
+          name: "Cung cấp ống và phụ kiện thoát nước DA Meyhomes",
+          customerId: "KH-004",
+          customer_id: "KH-004",
+          customerName: "VINACONEX",
+          stage: "new",
+          value: 150000000,
+          probability: 25,
+          lockVersion: 1,
+          lock_version: 1,
+          createdAt: "2026-11-21T08:00:00.000Z",
+          created_at: "2026-11-21T08:00:00.000Z",
+          history: [],
+        },
+      ],
+      workflow_tasks: [
+        {
+          id: "TSK-001",
+          taskId: "TSK-001",
+          businessRecordId: "PR-2026-002",
+          purchaseRequestId: "PR-2026-002",
+          roleCode: "purchasing_manager",
+          requestStatus: "submitted",
+          dueAt: "2026-12-05T17:00:00.000Z",
+          lockVersion: 1,
+          title: "Phê duyệt yêu cầu mua: Bổ sung xi măng đổ sàn tầng 3",
+        },
+        {
+          id: "TSK-002",
+          taskId: "TSK-002",
+          businessRecordId: "PR-2026-005",
+          purchaseRequestId: "PR-2026-005",
+          roleCode: "purchasing_manager",
+          requestStatus: "submitted",
+          dueAt: "2026-11-28T17:00:00.000Z",
+          lockVersion: 1,
+          title: "Phê duyệt yêu cầu mua: Cát xây tô hoàn thiện tháp C",
+        },
       ],
     };
   }
 
   public async list(resource: string, query?: DataSourceQuery): Promise<DataSourceListResult> {
-    const list = this.data[resource] || [];
+    const rawList = this.data[resource] || [];
+    let list = [...rawList];
+
+    // 1. Filter by status (tab filter)
+    if (query?.status) {
+      const targetStatus = query.status.trim().toLowerCase();
+      list = list.filter((it) => {
+        const s = String(it.status || it.stage || it.requestStatus || "").trim().toLowerCase();
+        return s === targetStatus;
+      });
+    }
+
+    // 2. Filter by parentId (e.g. contacts of a customer)
+    if (query?.parentId) {
+      const pId = String(query.parentId).trim();
+      list = list.filter((it) => {
+        const itemPid = String(it.customerId || it.customer_id || it.parentId || "").trim();
+        return itemPid === pId;
+      });
+    }
+
+    // 3. Filter by materialId (e.g. stock of a material)
+    if (query?.materialId) {
+      const mId = String(query.materialId).trim();
+      list = list.filter((it) => {
+        const itemMid = String(it.materialId || it.material_id || "").trim();
+        return itemMid === mId;
+      });
+    }
+
     const limit = Math.min(Math.max(query?.limit ?? 20, 1), 100);
     const offset = decodeCursor(query?.cursor);
 
@@ -130,7 +715,14 @@ export class MockDataSource implements DataSource {
   ): Promise<Record<string, unknown> | null> {
     void options;
     const list = this.data[resource] || [];
-    const item = list.find((it) => it.id === id);
+    const item = list.find(
+      (it) =>
+        it.id === id ||
+        it.businessRecordId === id ||
+        it.business_record_id === id ||
+        it.code === id ||
+        it.sku === id
+    );
     return item ? { ...item } : null;
   }
 
@@ -140,28 +732,57 @@ export class MockDataSource implements DataSource {
     payload: Record<string, unknown>,
     options?: DataSourceSubmitOptions
   ): Promise<DataSourceOperationResult> {
-    void options;
     if (!this.data[resource]) {
       this.data[resource] = [];
     }
 
     const prefix = resource.slice(0, 3).toUpperCase();
     const id = `${prefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const nowIso = new Date().toISOString();
 
     const newRecord: SyntheticRecord = {
       id,
       ...payload,
-      createdAt: new Date().toISOString(),
-      status: payload.status || "pending",
+      createdAt: nowIso,
+      created_at: nowIso,
+      lockVersion: 1,
+      lock_version: 1,
+      status: payload.status || (resource === "requests" ? "draft" : "pending"),
     };
 
-    // Đưa lên đầu danh sách để người dùng thấy ngay
+    // Customer ID binding for contacts
+    if (resource === "contacts") {
+      const parentCustId = options?.parentId || (payload.customerId as string) || (payload.customer_id as string);
+      if (parentCustId) {
+        newRecord.customerId = parentCustId;
+        newRecord.customer_id = parentCustId;
+      }
+    }
+
+    // Purchase request standard fields
+    if (resource === "requests") {
+      newRecord.businessRecordId = payload.businessRecordId || id;
+      newRecord.business_record_id = newRecord.businessRecordId;
+      newRecord.requesterMembershipId = payload.requesterMembershipId || "Bạn";
+      newRecord.lines = Array.isArray(payload.lines) ? payload.lines : [];
+      newRecord.history = [
+        {
+          action: "Tạo yêu cầu",
+          actorMembershipId: "Bạn",
+          occurredAt: nowIso,
+          result: "success",
+        },
+      ];
+    }
+
+    // Insert at front
     this.data[resource].unshift(newRecord);
 
     const RESOURCE_NAMES: Record<string, string> = {
       requests: "yêu cầu mua",
       materials: "vật tư",
       customers: "khách hàng",
+      contacts: "người liên hệ",
       opportunities: "cơ hội bán hàng",
       receipts: "phiếu nhập kho",
       stock: "tồn kho",
@@ -170,7 +791,7 @@ export class MockDataSource implements DataSource {
     return {
       success: true,
       id,
-      message: `Đã tạo ${viResource} mới thành công (${id}).`,
+      message: `Đã tạo ${viResource} mới thành công (${newRecord.businessRecordId || id}).`,
       data: newRecord,
     };
   }
@@ -181,50 +802,133 @@ export class MockDataSource implements DataSource {
     payload?: Record<string, unknown>,
     options?: DataSourceActionOptions
   ): Promise<DataSourceOperationResult> {
-    void options;
     const list = this.data[resource] || [];
-    const targetId = payload?.id as string | undefined;
+    const targetId = (payload?.id as string | undefined) || (options as { id?: string })?.id;
 
     if (targetId) {
-      const record = list.find((r) => r.id === targetId);
+      const record = list.find(
+        (r) =>
+          r.id === targetId ||
+          r.businessRecordId === targetId ||
+          r.business_record_id === targetId
+      );
+
       if (record) {
+        const nowIso = new Date().toISOString();
+        if (!Array.isArray(record.history)) {
+          record.history = [];
+        }
+
+        // ERP Request submit
+        if (action === "submit") {
+          record.status = "submitted";
+          record.submittedAt = nowIso;
+          (record.history as Record<string, unknown>[]).unshift({
+            action: "Gửi duyệt yêu cầu",
+            actorMembershipId: "Bạn",
+            occurredAt: nowIso,
+            result: "success",
+          });
+          return { success: true, message: `Yêu cầu ${targetId} đã được gửi duyệt thành công.`, data: record };
+        }
+
+        // ERP Request approve
         if (action === "approve") {
           record.status = "approved";
-          return { success: true, message: `Yêu cầu ${targetId} đã được phê duyệt thành công.` };
+          record.decidedAt = nowIso;
+          record.approverMembershipId = "membership-approver";
+          const prevVer = Number(record.lockVersion ?? record.lock_version ?? 1);
+          record.lockVersion = prevVer + 1;
+          record.lock_version = record.lockVersion;
+          (record.history as Record<string, unknown>[]).unshift({
+            action: "Phê duyệt yêu cầu",
+            actorMembershipId: "membership-approver",
+            occurredAt: nowIso,
+            result: "success",
+          });
+          return { success: true, message: `Yêu cầu ${targetId} đã được phê duyệt thành công.`, data: record };
         }
+
+        // ERP Request reject
         if (action === "reject") {
           record.status = "rejected";
-          return { success: true, message: `Yêu cầu ${targetId} đã bị từ chối.` };
+          record.decidedAt = nowIso;
+          record.approverMembershipId = "membership-approver";
+          const reason =
+            (payload?.reason as string) || (options?.reason as string) || "Vượt ngân sách dự kiến của phòng ban";
+          record.rejectionReason = reason;
+          record.rejection_reason = reason;
+          const prevVer = Number(record.lockVersion ?? record.lock_version ?? 1);
+          record.lockVersion = prevVer + 1;
+          record.lock_version = record.lockVersion;
+          (record.history as Record<string, unknown>[]).unshift({
+            action: "Từ chối yêu cầu",
+            actorMembershipId: "membership-approver",
+            occurredAt: nowIso,
+            result: "success",
+          });
+          return { success: true, message: `Yêu cầu ${targetId} đã bị từ chối.`, data: record };
         }
+
+        // ERP Request history
+        if (action === "history") {
+          return {
+            success: true,
+            data: { items: record.history || [] },
+          };
+        }
+
+        // ERP Material update_note
+        if (action === "update_note") {
+          record.note = payload?.note;
+          const prevVer = Number(record.lockVersion ?? record.lock_version ?? 1);
+          record.lockVersion = prevVer + 1;
+          record.lock_version = record.lockVersion;
+          record.updatedAt = nowIso;
+          return { success: true, message: "Đã cập nhật ghi chú vật tư thành công.", data: record };
+        }
+
+        // CRM Opportunity advance
         if (action === "advance") {
-          const stages = ["lead", "qualification", "proposal", "negotiation", "closed_won"];
-          const currentIdx = stages.indexOf(String(record.stage));
-          if (currentIdx >= 0 && currentIdx < stages.length - 1) {
-            record.stage = stages[currentIdx + 1];
-          } else {
-            record.stage = "closed_won";
+          const currentStage = String(record.stage || "new");
+          if (currentStage === "won") {
+            return {
+              success: false,
+              message: "Cơ hội đã ở giai đoạn cuối (Thắng), không thể chuyển tiếp.",
+            };
           }
-          return { success: true, message: `Cơ hội ${targetId} đã chuyển sang bước "${record.stage}".` };
+
+          const nextStage = getNextStage(currentStage) || "won";
+          const prevVer = Number(record.lockVersion ?? record.lock_version ?? 1);
+          const nextVer = prevVer + 1;
+
+          record.stage = nextStage;
+          record.lockVersion = nextVer;
+          record.lock_version = nextVer;
+
+          (record.history as Record<string, unknown>[]).unshift({
+            from_stage: currentStage,
+            to_stage: nextStage,
+            opportunity_lock_version: prevVer,
+            created_at: nowIso,
+          });
+
+          return {
+            success: true,
+            message: `Cơ hội ${targetId} đã chuyển sang bước "${STAGE_LABELS[nextStage] || nextStage}".`,
+            data: record,
+          };
         }
       }
     }
 
-    // Nếu không có id cụ thể hoặc action cấp resource (ví dụ: approve_first)
     if (action === "approve") {
-      const firstPending = list.find((r) => r.status === "pending");
+      const firstPending = list.find((r) => r.status === "pending" || r.status === "submitted");
       if (firstPending) {
         firstPending.status = "approved";
         return { success: true, message: `Đã phê duyệt yêu cầu chờ duyệt đầu tiên (${firstPending.id}) thành công.` };
       }
       return { success: true, message: "Không có yêu cầu nào đang chờ duyệt." };
-    }
-
-    if (action === "advance") {
-      const firstLead = list.find((r) => r.stage !== "closed_won");
-      if (firstLead) {
-        firstLead.stage = "closed_won";
-        return { success: true, message: `Đã đẩy tiến độ cơ hội ${firstLead.id} thành công.` };
-      }
     }
 
     return {

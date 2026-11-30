@@ -77,4 +77,140 @@ describe("MockDataSource", () => {
     const record = await ds.get("requests", "PR-2026-001");
     expect(record?.status).toBe("approved");
   });
+
+  describe("Bộ lọc trạng thái theo chuẩn B07", () => {
+    it("dữ liệu mẫu chứa đầy đủ cả 4 trạng thái", async () => {
+      const ds = new MockDataSource();
+      const all = await ds.list("requests", { limit: 100 });
+      const statuses = new Set(all.items.map((it) => it.status));
+      expect(statuses.has("draft")).toBe(true);
+      expect(statuses.has("submitted")).toBe(true);
+      expect(statuses.has("approved")).toBe(true);
+      expect(statuses.has("rejected")).toBe(true);
+    });
+
+    it("lọc chính xác theo từng trạng thái tab", async () => {
+      const ds = new MockDataSource();
+
+      const drafts = await ds.list("requests", { status: "draft" });
+      expect(drafts.items.length).toBeGreaterThan(0);
+      expect(drafts.items.every((it) => it.status === "draft")).toBe(true);
+
+      const submitted = await ds.list("requests", { status: "submitted" });
+      expect(submitted.items.length).toBeGreaterThan(0);
+      expect(submitted.items.every((it) => it.status === "submitted")).toBe(true);
+
+      const approved = await ds.list("requests", { status: "approved" });
+      expect(approved.items.length).toBeGreaterThan(0);
+      expect(approved.items.every((it) => it.status === "approved")).toBe(true);
+
+      const rejected = await ds.list("requests", { status: "rejected" });
+      expect(rejected.items.length).toBeGreaterThan(0);
+      expect(rejected.items.every((it) => it.status === "rejected")).toBe(true);
+    });
+  });
+
+  describe("Cô lập người liên hệ theo khách hàng (parentId)", () => {
+    it("chỉ trả về người liên hệ thuộc đúng khách hàng", async () => {
+      const ds = new MockDataSource();
+
+      // KH-001 (Hòa Phát) chỉ có liên hệ của Hòa Phát
+      const hpContacts = await ds.list("contacts", { parentId: "KH-001" });
+      expect(hpContacts.items.length).toBe(2);
+      expect(hpContacts.items.every((ct) => ct.customerId === "KH-001")).toBe(true);
+
+      // KH-002 (Nam Long) chỉ có liên hệ của Nam Long
+      const nlContacts = await ds.list("contacts", { parentId: "KH-002" });
+      expect(nlContacts.items.length).toBe(1);
+      expect(nlContacts.items[0].customerId).toBe("KH-002");
+      expect(nlContacts.items[0].name).toBe("Lê Thị Bích");
+
+      // Cột created_at / createdAt có giá trị hợp lệ
+      expect(nlContacts.items[0].created_at).toBeDefined();
+    });
+
+    it("tạo mới người liên hệ tự động gắn đúng customerId", async () => {
+      const ds = new MockDataSource();
+
+      const res = await ds.submit(
+        "contacts",
+        "create",
+        {
+          name: "Nguyễn Văn Mới",
+          email: "moi@hoaphat.example.com",
+        },
+        { parentId: "KH-001" }
+      );
+
+      expect(res.success).toBe(true);
+      expect(res.data?.customerId).toBe("KH-001");
+      expect(res.data?.created_at).toBeDefined();
+
+      // Kiểm tra danh sách sau khi tạo
+      const hpContacts = await ds.list("contacts", { parentId: "KH-001" });
+      expect(hpContacts.items[0].name).toBe("Nguyễn Văn Mới");
+      expect(hpContacts.items[0].customerId).toBe("KH-001");
+
+      // Không lẫn sang KH-002
+      const nlContacts = await ds.list("contacts", { parentId: "KH-002" });
+      expect(nlContacts.items.some((ct) => ct.name === "Nguyễn Văn Mới")).toBe(false);
+    });
+  });
+
+  describe("Chuyển giai đoạn cơ hội theo chuẩn B08", () => {
+    it("chuyển giai đoạn thêm dòng lịch sử và tăng phiên bản", async () => {
+      const ds = new MockDataSource();
+
+      // OPP-001 đang ở new, lockVersion 1
+      const initial = await ds.get("opportunities", "OPP-001");
+      expect(initial?.stage).toBe("new");
+      expect(initial?.lockVersion).toBe(1);
+
+      const res1 = await ds.runAction("opportunities", "advance", { id: "OPP-001" });
+      expect(res1.success).toBe(true);
+
+      const updated1 = await ds.get("opportunities", "OPP-001");
+      expect(updated1?.stage).toBe("qualified");
+      expect(updated1?.lockVersion).toBe(2);
+      expect(Array.isArray(updated1?.history)).toBe(true);
+      const hist1 = updated1?.history as Record<string, unknown>[];
+      expect(hist1.length).toBe(1);
+      expect(hist1[0].from_stage).toBe("new");
+      expect(hist1[0].to_stage).toBe("qualified");
+      expect(hist1[0].opportunity_lock_version).toBe(1);
+      expect(hist1[0].created_at).toBeDefined();
+
+      // Chuyển tiếp sang proposal
+      const res2 = await ds.runAction("opportunities", "advance", { id: "OPP-001" });
+      expect(res2.success).toBe(true);
+      const updated2 = await ds.get("opportunities", "OPP-001");
+      expect(updated2?.stage).toBe("proposal");
+      expect(updated2?.lockVersion).toBe(3);
+      expect((updated2?.history as Record<string, unknown>[]).length).toBe(2);
+
+      // Chuyển tiếp sang won
+      const res3 = await ds.runAction("opportunities", "advance", { id: "OPP-001" });
+      expect(res3.success).toBe(true);
+      const updated3 = await ds.get("opportunities", "OPP-001");
+      expect(updated3?.stage).toBe("won");
+      expect(updated3?.lockVersion).toBe(4);
+    });
+
+    it("ở giai đoạn 'won' (Thắng) không cho chuyển tiếp", async () => {
+      const ds = new MockDataSource();
+
+      // OPP-004 đã ở won
+      const oppWon = await ds.get("opportunities", "OPP-004");
+      expect(oppWon?.stage).toBe("won");
+
+      const res = await ds.runAction("opportunities", "advance", { id: "OPP-004" });
+      expect(res.success).toBe(false);
+      expect(res.message).toContain("giai đoạn cuối");
+
+      // Phiên bản và giai đoạn giữ nguyên
+      const after = await ds.get("opportunities", "OPP-004");
+      expect(after?.stage).toBe("won");
+      expect(after?.lockVersion).toBe(oppWon?.lockVersion);
+    });
+  });
 });

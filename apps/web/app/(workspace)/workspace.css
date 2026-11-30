@@ -230,7 +230,12 @@
 }
 
 .ws-root .demo-pill {
-  white-space:nowrap;font-size:11px;font-weight:800;letter-spacing:.1em;color:var(--ws-warning);background:var(--ws-bg-warning-soft);border:1px solid var(--ws-border-warning-soft);padding:7px 10px;border-radius:6px
+  white-space:nowrap;font-size:11px;font-weight:800;letter-spacing:.1em;color:var(--ws-warning);background:var(--ws-bg-warning-soft);border:1px solid var(--ws-border-warning-soft);padding:7px 10px;border-radius:6px;cursor:default;user-select:none;
+}
+
+.ws-root .demo-pill:focus-visible {
+  outline: 2px solid var(--ws-warning);
+  outline-offset: 2px;
 }
 
 .ws-root .demo-pill span {
@@ -445,7 +450,11 @@
 .ws-root [data-tooltip]:hover::after,
 .ws-root [data-tooltip]:hover::before,
 .ws-root [data-tooltip]:focus-within::after,
-.ws-root [data-tooltip]:focus-within::before {
+.ws-root [data-tooltip]:focus-within::before,
+.ws-root [data-tooltip]:focus-visible::after,
+.ws-root [data-tooltip]:focus-visible::before,
+.ws-root [data-tooltip]:focus::after,
+.ws-root [data-tooltip]:focus::before {
   opacity: 1;
   visibility: visible;
   transform: translateY(0);
@@ -3403,6 +3412,8 @@
   background: var(--ws-bg-warning-soft);
   color: var(--ws-warning);
   border: 1px solid var(--ws-border-warning-soft);
+  cursor: default;
+  user-select: none;
 }
 
 .ws-root .app-runtime-main {

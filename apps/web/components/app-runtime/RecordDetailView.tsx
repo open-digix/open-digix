@@ -19,6 +19,13 @@
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import type { DataSource } from "@/lib/app-runtime/types";
+import {
+  STAGE_LABELS,
+  REQUEST_STATUS_CONFIG,
+  formatDateVi,
+  renderMembershipText,
+  getNextStage,
+} from "@/lib/app-runtime/display";
 
 export interface RecordDetailViewProps {
   appId: string;
@@ -30,45 +37,6 @@ export interface RecordDetailViewProps {
   onBack?: () => void;
   currentMembershipId?: string;
   userRoles?: string[];
-}
-
-const STAGE_LABELS: Record<string, string> = {
-  new: "Mới",
-  qualified: "Đã xác định",
-  proposal: "Đề xuất",
-  won: "Thắng",
-};
-
-const STAGE_ORDER = ["new", "qualified", "proposal", "won"] as const;
-
-const REQUEST_STATUS_CONFIG: Record<string, { label: string; className: string }> = {
-  draft: { label: "Nháp", className: "draft" },
-  submitted: { label: "Chờ duyệt", className: "draft" },
-  approved: { label: "Đã duyệt", className: "published" },
-  rejected: { label: "Từ chối", className: "draft" },
-};
-
-function formatDateVi(val: unknown): string {
-  if (!val) return "—";
-  try {
-    const d = new Date(String(val));
-    if (Number.isNaN(d.getTime())) return String(val);
-    const day = String(d.getDate()).padStart(2, "0");
-    const month = String(d.getMonth() + 1).padStart(2, "0");
-    const year = d.getFullYear();
-    const hours = String(d.getHours()).padStart(2, "0");
-    const minutes = String(d.getMinutes()).padStart(2, "0");
-    return `${day}/${month}/${year} ${hours}:${minutes}`;
-  } catch {
-    return String(val);
-  }
-}
-
-function renderMembershipText(id: unknown, currentId?: string): string {
-  if (!id) return "—";
-  const str = String(id);
-  if (currentId && str === currentId) return "Bạn";
-  return str.length > 8 ? `${str.slice(0, 8)}...` : str;
 }
 
 export default function RecordDetailView({
@@ -635,14 +603,20 @@ export default function RecordDetailView({
   const linesList = Array.isArray(record.lines) ? (record.lines as Record<string, unknown>[]) : [];
 
   // Requester & Approver IDs
-  const requesterId = String(record.requesterMembershipId || record.requester_membership_id || "");
+  const requesterId = String(
+    record.requesterMembershipId ||
+    record.requester_membership_id ||
+    record.requester ||
+    record.createdByMembershipId ||
+    record.created_by_membership_id ||
+    ""
+  );
   const approverId = String(record.approverMembershipId || record.approver_membership_id || "");
   const isRequesterUser = Boolean(currentMembershipId && requesterId && requesterId === currentMembershipId);
 
   // CRM Next stage calculation
-  const stageIndex = STAGE_ORDER.indexOf(currentStage as typeof STAGE_ORDER[number]);
   const isWon = currentStage === "won";
-  const nextStage = stageIndex >= 0 && stageIndex < STAGE_ORDER.length - 1 ? STAGE_ORDER[stageIndex + 1] : null;
+  const nextStage = getNextStage(currentStage);
 
   return (
     <div className="record-detail-view" data-testid="record-detail-view">
@@ -675,21 +649,21 @@ export default function RecordDetailView({
             </h3>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
               <span className="badge" style={{ fontSize: 11, background: "var(--ws-bg-soft)", color: "var(--ws-accent)" }}>
-                Mã: {codeVal}
+                Mã {codeVal}
               </span>
               {currentStage && (
                 <span className={`app-badge ${isWon ? "published" : "draft"}`}>
-                  Giai đoạn: {STAGE_LABELS[currentStage] || currentStage}
+                  Giai đoạn {STAGE_LABELS[currentStage] || currentStage}
                 </span>
               )}
               {isRequestResource && requestStatus && (
                 <span className={`app-badge ${REQUEST_STATUS_CONFIG[requestStatus]?.className || "draft"}`}>
-                  Trạng thái: {REQUEST_STATUS_CONFIG[requestStatus]?.label || requestStatus}
+                  Trạng thái {REQUEST_STATUS_CONFIG[requestStatus]?.label || requestStatus}
                 </span>
               )}
               {lockVersion !== undefined && (
                 <span className="badge" style={{ fontSize: 11 }}>
-                  Phiên bản: v{String(lockVersion)}
+                  Phiên bản v{String(lockVersion)}
                 </span>
               )}
             </div>
@@ -708,8 +682,8 @@ export default function RecordDetailView({
                 {advancing
                   ? "Đang chuyển..."
                   : isWon
-                  ? "Đã đạt: Thắng"
-                  : `Chuyển giai đoạn (${STAGE_LABELS[nextStage || ""] || nextStage})`}
+                  ? "Đã ở giai đoạn cuối"
+                  : `Chuyển sang ${STAGE_LABELS[nextStage || ""] || nextStage}`}
               </button>
             </div>
           )}
@@ -879,7 +853,7 @@ export default function RecordDetailView({
           data-testid="rejection-reason-banner"
         >
           <div>
-            <strong style={{ color: "var(--ws-danger)" }}>Lý do từ chối:</strong>{" "}
+            <strong style={{ color: "var(--ws-danger)" }}>Lý do từ chối</strong>{" "}
             <span>{String(record.rejectionReason || record.rejection_reason)}</span>
           </div>
         </div>
@@ -903,7 +877,7 @@ export default function RecordDetailView({
           data-testid="advance-conflict-banner"
         >
           <div>
-            <strong style={{ color: "var(--ws-warning)" }}>Xung đột dữ liệu:</strong> {advanceConflict}
+            <strong style={{ color: "var(--ws-warning)" }}>Xung đột dữ liệu</strong> {advanceConflict}
           </div>
           <button
             type="button"
@@ -998,7 +972,7 @@ export default function RecordDetailView({
             <>
               <div>
                 <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
-                  Mã chứng từ (Business Record ID)
+                  Mã chứng từ
                 </label>
                 <strong style={{ fontSize: 14 }}>
                   {String(record.businessRecordId || record.business_record_id || record.id)}
@@ -1038,7 +1012,7 @@ export default function RecordDetailView({
                 <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
                   Ngày tạo
                 </label>
-                <span style={{ fontSize: 14 }}>{formatDateVi(record.createdAt || record.created_at)}</span>
+                <span style={{ fontSize: 14 }}>{formatDateVi(record.createdAt || record.created_at || record.date)}</span>
               </div>
               {record.submittedAt && (
                 <div>
@@ -1409,7 +1383,7 @@ export default function RecordDetailView({
                         <strong>{String(ct.name || "—")}</strong>
                       </td>
                       <td>{String(ct.email || "—")}</td>
-                      <td>{formatDateVi(ct.created_at)}</td>
+                      <td>{formatDateVi(ct.created_at || ct.createdAt)}</td>
                     </tr>
                   ))
                 )}

@@ -209,7 +209,13 @@ export default function Topbar({
 
       <div className="top-actions">
         {isSampleDataPage && (
-          <span className="demo-pill">
+          <span
+            className="demo-pill"
+            tabIndex={0}
+            role="status"
+            data-tooltip="Đang dùng dữ liệu mẫu, chưa nối dữ liệu thật"
+            aria-label="Đang dùng dữ liệu mẫu, chưa nối dữ liệu thật"
+          >
             <span /> DỮ LIỆU MẪU
           </span>
         )}

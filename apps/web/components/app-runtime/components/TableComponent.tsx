@@ -19,6 +19,12 @@
 import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import type { NormalizedComponent, DataSource } from "@/lib/app-runtime/types";
+import {
+  COLUMN_LABELS,
+  formatDateVi,
+  renderMembershipText,
+  getMaterialsSummary,
+} from "@/lib/app-runtime/display";
 
 export interface TableComponentProps {
   component: NormalizedComponent;
@@ -45,6 +51,7 @@ export default function TableComponent({
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [now] = useState(() => Date.now());
+  const [materialsMap, setMaterialsMap] = useState<Record<string, string>>({});
 
   const isRequestResource =
     resource === "requests" ||
@@ -55,6 +62,28 @@ export default function TableComponent({
     resource === "workflow_tasks" ||
     resource === "workflow-tasks" ||
     resource === "tasks";
+
+  useEffect(() => {
+    let isMounted = true;
+    if (isRequestResource) {
+      dataSource
+        .list("materials", { limit: 100 })
+        .then((res) => {
+          if (!isMounted) return;
+          const map: Record<string, string> = {};
+          for (const item of res.items || []) {
+            if (item.id) {
+              map[String(item.id)] = String(item.name || item.sku || "");
+            }
+          }
+          setMaterialsMap(map);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [dataSource, isRequestResource]);
 
   const RESOURCE_TITLES: Record<string, string> = {
     materials: "Danh sách vật tư",
@@ -70,64 +99,6 @@ export default function TableComponent({
     tasks: "Nhiệm vụ công việc cần xử lý",
   };
   const displayTitle = label || RESOURCE_TITLES[resource] || `Danh sách ${resource}`;
-
-  const COLUMN_LABELS: Record<string, string> = {
-    id: "Mã",
-    code: "Mã",
-    customer_code: "Mã KH",
-    customerCode: "Mã KH",
-    customer_id: "Mã KH",
-    customerId: "Mã KH",
-    sku: "Mã SKU",
-    businessRecordId: "Mã chứng từ",
-    business_record_id: "Mã chứng từ",
-    purchaseRequestId: "Mã yêu cầu",
-    purchase_request_id: "Mã yêu cầu",
-    requesterMembershipId: "Người yêu cầu",
-    requester_membership_id: "Người yêu cầu",
-    approverMembershipId: "Người duyệt",
-    approver_membership_id: "Người duyệt",
-    receivedByMembershipId: "Người nhận",
-    received_by_membership_id: "Người nhận",
-    createdByMembershipId: "Người tạo",
-    created_by_membership_id: "Người tạo",
-    assigneeMembershipId: "Người xử lý",
-    assignee_membership_id: "Người xử lý",
-    dueAt: "Hạn xử lý",
-    due_at: "Hạn xử lý",
-    rejectionReason: "Lý do từ chối",
-    rejection_reason: "Lý do từ chối",
-    title: "Tiêu đề",
-    requester: "Người đề xuất",
-    date: "Ngày",
-    totalEstimated: "Dự toán (VNĐ)",
-    name: "Tên",
-    unit: "Đơn vị",
-    stock: "Tồn kho",
-    unitPrice: "Đơn giá (VNĐ)",
-    category: "Phân loại",
-    industry: "Ngành nghề",
-    contactPerson: "Người liên hệ",
-    phone: "Số điện thoại",
-    email: "Email",
-    customerName: "Khách hàng",
-    value: "Giá trị (VNĐ)",
-    status: "Trạng thái",
-    stage: "Giai đoạn",
-    lockVersion: "Phiên bản",
-    lock_version: "Phiên bản",
-    probability: "Xác suất (%)",
-    description: "Mô tả",
-    warehouse: "Kho",
-    quantity: "Số lượng",
-    reserved: "Đã giữ chỗ",
-    createdAt: "Ngày tạo",
-    created_at: "Ngày tạo",
-    updatedAt: "Ngày cập nhật",
-    updated_at: "Ngày cập nhật",
-    submittedAt: "Ngày gửi duyệt",
-    decidedAt: "Ngày duyệt",
-  };
 
   const renderStatusPill = (val: unknown) => {
     const s = String(val).toLowerCase();
@@ -354,16 +325,13 @@ export default function TableComponent({
 
   const columns = useMemo(() => {
     if (isRequestResource) {
-      // Prioritize request fields
-      const reqCols = [
+      return [
         "businessRecordId",
-        "status",
+        "materialsSummary",
         "requesterMembershipId",
-        "lockVersion",
+        "status",
         "createdAt",
       ];
-      const available = reqCols.filter((c) => rawKeys.includes(c));
-      if (available.length > 0) return available;
     }
     if (resource === "materials") {
       const matCols = ["sku", "name", "unit", "createdByMembershipId", "lockVersion"];
@@ -419,17 +387,41 @@ export default function TableComponent({
     if (isTaskResource) {
       const targetReqId = String(row.purchaseRequestId || row.purchase_request_id || row.id || "");
       if (targetReqId) {
-        return `/app/${appId}/purchase/${targetReqId}?resource=requests`;
+        return `/app/${appId}/purchase/${targetReqId}`;
       }
     }
 
-    const recId = String(row.id || row.purchaseRequestId || "");
+    const recId = String(row.id || row.purchaseRequestId || row.businessRecordId || "");
     if (!recId) return null;
-    return `/app/${appId}/${pageId}/${recId}?resource=${resource}`;
+    return `/app/${appId}/${pageId}/${recId}`;
   };
 
   const renderCellContent = (col: string, val: unknown, row: Record<string, unknown>) => {
-    if (val === null || val === undefined) return "—";
+    if (col === "materialsSummary" || col === "materials" || col === "lines") {
+      return getMaterialsSummary(row, materialsMap);
+    }
+
+    if (val === null || val === undefined) {
+      if (col === "businessRecordId") {
+        const fallbackId = String(row.businessRecordId || row.id || "—");
+        const detailUrl = getRecordDetailUrl(row);
+        if (detailUrl && fallbackId !== "—") {
+          return (
+            <Link href={detailUrl} style={{ color: "var(--ws-accent)", fontWeight: 700, whiteSpace: "nowrap" }}>
+              {fallbackId}
+            </Link>
+          );
+        }
+        return <span style={{ whiteSpace: "nowrap" }}>{fallbackId}</span>;
+      }
+      if (col === "requesterMembershipId") {
+        return renderMembershipCell(row.requesterMembershipId || row.requester || row.createdByMembershipId);
+      }
+      if (col === "createdAt" || col === "created_at" || col === "date") {
+        return formatDate(row.createdAt || row.created_at || row.date);
+      }
+      return "—";
+    }
 
     // Overdue check for tasks
     if (isTaskResource && (col === "dueAt" || col === "due_at")) {
@@ -709,26 +701,57 @@ export default function TableComponent({
           processedItems.map((row, idx) => {
             const detailUrl = getRecordDetailUrl(row);
             const code = String(
+              row.businessRecordId ||
               row.customer_code ||
               row.customerCode ||
               row.sku ||
-              row.businessRecordId ||
               row.code ||
               row.id ||
               `Mã #${idx + 1}`
             );
-            const title = String(row.name || row.title || row.customerName || "Bản ghi");
+            const title = isRequestResource
+              ? getMaterialsSummary(row, materialsMap)
+              : String(row.name || row.title || row.customerName || "Bản ghi");
             const statusVal = row.status || row.stage || row.requestStatus;
+            const creator = isRequestResource
+              ? renderMembershipText(
+                  row.requesterMembershipId || row.requester || row.createdByMembershipId,
+                  currentMembershipId
+                )
+              : null;
+            const dateStr = isRequestResource
+              ? formatDateVi(row.createdAt || row.created_at || row.date)
+              : null;
 
             return (
               <div key={String(row.id || row.taskId || idx)} className="mobile-card-item">
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                  <span className="mobile-card-code">{code}</span>
+                  <span
+                    className="mobile-card-code"
+                    style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "60%" }}
+                  >
+                    {code}
+                  </span>
                   {statusVal ? renderStatusPill(statusVal) : null}
                 </div>
-                <div style={{ fontSize: 14, fontWeight: 600, color: "var(--ws-text)" }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: "var(--ws-text)", marginTop: 4 }}>
                   {title}
                 </div>
+                {isRequestResource && (
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      fontSize: 12,
+                      color: "var(--ws-muted)",
+                      marginTop: 4,
+                    }}
+                  >
+                    <span>{creator}</span>
+                    <span>{dateStr}</span>
+                  </div>
+                )}
                 {detailUrl && (
                   <div style={{ marginTop: 6, display: "flex", justifyContent: "flex-end" }}>
                     <Link
