@@ -166,6 +166,12 @@ export class RuntimeService {
       .filter((page) => page.components.length > 0)
       .sort((left, right) => (left.menuOrder ?? 0) - (right.menuOrder ?? 0));
 
+    const visibleFeatureIds = new Set(
+      pages.flatMap((page) =>
+        page.components.map((component) => component.featureId),
+      ),
+    );
+
     return {
       appId: record.applicationId,
       version: record.version,
@@ -173,7 +179,9 @@ export class RuntimeService {
       name: record.name,
       pinnedCatalogVersion: record.pinnedCatalogVersion,
       snapshotChecksum: record.snapshotChecksum,
-      features: enabledFeatures,
+      features: enabledFeatures.filter((feature) =>
+        visibleFeatureIds.has(feature.id),
+      ),
       pages,
     };
   }

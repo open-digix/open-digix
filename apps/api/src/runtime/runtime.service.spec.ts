@@ -63,6 +63,7 @@ describe('RuntimeService', () => {
       repository,
       dashboard,
       authorization,
+      catalogService,
     };
   }
 
@@ -138,6 +139,75 @@ describe('RuntimeService', () => {
     expect(result.pages[0].components.map((component) => component.id)).toEqual(
       ['materials-table'],
     );
+    expect(result.features).toEqual([{ id: 'erp.materials', version: 1 }]);
+  });
+
+  it('does not expose an enabled feature without a visible component', async () => {
+    const { service, repository, catalogService } = createService();
+    const crmFeature = {
+      id: 'crm.customers',
+      version: 1,
+      domain: 'crm',
+      resources: ['customers'],
+      actions: [
+        {
+          resource: 'customers',
+          action: 'read',
+          permission: 'crm.customers.customers.read',
+        },
+      ],
+      permissions: ['crm.customers.customers.read'],
+      dependencies: [],
+      components: ['table'],
+      status: 'supported' as const,
+    };
+    catalogService.getFeatures.mockReturnValue({
+      ...catalog,
+      features: [...catalog.features, crmFeature],
+    });
+    repository.findPublished.mockResolvedValue({
+      applicationId,
+      version: 1,
+      schemaVersion: '2.5',
+      name: 'Mixed app',
+      pinnedCatalogVersion: '2026-11-demo-1',
+      snapshotChecksum: 'e'.repeat(64),
+      definition: {
+        schemaVersion: '2.5',
+        appId: applicationId,
+        version: 1,
+        name: 'Mixed app',
+        features: [
+          { id: 'erp.materials', version: 1 },
+          { id: 'crm.customers', version: 1 },
+        ],
+        pages: [
+          {
+            id: 'materials',
+            label: 'Materials',
+            path: '/materials',
+            layout: 'single',
+            components: [
+              {
+                id: 'materials-table',
+                type: 'table',
+                featureId: 'erp.materials',
+                resource: 'materials',
+                zone: 'main',
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    const result = await service.getPublishedRuntime(
+      tenantId,
+      membershipId,
+      applicationId,
+    );
+
+    expect(result.features).toEqual([{ id: 'erp.materials', version: 1 }]);
   });
 
   it('fails closed when no published version exists', async () => {
