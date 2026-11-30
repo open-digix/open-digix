@@ -69,6 +69,12 @@ describe('KnowledgeSourceReader', () => {
       expect.stringContaining("f.scan_status = 'clean'"),
       ['tenant', 'app', 'source', 1],
     );
+    expect(pool.query).toHaveBeenCalledWith(
+      expect.stringContaining(
+        'r.application_version_id = s.application_version_id',
+      ),
+      expect.any(Array),
+    );
   });
 
   it('does not read object storage if file is unscanned/out of scope or access was revoked', async () => {

@@ -60,6 +60,7 @@ export const aiIndexMigration: Migration = {
       model_id text NOT NULL,
       dimensions integer NOT NULL CHECK (dimensions BETWEEN 1 AND 4096),
       pipeline_revision text NOT NULL,
+      generation integer NOT NULL DEFAULT 1 CHECK (generation > 0),
       status text NOT NULL DEFAULT 'queued'
         CHECK (status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')),
       attempts integer NOT NULL DEFAULT 0,
@@ -73,7 +74,7 @@ export const aiIndexMigration: Migration = {
       FOREIGN KEY (tenant_id, application_id, source_id)
         REFERENCES knowledge_sources (tenant_id, application_id, id),
       UNIQUE (tenant_id, application_id, source_id, auth_revision,
-        content_hash, kind, model_id, pipeline_revision)
+        content_hash, kind, model_id, pipeline_revision, generation)
     );
     CREATE INDEX index_jobs_queue_idx ON index_jobs (available_at, created_at)
       WHERE status IN ('queued', 'running');

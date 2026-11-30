@@ -85,6 +85,7 @@ export class KnowledgeIndexService {
          JOIN application_versions v ON v.tenant_id = r.tenant_id
            AND v.application_id = r.application_id AND v.id = $4
          WHERE f.tenant_id = $1 AND r.application_id = $2
+           AND r.application_version_id = $4
            AND r.requester_membership_id = $3 AND f.id = $5
            AND f.scan_status = 'clean' AND v.status = 'published'
          FOR SHARE OF f, r, v`,
@@ -175,8 +176,8 @@ export class KnowledgeIndexService {
     return { sourceId: source.id, jobId };
   }
 
-  /** New model/pipeline gets a separate generation. Same identity replays the
-   * same job; exhausted jobs require an explicit new pipeline revision.
+  /** Same identity replays its job while queued/running/succeeded. A failed
+   * latest generation is retried as a new generation with the same model.
    */
   async rebuild(scope: AiScope, sourceId: string): Promise<string> {
     await this.authorize(scope);
@@ -197,6 +198,8 @@ export class KnowledgeIndexService {
         source.rows[0],
         this.model,
         this.pipeline,
+        'index',
+        true,
       );
       await client.query(
         `INSERT INTO audit_logs (tenant_id, actor_membership_id, action,

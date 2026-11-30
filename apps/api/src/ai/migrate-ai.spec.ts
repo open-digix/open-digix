@@ -1,0 +1,52 @@
+import type { Pool } from 'pg';
+import { aiIndexMigration } from './ai.migration';
+import { migrateAi } from './migrate-ai';
+
+describe('AI migration runner', () => {
+  it('applies only the dedicated 0200 AI/pgvector migration under the core lock', async () => {
+    const query = jest.fn().mockImplementation((sql: string) => {
+      if (sql === 'SELECT id, checksum FROM schema_migrations ORDER BY id')
+        return Promise.resolve({ rows: [] });
+      return Promise.resolve({ rows: [], rowCount: 1 });
+    });
+    const client = {
+      query,
+      release: jest.fn(),
+    };
+    const pool = {
+      connect: jest.fn().mockResolvedValue(client),
+    };
+
+    await migrateAi(pool as unknown as Pool);
+
+    expect(query).toHaveBeenCalledWith('BEGIN');
+    expect(query).toHaveBeenCalledWith(
+      'SELECT pg_advisory_xact_lock($1)',
+      [20261107],
+    );
+    expect(query).toHaveBeenCalledWith(aiIndexMigration.sql);
+    expect(query).toHaveBeenCalledWith(
+      'INSERT INTO schema_migrations (id, checksum) VALUES ($1, $2)',
+      ['0200_ai_index', expect.any(String)],
+    );
+    expect(query).toHaveBeenCalledWith('COMMIT');
+    expect(client.release).toHaveBeenCalled();
+  });
+
+  it('rolls back the AI migration transaction on failure', async () => {
+    const query = jest
+      .fn()
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // advisory lock
+      .mockResolvedValueOnce({ rows: [] }) // create schema_migrations
+      .mockRejectedValueOnce(new Error('migration query failed'));
+    const client = { query, release: jest.fn() };
+    const pool = { connect: jest.fn().mockResolvedValue(client) };
+
+    await expect(migrateAi(pool as unknown as Pool)).rejects.toThrow(
+      'migration query failed',
+    );
+    expect(query).toHaveBeenCalledWith('ROLLBACK');
+    expect(client.release).toHaveBeenCalled();
+  });
+});

@@ -18,6 +18,7 @@ export interface IndexJob {
   model_id: string;
   dimensions: number;
   pipeline_revision: string;
+  generation: number;
   attempts: number;
   lease_token: string;
 }
@@ -54,7 +55,8 @@ const ORIGIN_ALLOWED = `
     SELECT 1 FROM stored_files f
     JOIN business_records r ON r.tenant_id = f.tenant_id AND r.id = f.record_id
     WHERE f.tenant_id = s.tenant_id AND f.id = s.stored_file_id
-      AND f.scan_status = 'clean' AND r.application_id = s.application_id
+       AND f.scan_status = 'clean' AND r.application_id = s.application_id
+       AND r.application_version_id = s.application_version_id
       AND r.requester_membership_id = s.selected_by_membership_id
   ))`;
 
@@ -92,13 +94,43 @@ export class AiIndexRepository {
     model: EmbeddingModel,
     pipeline: string,
     kind: 'index' | 'delete' = 'index',
+    retryFailed = false,
   ): Promise<string> {
     const result = await client.query<{ id: string }>(
       `INSERT INTO index_jobs (tenant_id, application_id, source_id,
-        auth_revision, content_hash, kind, model_id, dimensions, pipeline_revision)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+        auth_revision, content_hash, kind, model_id, dimensions, pipeline_revision,
+        generation)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,
+         CASE WHEN $10::boolean AND EXISTS (
+           SELECT 1 FROM index_jobs failed
+           WHERE failed.tenant_id = $1 AND failed.application_id = $2
+             AND failed.source_id = $3 AND failed.auth_revision = $4
+             AND failed.content_hash = $5 AND failed.kind = $6
+             AND failed.model_id = $7 AND failed.pipeline_revision = $9
+             AND failed.status = 'failed'
+             AND failed.generation = (
+               SELECT max(latest.generation) FROM index_jobs latest
+               WHERE latest.tenant_id = $1 AND latest.application_id = $2
+                 AND latest.source_id = $3 AND latest.auth_revision = $4
+                 AND latest.content_hash = $5 AND latest.kind = $6
+                 AND latest.model_id = $7 AND latest.pipeline_revision = $9
+             )
+         ) THEN COALESCE((
+           SELECT max(previous.generation) + 1 FROM index_jobs previous
+           WHERE previous.tenant_id = $1 AND previous.application_id = $2
+             AND previous.source_id = $3 AND previous.auth_revision = $4
+             AND previous.content_hash = $5 AND previous.kind = $6
+             AND previous.model_id = $7 AND previous.pipeline_revision = $9
+         ), 1)
+         ELSE COALESCE((
+           SELECT max(previous.generation) FROM index_jobs previous
+           WHERE previous.tenant_id = $1 AND previous.application_id = $2
+             AND previous.source_id = $3 AND previous.auth_revision = $4
+             AND previous.content_hash = $5 AND previous.kind = $6
+             AND previous.model_id = $7 AND previous.pipeline_revision = $9
+         ), 1) END)
        ON CONFLICT (tenant_id, application_id, source_id, auth_revision,
-         content_hash, kind, model_id, pipeline_revision)
+         content_hash, kind, model_id, pipeline_revision, generation)
        DO UPDATE SET source_id = EXCLUDED.source_id
        WHERE index_jobs.dimensions = EXCLUDED.dimensions
        RETURNING id`,
@@ -112,6 +144,7 @@ export class AiIndexRepository {
         model.id,
         model.dimensions,
         pipeline,
+        retryFailed,
       ],
     );
     if (!result.rows[0]) throw new AiUnavailableError('INVALID_MODEL_RESPONSE');

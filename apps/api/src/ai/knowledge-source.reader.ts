@@ -70,7 +70,8 @@ export class KnowledgeSourceReader {
        FROM knowledge_sources s
        JOIN stored_files f ON f.tenant_id = s.tenant_id AND f.id = s.stored_file_id
        JOIN business_records r ON r.tenant_id = f.tenant_id AND r.id = f.record_id
-         AND r.application_id = s.application_id
+          AND r.application_id = s.application_id
+          AND r.application_version_id = s.application_version_id
        WHERE s.tenant_id = $1 AND s.application_id = $2 AND s.id = $3
          AND s.auth_revision = $4 AND s.status <> 'revoked'
          AND f.scan_status = 'clean'

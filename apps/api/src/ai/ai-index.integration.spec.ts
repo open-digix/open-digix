@@ -11,6 +11,7 @@ import { KnowledgeIndexService } from './knowledge-index.service';
 import { KnowledgeSourceReader } from './knowledge-source.reader';
 import { loadAiConfig } from './ai.config';
 import { migrateAi } from './migrate-ai';
+import { migrations } from '../database/migrations';
 import { chunkText, textHash } from './chunk-text';
 import type { AiScope } from './ai.types';
 
@@ -123,6 +124,7 @@ integration('B13a PostgreSQL/pgvector integration', () => {
     fileScope: AiScope,
     scan: string,
     contentType = 'text/plain',
+    recordVersionId = fileScope.applicationVersionId,
   ): Promise<string> {
     const recordId = randomUUID();
     const fileId = randomUUID();
@@ -134,7 +136,7 @@ integration('B13a PostgreSQL/pgvector integration', () => {
         recordId,
         fileScope.tenantId,
         fileScope.applicationId,
-        fileScope.applicationVersionId,
+        recordVersionId,
         fileScope.membershipId,
       ],
     );
@@ -169,8 +171,15 @@ integration('B13a PostgreSQL/pgvector integration', () => {
        WHERE id = $1`,
       [existing.scope.applicationVersionId],
     );
+    expect(migrations.map((migration) => migration.id)).not.toContain(
+      '0200_ai_index',
+    );
     await migrateAi(pool);
     await migrateAi(pool);
+    const afterAiMigration = await pool.query<{ present: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE id = '0200_ai_index') AS present`,
+    );
+    expect(afterAiMigration.rows[0].present).toBe(true);
     const preserved = await pool.query<{
       schema_version: string;
       definition: unknown;
@@ -283,6 +292,25 @@ integration('B13a PostgreSQL/pgvector integration', () => {
     );
     expect(await worker().runOnce()).toBe(false);
     expect(await chunkCount()).toBe(1);
+  });
+
+  it('rebuild creates a new generation after a failed job, then retries idempotently', async () => {
+    const selected = await service.selectPublishedConfig(scope, [roleId]);
+    await pool.query(
+      `UPDATE index_jobs SET status = 'failed', error_code = 'INDEX_FAILED'
+       WHERE id = $1`,
+      [selected.jobId],
+    );
+    const retryId = await service.rebuild(scope, selected.sourceId);
+    expect(retryId).not.toBe(selected.jobId);
+    expect(await service.rebuild(scope, selected.sourceId)).toBe(retryId);
+    const retry = await pool.query<{ generation: number; status: string }>(
+      'SELECT generation, status FROM index_jobs WHERE id = $1',
+      [retryId],
+    );
+    expect(retry.rows[0]).toEqual({ generation: 2, status: 'queued' });
+    expect(await worker().runOnce()).toBe(true);
+    expect(await service.rebuild(scope, selected.sourceId)).toBe(retryId);
   });
 
   it('claims one job under concurrent workers', async () => {
@@ -447,6 +475,70 @@ integration('B13a PostgreSQL/pgvector integration', () => {
     await expect(
       service.selectCleanTextFile(scope, siblingFile, [roleId]),
     ).rejects.toMatchObject({ code: 'SOURCE_UNAVAILABLE' });
+  });
+
+  it('pins a file source to the exact application version in selector, reader, and worker', async () => {
+    const version2 = randomUUID();
+    await pool.query(
+      `INSERT INTO application_versions (id, tenant_id, application_id, version,
+        schema_version, status, definition, definition_checksum, created_by_membership_id)
+       VALUES ($1,$2,$3,2,'2.5','published',$4::jsonb,$5,$6)`,
+      [
+        version2,
+        scope.tenantId,
+        scope.applicationId,
+        JSON.stringify({ name: 'Version 2 config' }),
+        'c'.repeat(64),
+        scope.membershipId,
+      ],
+    );
+    const version2Scope = { ...scope, applicationVersionId: version2 };
+    const fileId = await fileFixture(version2Scope, 'clean');
+    await expect(
+      service.selectCleanTextFile(scope, fileId, [roleId]),
+    ).rejects.toMatchObject({ code: 'SOURCE_UNAVAILABLE' });
+
+    const source: import('./knowledge-source.reader').IndexSource = {
+      id: randomUUID(),
+      tenant_id: scope.tenantId,
+      application_id: scope.applicationId,
+      application_version_id: scope.applicationVersionId,
+      selected_by_membership_id: scope.membershipId,
+      kind: 'file',
+      stored_file_id: fileId,
+      version: 1,
+      content_hash: textHash('Chính sách nội bộ'),
+      auth_revision: 1,
+    };
+    await pool.query(
+      `INSERT INTO knowledge_sources (id, tenant_id, application_id,
+        application_version_id, selected_by_membership_id, kind, stored_file_id,
+        version, content_hash, status)
+       VALUES ($1,$2,$3,$4,$5,'file',$6,1,$7,'active')`,
+      [
+        source.id,
+        source.tenant_id,
+        source.application_id,
+        source.application_version_id,
+        source.selected_by_membership_id,
+        source.stored_file_id,
+        source.content_hash,
+      ],
+    );
+    await pool.query(
+      `INSERT INTO knowledge_source_roles (tenant_id, application_id, source_id, role_id)
+       VALUES ($1,$2,$3,$4)`,
+      [scope.tenantId, scope.applicationId, source.id, roleId],
+    );
+    const jobId = await repo.transaction((client) =>
+      repo.enqueue(client, source, model, pipeline),
+    );
+    const job = (await repo.claim(config, pipeline))!;
+    expect(job.id).toBe(jobId);
+    expect(await repo.loadSource(job)).toBeNull();
+    await expect(reader.read(source)).rejects.toMatchObject({
+      code: 'SOURCE_UNAVAILABLE',
+    });
   });
 
   it('rejects dimension changes under the same model revision', async () => {
