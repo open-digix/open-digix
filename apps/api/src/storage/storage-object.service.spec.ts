@@ -158,6 +158,18 @@ describe('StorageObjectService.getObject', () => {
     );
   });
 
+  it('passes cancellation to S3 for a bounded AI source read', async () => {
+    send.mockResolvedValueOnce({
+      $metadata: {},
+      Body: {} as StorageObjectBody,
+    });
+    const controller = new AbortController();
+    await service.getObject('file-1', controller.signal);
+    expect(send).toHaveBeenCalledWith(expect.any(GetObjectCommand), {
+      abortSignal: controller.signal,
+    });
+  });
+
   it('does not hide storage download failures', async () => {
     const downloadFailure = new Error('download failed');
     send.mockRejectedValueOnce(downloadFailure);

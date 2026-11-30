@@ -60,13 +60,17 @@ export class StorageObjectService {
     };
   }
 
-  async getObject(key: string): Promise<GetStorageObjectResult> {
-    const result = await this.client.send(
-      new GetObjectCommand({
-        Bucket: this.config.bucket,
-        Key: key,
-      }),
-    );
+  async getObject(
+    key: string,
+    signal?: AbortSignal,
+  ): Promise<GetStorageObjectResult> {
+    const command = new GetObjectCommand({
+      Bucket: this.config.bucket,
+      Key: key,
+    });
+    const result = await (signal
+      ? this.client.send(command, { abortSignal: signal })
+      : this.client.send(command));
 
     if (!result.Body) {
       throw new Error('Object storage returned a response without a body');
