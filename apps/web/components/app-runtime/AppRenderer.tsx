@@ -16,7 +16,7 @@
 
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import type {
   PublishedAppV25,
@@ -78,6 +78,9 @@ export default function AppRenderer({
   const [actionCompletedVersion, setActionCompletedVersion] = useState(0);
   const handleActionCompleted = () => setActionCompletedVersion((v) => v + 1);
 
+  const tabsNavRef = React.useRef<HTMLDivElement | null>(null);
+  const [indicatorStyle, setIndicatorStyle] = useState({ left: 0, width: 0 });
+
   const activePage = useMemo(() => {
     if (internalPageId) {
       const match = visiblePages.find((p) => p.id === internalPageId);
@@ -105,6 +108,18 @@ export default function AppRenderer({
     onPageChange?.(pageId);
     router.push(`/app/${normalizedApp.appId}/${pageId}`);
   };
+
+  useEffect(() => {
+    const el = tabsNavRef.current;
+    if (!el) return;
+    const activeTab = el.querySelector(".tab.active") as HTMLElement | null;
+    if (activeTab) {
+      setIndicatorStyle({
+        left: activeTab.offsetLeft,
+        width: activeTab.offsetWidth,
+      });
+    }
+  }, [activePage?.id, visiblePages]);
 
   const isMock = showMockBanner !== undefined ? showMockBanner : dataSource.isMock;
 
@@ -165,10 +180,11 @@ export default function AppRenderer({
         {/* Thanh tab trang của hệ thống */}
         {visiblePages.length > 0 && (
           <div
+            ref={tabsNavRef}
             role="tablist"
             aria-label="Menu các trang trong ứng dụng"
             className="tabs"
-            style={{ borderBottom: "none", margin: 0 }}
+            style={{ borderBottom: "none", margin: 0, position: "relative" }}
           >
             {visiblePages.map((page) => {
               const isActive = activePage?.id === page.id;
@@ -189,16 +205,26 @@ export default function AppRenderer({
                 </button>
               );
             })}
+            <span
+              className="tab-sliding-indicator"
+              style={{
+                left: indicatorStyle.left,
+                width: indicatorStyle.width,
+                opacity: indicatorStyle.width > 0 ? 1 : 0,
+              }}
+              aria-hidden="true"
+            />
           </div>
         )}
       </div>
 
       {/* Vùng nội dung trang */}
       <main
+        key={recordId ? `detail-${recordId}` : activePage ? `page-${activePage.id}` : "empty"}
         id={activePage ? `panel-${activePage.id}` : undefined}
         role="tabpanel"
         aria-labelledby={activePage ? `tab-${activePage.id}` : undefined}
-        className="app-runtime-main"
+        className="app-runtime-main ws-app-page-transition"
         style={{ flex: 1, width: "100%" }}
       >
         {!activePage ? (

@@ -19,6 +19,7 @@
 import { useState, useEffect, useRef, Suspense } from "react";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
+import WorkspacePageTransition from "./WorkspacePageTransition";
 import type { MeMembership, MeUser } from "../../lib/tenant/types";
 import type { DigiXTheme } from "../../lib/theme";
 
@@ -181,7 +182,7 @@ export default function AppShell({
           onToggleSidebar={() => setIsSidebarOpen((v) => !v)}
         />
         <main id="main-content" tabIndex={-1}>
-          {children}
+          <WorkspacePageTransition>{children}</WorkspacePageTransition>
         </main>
       </div>
 

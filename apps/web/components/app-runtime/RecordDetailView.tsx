@@ -17,7 +17,7 @@
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { DataSource } from "@/lib/app-runtime/types";
 import {
   STAGE_LABELS,
@@ -53,6 +53,21 @@ export default function RecordDetailView({
   const [loading, setLoading] = useState(true);
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isExiting, setIsExiting] = useState(false);
+  const router = useRouter();
+
+  const backHref = `/app/${appId}/${pageId}`;
+  const handleBack = useCallback(() => {
+    if (isExiting) return;
+    setIsExiting(true);
+    setTimeout(() => {
+      if (onBack) {
+        onBack();
+      } else {
+        router.push(backHref);
+      }
+    }, 150);
+  }, [isExiting, onBack, router, backHref]);
 
   // CRM: Contacts state for customer detail
   const [contacts, setContacts] = useState<Record<string, unknown>[]>([]);
@@ -509,8 +524,6 @@ export default function RecordDetailView({
     }
   };
 
-  const backHref = `/app/${appId}/${pageId}`;
-
   // 1. Loading Skeleton State
   if (loading) {
     return (
@@ -539,15 +552,9 @@ export default function RecordDetailView({
         <p style={{ color: "var(--ws-muted)", marginBottom: 20, fontSize: 14 }}>
           Bản ghi với mã <code style={{ fontWeight: 600 }}>{recordId}</code> không tồn tại hoặc đã bị xóa.
         </p>
-        {onBack ? (
-          <button type="button" onClick={onBack} className="button secondary">
-            ← Quay lại danh sách
-          </button>
-        ) : (
-          <Link href={backHref} className="button secondary">
-            ← Quay lại danh sách
-          </Link>
-        )}
+        <button type="button" onClick={handleBack} className="button secondary">
+          ← Quay lại danh sách
+        </button>
       </div>
     );
   }
@@ -562,15 +569,9 @@ export default function RecordDetailView({
         <p style={{ color: "var(--ws-muted)", marginBottom: 20, fontSize: 14 }}>
           {errorMessage || "Bạn không có quyền xem thông tin chi tiết của bản ghi này."}
         </p>
-        {onBack ? (
-          <button type="button" onClick={onBack} className="button secondary">
-            ← Quay lại danh sách
-          </button>
-        ) : (
-          <Link href={backHref} className="button secondary">
-            ← Quay lại danh sách
-          </Link>
-        )}
+        <button type="button" onClick={handleBack} className="button secondary">
+          ← Quay lại danh sách
+        </button>
       </div>
     );
   }
@@ -619,30 +620,23 @@ export default function RecordDetailView({
   const nextStage = getNextStage(currentStage);
 
   return (
-    <div className="record-detail-view" data-testid="record-detail-view">
+    <div
+      className={`record-detail-view ${isExiting ? "record-detail-slide-out" : "record-detail-slide-in"}`}
+      data-testid="record-detail-view"
+    >
       {/* Header bar */}
       <div className="panel" style={{ padding: "16px 20px", marginBottom: 20 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
           <div>
             <div style={{ marginBottom: 6 }}>
-              {onBack ? (
-                <button
-                  type="button"
-                  onClick={onBack}
-                  className="button secondary"
-                  style={{ padding: "4px 10px", fontSize: 12, height: "auto" }}
-                >
-                  ← Quay lại danh sách
-                </button>
-              ) : (
-                <Link
-                  href={backHref}
-                  className="button secondary"
-                  style={{ padding: "4px 10px", fontSize: 12, height: "auto" }}
-                >
-                  ← Quay lại danh sách
-                </Link>
-              )}
+              <button
+                type="button"
+                onClick={handleBack}
+                className="button secondary"
+                style={{ padding: "4px 10px", fontSize: 12, height: "auto" }}
+              >
+                ← Quay lại danh sách
+              </button>
             </div>
             <h3 style={{ margin: "4px 0 2px", fontSize: 18, fontWeight: 700, color: "var(--ws-text)" }}>
               {recordName}

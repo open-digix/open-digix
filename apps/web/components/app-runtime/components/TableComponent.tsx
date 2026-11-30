@@ -649,7 +649,7 @@ export default function TableComponent({
               {showActionColumn && <th>Thao tác</th>}
             </tr>
           </thead>
-          <tbody>
+          <tbody key={statusFilter} className={loading && items.length === 0 ? "table-loading" : "table-body-fade-in"}>
             {loading && items.length === 0 ? (
               // Skeleton Rows
               [1, 2, 3].map((n) => (
@@ -711,7 +711,7 @@ export default function TableComponent({
       </div>
 
       {/* Mobile Card List (< 640px) */}
-      <div className="table-mobile-cards">
+      <div key={statusFilter} className={`table-mobile-cards ${loading && items.length === 0 ? "table-loading" : "table-body-fade-in"}`}>
         {loading && items.length === 0 ? (
           [1, 2, 3].map((n) => (
             <div key={n} className="mobile-card-item">
