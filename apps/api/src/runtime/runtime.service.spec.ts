@@ -2,6 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import type { CatalogFeaturesResponse } from '../catalog/catalog.types';
 import type { AppAuthorizationService } from '../identity/app-authorization.service';
 import { RuntimeRepository } from './runtime.repository';
+import { RuntimeDashboardRepository } from './runtime-dashboard.repository';
 import { RuntimeService } from './runtime.service';
 
 describe('RuntimeService', () => {
@@ -35,6 +36,9 @@ describe('RuntimeService', () => {
     const repository = {
       findPublished: jest.fn(),
     } as unknown as jest.Mocked<RuntimeRepository>;
+    const dashboard = {
+      count: jest.fn(),
+    } as unknown as jest.Mocked<RuntimeDashboardRepository>;
     const authorization = {
       requireAppAccess: jest.fn().mockResolvedValue({
         tenantId,
@@ -52,10 +56,12 @@ describe('RuntimeService', () => {
     return {
       service: new RuntimeService(
         repository,
+        dashboard,
         authorization,
         catalogService as never,
       ),
       repository,
+      dashboard,
       authorization,
     };
   }
@@ -213,5 +219,103 @@ describe('RuntimeService', () => {
     await expect(
       service.getPublishedRuntime(tenantId, membershipId, applicationId),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('passes an explicit published version to the repository', async () => {
+    const { service, repository } = createService();
+    repository.findPublished.mockResolvedValue({
+      applicationId,
+      version: 2,
+      schemaVersion: '2.5',
+      name: 'Materials app v2',
+      pinnedCatalogVersion: '2026-11-demo-1',
+      snapshotChecksum: 'e'.repeat(64),
+      definition: {
+        schemaVersion: '2.5',
+        appId: applicationId,
+        version: 2,
+        name: 'Materials app v2',
+        features: [],
+        pages: [],
+      },
+    });
+
+    const result = await service.getPublishedRuntime(
+      tenantId,
+      membershipId,
+      applicationId,
+      2,
+    );
+
+    expect(result.version).toBe(2);
+    expect(repository.findPublished.mock.calls).toContainEqual([
+      tenantId,
+      applicationId,
+      2,
+    ]);
+  });
+
+  it('returns only metric components that have a scoped adapter', async () => {
+    const { service, repository, dashboard } = createService();
+    repository.findPublished.mockResolvedValue({
+      applicationId,
+      version: 1,
+      schemaVersion: '2.5',
+      name: 'Materials app',
+      pinnedCatalogVersion: '2026-11-demo-1',
+      snapshotChecksum: 'f'.repeat(64),
+      definition: {
+        schemaVersion: '2.5',
+        appId: applicationId,
+        version: 1,
+        name: 'Materials app',
+        features: [{ id: 'erp.materials', version: 1 }],
+        pages: [
+          {
+            id: 'dashboard',
+            label: 'Dashboard',
+            path: '/dashboard',
+            layout: 'single',
+            components: [
+              {
+                id: 'materials-count',
+                type: 'metric',
+                featureId: 'erp.materials',
+                resource: 'materials',
+                zone: 'main',
+              },
+              {
+                id: 'unknown-count',
+                type: 'metric',
+                featureId: 'erp.materials',
+                resource: 'unknown',
+                zone: 'main',
+              },
+            ],
+          },
+        ],
+      },
+    });
+    dashboard.count.mockResolvedValue(3);
+
+    await expect(
+      service.getDashboardSummary(tenantId, membershipId, applicationId),
+    ).resolves.toEqual({
+      appId: applicationId,
+      version: 1,
+      metrics: [
+        {
+          id: 'materials-count',
+          featureId: 'erp.materials',
+          resource: 'materials',
+          value: 3,
+        },
+      ],
+    });
+    expect(dashboard.count.mock.calls).toContainEqual([
+      { tenantId, applicationId, membershipId },
+      'erp.materials',
+      'materials',
+    ]);
   });
 });

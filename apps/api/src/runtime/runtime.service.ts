@@ -3,8 +3,11 @@ import { CatalogService } from '../catalog/catalog.service';
 import type { CatalogFeature } from '../catalog/catalog.types';
 import { AppAuthorizationService } from '../identity/app-authorization.service';
 import { RuntimeRepository } from './runtime.repository';
+import { RuntimeDashboardRepository } from './runtime-dashboard.repository';
 import type {
   PublishedRuntimeSnapshot,
+  RuntimeDashboardSummary,
+  RuntimeMetric,
   RuntimeComponent,
   RuntimeFeature,
   RuntimePage,
@@ -43,6 +46,7 @@ function visibleToRoles(
 export class RuntimeService {
   constructor(
     private readonly repository: RuntimeRepository,
+    private readonly dashboard: RuntimeDashboardRepository,
     private readonly authorization: AppAuthorizationService,
     private readonly catalog: CatalogService,
   ) {}
@@ -51,13 +55,18 @@ export class RuntimeService {
     tenantId: string,
     membershipId: string,
     applicationId: string,
+    version?: number,
   ): Promise<PublishedRuntimeSnapshot> {
     const access = await this.authorization.requireAppAccess({
       tenantId,
       applicationId,
       membershipId,
     });
-    const record = await this.repository.findPublished(tenantId, applicationId);
+    const record = await this.repository.findPublished(
+      tenantId,
+      applicationId,
+      version,
+    );
 
     if (!record) {
       throw runtimeNotFound();
@@ -167,5 +176,38 @@ export class RuntimeService {
       features: enabledFeatures,
       pages,
     };
+  }
+
+  async getDashboardSummary(
+    tenantId: string,
+    membershipId: string,
+    applicationId: string,
+  ): Promise<RuntimeDashboardSummary> {
+    const runtime = await this.getPublishedRuntime(
+      tenantId,
+      membershipId,
+      applicationId,
+    );
+    const scope = { tenantId, applicationId, membershipId };
+    const metricComponents = runtime.pages.flatMap((page) =>
+      page.components.filter((component) => component.type === 'metric'),
+    );
+    const metrics: RuntimeMetric[] = [];
+    for (const component of metricComponents) {
+      const value = await this.dashboard.count(
+        scope,
+        component.featureId,
+        component.resource,
+      );
+      if (value === undefined) continue;
+      metrics.push({
+        id: component.id,
+        featureId: component.featureId,
+        resource: component.resource,
+        value,
+      });
+    }
+
+    return { appId: runtime.appId, version: runtime.version, metrics };
   }
 }

@@ -1,4 +1,4 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Param } from '@nestjs/common';
 import { parseApplicationId } from '../builder/normalize-draft.input';
 import type { TenantContext } from '../identity/identity.types';
 import { CurrentTenantContext } from '../identity/tenant-context.decorator';
@@ -21,4 +21,56 @@ export class RuntimeController {
       parseApplicationId(appId),
     );
   }
+
+  @Get(':appId/versions/:version')
+  @TenantScoped()
+  getPublishedVersion(
+    @Param('appId') appId: string,
+    @Param('version') versionParam: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    const version = parseRuntimeVersion(versionParam);
+    return this.runtime.getPublishedRuntime(
+      context.membership.tenant.id,
+      context.membership.id,
+      parseApplicationId(appId),
+      version,
+    );
+  }
+
+  @Get(':appId/dashboard/summary')
+  @TenantScoped()
+  getDashboardSummary(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.runtime.getDashboardSummary(
+      context.membership.tenant.id,
+      context.membership.id,
+      parseApplicationId(appId),
+    );
+  }
+}
+
+function parseRuntimeVersion(value: string): number {
+  const normalized = value.trim();
+  if (!/^[1-9][0-9]*$/.test(normalized)) {
+    throw new BadRequestException({
+      error: {
+        code: 'INVALID_VERSION',
+        message: 'version must be a positive integer.',
+      },
+    });
+  }
+
+  const version = Number(normalized);
+  if (!Number.isSafeInteger(version)) {
+    throw new BadRequestException({
+      error: {
+        code: 'INVALID_VERSION',
+        message: 'version must be a positive integer.',
+      },
+    });
+  }
+  return version;
 }

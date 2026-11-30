@@ -29,7 +29,13 @@ export class RuntimeRepository {
   async findPublished(
     tenantId: string,
     applicationId: string,
+    version?: number,
   ): Promise<PublishedRuntimeRecord | undefined> {
+    const parameters: Array<string | number> = [tenantId, applicationId];
+    const versionClause =
+      version === undefined
+        ? ''
+        : `  AND v.version = $${parameters.push(version)}`;
     const result = await this.pool.query<PublishedRuntimeRow>(
       [
         'SELECT v.application_id, v.version, v.schema_version, a.name,',
@@ -40,10 +46,11 @@ export class RuntimeRepository {
         ' AND v.application_id = a.id',
         "WHERE a.tenant_id = $1 AND a.id = $2 AND a.status <> 'retired'",
         "  AND v.status = 'published'",
+        versionClause,
         'ORDER BY v.version DESC',
         'LIMIT 1',
       ].join(String.fromCharCode(10)),
-      [tenantId, applicationId],
+      parameters,
     );
 
     const row = result.rows[0];

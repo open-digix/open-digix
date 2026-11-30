@@ -38,3 +38,16 @@ export interface PublishedRuntimeSnapshot {
   readonly features: readonly RuntimeFeature[];
   readonly pages: readonly RuntimePage[];
 }
+
+export interface RuntimeMetric {
+  readonly id: string;
+  readonly featureId: string;
+  readonly resource: string;
+  readonly value: number;
+}
+
+export interface RuntimeDashboardSummary {
+  readonly appId: string;
+  readonly version: number;
+  readonly metrics: readonly RuntimeMetric[];
+}
