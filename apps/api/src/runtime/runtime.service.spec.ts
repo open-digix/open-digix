@@ -73,7 +73,6 @@ describe('RuntimeService', () => {
       applicationId,
       version: 1,
       schemaVersion: '2.5',
-      name: 'Materials app',
       pinnedCatalogVersion: '2026-11-demo-1',
       snapshotChecksum: 'a'.repeat(64),
       definition: {
@@ -169,7 +168,6 @@ describe('RuntimeService', () => {
       applicationId,
       version: 1,
       schemaVersion: '2.5',
-      name: 'Mixed app',
       pinnedCatalogVersion: '2026-11-demo-1',
       snapshotChecksum: 'e'.repeat(64),
       definition: {
@@ -225,7 +223,6 @@ describe('RuntimeService', () => {
       applicationId,
       version: 1,
       schemaVersion: '2.5',
-      name: 'Materials app',
       pinnedCatalogVersion: 'old-catalog-version',
       snapshotChecksum: 'c'.repeat(64),
       definition: {
@@ -243,13 +240,98 @@ describe('RuntimeService', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
+  it('fails closed when a published v2.5 snapshot has no catalog pin', async () => {
+    const { service, repository } = createService();
+    repository.findPublished.mockResolvedValue({
+      applicationId,
+      version: 1,
+      schemaVersion: '2.5',
+      pinnedCatalogVersion: null,
+      snapshotChecksum: 'c'.repeat(64),
+      definition: {
+        schemaVersion: '2.5',
+        appId: applicationId,
+        version: 1,
+        name: 'Materials app',
+        features: [],
+        pages: [],
+      },
+    });
+
+    await expect(
+      service.getPublishedRuntime(tenantId, membershipId, applicationId),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('fails closed when a published page has malformed components', async () => {
+    const { service, repository } = createService();
+    repository.findPublished.mockResolvedValue({
+      applicationId,
+      version: 1,
+      schemaVersion: '2.5',
+      pinnedCatalogVersion: '2026-11-demo-1',
+      snapshotChecksum: 'c'.repeat(64),
+      definition: {
+        schemaVersion: '2.5',
+        appId: applicationId,
+        version: 1,
+        name: 'Materials app',
+        features: [],
+        pages: [
+          {
+            id: 'home',
+            label: 'Home',
+            path: '/home',
+            layout: 'single',
+            components: null,
+          },
+        ],
+      },
+    });
+
+    await expect(
+      service.getPublishedRuntime(tenantId, membershipId, applicationId),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('fails closed when a published role filter has malformed data', async () => {
+    const { service, repository } = createService();
+    repository.findPublished.mockResolvedValue({
+      applicationId,
+      version: 1,
+      schemaVersion: '2.5',
+      pinnedCatalogVersion: '2026-11-demo-1',
+      snapshotChecksum: 'c'.repeat(64),
+      definition: {
+        schemaVersion: '2.5',
+        appId: applicationId,
+        version: 1,
+        name: 'Materials app',
+        features: [],
+        pages: [
+          {
+            id: 'home',
+            label: 'Home',
+            path: '/home',
+            layout: 'single',
+            visibleToRoles: 'employee',
+            components: [],
+          },
+        ],
+      },
+    });
+
+    await expect(
+      service.getPublishedRuntime(tenantId, membershipId, applicationId),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
   it('fails closed when a published feature is not in the catalog', async () => {
     const { service, repository } = createService();
     repository.findPublished.mockResolvedValue({
       applicationId,
       version: 1,
       schemaVersion: '2.5',
-      name: 'Materials app',
       pinnedCatalogVersion: '2026-11-demo-1',
       snapshotChecksum: 'd'.repeat(64),
       definition: {
@@ -273,7 +355,6 @@ describe('RuntimeService', () => {
       applicationId,
       version: 1,
       schemaVersion: '2.5',
-      name: 'Invalid snapshot',
       pinnedCatalogVersion: null,
       snapshotChecksum: 'b'.repeat(64),
       definition: {
@@ -297,7 +378,6 @@ describe('RuntimeService', () => {
       applicationId,
       version: 2,
       schemaVersion: '2.5',
-      name: 'Materials app v2',
       pinnedCatalogVersion: '2026-11-demo-1',
       snapshotChecksum: 'e'.repeat(64),
       definition: {
@@ -331,7 +411,6 @@ describe('RuntimeService', () => {
       applicationId,
       version: 1,
       schemaVersion: '2.5',
-      name: 'Materials app',
       pinnedCatalogVersion: '2026-11-demo-1',
       snapshotChecksum: 'f'.repeat(64),
       definition: {

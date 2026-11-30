@@ -35,6 +35,65 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isStringArray(value: unknown): value is readonly string[] {
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === 'string')
+  );
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+function isPositiveInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1;
+}
+
+function isRuntimeComponent(value: unknown): value is RuntimeComponent {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'string' ||
+    typeof value.type !== 'string' ||
+    typeof value.featureId !== 'string' ||
+    typeof value.resource !== 'string' ||
+    (value.zone !== 'main' && value.zone !== 'side')
+  ) {
+    return false;
+  }
+
+  return (
+    (value.action === undefined || typeof value.action === 'string') &&
+    (value.componentVersion === undefined ||
+      isPositiveInteger(value.componentVersion)) &&
+    (value.label === undefined || typeof value.label === 'string') &&
+    (value.order === undefined || isNonNegativeInteger(value.order)) &&
+    (value.visibleToRoles === undefined ||
+      isStringArray(value.visibleToRoles)) &&
+    (value.hidden === undefined || typeof value.hidden === 'boolean')
+  );
+}
+
+function isRuntimePage(value: unknown): value is RuntimePage {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'string' ||
+    typeof value.label !== 'string' ||
+    typeof value.path !== 'string' ||
+    (value.layout !== 'single' && value.layout !== 'two_columns') ||
+    !Array.isArray(value.components) ||
+    !value.components.every(isRuntimeComponent)
+  ) {
+    return false;
+  }
+
+  return (
+    (value.menuOrder === undefined || isNonNegativeInteger(value.menuOrder)) &&
+    (value.visibleToRoles === undefined ||
+      isStringArray(value.visibleToRoles)) &&
+    (value.hidden === undefined || typeof value.hidden === 'boolean')
+  );
+}
+
 function visibleToRoles(
   value: readonly string[] | undefined,
   roleCodes: readonly string[],
@@ -88,7 +147,8 @@ export class RuntimeService {
 
     const catalogResponse = this.catalog.getFeatures();
     if (
-      record.pinnedCatalogVersion &&
+      typeof record.pinnedCatalogVersion !== 'string' ||
+      record.pinnedCatalogVersion.length === 0 ||
       record.pinnedCatalogVersion !== catalogResponse.catalogVersion
     ) {
       throw runtimeNotFound();
@@ -102,7 +162,7 @@ export class RuntimeService {
       (feature): feature is RuntimeFeature =>
         isRecord(feature) &&
         typeof feature.id === 'string' &&
-        typeof feature.version === 'number',
+        isPositiveInteger(feature.version),
     );
     if (selectedFeatures.length !== definition.features.length) {
       throw runtimeNotFound();
@@ -125,43 +185,45 @@ export class RuntimeService {
       ]),
     );
 
-    const pages = definition.pages
-      .filter((page): page is RuntimePage => isRecord(page))
+    const runtimePages = definition.pages.filter((page): page is RuntimePage =>
+      isRuntimePage(page),
+    );
+    if (runtimePages.length !== definition.pages.length) {
+      throw runtimeNotFound();
+    }
+
+    const pages = runtimePages
       .filter(
         (page) =>
           !page.hidden && visibleToRoles(page.visibleToRoles, access.roleCodes),
       )
       .map((page) => ({
         ...page,
-        components: page.components
-          .filter((component): component is RuntimeComponent =>
-            isRecord(component),
-          )
-          .filter((component) => {
-            if (
-              component.hidden ||
-              typeof component.featureId !== 'string' ||
-              typeof component.resource !== 'string' ||
-              !visibleToRoles(component.visibleToRoles, access.roleCodes)
-            ) {
-              return false;
-            }
+        components: page.components.filter((component) => {
+          if (
+            component.hidden ||
+            typeof component.featureId !== 'string' ||
+            typeof component.resource !== 'string' ||
+            !visibleToRoles(component.visibleToRoles, access.roleCodes)
+          ) {
+            return false;
+          }
 
-            const feature = enabledById.get(component.featureId);
-            if (!feature) {
-              return false;
-            }
+          const feature = enabledById.get(component.featureId);
+          if (!feature) {
+            return false;
+          }
 
-            const action = component.action ?? 'read';
-            const binding = feature.actions.find(
-              (candidate) =>
-                candidate.resource === component.resource &&
-                candidate.action === action,
-            );
-            return Boolean(
-              binding && access.permissions.includes(binding.permission),
-            );
-          }),
+          const action = component.action ?? 'read';
+          const binding = feature.actions.find(
+            (candidate) =>
+              candidate.resource === component.resource &&
+              candidate.action === action,
+          );
+          return Boolean(
+            binding && access.permissions.includes(binding.permission),
+          );
+        }),
       }))
       .filter((page) => page.components.length > 0)
       .sort((left, right) => (left.menuOrder ?? 0) - (right.menuOrder ?? 0));
@@ -176,7 +238,7 @@ export class RuntimeService {
       appId: record.applicationId,
       version: record.version,
       schemaVersion: record.schemaVersion,
-      name: record.name,
+      name: definition.name,
       pinnedCatalogVersion: record.pinnedCatalogVersion,
       snapshotChecksum: record.snapshotChecksum,
       features: enabledFeatures.filter((feature) =>

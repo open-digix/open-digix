@@ -6,7 +6,6 @@ export interface PublishedRuntimeRecord {
   readonly applicationId: string;
   readonly version: number;
   readonly schemaVersion: string;
-  readonly name: string;
   readonly pinnedCatalogVersion: string | null;
   readonly snapshotChecksum: string;
   readonly definition: unknown;
@@ -16,7 +15,6 @@ interface PublishedRuntimeRow {
   application_id: string;
   version: number;
   schema_version: string;
-  name: string;
   pinned_catalog_version: string | null;
   definition_checksum: string;
   definition: unknown;
@@ -38,7 +36,7 @@ export class RuntimeRepository {
         : `  AND v.version = $${parameters.push(version)}`;
     const result = await this.pool.query<PublishedRuntimeRow>(
       [
-        'SELECT v.application_id, v.version, v.schema_version, a.name,',
+        'SELECT v.application_id, v.version, v.schema_version,',
         '       v.pinned_catalog_version, v.definition_checksum, v.definition',
         'FROM applications a',
         'INNER JOIN application_versions v',
@@ -62,7 +60,6 @@ export class RuntimeRepository {
       applicationId: row.application_id,
       version: row.version,
       schemaVersion: row.schema_version,
-      name: row.name,
       pinnedCatalogVersion: row.pinned_catalog_version,
       snapshotChecksum: row.definition_checksum,
       definition: row.definition,
