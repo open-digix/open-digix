@@ -22,6 +22,27 @@ export class BuilderVersionConflictError extends Error {
   }
 }
 
+export class BuilderPublishConflictError extends Error {
+  constructor() {
+    super('Published application version precondition failed');
+    this.name = 'BuilderPublishConflictError';
+  }
+}
+
+export class BuilderPublishedVersionError extends Error {
+  constructor() {
+    super('Application version is already published');
+    this.name = 'BuilderPublishedVersionError';
+  }
+}
+
+export class BuilderReconciliationConflictError extends Error {
+  constructor() {
+    super('Application version reconciliation precondition failed');
+    this.name = 'BuilderReconciliationConflictError';
+  }
+}
+
 export interface ApplicationVersionRecord {
   readonly applicationId: string;
   readonly appKey: string;
@@ -34,6 +55,8 @@ export interface ApplicationVersionRecord {
   readonly currentRevisionId: string | null;
   readonly schemaVersion: string;
   readonly pinnedCatalogVersion: string | null;
+  readonly workflowDeploymentId: string | null;
+  readonly workflowDefinitionId: string | null;
 }
 
 export interface DraftDetailsRecord {
@@ -90,6 +113,48 @@ export interface UpdateDraftRevisionInput {
   readonly createdByMembershipId: string;
 }
 
+export interface PublishDraftInput {
+  readonly tenantId: string;
+  readonly applicationId: string;
+  readonly applicationVersionId: string;
+  readonly version: number;
+  readonly lockVersion: number;
+  readonly expectedChecksum: string;
+  readonly publishedByMembershipId: string;
+  readonly workflowDeploymentId?: string | null;
+  readonly workflowDefinitionId?: string | null;
+  /** Set only when the service already owns the publish advisory lock. */
+  readonly publishLockHeld?: boolean;
+}
+
+export interface PublishedDraftResult {
+  readonly version: number;
+  readonly lockVersion: number;
+  readonly snapshotChecksum: string;
+  readonly publishedAt: Date;
+}
+
+export interface MarkPublishReconciliationRequiredInput {
+  readonly tenantId: string;
+  readonly applicationId: string;
+  readonly applicationVersionId: string;
+  readonly lockVersion: number;
+  readonly expectedChecksum: string;
+  readonly workflowDeploymentId: string;
+  readonly workflowDefinitionId: string | null;
+  readonly publishedByMembershipId: string;
+}
+
+export interface ReconcilePublishInput {
+  readonly tenantId: string;
+  readonly applicationId: string;
+  readonly applicationVersionId: string;
+  readonly version: number;
+  readonly publishedByMembershipId: string;
+  readonly workflowDeploymentId: string;
+  readonly workflowDefinitionId: string;
+}
+
 interface ApplicationVersionRow extends QueryResultRow {
   application_id: string;
   app_key: string;
@@ -102,6 +167,8 @@ interface ApplicationVersionRow extends QueryResultRow {
   current_revision_id: string | null;
   schema_version: string;
   pinned_catalog_version: string | null;
+  workflow_deployment_id: string | null;
+  workflow_definition_id: string | null;
 }
 
 interface DraftDetailsRow extends QueryResultRow {
@@ -148,7 +215,9 @@ const FIND_APPLICATION_VERSION_QUERY = `
     v.lock_version,
     v.current_revision_id,
     v.schema_version,
-    v.pinned_catalog_version
+    v.pinned_catalog_version,
+    v.workflow_deployment_id,
+    v.workflow_definition_id
   FROM applications a
   JOIN application_versions v
     ON v.tenant_id = a.tenant_id AND v.application_id = a.id
@@ -217,9 +286,15 @@ const FIND_SOURCE_REVISION_BY_ID_QUERY = `
 `;
 
 const LOCK_VERSION_QUERY = `
-  SELECT lock_version
-  FROM application_versions
-  WHERE tenant_id = $1 AND application_id = $2 AND id = $3
+  WITH advisory AS (
+    SELECT pg_advisory_xact_lock(
+      hashtextextended($1 || ':' || $2, 0)
+    )
+  )
+  SELECT av.lock_version
+  FROM application_versions av
+  CROSS JOIN advisory
+  WHERE av.tenant_id = $1 AND av.application_id = $2 AND av.id = $3
   FOR UPDATE
 `;
 
@@ -272,12 +347,111 @@ const UPDATE_APPLICATION_QUERY = `
   WHERE tenant_id = $1 AND id = $2
 `;
 
+const PUBLISH_VERSION_STATE_QUERY = `
+  WITH advisory AS (
+    SELECT pg_advisory_xact_lock(
+      hashtextextended($1 || ':' || $2, 0)
+    )
+  )
+  SELECT av.status, av.lock_version, av.definition_checksum
+  FROM application_versions av
+  CROSS JOIN advisory
+  WHERE av.tenant_id = $1 AND av.application_id = $2 AND av.id = $3
+  FOR UPDATE
+`;
+
+const PUBLISH_VERSION_STATE_QUERY_WITH_LOCK = `
+  SELECT status, lock_version, definition_checksum
+  FROM application_versions
+  WHERE tenant_id = $1 AND application_id = $2 AND id = $3
+  FOR UPDATE
+`;
+
+const PUBLISH_VERSION_QUERY = `
+  UPDATE application_versions
+  SET
+    status = 'published',
+    published_by_membership_id = $4,
+    published_at = now(),
+    workflow_deployment_id = $7,
+    workflow_definition_id = $8,
+    lock_version = lock_version + 1
+  WHERE tenant_id = $1
+    AND application_id = $2
+    AND id = $3
+    AND status = 'draft'
+    AND lock_version = $5
+    AND definition_checksum = $6
+  RETURNING lock_version, definition_checksum, published_at
+`;
+
+const MARK_PUBLISH_RECONCILIATION_QUERY = `
+  UPDATE application_versions
+  SET
+    status = 'reconciliation_required',
+    workflow_deployment_id = $4,
+    workflow_definition_id = $5,
+    published_by_membership_id = $8,
+    lock_version = lock_version + 1
+  WHERE tenant_id = $1
+    AND application_id = $2
+    AND id = $3
+    AND status = 'draft'
+    AND lock_version = $6
+    AND definition_checksum = $7
+`;
+
+const RECONCILE_PUBLISH_QUERY = `
+  UPDATE application_versions
+  SET
+    status = 'published',
+    published_at = now(),
+    lock_version = lock_version + 1
+  WHERE tenant_id = $1
+    AND application_id = $2
+    AND id = $3
+    AND status = 'reconciliation_required'
+    AND workflow_deployment_id = $4
+    AND workflow_definition_id = $5
+  RETURNING lock_version, definition_checksum, published_at
+`;
+
 @Injectable()
 export class BuilderDraftRepository {
   constructor(
     @Inject(DATABASE_POOL) private readonly pool: Pool,
     private readonly audit: AuditService,
   ) {}
+
+  async withPublishLock<T>(
+    tenantId: string,
+    applicationId: string,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    const client = await this.pool.connect();
+    const lockKey = `${tenantId}:${applicationId}`;
+    let locked = false;
+
+    try {
+      await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [
+        lockKey,
+      ]);
+      locked = true;
+      return await operation();
+    } finally {
+      if (locked) {
+        try {
+          await client.query(
+            'SELECT pg_advisory_unlock(hashtextextended($1, 0))',
+            [lockKey],
+          );
+        } catch {
+          // Do not mask the publish result if cleanup is already failing.
+        }
+      }
+      client.release();
+    }
+  }
 
   async findApplicationVersion(
     tenantId: string,
@@ -303,6 +477,8 @@ export class BuilderDraftRepository {
       currentRevisionId: row.current_revision_id,
       schemaVersion: row.schema_version,
       pinnedCatalogVersion: row.pinned_catalog_version,
+      workflowDeploymentId: row.workflow_deployment_id ?? null,
+      workflowDefinitionId: row.workflow_definition_id ?? null,
     };
   }
 
@@ -586,6 +762,162 @@ export class BuilderDraftRepository {
         lockVersion: updatedLockVersion,
         snapshotChecksum: input.snapshotChecksum,
         createdAt: createdRevision.created_at,
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async publishDraft(input: PublishDraftInput): Promise<PublishedDraftResult> {
+    const client = await this.pool.connect();
+
+    try {
+      await client.query('BEGIN');
+
+      const state = await client.query<{
+        status: string;
+        lock_version: number;
+        definition_checksum: string;
+      }>(
+        input.publishLockHeld
+          ? PUBLISH_VERSION_STATE_QUERY_WITH_LOCK
+          : PUBLISH_VERSION_STATE_QUERY,
+        [input.tenantId, input.applicationId, input.applicationVersionId],
+      );
+      const current = state.rows[0];
+      if (!current) {
+        throw new Error('Application version not found during publish');
+      }
+      if (current.status === 'published') {
+        throw new BuilderPublishedVersionError();
+      }
+      if (
+        current.status !== 'draft' ||
+        current.lock_version !== input.lockVersion ||
+        current.definition_checksum !== input.expectedChecksum
+      ) {
+        throw new BuilderPublishConflictError();
+      }
+
+      const published = await client.query<{
+        lock_version: number;
+        definition_checksum: string;
+        published_at: Date;
+      }>(PUBLISH_VERSION_QUERY, [
+        input.tenantId,
+        input.applicationId,
+        input.applicationVersionId,
+        input.publishedByMembershipId,
+        input.lockVersion,
+        input.expectedChecksum,
+        input.workflowDeploymentId ?? null,
+        input.workflowDefinitionId ?? null,
+      ]);
+      const row = published.rows[0];
+      if (!row) {
+        throw new BuilderPublishConflictError();
+      }
+
+      await this.audit.record(
+        {
+          tenantId: input.tenantId,
+          actorMembershipId: input.publishedByMembershipId,
+          action: AuditAction.APP_PUBLISHED,
+          resourceType: 'application',
+          resourceId: input.applicationId,
+          result: AuditResult.SUCCESS,
+          metadata: {
+            appId: input.applicationId,
+            versionId: input.applicationVersionId,
+            version: input.version,
+            environment: 'local',
+          },
+        },
+        client,
+      );
+
+      await client.query('COMMIT');
+      return {
+        version: input.version,
+        lockVersion: row.lock_version,
+        snapshotChecksum: row.definition_checksum,
+        publishedAt: row.published_at,
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async markPublishReconciliationRequired(
+    input: MarkPublishReconciliationRequiredInput,
+  ): Promise<boolean> {
+    const result = await this.pool.query(MARK_PUBLISH_RECONCILIATION_QUERY, [
+      input.tenantId,
+      input.applicationId,
+      input.applicationVersionId,
+      input.workflowDeploymentId,
+      input.workflowDefinitionId,
+      input.lockVersion,
+      input.expectedChecksum,
+      input.publishedByMembershipId,
+    ]);
+    return result.rowCount === 1;
+  }
+
+  async reconcilePublish(
+    input: ReconcilePublishInput,
+  ): Promise<PublishedDraftResult> {
+    const client = await this.pool.connect();
+
+    try {
+      await client.query('BEGIN');
+      const published = await client.query<{
+        lock_version: number;
+        definition_checksum: string;
+        published_at: Date;
+      }>(RECONCILE_PUBLISH_QUERY, [
+        input.tenantId,
+        input.applicationId,
+        input.applicationVersionId,
+        input.workflowDeploymentId,
+        input.workflowDefinitionId,
+      ]);
+      const row = published.rows[0];
+      if (!row) {
+        throw new BuilderReconciliationConflictError();
+      }
+
+      await this.audit.record(
+        {
+          tenantId: input.tenantId,
+          actorMembershipId: input.publishedByMembershipId,
+          action: AuditAction.APP_PUBLISHED,
+          resourceType: 'application',
+          resourceId: input.applicationId,
+          result: AuditResult.SUCCESS,
+          metadata: {
+            appId: input.applicationId,
+            versionId: input.applicationVersionId,
+            version: input.version,
+            environment: 'local',
+            reconciled: true,
+          },
+        },
+        client,
+      );
+
+      await client.query('COMMIT');
+      return {
+        version: input.version,
+        lockVersion: row.lock_version,
+        snapshotChecksum: row.definition_checksum,
+        publishedAt: row.published_at,
       };
     } catch (error) {
       await client.query('ROLLBACK');

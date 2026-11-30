@@ -27,7 +27,7 @@ describe('ApplicationAclBootstrapService', () => {
 
     expect(client.query).toHaveBeenNthCalledWith(
       1,
-      expect.stringContaining('INSERT INTO application_role_permissions'),
+      expect.stringContaining("('publisher', 'app.publish')"),
       ['tenant-a', 'app-a'],
     );
     expect(client.query).toHaveBeenNthCalledWith(2, expect.any(String), [
