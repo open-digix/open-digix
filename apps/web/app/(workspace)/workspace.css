@@ -3413,3 +3413,65 @@
 .ws-root .js-pin {
   /* JS selector hook for sidebar pin toggle */
 }
+
+.ws-root .record-detail-view {
+  width: 100%;
+}
+
+/* F04 Skeleton & Responsive Data Table / Cards */
+.ws-root .skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--ws-bg-surface-2) 25%,
+    var(--ws-bg-soft) 50%,
+    var(--ws-bg-surface-2) 75%
+  );
+  background-size: 200% 100%;
+  animation: ws-skeleton-shimmer 1.5s infinite;
+}
+
+@keyframes ws-skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.ws-root .table-desktop-only {
+  display: block;
+}
+
+.ws-root .table-mobile-cards {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  .ws-root .table-desktop-only {
+    display: none !important;
+  }
+
+  .ws-root .table-mobile-cards {
+    display: flex !important;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .ws-root .mobile-card-item {
+    background: var(--ws-bg-surface-2);
+    border: 1px solid var(--ws-border);
+    border-radius: 8px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .ws-root .mobile-card-code {
+    white-space: nowrap !important;
+    font-weight: 700;
+    color: var(--ws-accent);
+  }
+}
+

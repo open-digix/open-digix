@@ -24,12 +24,16 @@ export interface SingleLayoutProps {
   components: NormalizedComponent[];
   dataSource: DataSource;
   onActionCompleted?: () => void;
+  appId?: string;
+  pageId?: string;
 }
 
 export default function SingleLayout({
   components,
   dataSource,
   onActionCompleted,
+  appId,
+  pageId,
 }: SingleLayoutProps) {
   // Bố cục single: chỉ có vùng main
   const mainComponents = components.filter(
@@ -58,6 +62,8 @@ export default function SingleLayout({
           component={comp}
           dataSource={dataSource}
           onActionCompleted={onActionCompleted}
+          appId={appId}
+          pageId={pageId}
         />
       ))}
     </div>

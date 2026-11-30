@@ -18,7 +18,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getTenantContext } from "@/lib/api/server";
-import { getRuntime } from "@/lib/app-config/client";
+import { getRuntime, getAppConfigApiMode } from "@/lib/app-config/client";
 import { normalizeApp } from "@/lib/app-runtime/normalize";
 import { isPageVisible } from "@/lib/app-runtime/visibility";
 import AppPageClient from "./AppPageClient";
@@ -46,6 +46,47 @@ export async function generateMetadata({
 
 export default async function AppPage({ params }: PageProps) {
   const { appId, page } = await params;
+  const isApiMode = getAppConfigApiMode() === "api";
+  const crmAppId = process.env.RUNTIME_CRM_APP_ID?.trim();
+
+  // If in API mode and no RUNTIME_CRM_APP_ID configured
+  if (isApiMode && !crmAppId) {
+    return (
+      <div className="page" data-testid="app-not-configured-page">
+        <div
+          className="panel"
+          style={{
+            maxWidth: 540,
+            margin: "40px auto",
+            textAlign: "center",
+            padding: 36,
+          }}
+        >
+          <div
+            className="info-banner"
+            style={{ marginBottom: 16 }}
+            role="status"
+          >
+            <strong>Chưa cấu hình ứng dụng thử</strong>
+          </div>
+          <p
+            style={{
+              color: "var(--ws-muted)",
+              marginBottom: 24,
+              fontSize: 13,
+              lineHeight: 1.6,
+            }}
+          >
+            Hệ thống đang chạy ở chế độ API thật (<code>APP_CONFIG_API_MODE=api</code>) nhưng chưa cấu hình biến môi trường <code>RUNTIME_CRM_APP_ID</code> để kết nối ứng dụng CRM trong cơ sở dữ liệu. Vui lòng cấu hình <code>RUNTIME_CRM_APP_ID</code> trong tệp <code>.env</code>.
+          </p>
+          <Link href="/apps" className="button secondary">
+            ← Quay lại danh mục ứng dụng
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   const context = await getTenantContext();
   const roles = context?.roles || [];
 
@@ -105,6 +146,7 @@ export default async function AppPage({ params }: PageProps) {
   );
 
   const requestedPageId = page?.[0];
+  const recordId = page?.[1];
   const isRequestedAllowed =
     requestedPageId && visiblePages.some((p) => p.id === requestedPageId);
 
@@ -120,7 +162,9 @@ export default async function AppPage({ params }: PageProps) {
       <AppPageClient
         app={app}
         activePageId={activePageId}
+        recordId={recordId}
         roleId={activeRoleId}
+        isApiMode={isApiMode}
       />
     </div>
   );

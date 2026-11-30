@@ -28,6 +28,8 @@ export interface ComponentRendererProps {
   component: NormalizedComponent;
   dataSource: DataSource;
   onActionCompleted?: () => void;
+  appId?: string;
+  pageId?: string;
 }
 
 export type ComponentRenderer = React.ComponentType<ComponentRendererProps>;
@@ -102,21 +104,23 @@ export function RenderDynamicComponent({
   component,
   dataSource,
   onActionCompleted,
+  appId,
+  pageId,
 }: ComponentRendererProps) {
   const { type, componentVersion } = component;
 
   if (componentVersion === 1) {
     switch (type) {
       case "form":
-        return <FormComponent component={component} dataSource={dataSource} onActionCompleted={onActionCompleted} />;
+        return <FormComponent component={component} dataSource={dataSource} onActionCompleted={onActionCompleted} appId={appId} pageId={pageId} />;
       case "table":
-        return <TableComponent component={component} dataSource={dataSource} onActionCompleted={onActionCompleted} />;
+        return <TableComponent component={component} dataSource={dataSource} onActionCompleted={onActionCompleted} appId={appId} pageId={pageId} />;
       case "detail":
         return <DetailComponent component={component} dataSource={dataSource} onActionCompleted={onActionCompleted} />;
       case "metric":
         return <MetricComponent component={component} dataSource={dataSource} onActionCompleted={onActionCompleted} />;
       case "action":
-        return <ActionComponent component={component} dataSource={dataSource} onActionCompleted={onActionCompleted} />;
+        return <ActionComponent component={component} dataSource={dataSource} onActionCompleted={onActionCompleted} appId={appId} pageId={pageId} />;
     }
   }
 
