@@ -1,7 +1,10 @@
 import type { Pool } from 'pg';
 import type { AuditService } from '../audit/audit.service';
 import {
+  BuilderPublishConflictError,
   BuilderDraftRepository,
+  BuilderReconciliationConflictError,
+  BuilderPublishedVersionError,
   BuilderVersionConflictError,
 } from './builder-draft.repository';
 import type { BuilderApplicationDefinitionV1 } from './builder.types';
@@ -78,6 +81,8 @@ describe('BuilderDraftRepository', () => {
             current_revision_id: null,
             schema_version: '1.0',
             pinned_catalog_version: null,
+            workflow_deployment_id: null,
+            workflow_definition_id: null,
           },
         ],
       });
@@ -99,6 +104,8 @@ describe('BuilderDraftRepository', () => {
         currentRevisionId: null,
         schemaVersion: '1.0',
         pinnedCatalogVersion: null,
+        workflowDeploymentId: null,
+        workflowDefinitionId: null,
       });
       expect(poolQuery).toHaveBeenCalledWith(expect.any(String), [
         tenantId,
@@ -427,6 +434,214 @@ describe('BuilderDraftRepository', () => {
 
       expect(clientQuery).toHaveBeenCalledWith('ROLLBACK');
       expect(auditRecord).not.toHaveBeenCalled();
+      expect(clientRelease).toHaveBeenCalled();
+    });
+  });
+
+  describe('publishDraft', () => {
+    it('publishes and audits the locked snapshot in one transaction', async () => {
+      clientQuery
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              status: 'draft',
+              lock_version: 1,
+              definition_checksum: 'a'.repeat(64),
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              lock_version: 2,
+              definition_checksum: 'a'.repeat(64),
+              published_at: createdAt,
+            },
+          ],
+        })
+        .mockResolvedValueOnce(undefined);
+
+      const result = await repository.publishDraft({
+        tenantId,
+        applicationId,
+        applicationVersionId: versionId,
+        version: 1,
+        lockVersion: 1,
+        expectedChecksum: 'a'.repeat(64),
+        publishedByMembershipId: createdByMembershipId,
+      });
+
+      expect(result).toEqual({
+        version: 1,
+        lockVersion: 2,
+        snapshotChecksum: 'a'.repeat(64),
+        publishedAt: createdAt,
+      });
+      expect(auditRecord).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'app.published',
+          actorMembershipId: createdByMembershipId,
+          resourceId: applicationId,
+          metadata: {
+            appId: applicationId,
+            versionId,
+            version: 1,
+            environment: 'local',
+          },
+        }),
+        expect.objectContaining({ query: clientQuery }),
+      );
+      expect(clientQuery).toHaveBeenLastCalledWith('COMMIT');
+    });
+
+    it('rolls back when the lock or checksum is stale', async () => {
+      clientQuery.mockResolvedValueOnce(undefined).mockResolvedValueOnce({
+        rows: [
+          {
+            status: 'draft',
+            lock_version: 2,
+            definition_checksum: 'a'.repeat(64),
+          },
+        ],
+      });
+
+      await expect(
+        repository.publishDraft({
+          tenantId,
+          applicationId,
+          applicationVersionId: versionId,
+          version: 1,
+          lockVersion: 1,
+          expectedChecksum: 'a'.repeat(64),
+          publishedByMembershipId: createdByMembershipId,
+        }),
+      ).rejects.toBeInstanceOf(BuilderPublishConflictError);
+      expect(clientQuery).toHaveBeenCalledWith('ROLLBACK');
+      expect(auditRecord).not.toHaveBeenCalled();
+    });
+
+    it('does not publish an already published version', async () => {
+      clientQuery.mockResolvedValueOnce(undefined).mockResolvedValueOnce({
+        rows: [
+          {
+            status: 'published',
+            lock_version: 2,
+            definition_checksum: 'a'.repeat(64),
+          },
+        ],
+      });
+
+      await expect(
+        repository.publishDraft({
+          tenantId,
+          applicationId,
+          applicationVersionId: versionId,
+          version: 1,
+          lockVersion: 2,
+          expectedChecksum: 'a'.repeat(64),
+          publishedByMembershipId: createdByMembershipId,
+        }),
+      ).rejects.toBeInstanceOf(BuilderPublishedVersionError);
+      expect(clientQuery).toHaveBeenCalledWith('ROLLBACK');
+    });
+
+    it('reconciles a verified workflow deployment in one transaction', async () => {
+      clientQuery
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              lock_version: 4,
+              definition_checksum: 'a'.repeat(64),
+              published_at: createdAt,
+            },
+          ],
+        })
+        .mockResolvedValueOnce(undefined);
+
+      const result = await repository.reconcilePublish({
+        tenantId,
+        applicationId,
+        applicationVersionId: versionId,
+        version: 1,
+        publishedByMembershipId: createdByMembershipId,
+        workflowDeploymentId: 'deployment-1',
+        workflowDefinitionId: 'definition-1',
+      });
+
+      expect(result).toEqual({
+        version: 1,
+        lockVersion: 4,
+        snapshotChecksum: 'a'.repeat(64),
+        publishedAt: createdAt,
+      });
+      expect(auditRecord).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'app.published',
+          actorMembershipId: createdByMembershipId,
+          metadata: {
+            appId: applicationId,
+            versionId,
+            version: 1,
+            environment: 'local',
+            reconciled: true,
+          },
+        }),
+        expect.objectContaining({ query: clientQuery }),
+      );
+      expect(clientQuery).toHaveBeenLastCalledWith('COMMIT');
+      expect(clientQuery).toHaveBeenNthCalledWith(
+        2,
+        expect.stringContaining('workflow_deployment_id = $4'),
+        [tenantId, applicationId, versionId, 'deployment-1', 'definition-1'],
+      );
+    });
+
+    it('rolls back when reconciliation no longer matches the stored workflow', async () => {
+      clientQuery.mockResolvedValueOnce(undefined).mockResolvedValueOnce({
+        rows: [],
+      });
+
+      await expect(
+        repository.reconcilePublish({
+          tenantId,
+          applicationId,
+          applicationVersionId: versionId,
+          version: 1,
+          publishedByMembershipId: createdByMembershipId,
+          workflowDeploymentId: 'deployment-1',
+          workflowDefinitionId: 'definition-1',
+        }),
+      ).rejects.toBeInstanceOf(BuilderReconciliationConflictError);
+      expect(clientQuery).toHaveBeenCalledWith('ROLLBACK');
+      expect(auditRecord).not.toHaveBeenCalled();
+    });
+
+    it('rolls back when the reconciliation audit fails', async () => {
+      clientQuery.mockResolvedValueOnce(undefined).mockResolvedValueOnce({
+        rows: [
+          {
+            lock_version: 4,
+            definition_checksum: 'a'.repeat(64),
+            published_at: createdAt,
+          },
+        ],
+      });
+      auditRecord.mockRejectedValueOnce(new Error('audit unavailable'));
+
+      await expect(
+        repository.reconcilePublish({
+          tenantId,
+          applicationId,
+          applicationVersionId: versionId,
+          version: 1,
+          publishedByMembershipId: createdByMembershipId,
+          workflowDeploymentId: 'deployment-1',
+          workflowDefinitionId: 'definition-1',
+        }),
+      ).rejects.toThrow('audit unavailable');
+      expect(clientQuery).toHaveBeenCalledWith('ROLLBACK');
       expect(clientRelease).toHaveBeenCalled();
     });
   });

@@ -71,6 +71,8 @@ describe('BuilderDraftController HTTP integration', () => {
   let app: INestApplication<App>;
   let getDraft: jest.Mock;
   let patchDraft: jest.Mock;
+  let publishDraft: jest.Mock;
+  let reconcilePublish: jest.Mock;
   let idempotency: {
     claim: jest.Mock;
     complete: jest.Mock;
@@ -81,6 +83,18 @@ describe('BuilderDraftController HTTP integration', () => {
   beforeEach(async () => {
     getDraft = jest.fn().mockResolvedValue(draft);
     patchDraft = jest.fn().mockResolvedValue(patched);
+    publishDraft = jest.fn().mockResolvedValue({
+      version: 1,
+      lockVersion: 2,
+      snapshotChecksum: 'a'.repeat(64),
+      publishedAt: new Date('2026-11-29T10:02:00.000Z'),
+    });
+    reconcilePublish = jest.fn().mockResolvedValue({
+      version: 1,
+      lockVersion: 3,
+      snapshotChecksum: 'a'.repeat(64),
+      publishedAt: new Date('2026-11-29T10:03:00.000Z'),
+    });
     idempotency = {
       claim: jest.fn().mockImplementation((scope: IdempotencyScope) => {
         const responseBody = completed.get(scope.idempotencyKey);
@@ -114,7 +128,12 @@ describe('BuilderDraftController HTTP integration', () => {
       providers: [
         {
           provide: BuilderDraftService,
-          useValue: { getDraft, patchDraft },
+          useValue: {
+            getDraft,
+            patchDraft,
+            publishDraft,
+            reconcilePublish,
+          },
         },
         {
           provide: IdempotencyService,
@@ -186,5 +205,133 @@ describe('BuilderDraftController HTTP integration', () => {
       'VERSION_CONFLICT',
     );
     expect(idempotency.fail).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes a draft with checksum, lock and idempotency preconditions', async () => {
+    const response = await request(app.getHttpServer())
+      .post(`/v1/apps/${appId}/drafts/1/publish`)
+      .set('Idempotency-Key', 'http-publish-1')
+      .send({ expectedChecksum: 'a'.repeat(64), lockVersion: 1 })
+      .expect(200);
+
+    expect(response.body).toEqual({
+      appId,
+      version: 1,
+      publishedAt: '2026-11-29T10:02:00.000Z',
+      checksum: 'a'.repeat(64),
+      lockVersion: 2,
+    });
+    expect(publishDraft).toHaveBeenCalledWith(
+      {
+        tenantId: context.membership.tenant.id,
+        applicationId: appId,
+        version: 1,
+        expectedChecksum: 'a'.repeat(64),
+        lockVersion: 1,
+      },
+      context.membership.id,
+    );
+    expect(idempotency.complete).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'app.publish:v1' }),
+      { version: 1, expectedChecksum: 'a'.repeat(64), lockVersion: 1 },
+      200,
+      response.body,
+    );
+  });
+
+  it('replays a completed publish without calling the service again', async () => {
+    const body = { expectedChecksum: 'a'.repeat(64), lockVersion: 1 };
+    await request(app.getHttpServer())
+      .post(`/v1/apps/${appId}/drafts/1/publish`)
+      .set('Idempotency-Key', 'http-publish-replay')
+      .send(body)
+      .expect(200);
+    await request(app.getHttpServer())
+      .post(`/v1/apps/${appId}/drafts/1/publish`)
+      .set('Idempotency-Key', 'http-publish-replay')
+      .send(body)
+      .expect(200);
+
+    expect(publishDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires an idempotency key for publish', async () => {
+    const response = await request(app.getHttpServer())
+      .post(`/v1/apps/${appId}/drafts/1/publish`)
+      .send({ expectedChecksum: 'a'.repeat(64), lockVersion: 1 })
+      .expect(400);
+
+    expect((response.body as { error: { code: string } }).error.code).toBe(
+      'MISSING_IDEMPOTENCY_KEY',
+    );
+    expect(publishDraft).not.toHaveBeenCalled();
+  });
+
+  it('does not cache a transient publish failure for retry', async () => {
+    publishDraft.mockRejectedValueOnce(
+      new Error('Flowable temporarily unavailable'),
+    );
+
+    await request(app.getHttpServer())
+      .post(`/v1/apps/${appId}/drafts/1/publish`)
+      .set('Idempotency-Key', 'http-publish-transient-1')
+      .send({ expectedChecksum: 'a'.repeat(64), lockVersion: 1 })
+      .expect(500);
+
+    expect(idempotency.fail).not.toHaveBeenCalled();
+  });
+
+  it('reconciles a deployed publish using only server-owned workflow metadata', async () => {
+    const response = await request(app.getHttpServer())
+      .post(`/v1/apps/${appId}/drafts/1/publish/reconcile`)
+      .set('Idempotency-Key', 'http-publish-reconcile-1')
+      .expect(200);
+
+    expect(response.body).toEqual({
+      appId,
+      version: 1,
+      publishedAt: '2026-11-29T10:03:00.000Z',
+      checksum: 'a'.repeat(64),
+      lockVersion: 3,
+    });
+    expect(reconcilePublish).toHaveBeenCalledWith(
+      {
+        tenantId: context.membership.tenant.id,
+        applicationId: appId,
+        version: 1,
+      },
+      context.membership.id,
+    );
+    expect(idempotency.complete).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'app.publish.reconcile:v1' }),
+      { version: 1 },
+      200,
+      response.body,
+    );
+  });
+
+  it('requires an idempotency key for reconciliation', async () => {
+    const response = await request(app.getHttpServer())
+      .post(`/v1/apps/${appId}/drafts/1/publish/reconcile`)
+      .expect(400);
+
+    expect((response.body as { error: { code: string } }).error.code).toBe(
+      'MISSING_IDEMPOTENCY_KEY',
+    );
+    expect(reconcilePublish).not.toHaveBeenCalled();
+  });
+
+  it('replays a completed reconciliation without calling the service again', async () => {
+    const first = await request(app.getHttpServer())
+      .post(`/v1/apps/${appId}/drafts/1/publish/reconcile`)
+      .set('Idempotency-Key', 'http-publish-reconcile-replay')
+      .expect(200);
+    const second = await request(app.getHttpServer())
+      .post(`/v1/apps/${appId}/drafts/1/publish/reconcile`)
+      .set('Idempotency-Key', 'http-publish-reconcile-replay')
+      .expect(200);
+
+    expect(second.body).toEqual(first.body);
+    expect(reconcilePublish).toHaveBeenCalledTimes(1);
   });
 });

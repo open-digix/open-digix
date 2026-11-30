@@ -15,9 +15,18 @@ import { BuilderSourceController } from './builder-source.controller';
 import { BuilderSourceNormalizer } from './builder-source.normalizer';
 import { BuilderSourceRepository } from './builder-source.repository';
 import { BuilderSourceService } from './builder-source.service';
+import { BuilderPublishContextService } from './builder-publish-context.service';
+import { BuilderWorkflowCompiler } from './builder-workflow.compiler';
+import { WorkflowModule } from '../workflow/workflow.module';
 
 @Module({
-  imports: [IdentityModule, CatalogModule, ValidatorModule, IdempotencyModule],
+  imports: [
+    IdentityModule,
+    CatalogModule,
+    ValidatorModule,
+    IdempotencyModule,
+    WorkflowModule,
+  ],
   controllers: [
     BuilderApplicationController,
     BuilderSourceController,
@@ -33,6 +42,8 @@ import { BuilderSourceService } from './builder-source.service';
     BuilderSourceNormalizer,
     BuilderManifestSchemaValidator,
     BuilderSemanticValidator,
+    BuilderPublishContextService,
+    BuilderWorkflowCompiler,
   ],
   exports: [
     BuilderApplicationService,

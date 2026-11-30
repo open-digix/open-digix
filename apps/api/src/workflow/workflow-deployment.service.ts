@@ -19,11 +19,33 @@ export interface WorkflowDeployment {
   deploymentTime: string;
 }
 
+export interface FindWorkflowDefinitionInput {
+  tenantId: string;
+  deploymentId: string;
+  processKey?: string;
+}
+
+export interface VerifyWorkflowDefinitionInput {
+  tenantId: string;
+  deploymentId: string;
+  definitionId: string;
+}
+
 interface FlowableDeploymentResponse {
   id?: unknown;
   name?: unknown;
   tenantId?: unknown;
   deploymentTime?: unknown;
+}
+
+interface FlowableProcessDefinitionListResponse {
+  data?: unknown;
+}
+
+interface FlowableProcessDefinitionResponse {
+  id?: unknown;
+  deploymentId?: unknown;
+  tenantId?: unknown;
 }
 
 function validateIdentifier(value: string, field: string): void {
@@ -122,5 +144,100 @@ export class WorkflowDeploymentService {
     }
 
     return deployment;
+  }
+
+  async findProcessDefinitionId(
+    input: FindWorkflowDefinitionInput,
+  ): Promise<string> {
+    validateIdentifier(input.tenantId, 'tenantId');
+    validateIdentifier(input.deploymentId, 'deploymentId');
+    if (input.processKey !== undefined) {
+      validateIdentifier(input.processKey, 'processKey');
+    }
+
+    const response =
+      await this.client.request<FlowableProcessDefinitionListResponse>(
+        '/service/repository/process-definitions',
+        {
+          query: new URLSearchParams({
+            deploymentId: input.deploymentId,
+            tenantId: input.tenantId,
+          }),
+        },
+      );
+
+    if (!Array.isArray(response.data)) {
+      throw new WorkflowRequestError(
+        'Workflow process definition response is missing data',
+        'invalid_response',
+        200,
+        false,
+      );
+    }
+
+    const definitions = response.data.filter(
+      (candidate): candidate is Record<string, unknown> =>
+        typeof candidate === 'object' && candidate !== null,
+    );
+    const matches = definitions.filter((record) => {
+      return (
+        record.deploymentId === input.deploymentId &&
+        record.tenantId === input.tenantId &&
+        (input.processKey === undefined || record.key === input.processKey)
+      );
+    });
+    const definition = matches.length === 1 ? matches[0] : undefined;
+
+    if (typeof definition !== 'object' || definition === null) {
+      throw new WorkflowRequestError(
+        matches.length > 1
+          ? 'Workflow deployment contains multiple matching process definitions'
+          : 'Workflow process definition was not found for the deployment',
+        'invalid_response',
+        200,
+        false,
+      );
+    }
+
+    const id = definition.id;
+    if (typeof id !== 'string' || id.length === 0) {
+      throw new WorkflowRequestError(
+        'Workflow process definition response is missing id',
+        'invalid_response',
+        200,
+        false,
+      );
+    }
+
+    return id;
+  }
+
+  async verifyProcessDefinition(
+    input: VerifyWorkflowDefinitionInput,
+  ): Promise<void> {
+    validateIdentifier(input.tenantId, 'tenantId');
+    validateIdentifier(input.deploymentId, 'deploymentId');
+    validateIdentifier(input.definitionId, 'definitionId');
+
+    const response =
+      await this.client.request<FlowableProcessDefinitionResponse>(
+        `/service/repository/process-definitions/${encodeURIComponent(input.definitionId)}`,
+        {
+          query: new URLSearchParams({ tenantId: input.tenantId }),
+        },
+      );
+
+    if (
+      response.id !== input.definitionId ||
+      response.deploymentId !== input.deploymentId ||
+      response.tenantId !== input.tenantId
+    ) {
+      throw new WorkflowRequestError(
+        'Workflow process definition does not match the published tenant scope',
+        'invalid_response',
+        200,
+        false,
+      );
+    }
   }
 }

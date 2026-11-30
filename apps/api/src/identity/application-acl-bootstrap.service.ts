@@ -36,7 +36,8 @@ const INSERT_APPLICATION_ACL_QUERY = `
       ('designer', 'app.draft.validate'),
       ('designer', 'app.source.write'),
       ('publisher', 'app.draft.read'),
-      ('publisher', 'app.draft.validate')
+      ('publisher', 'app.draft.validate'),
+      ('publisher', 'app.publish')
   ) AS permissions(role_code, permission)
     ON permissions.role_code = inserted_roles.code
 `;

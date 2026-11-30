@@ -15,6 +15,7 @@ describe('database migrations', () => {
       '0010_crm_foundation',
       '0011_builder_drafts_v25',
       '0012_erp_purchase_request_workflow',
+      '0013_builder_publish_permission',
     ]);
   });
 
@@ -189,6 +190,16 @@ describe('database migrations', () => {
     );
     expect(sql).toContain(
       'UNIQUE (tenant_id, application_id, business_record_id)',
+    );
+  });
+
+  it('adds publish permission to existing publisher roles', () => {
+    expect(migrations[12].sql).toContain(
+      'INSERT INTO application_role_permissions',
+    );
+    expect(migrations[12].sql).toContain("'app.publish'");
+    expect(migrations[12].sql).toContain(
+      'ON CONFLICT (tenant_id, application_id, role_id, permission) DO NOTHING',
     );
   });
 });
