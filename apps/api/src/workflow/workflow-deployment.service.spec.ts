@@ -161,6 +161,26 @@ describe('WorkflowDeploymentService', () => {
     });
   });
 
+  it('finds the only process definition by deployment when the stored id is missing', async () => {
+    request.mockResolvedValueOnce({
+      data: [
+        {
+          id: 'definition-1',
+          deploymentId: 'deployment-1',
+          tenantId: input.tenantId,
+          key: input.deploymentKey,
+        },
+      ],
+    });
+
+    await expect(
+      service.findProcessDefinitionId({
+        tenantId: input.tenantId,
+        deploymentId: 'deployment-1',
+      }),
+    ).resolves.toBe('definition-1');
+  });
+
   it('verifies a stored process definition belongs to the deployment and tenant', async () => {
     request.mockResolvedValueOnce({
       id: 'definition-1',

@@ -33,9 +33,11 @@ describe('BuilderWorkflowCompiler', () => {
 
     expect(result).toMatchObject({
       workflowId: 'purchase_approval',
-      processKey: 'tenant-alpha:purchase-app:v1:purchase_approval',
+      processKey: 'p_tenant-alpha_purchase-app_v1_purchase_approval',
       resourceName: 'purchase_approval.bpmn20.xml',
     });
+    expect(result?.processKey).toMatch(/^p_[A-Za-z0-9._-]+$/);
+    expect(result?.processKey).not.toContain(':');
     expect(result?.bpmnXml).toContain('flowable:candidateGroups="approver"');
     expect(result?.bpmnXml).toContain('id="approval"');
   });

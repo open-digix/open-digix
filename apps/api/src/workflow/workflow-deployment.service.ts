@@ -22,7 +22,7 @@ export interface WorkflowDeployment {
 export interface FindWorkflowDefinitionInput {
   tenantId: string;
   deploymentId: string;
-  processKey: string;
+  processKey?: string;
 }
 
 export interface VerifyWorkflowDefinitionInput {
@@ -151,7 +151,9 @@ export class WorkflowDeploymentService {
   ): Promise<string> {
     validateIdentifier(input.tenantId, 'tenantId');
     validateIdentifier(input.deploymentId, 'deploymentId');
-    validateIdentifier(input.processKey, 'processKey');
+    if (input.processKey !== undefined) {
+      validateIdentifier(input.processKey, 'processKey');
+    }
 
     const response =
       await this.client.request<FlowableProcessDefinitionListResponse>(
@@ -177,17 +179,20 @@ export class WorkflowDeploymentService {
       (candidate): candidate is Record<string, unknown> =>
         typeof candidate === 'object' && candidate !== null,
     );
-    const definition = definitions.find((record) => {
+    const matches = definitions.filter((record) => {
       return (
         record.deploymentId === input.deploymentId &&
-        record.key === input.processKey &&
-        record.tenantId === input.tenantId
+        record.tenantId === input.tenantId &&
+        (input.processKey === undefined || record.key === input.processKey)
       );
     });
+    const definition = matches.length === 1 ? matches[0] : undefined;
 
     if (typeof definition !== 'object' || definition === null) {
       throw new WorkflowRequestError(
-        'Workflow process definition was not found for the deployment',
+        matches.length > 1
+          ? 'Workflow deployment contains multiple matching process definitions'
+          : 'Workflow process definition was not found for the deployment',
         'invalid_response',
         200,
         false,
@@ -216,7 +221,7 @@ export class WorkflowDeploymentService {
 
     const response =
       await this.client.request<FlowableProcessDefinitionResponse>(
-        `/service/repository/process-definitions/${input.definitionId}`,
+        `/service/repository/process-definitions/${encodeURIComponent(input.definitionId)}`,
         {
           query: new URLSearchParams({ tenantId: input.tenantId }),
         },

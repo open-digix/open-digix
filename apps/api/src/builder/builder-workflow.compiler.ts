@@ -26,7 +26,7 @@ const SUPPORTED_WORKFLOWS = new Map([
 ]);
 
 function safeIdentifier(value: string): string {
-  return value.replace(/[^A-Za-z0-9._:-]+/g, '-').replace(/^-+|-+$/g, '');
+  return value.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
 function xmlEscape(value: string): string {
@@ -64,7 +64,7 @@ export class BuilderWorkflowCompiler {
     }
 
     const processKey = safeIdentifier(
-      `${tenantId}:${applicationId}:v${version}:${workflow.id}`,
+      `p_${tenantId}_${applicationId}_v${version}_${workflow.id}`,
     );
     const resourceName = `${safeIdentifier(workflow.id)}.bpmn20.xml`;
     const escapedProcessKey = xmlEscape(processKey);
