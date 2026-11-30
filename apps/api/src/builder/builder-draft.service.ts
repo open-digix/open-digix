@@ -113,6 +113,7 @@ export interface ReconcilePublishCommand {
 export interface PublishValidationResult {
   readonly appId: string;
   readonly version: number;
+  readonly versionId: string;
   readonly lockVersion: number;
   readonly snapshotChecksum: string;
   readonly definition: AppV2Definition;
@@ -566,6 +567,7 @@ export class BuilderDraftService {
     return {
       appId: command.applicationId,
       version: command.version,
+      versionId: draft.versionId,
       lockVersion: draft.lockVersion,
       snapshotChecksum: draft.snapshotChecksum,
       definition,
@@ -576,11 +578,17 @@ export class BuilderDraftService {
     command: PublishDraftCommand,
     publishedByMembershipId: string,
   ): Promise<PublishedDraftResult> {
-    const draft = await this.getDraft(
+    return this.repository.withPublishLock(
       command.tenantId,
       command.applicationId,
-      command.version,
+      () => this.publishDraftLocked(command, publishedByMembershipId),
     );
+  }
+
+  private async publishDraftLocked(
+    command: PublishDraftCommand,
+    publishedByMembershipId: string,
+  ): Promise<PublishedDraftResult> {
     const validation = await this.validatePublishDraft(command);
     let deployment: WorkflowDeployment | undefined;
     let workflowDefinitionId: string | null = null;
@@ -621,7 +629,7 @@ export class BuilderDraftService {
         if (deployment) {
           await this.markPublishReconciliationRequired(
             command,
-            draft.versionId,
+            validation.versionId,
             deployment.id,
             workflowDefinitionId,
             publishedByMembershipId,
@@ -648,13 +656,14 @@ export class BuilderDraftService {
       return await this.repository.publishDraft({
         tenantId: command.tenantId,
         applicationId: command.applicationId,
-        applicationVersionId: draft.versionId,
+        applicationVersionId: validation.versionId,
         version: command.version,
         lockVersion: command.lockVersion,
         expectedChecksum: command.expectedChecksum,
         publishedByMembershipId,
         workflowDeploymentId: deployment?.id ?? null,
         workflowDefinitionId,
+        publishLockHeld: true,
       });
     } catch (error) {
       if (error instanceof BuilderPublishedVersionError) {
@@ -676,7 +685,7 @@ export class BuilderDraftService {
       if (deployment && workflowDefinitionId) {
         await this.markPublishReconciliationRequired(
           command,
-          draft.versionId,
+          validation.versionId,
           deployment.id,
           workflowDefinitionId,
           publishedByMembershipId,
@@ -712,8 +721,7 @@ export class BuilderDraftService {
     }
     if (
       applicationVersion.versionStatus !== 'reconciliation_required' ||
-      !applicationVersion.workflowDeploymentId ||
-      !applicationVersion.workflowDefinitionId
+      !applicationVersion.workflowDeploymentId
     ) {
       throw new ConflictException({
         error: {
@@ -723,11 +731,19 @@ export class BuilderDraftService {
       });
     }
 
+    let workflowDefinitionId = applicationVersion.workflowDefinitionId;
     try {
+      if (!workflowDefinitionId) {
+        workflowDefinitionId =
+          await this.workflowDeployment.findProcessDefinitionId({
+            tenantId: command.tenantId,
+            deploymentId: applicationVersion.workflowDeploymentId,
+          });
+      }
       await this.workflowDeployment.verifyProcessDefinition({
         tenantId: command.tenantId,
         deploymentId: applicationVersion.workflowDeploymentId,
-        definitionId: applicationVersion.workflowDefinitionId,
+        definitionId: workflowDefinitionId,
       });
     } catch (error) {
       if (error instanceof WorkflowRequestError) {
@@ -750,7 +766,7 @@ export class BuilderDraftService {
         version: command.version,
         publishedByMembershipId,
         workflowDeploymentId: applicationVersion.workflowDeploymentId,
-        workflowDefinitionId: applicationVersion.workflowDefinitionId,
+        workflowDefinitionId,
       });
     } catch (error) {
       if (error instanceof BuilderReconciliationConflictError) {

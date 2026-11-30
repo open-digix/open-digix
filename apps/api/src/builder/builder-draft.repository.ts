@@ -123,6 +123,8 @@ export interface PublishDraftInput {
   readonly publishedByMembershipId: string;
   readonly workflowDeploymentId?: string | null;
   readonly workflowDefinitionId?: string | null;
+  /** Set only when the service already owns the publish advisory lock. */
+  readonly publishLockHeld?: boolean;
 }
 
 export interface PublishedDraftResult {
@@ -284,9 +286,15 @@ const FIND_SOURCE_REVISION_BY_ID_QUERY = `
 `;
 
 const LOCK_VERSION_QUERY = `
-  SELECT lock_version
-  FROM application_versions
-  WHERE tenant_id = $1 AND application_id = $2 AND id = $3
+  WITH advisory AS (
+    SELECT pg_advisory_xact_lock(
+      hashtextextended($1 || ':' || $2, 0)
+    )
+  )
+  SELECT av.lock_version
+  FROM application_versions av
+  CROSS JOIN advisory
+  WHERE av.tenant_id = $1 AND av.application_id = $2 AND av.id = $3
   FOR UPDATE
 `;
 
@@ -340,6 +348,19 @@ const UPDATE_APPLICATION_QUERY = `
 `;
 
 const PUBLISH_VERSION_STATE_QUERY = `
+  WITH advisory AS (
+    SELECT pg_advisory_xact_lock(
+      hashtextextended($1 || ':' || $2, 0)
+    )
+  )
+  SELECT av.status, av.lock_version, av.definition_checksum
+  FROM application_versions av
+  CROSS JOIN advisory
+  WHERE av.tenant_id = $1 AND av.application_id = $2 AND av.id = $3
+  FOR UPDATE
+`;
+
+const PUBLISH_VERSION_STATE_QUERY_WITH_LOCK = `
   SELECT status, lock_version, definition_checksum
   FROM application_versions
   WHERE tenant_id = $1 AND application_id = $2 AND id = $3
@@ -390,8 +411,8 @@ const RECONCILE_PUBLISH_QUERY = `
     AND application_id = $2
     AND id = $3
     AND status = 'reconciliation_required'
-    AND workflow_deployment_id = $5
-    AND workflow_definition_id = $6
+    AND workflow_deployment_id = $4
+    AND workflow_definition_id = $5
   RETURNING lock_version, definition_checksum, published_at
 `;
 
@@ -401,6 +422,36 @@ export class BuilderDraftRepository {
     @Inject(DATABASE_POOL) private readonly pool: Pool,
     private readonly audit: AuditService,
   ) {}
+
+  async withPublishLock<T>(
+    tenantId: string,
+    applicationId: string,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    const client = await this.pool.connect();
+    const lockKey = `${tenantId}:${applicationId}`;
+    let locked = false;
+
+    try {
+      await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [
+        lockKey,
+      ]);
+      locked = true;
+      return await operation();
+    } finally {
+      if (locked) {
+        try {
+          await client.query(
+            'SELECT pg_advisory_unlock(hashtextextended($1, 0))',
+            [lockKey],
+          );
+        } catch {
+          // Do not mask the publish result if cleanup is already failing.
+        }
+      }
+      client.release();
+    }
+  }
 
   async findApplicationVersion(
     tenantId: string,
@@ -730,11 +781,12 @@ export class BuilderDraftRepository {
         status: string;
         lock_version: number;
         definition_checksum: string;
-      }>(PUBLISH_VERSION_STATE_QUERY, [
-        input.tenantId,
-        input.applicationId,
-        input.applicationVersionId,
-      ]);
+      }>(
+        input.publishLockHeld
+          ? PUBLISH_VERSION_STATE_QUERY_WITH_LOCK
+          : PUBLISH_VERSION_STATE_QUERY,
+        [input.tenantId, input.applicationId, input.applicationVersionId],
+      );
       const current = state.rows[0];
       if (!current) {
         throw new Error('Application version not found during publish');
@@ -833,7 +885,6 @@ export class BuilderDraftRepository {
         input.tenantId,
         input.applicationId,
         input.applicationVersionId,
-        input.version,
         input.workflowDeploymentId,
         input.workflowDefinitionId,
       ]);

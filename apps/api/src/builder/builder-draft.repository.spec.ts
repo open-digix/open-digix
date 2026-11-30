@@ -591,6 +591,11 @@ describe('BuilderDraftRepository', () => {
         expect.objectContaining({ query: clientQuery }),
       );
       expect(clientQuery).toHaveBeenLastCalledWith('COMMIT');
+      expect(clientQuery).toHaveBeenNthCalledWith(
+        2,
+        expect.stringContaining('workflow_deployment_id = $4'),
+        [tenantId, applicationId, versionId, 'deployment-1', 'definition-1'],
+      );
     });
 
     it('rolls back when reconciliation no longer matches the stored workflow', async () => {

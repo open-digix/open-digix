@@ -232,8 +232,8 @@ describe('BuilderDraftController HTTP integration', () => {
       context.membership.id,
     );
     expect(idempotency.complete).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'app.publish' }),
-      { expectedChecksum: 'a'.repeat(64), lockVersion: 1 },
+      expect.objectContaining({ action: 'app.publish:v1' }),
+      { version: 1, expectedChecksum: 'a'.repeat(64), lockVersion: 1 },
       200,
       response.body,
     );
@@ -267,6 +267,20 @@ describe('BuilderDraftController HTTP integration', () => {
     expect(publishDraft).not.toHaveBeenCalled();
   });
 
+  it('does not cache a transient publish failure for retry', async () => {
+    publishDraft.mockRejectedValueOnce(
+      new Error('Flowable temporarily unavailable'),
+    );
+
+    await request(app.getHttpServer())
+      .post(`/v1/apps/${appId}/drafts/1/publish`)
+      .set('Idempotency-Key', 'http-publish-transient-1')
+      .send({ expectedChecksum: 'a'.repeat(64), lockVersion: 1 })
+      .expect(500);
+
+    expect(idempotency.fail).not.toHaveBeenCalled();
+  });
+
   it('reconciles a deployed publish using only server-owned workflow metadata', async () => {
     const response = await request(app.getHttpServer())
       .post(`/v1/apps/${appId}/drafts/1/publish/reconcile`)
@@ -289,7 +303,7 @@ describe('BuilderDraftController HTTP integration', () => {
       context.membership.id,
     );
     expect(idempotency.complete).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'app.publish.reconcile' }),
+      expect.objectContaining({ action: 'app.publish.reconcile:v1' }),
       { version: 1 },
       200,
       response.body,

@@ -383,10 +383,11 @@ export class BuilderDraftController {
       tenantId,
       applicationId,
       actorMembershipId: context.membership.id,
-      action: 'app.publish',
+      action: `app.publish:v${version}`,
       idempotencyKey,
     };
     const payload = {
+      version,
       expectedChecksum: input.expectedChecksum,
       lockVersion: input.lockVersion,
     };
@@ -423,12 +424,18 @@ export class BuilderDraftController {
       return response;
     } catch (error) {
       const response = toHttpErrorResponse(error);
-      await this.idempotency.fail(
-        scope,
-        payload,
-        response.status,
-        response.body,
-      );
+      if (response.status < 500) {
+        try {
+          await this.idempotency.fail(
+            scope,
+            payload,
+            response.status,
+            response.body,
+          );
+        } catch {
+          // Preserve the original client error if idempotency persistence is unavailable.
+        }
+      }
       throw error;
     }
   }
@@ -459,7 +466,7 @@ export class BuilderDraftController {
       tenantId,
       applicationId,
       actorMembershipId: context.membership.id,
-      action: 'app.publish.reconcile',
+      action: `app.publish.reconcile:v${version}`,
       idempotencyKey,
     };
     const payload = { version };
@@ -490,12 +497,18 @@ export class BuilderDraftController {
       return response;
     } catch (error) {
       const response = toHttpErrorResponse(error);
-      await this.idempotency.fail(
-        scope,
-        payload,
-        response.status,
-        response.body,
-      );
+      if (response.status < 500) {
+        try {
+          await this.idempotency.fail(
+            scope,
+            payload,
+            response.status,
+            response.body,
+          );
+        } catch {
+          // Preserve the original client error if idempotency persistence is unavailable.
+        }
+      }
       throw error;
     }
   }

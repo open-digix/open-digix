@@ -93,6 +93,7 @@ describe('BuilderDraftService', () => {
     publishDraft: jest.Mock;
     markPublishReconciliationRequired: jest.Mock;
     reconcilePublish: jest.Mock;
+    withPublishLock: jest.Mock;
   };
   let normalizer: {
     normalize: jest.Mock;
@@ -212,6 +213,13 @@ describe('BuilderDraftService', () => {
         snapshotChecksum: 'a'.repeat(64),
         publishedAt: createdAt,
       }),
+      withPublishLock: jest.fn(
+        (
+          _tenantId: string,
+          _applicationId: string,
+          operation: () => Promise<unknown>,
+        ): Promise<unknown> => operation(),
+      ),
     };
     normalizer = {
       normalize: jest.fn().mockReturnValue(normalizedResult),
@@ -461,6 +469,7 @@ describe('BuilderDraftService', () => {
       expect(result).toEqual({
         appId: applicationId,
         version: 1,
+        versionId,
         lockVersion: 3,
         snapshotChecksum: 'a'.repeat(64),
         definition: publishDefinition,
@@ -682,6 +691,44 @@ describe('BuilderDraftService', () => {
         workflowDeploymentId: 'deployment-1',
         workflowDefinitionId: 'definition-1',
       });
+    });
+
+    it('recovers a missing definition id from the deployment before verifying', async () => {
+      repository.findApplicationVersion.mockResolvedValueOnce({
+        ...appVersionRecord,
+        versionStatus: 'reconciliation_required',
+        workflowDeploymentId: 'deployment-1',
+        workflowDefinitionId: null,
+      });
+      workflowDeployment.findProcessDefinitionId.mockResolvedValueOnce(
+        'definition-recovered',
+      );
+      repository.reconcilePublish = jest.fn().mockResolvedValue({
+        version: 1,
+        lockVersion: 4,
+        snapshotChecksum: 'a'.repeat(64),
+        publishedAt: createdAt,
+      });
+
+      await service.reconcilePublish(
+        { tenantId, applicationId, version: 1 },
+        createdByMembershipId,
+      );
+
+      expect(workflowDeployment.findProcessDefinitionId).toHaveBeenCalledWith({
+        tenantId,
+        deploymentId: 'deployment-1',
+      });
+      expect(workflowDeployment.verifyProcessDefinition).toHaveBeenCalledWith({
+        tenantId,
+        deploymentId: 'deployment-1',
+        definitionId: 'definition-recovered',
+      });
+      expect(repository.reconcilePublish).toHaveBeenCalledWith(
+        expect.objectContaining({
+          workflowDefinitionId: 'definition-recovered',
+        }),
+      );
     });
 
     it('rejects reconciliation when the version is not marked for reconciliation', async () => {
