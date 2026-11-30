@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
@@ -46,7 +47,7 @@ interface BuilderAppPageProps {
   searchParams: Promise<{ step?: string; "canh-bao"?: string }>;
 }
 
-export default async function BuilderAppPage({
+export async function BuilderAppPageContent({
   params,
   searchParams,
 }: BuilderAppPageProps) {
@@ -254,5 +255,21 @@ export default async function BuilderAppPage({
         />
       )}
     </div>
+  );
+}
+
+export default function BuilderAppPage(props: BuilderAppPageProps) {
+  return (
+    <Suspense
+      fallback={
+        <div className="page">
+          <div className="panel" style={{ padding: 48, textAlign: "center" }}>
+            <p style={{ color: "var(--ws-muted)" }}>Đang tải cấu hình ứng dụng...</p>
+          </div>
+        </div>
+      }
+    >
+      <BuilderAppPageContent {...props} />
+    </Suspense>
   );
 }

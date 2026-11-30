@@ -25,13 +25,16 @@ export const metadata: Metadata = {
   title: "Thiết kế ứng dụng · DigiX",
 };
 
-export default async function BuilderPage() {
+async function BuilderPageContent() {
   await connection();
   const context = await getTenantContext();
   if (!context) {
     redirect("/login");
   }
+  return <BuilderListView />;
+}
 
+export default function BuilderPage() {
   return (
     <Suspense
       fallback={
@@ -42,7 +45,7 @@ export default async function BuilderPage() {
         </div>
       }
     >
-      <BuilderListView />
+      <BuilderPageContent />
     </Suspense>
   );
 }

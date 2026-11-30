@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { getMeCached, getTenantContext } from "../../../lib/api/server";
 import AssistantView from "../../../components/assistant/AssistantView";
@@ -6,7 +7,7 @@ export const metadata: Metadata = {
   title: "Trợ lý · DigiX",
 };
 
-export default async function AssistantPage() {
+async function AssistantPageContent() {
   let userName = "Dung";
   let canManageSources = true;
 
@@ -34,5 +35,21 @@ export default async function AssistantPage() {
       userName={userName}
       canManageSources={canManageSources}
     />
+  );
+}
+
+export default function AssistantPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="page" style={{ padding: 24 }}>
+          <div className="panel" style={{ padding: 32, textAlign: "center" }}>
+            <p style={{ color: "var(--ws-muted)" }}>Đang khởi tạo trợ lý AI...</p>
+          </div>
+        </div>
+      }
+    >
+      <AssistantPageContent />
+    </Suspense>
   );
 }
