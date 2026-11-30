@@ -1,0 +1,30 @@
+import { NestFactory } from '@nestjs/core';
+import { AiModule } from './ai.module';
+import { AiIndexWorker } from './ai-index.worker';
+
+async function main(): Promise<void> {
+  const app = await NestFactory.createApplicationContext(AiModule, {
+    logger: ['error', 'warn'],
+    abortOnError: false,
+  });
+  const worker = app.get(AiIndexWorker);
+  const stop = () => {
+    void worker.stop();
+  };
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  try {
+    await worker.start();
+  } finally {
+    process.removeListener('SIGINT', stop);
+    process.removeListener('SIGTERM', stop);
+    await app.close();
+  }
+}
+
+if (require.main === module) {
+  void main().catch(() => {
+    console.error('AI_WORKER_START_FAILED');
+    process.exitCode = 1;
+  });
+}

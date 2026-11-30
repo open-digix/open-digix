@@ -22,6 +22,7 @@ import { OptimisticVersionModule } from './versioning/optimistic-version.module'
 import { FeatureModuleModule } from './feature-modules/feature-module.module';
 import { CrmModule } from './crm/crm.module';
 import { WorkflowModule } from './workflow/workflow.module';
+import { AiModule } from './ai/ai.module';
 import { MaterialsModule } from './materials/materials.module';
 import { PurchaseRequestsModule } from './purchase-requests/purchase-requests.module';
 
@@ -41,6 +42,7 @@ import { PurchaseRequestsModule } from './purchase-requests/purchase-requests.mo
     FeatureModuleModule,
     CrmModule,
     WorkflowModule,
+    AiModule,
     MaterialsModule,
     PurchaseRequestsModule,
   ],
