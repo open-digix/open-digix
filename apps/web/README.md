@@ -76,6 +76,7 @@ Dừng bằng `docker compose down`. Volume giữ dữ liệu khi dừng; tránh
 
 - `APP_CONFIG_API_MODE`: Chế độ dữ liệu ứng dụng. Mặc định là `mock` (dùng dữ liệu mô phỏng trong `MockDataSource` và có banner "MẪU THỬ"). Đặt `api` để kết nối backend thật (CRM B08 / ERP B07).
 - `RUNTIME_CRM_APP_ID`: UUID của ứng dụng CRM đã publish trong cơ sở dữ liệu thật khi chạy `APP_CONFIG_API_MODE=api`. Khi chưa cấu hình biến này ở chế độ `api`, màn hình `/app/...` sẽ hiển thị thông báo "Chưa cấu hình ứng dụng thử" hướng dẫn cấu hình rõ ràng, tránh lỗi trắng.
+- `RUNTIME_ERP_APP_ID`: UUID của ứng dụng ERP đã publish trong cơ sở dữ liệu thật khi chạy `APP_CONFIG_API_MODE=api`. Khi truy cập ứng dụng ERP (vật tư & mua hàng) ở chế độ `api` mà chưa cấu hình biến này, màn hình `/app/...` sẽ hiển thị thông báo hướng dẫn bổ sung `RUNTIME_ERP_APP_ID` vào `.env`.
 
 
 Luồng: trình duyệt mở Keycloak tại `localhost:8080` → Keycloak đưa người dùng về callback của Auth.js → server web dùng địa chỉ nội bộ `keycloak:8080` để đổi authorization code lấy token → dashboard gửi access token qua Gateway → API kiểm tra danh tính và membership. `AUTH_KEYCLOAK_ISSUER` phải giữ issuer công khai `localhost:8080`, còn `AUTH_KEYCLOAK_INTERNAL_URL` là địa chỉ chỉ container truy cập.

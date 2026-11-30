@@ -237,4 +237,87 @@ describe("ApiDataSource (Contract B08)", () => {
       expect(actionRes.success).toBe(true);
     });
   });
+
+  describe("ERP Contract (B07) flows via ApiDataSource", () => {
+    it("passes status and materialId in query for list", async () => {
+      vi.mocked(actions.runtimeListAction).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        data: {
+          items: [{ id: "req-1", status: "submitted" }],
+          nextCursor: null,
+        },
+      });
+
+      const res = await dataSource.list("requests", {
+        limit: 10,
+        status: "submitted",
+      });
+
+      expect(actions.runtimeListAction).toHaveBeenCalledWith({
+        appId,
+        resource: "requests",
+        query: {
+          limit: 10,
+          cursor: undefined,
+          parentId: undefined,
+          featureId: undefined,
+          status: "submitted",
+          materialId: undefined,
+        },
+      });
+      expect(res.items).toHaveLength(1);
+    });
+
+    it("passes reason in runAction for request reject", async () => {
+      vi.mocked(actions.runtimeRunAction).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        data: { id: "req-1", status: "rejected" },
+      });
+
+      const res = await dataSource.runAction(
+        "requests",
+        "reject",
+        { id: "req-1", expectedVersion: 2 },
+        { reason: "Vượt ngân sách quý 4" }
+      );
+
+      expect(actions.runtimeRunAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          appId,
+          resource: "requests",
+          action: "reject",
+          id: "req-1",
+          expectedVersion: 2,
+          reason: "Vượt ngân sách quý 4",
+        })
+      );
+      expect(res.success).toBe(true);
+    });
+
+    it("submits inventory receipt creation (receive)", async () => {
+      vi.mocked(actions.runtimeSubmitAction).mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        data: { id: "receipt-1", purchaseRequestId: "req-1" },
+      });
+
+      const res = await dataSource.submit("receipts", "create", {
+        requestId: "req-1",
+        expectedVersion: 2,
+      });
+
+      expect(actions.runtimeSubmitAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          appId,
+          resource: "receipts",
+          action: "create",
+          data: { requestId: "req-1", expectedVersion: 2 },
+        })
+      );
+      expect(res.success).toBe(true);
+      expect(res.data).toEqual({ id: "receipt-1", purchaseRequestId: "req-1" });
+    });
+  });
 });

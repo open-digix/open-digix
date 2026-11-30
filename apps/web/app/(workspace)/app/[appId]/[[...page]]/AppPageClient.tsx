@@ -24,6 +24,9 @@ import AppRenderer from "@/components/app-runtime/AppRenderer";
 
 interface AppPageClientProps {
   app: PublishedAppV25;
+  targetAppId?: string;
+  currentMembershipId?: string;
+  userRoles?: string[];
   activePageId?: string;
   recordId?: string;
   roleId?: string;
@@ -32,6 +35,9 @@ interface AppPageClientProps {
 
 export default function AppPageClient({
   app,
+  targetAppId,
+  currentMembershipId,
+  userRoles,
   activePageId,
   recordId,
   roleId,
@@ -39,16 +45,18 @@ export default function AppPageClient({
 }: AppPageClientProps) {
   const dataSource = useMemo(() => {
     if (isApiMode) {
-      return new ApiDataSource(app.appId);
+      return new ApiDataSource(targetAppId || app.appId);
     }
     return new MockDataSource();
-  }, [isApiMode, app.appId]);
+  }, [isApiMode, targetAppId, app.appId]);
 
   return (
     <div className="app-runtime-container" data-testid="app-runtime-container">
       <AppRenderer
         app={app}
         dataSource={dataSource}
+        currentMembershipId={currentMembershipId}
+        userRoles={userRoles}
         activePageId={activePageId}
         recordId={recordId}
         roleId={roleId}

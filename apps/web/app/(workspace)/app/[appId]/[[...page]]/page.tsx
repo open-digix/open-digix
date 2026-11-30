@@ -48,43 +48,89 @@ export default async function AppPage({ params }: PageProps) {
   const { appId, page } = await params;
   const isApiMode = getAppConfigApiMode() === "api";
   const crmAppId = process.env.RUNTIME_CRM_APP_ID?.trim();
+  const erpAppId = process.env.RUNTIME_ERP_APP_ID?.trim();
 
-  // If in API mode and no RUNTIME_CRM_APP_ID configured
-  if (isApiMode && !crmAppId) {
-    return (
-      <div className="page" data-testid="app-not-configured-page">
-        <div
-          className="panel"
-          style={{
-            maxWidth: 540,
-            margin: "40px auto",
-            textAlign: "center",
-            padding: 36,
-          }}
-        >
+  const isErpApp =
+    appId === "11111111-1111-4111-8111-111111111111" ||
+    appId === "erp-a" ||
+    appId === "erp" ||
+    (erpAppId && appId === erpAppId);
+
+  // If in API mode and required seed app ID is not configured
+  if (isApiMode) {
+    if (isErpApp && !erpAppId) {
+      return (
+        <div className="page" data-testid="app-not-configured-page">
           <div
-            className="info-banner"
-            style={{ marginBottom: 16 }}
-            role="status"
-          >
-            <strong>Chưa cấu hình ứng dụng thử</strong>
-          </div>
-          <p
+            className="panel"
             style={{
-              color: "var(--ws-muted)",
-              marginBottom: 24,
-              fontSize: 13,
-              lineHeight: 1.6,
+              maxWidth: 540,
+              margin: "40px auto",
+              textAlign: "center",
+              padding: 36,
             }}
           >
-            Hệ thống đang chạy ở chế độ API thật (<code>APP_CONFIG_API_MODE=api</code>) nhưng chưa cấu hình biến môi trường <code>RUNTIME_CRM_APP_ID</code> để kết nối ứng dụng CRM trong cơ sở dữ liệu. Vui lòng cấu hình <code>RUNTIME_CRM_APP_ID</code> trong tệp <code>.env</code>.
-          </p>
-          <Link href="/apps" className="button secondary">
-            ← Quay lại danh mục ứng dụng
-          </Link>
+            <div
+              className="info-banner"
+              style={{ marginBottom: 16 }}
+              role="status"
+            >
+              <strong>Chưa cấu hình ứng dụng thử</strong>
+            </div>
+            <p
+              style={{
+                color: "var(--ws-muted)",
+                marginBottom: 24,
+                fontSize: 13,
+                lineHeight: 1.6,
+              }}
+            >
+              Hệ thống đang chạy ở chế độ API thật (<code>APP_CONFIG_API_MODE=api</code>) nhưng chưa cấu hình biến môi trường <code>RUNTIME_ERP_APP_ID</code> để kết nối ứng dụng ERP trong cơ sở dữ liệu. Vui lòng cấu hình <code>RUNTIME_ERP_APP_ID</code> trong tệp <code>.env</code>.
+            </p>
+            <Link href="/apps" className="button secondary">
+              ← Quay lại danh mục ứng dụng
+            </Link>
+          </div>
         </div>
-      </div>
-    );
+      );
+    }
+
+    if (!isErpApp && !crmAppId) {
+      return (
+        <div className="page" data-testid="app-not-configured-page">
+          <div
+            className="panel"
+            style={{
+              maxWidth: 540,
+              margin: "40px auto",
+              textAlign: "center",
+              padding: 36,
+            }}
+          >
+            <div
+              className="info-banner"
+              style={{ marginBottom: 16 }}
+              role="status"
+            >
+              <strong>Chưa cấu hình ứng dụng thử</strong>
+            </div>
+            <p
+              style={{
+                color: "var(--ws-muted)",
+                marginBottom: 24,
+                fontSize: 13,
+                lineHeight: 1.6,
+              }}
+            >
+              Hệ thống đang chạy ở chế độ API thật (<code>APP_CONFIG_API_MODE=api</code>) nhưng chưa cấu hình biến môi trường <code>RUNTIME_CRM_APP_ID</code> để kết nối ứng dụng CRM trong cơ sở dữ liệu. Vui lòng cấu hình <code>RUNTIME_CRM_APP_ID</code> trong tệp <code>.env</code>.
+            </p>
+            <Link href="/apps" className="button secondary">
+              ← Quay lại danh mục ứng dụng
+            </Link>
+          </div>
+        </div>
+      );
+    }
   }
 
   const context = await getTenantContext();
@@ -157,10 +203,21 @@ export default async function AppPage({ params }: PageProps) {
 
   const activePageId = isRequestedAllowed ? requestedPageId : visiblePages[0]?.id;
 
+  const currentMembershipId = context?.currentMembership?.id;
+
+  const targetAppId = isApiMode
+    ? isErpApp
+      ? erpAppId || appId
+      : crmAppId || appId
+    : app.appId;
+
   return (
     <div className="page" style={{ padding: "0 0 24px" }}>
       <AppPageClient
         app={app}
+        targetAppId={targetAppId}
+        currentMembershipId={currentMembershipId}
+        userRoles={roles}
         activePageId={activePageId}
         recordId={recordId}
         roleId={activeRoleId}

@@ -37,6 +37,8 @@ export interface RuntimeListActionParams {
     limit?: number;
     cursor?: string | null;
     parentId?: string;
+    status?: string;
+    materialId?: string;
   };
 }
 
@@ -69,6 +71,7 @@ export interface RuntimeRunActionParams {
   idempotencyKey?: string;
   expectedStage?: string;
   expectedVersion?: number;
+  reason?: string;
 }
 
 function handleApiError<T = unknown>(err: unknown): ActionResult<T> {
@@ -85,11 +88,29 @@ function handleApiError<T = unknown>(err: unknown): ActionResult<T> {
         viMessage = "Cơ hội này đã đạt giai đoạn hoàn tất (Thắng). Không thể chuyển tiếp.";
       } else if (err.code === "CUSTOMER_CODE_EXISTS") {
         viMessage = "Mã khách hàng này đã tồn tại trong hệ thống.";
+      } else if (err.code === "MATERIAL_SKU_TAKEN") {
+        viMessage = "Mã SKU đã tồn tại trong hệ thống.";
+      } else if (err.code === "INVALID_PURCHASE_REQUEST_STATUS") {
+        viMessage = "Trạng thái yêu cầu mua không hợp lệ cho thao tác này.";
+      } else if (err.code === "PURCHASE_REQUEST_NOT_RECEIVABLE") {
+        viMessage = "Yêu cầu mua phải ở trạng thái Đã duyệt và khớp phiên bản hiện tại trước khi nhập kho.";
       }
     } else if (err.status === 404) {
-      viMessage = "Không tìm thấy bản ghi hoặc bản ghi đã bị xóa.";
+      if (err.code === "PURCHASE_REQUEST_NOT_FOUND") {
+        viMessage = "Không tìm thấy yêu cầu mua.";
+      } else if (err.code === "MATERIAL_NOT_FOUND") {
+        viMessage = "Không tìm thấy vật tư.";
+      } else if (err.code === "RECEIPT_NOT_FOUND") {
+        viMessage = "Không tìm thấy phiếu nhập kho.";
+      } else {
+        viMessage = "Không tìm thấy bản ghi hoặc bản ghi đã bị xóa.";
+      }
     } else if (err.status === 403) {
-      viMessage = "Bạn không có quyền thực hiện thao tác này.";
+      if (err.code === "PURCHASE_REQUEST_SELF_APPROVAL") {
+        viMessage = "Người tạo không thể tự duyệt hoặc từ chối yêu cầu của chính mình.";
+      } else {
+        viMessage = "Bạn không có quyền thực hiện thao tác này.";
+      }
     } else if (err.status === 401) {
       viMessage = "Yêu cầu đăng nhập.";
     }
@@ -132,6 +153,15 @@ export async function runtimeListAction(
     };
   }
 
+  if (params.query?.materialId !== undefined && !isValidUuid(params.query.materialId)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_FAILED",
+      message: "Mã vật tư (materialId) không hợp lệ, yêu cầu định dạng UUID.",
+    };
+  }
+
   if (params.query?.cursor && (typeof params.query.cursor !== "string" || params.query.cursor.length > 512)) {
     return {
       ok: false,
@@ -151,6 +181,8 @@ export async function runtimeListAction(
       query: {
         limit: params.query?.limit,
         cursor: params.query?.cursor,
+        status: params.query?.status,
+        materialId: params.query?.materialId,
       },
     });
 
@@ -310,6 +342,18 @@ export async function runtimeRunAction(
     };
   }
 
+  if (params.action === "reject") {
+    const reason = params.reason || (params.payload?.reason as string | undefined);
+    if (!reason || !reason.trim()) {
+      return {
+        ok: false,
+        status: 422,
+        code: "VALIDATION_FAILED",
+        message: "Vui lòng nhập lý do từ chối yêu cầu.",
+      };
+    }
+  }
+
   try {
     const resolved = resolveEndpoint({
       appId: params.appId,
@@ -323,6 +367,7 @@ export async function runtimeRunAction(
       idempotencyKey: params.idempotencyKey,
       expectedStage: params.expectedStage,
       expectedVersion: params.expectedVersion,
+      reason: params.reason,
     });
 
     const data = await apiCall<Record<string, unknown>>(resolved.path, {

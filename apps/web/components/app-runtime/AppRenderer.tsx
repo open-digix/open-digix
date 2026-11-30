@@ -38,6 +38,8 @@ export interface AppRendererProps {
   recordId?: string;
   onPageChange?: (pageId: string) => void;
   showMockBanner?: boolean;
+  currentMembershipId?: string;
+  userRoles?: string[];
 }
 
 export default function AppRenderer({
@@ -49,6 +51,8 @@ export default function AppRenderer({
   recordId,
   onPageChange,
   showMockBanner,
+  currentMembershipId,
+  userRoles,
 }: AppRendererProps) {
   const normalizedApp = useMemo(() => normalizeApp(app), [app]);
 
@@ -207,10 +211,13 @@ export default function AppRenderer({
             pageId={activePage.id}
             recordId={recordId}
             resource={
+              (searchParams?.get("resource") as string) ||
               activePage.components.find((c) => c.resource)?.resource || "customers"
             }
             featureId={activePage.components.find((c) => c.featureId)?.featureId}
             dataSource={dataSource}
+            currentMembershipId={currentMembershipId}
+            userRoles={userRoles}
             onBack={() => router.push(`/app/${normalizedApp.appId}/${activePage.id}`)}
           />
         ) : activePage.layout === "two_columns" ? (
@@ -219,6 +226,8 @@ export default function AppRenderer({
             dataSource={dataSource}
             appId={normalizedApp.appId}
             pageId={activePage.id}
+            currentMembershipId={currentMembershipId}
+            userRoles={userRoles}
           />
         ) : (
           <SingleLayout
@@ -226,6 +235,8 @@ export default function AppRenderer({
             dataSource={dataSource}
             appId={normalizedApp.appId}
             pageId={activePage.id}
+            currentMembershipId={currentMembershipId}
+            userRoles={userRoles}
           />
         )}
       </main>

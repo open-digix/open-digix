@@ -53,6 +53,8 @@ export class ApiDataSource implements DataSource {
         limit: query?.limit,
         cursor: query?.cursor,
         parentId: query?.parentId,
+        status: query?.status || (query?.filter?.status as string | undefined),
+        materialId: query?.materialId || (query?.filter?.materialId as string | undefined),
       },
     });
 
@@ -171,6 +173,7 @@ export class ApiDataSource implements DataSource {
         options?.expectedVersion !== undefined
           ? options.expectedVersion
           : (payload?.expectedVersion as number),
+      reason: options?.reason || (payload?.reason as string | undefined),
     });
 
     if (!res.ok) {

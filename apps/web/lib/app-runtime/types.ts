@@ -94,6 +94,8 @@ export interface DataSourceQuery {
   filter?: Record<string, unknown>;
   parentId?: string;
   featureId?: string;
+  status?: string;
+  materialId?: string;
 }
 
 export interface DataSourceListResult<T = Record<string, unknown>> {
@@ -113,6 +115,7 @@ export interface DataSourceActionOptions {
   featureId?: string;
   expectedVersion?: number;
   expectedStage?: string;
+  reason?: string;
 }
 
 export interface DataSourceOperationResult<T = Record<string, unknown>> {

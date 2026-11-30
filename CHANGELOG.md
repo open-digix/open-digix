@@ -20,6 +20,19 @@ Mọi thay đổi đáng chú ý của dự án sẽ được ghi nhận tại �
 
 ## [Chưa phát hành] - 29/11/2026
 
+### Trang ứng dụng ERP nối API thật B07 (F04 - PR 2, #108)
+- **Ánh xạ API và kết nối nghiệp vụ ERP B07 (`endpoint-mapping.ts`, `actions.ts`, `api-data-source.ts`):**
+  - Mở rộng lớp nối dữ liệu dùng chung hỗ trợ đầy đủ các endpoint B07: Vật tư (`/materials`), Yêu cầu mua sắm (`/purchase-requests`), Nhiệm vụ luồng công việc (`/workflow-tasks`), Nhập kho (`/receipts`), và Tồn kho (`/stock`).
+  - Hỗ trợ lọc theo trạng thái (`status`), lọc theo vật tư (`materialId`), phân trang cursor, và gửi lý do từ chối (`reason`).
+  - Kiểm tra và xác thực an toàn đường dẫn UUID tránh path traversal, kiểm tra lý do từ chối bắt buộc không để trống.
+  - Hỗ trợ biến môi trường `RUNTIME_ERP_APP_ID` khi chạy chế độ API thật (`APP_CONFIG_API_MODE=api`).
+- **Giao diện & Quy trình nghiệp vụ ERP:**
+  - Danh mục vật tư: hiển thị bảng vật tư kèm mã SKU, đơn vị tính, người tạo ("Bạn" hoặc mã rút gọn), tạo mới vật tư, xem chi tiết và biểu mẫu cập nhật ghi chú vật tư (`update_note`) kèm kiểm soát phiên bản `lockVersion`.
+  - Yêu cầu mua sắm: bộ lọc tab theo trạng thái (Tất cả, Nháp, Chờ duyệt, Đã duyệt, Từ chối), biểu mẫu tạo yêu cầu chọn danh mục vật tư nhiều dòng với kiểm tra chống trùng vật tư và số lượng nguyên dương, nút gửi duyệt ngay sau khi tạo thành công.
+  - Quy trình phê duyệt & Nhập kho: nút "Gửi duyệt" (trạng thái Nháp), nút "Phê duyệt" và "Từ chối" (trạng thái Chờ duyệt) kèm hộp thoại nhập lý do từ chối bắt buộc, ngăn tự duyệt nếu người xem là người đề xuất (`PURCHASE_REQUEST_SELF_APPROVAL`), nút "Nhập kho" (trạng thái Đã duyệt) tự động tạo phiếu nhập kho và cập nhật số lượng tồn kho.
+  - Nhiệm vụ công việc & Chi tiết: phát hiện nhiệm vụ quá hạn hiển thị huy hiệu "Quá hạn" và sắp xếp lên đầu, bảng lịch sử thao tác nhật ký (Audit log) hiển thị theo dòng thời gian, xử lý xung đột phiên bản 409 (`VERSION_CONFLICT`) với banner và nút tải lại dữ liệu mới nhất.
+  - Hiển thị danh tính: hiển thị "Bạn" khi membership ID trùng với tài khoản đang đăng nhập, hiển thị mã rút gọn `${id.slice(0, 8)}...` cho các thành viên khác.
+
 ### Trang ứng dụng CRM nối API thật B08 (F04 - PR 1, #108)
 - **Lớp nối dữ liệu tương thích ngược (`DataSource`, `ApiDataSource`, `MockDataSource`):**
   - Mở rộng giao diện `DataSource` hỗ trợ `expectedVersion`, `idempotencyKey`, `parentId` và truy xuất lịch sử chuyển giai đoạn.

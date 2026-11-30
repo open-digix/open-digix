@@ -26,6 +26,8 @@ export interface TwoColumnsLayoutProps {
   onActionCompleted?: () => void;
   appId?: string;
   pageId?: string;
+  currentMembershipId?: string;
+  userRoles?: string[];
 }
 
 export default function TwoColumnsLayout({
@@ -34,6 +36,8 @@ export default function TwoColumnsLayout({
   onActionCompleted,
   appId,
   pageId,
+  currentMembershipId,
+  userRoles,
 }: TwoColumnsLayoutProps) {
   const mainComponents = components.filter((c) => c.zone === "main");
   const sideComponents = components.filter((c) => c.zone === "side");
@@ -75,6 +79,8 @@ export default function TwoColumnsLayout({
                 onActionCompleted={onActionCompleted}
                 appId={appId}
                 pageId={pageId}
+                currentMembershipId={currentMembershipId}
+                userRoles={userRoles}
               />
             ))
           ) : (
@@ -98,6 +104,8 @@ export default function TwoColumnsLayout({
                 onActionCompleted={onActionCompleted}
                 appId={appId}
                 pageId={pageId}
+                currentMembershipId={currentMembershipId}
+                userRoles={userRoles}
               />
             ))
           ) : (

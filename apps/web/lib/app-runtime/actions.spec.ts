@@ -223,4 +223,57 @@ describe("Runtime Server Actions - Security and Parameter Validation", () => {
       expect(consoleErrorSpy).toHaveBeenCalled();
     });
   });
+
+  describe("ERP Actions Validation & Error Handling (B07)", () => {
+    it("validates that reject action requires non-empty reason", async () => {
+      const res = await runtimeRunAction({
+        appId: validAppId,
+        resource: "requests",
+        action: "reject",
+        id: validId,
+        reason: "   ",
+      });
+
+      expect(res.ok).toBe(false);
+      expect(res.status).toBe(422);
+      expect(res.code).toBe("VALIDATION_FAILED");
+      expect(res.message).toBe("Vui lòng nhập lý do từ chối yêu cầu.");
+      expect(serverApi.apiCall).not.toHaveBeenCalled();
+    });
+
+    it("rejects invalid materialId UUID in stock query", async () => {
+      const res = await runtimeListAction({
+        appId: validAppId,
+        resource: "stock",
+        query: { materialId: "../etc/passwd" },
+      });
+
+      expect(res.ok).toBe(false);
+      expect(res.status).toBe(422);
+      expect(res.code).toBe("VALIDATION_FAILED");
+      expect(serverApi.apiCall).not.toHaveBeenCalled();
+    });
+
+    it("translates B07 business errors into Vietnamese", async () => {
+      const err = new serverApi.ApiError(
+        403,
+        "PURCHASE_REQUEST_SELF_APPROVAL",
+        "Self approval forbidden"
+      );
+      vi.mocked(serverApi.apiCall).mockRejectedValueOnce(err);
+
+      const res = await runtimeRunAction({
+        appId: validAppId,
+        resource: "requests",
+        action: "approve",
+        id: validId,
+        expectedVersion: 1,
+      });
+
+      expect(res.ok).toBe(false);
+      expect(res.status).toBe(403);
+      expect(res.code).toBe("PURCHASE_REQUEST_SELF_APPROVAL");
+      expect(res.message).toBe("Người tạo không thể tự duyệt hoặc từ chối yêu cầu của chính mình.");
+    });
+  });
 });
