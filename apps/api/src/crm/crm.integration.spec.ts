@@ -194,7 +194,7 @@ integration('CRM PostgreSQL integration (isolated database)', () => {
       competing.filter((result) => result.status === 'rejected'),
     ).toHaveLength(1);
     const detail = await service.opportunity(scope, opportunity.id as string);
-    expect(detail.stage).toBe('proposal');
+    expect(detail).toMatchObject({ stage: 'proposal' });
     expect(detail.history).toHaveLength(2);
     expect(detail.history[0].application_version_id).toBe(versionId);
     const won = await service.advance(

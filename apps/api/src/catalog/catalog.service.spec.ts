@@ -113,7 +113,7 @@ describe('CatalogService', () => {
 
   it('returns copies instead of exposing the registry arrays', () => {
     const response = service.getFeatures();
-    const firstFeature = response.features[0] as {
+    const firstFeature = response.features[0] as unknown as {
       resources: string[];
     };
 
