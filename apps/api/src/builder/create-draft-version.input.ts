@@ -33,7 +33,7 @@ export function parseCreateDraftVersionBody(
 function invalidInput(message: string): BadRequestException {
   return new BadRequestException({
     error: {
-      code: 'INVALID_DRAFT_VERSION_INPUT',
+      code: 'INVALID_BASE_VERSION',
       message,
     },
   });

@@ -248,6 +248,38 @@ describe('BuilderApplicationRepository', () => {
     expect(query).toHaveBeenLastCalledWith('ROLLBACK');
   });
 
+  it('distinguishes a missing application from a missing base version', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    await expect(
+      repository.createDraftVersion({
+        tenantId: input.tenantId,
+        applicationId: applicationRow.id,
+        baseVersion: 1,
+        createdByMembershipId: input.createdByMembershipId,
+      }),
+    ).rejects.toThrow('application was not found');
+
+    query.mockReset();
+    query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ '?column?': 1 }] });
+
+    await expect(
+      repository.createDraftVersion({
+        tenantId: input.tenantId,
+        applicationId: applicationRow.id,
+        baseVersion: 1,
+        createdByMembershipId: input.createdByMembershipId,
+      }),
+    ).rejects.toThrow('base application version was not found');
+    expect(query).toHaveBeenLastCalledWith('ROLLBACK');
+  });
+
   it('clones a published v1 version without changing its schema', async () => {
     query
       .mockResolvedValueOnce({ rows: [] })

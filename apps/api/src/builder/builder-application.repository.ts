@@ -11,6 +11,20 @@ export class BuilderBaseVersionNotPublishedError extends Error {
   }
 }
 
+export class BuilderApplicationNotFoundError extends Error {
+  constructor() {
+    super('The application was not found in the active tenant');
+    this.name = 'BuilderApplicationNotFoundError';
+  }
+}
+
+export class BuilderBaseVersionNotFoundError extends Error {
+  constructor() {
+    super('The base application version was not found');
+    this.name = 'BuilderBaseVersionNotFoundError';
+  }
+}
+
 export class BuilderDraftVersionExistsError extends Error {
   constructor() {
     super('The next application version already exists');
@@ -203,6 +217,13 @@ const LOCK_PUBLISHED_VERSION_QUERY = `
   FOR UPDATE
 `;
 
+const APPLICATION_EXISTS_QUERY = `
+  SELECT 1
+  FROM applications
+  WHERE tenant_id = $1::uuid
+    AND id = $2::uuid
+`;
+
 const CREATE_DRAFT_VERSION_QUERY = `
   INSERT INTO application_versions (
     tenant_id,
@@ -290,7 +311,7 @@ export class BuilderApplicationRepository {
 
   async createDraftVersion(
     input: CreateBuilderDraftVersionInput,
-  ): Promise<CreatedBuilderDraftVersion | undefined> {
+  ): Promise<CreatedBuilderDraftVersion> {
     const client = await this.pool.connect();
 
     try {
@@ -301,8 +322,14 @@ export class BuilderApplicationRepository {
       );
       const base = baseResult.rows[0];
       if (!base) {
-        await client.query('ROLLBACK');
-        return undefined;
+        const applicationResult = await client.query(APPLICATION_EXISTS_QUERY, [
+          input.tenantId,
+          input.applicationId,
+        ]);
+        if (applicationResult.rows.length === 0) {
+          throw new BuilderApplicationNotFoundError();
+        }
+        throw new BuilderBaseVersionNotFoundError();
       }
       if (base.version_status !== 'published') {
         throw new BuilderBaseVersionNotPublishedError();

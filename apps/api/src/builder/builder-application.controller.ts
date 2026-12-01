@@ -51,7 +51,7 @@ export interface BuilderApplicationListItemResponse {
 export interface CreatedBuilderDraftVersionResponse {
   readonly appId: string;
   readonly version: number;
-  readonly versionStatus: 'draft';
+  readonly status: 'draft';
   readonly schemaVersion: string;
   readonly lockVersion: number;
   readonly snapshotChecksum: string;
@@ -190,7 +190,7 @@ export class BuilderApplicationController {
       const response: CreatedBuilderDraftVersionResponse = {
         appId: result.appId,
         version: result.version,
-        versionStatus: result.status,
+        status: result.status,
         schemaVersion: result.schemaVersion,
         lockVersion: result.lockVersion,
         snapshotChecksum: result.snapshotChecksum,
@@ -206,15 +206,17 @@ export class BuilderApplicationController {
       return response;
     } catch (error) {
       const response = toHttpErrorResponse(error);
-      try {
-        await this.idempotency.fail(
-          scope,
-          payload,
-          response.status,
-          response.body,
-        );
-      } catch {
-        // Preserve the original application error if idempotency persistence fails.
+      if (response.status < 500) {
+        try {
+          await this.idempotency.fail(
+            scope,
+            payload,
+            response.status,
+            response.body,
+          );
+        } catch {
+          // Preserve the original application error if idempotency persistence fails.
+        }
       }
       throw error;
     }

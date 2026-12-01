@@ -145,7 +145,7 @@ describe('BuilderApplicationController', () => {
     ).resolves.toEqual({
       appId: '33333333-3333-4333-8333-333333333333',
       version: 2,
-      versionStatus: 'draft',
+      status: 'draft',
       schemaVersion: '2.5',
       lockVersion: 1,
       snapshotChecksum: 'b'.repeat(64),
@@ -164,6 +164,25 @@ describe('BuilderApplicationController', () => {
       201,
       expect.objectContaining({ version: 2 }),
     );
+  });
+
+  it('does not cache a transient draft-version failure', async () => {
+    idempotency.claim.mockResolvedValue({
+      kind: 'claimed',
+      requestHash: 'hash',
+    });
+    createDraftVersion.mockRejectedValueOnce(new Error('database unavailable'));
+
+    await expect(
+      controller.createDraftVersion(
+        '33333333-3333-4333-8333-333333333333',
+        { baseVersion: 1 },
+        context,
+        'draft-transient-1',
+      ),
+    ).rejects.toThrow('database unavailable');
+
+    expect(idempotency.fail).not.toHaveBeenCalled();
   });
 
   it('requires designer or tenant administrator role and tenant context', () => {

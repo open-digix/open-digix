@@ -2,9 +2,12 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import {
+  BuilderApplicationNotFoundError,
   BuilderBaseVersionNotPublishedError,
+  BuilderBaseVersionNotFoundError,
   BuilderDraftVersionExistsError,
   BuilderApplicationRepository,
   type AccessibleBuilderApplication,
@@ -105,21 +108,27 @@ export class BuilderApplicationService {
     command: CreateBuilderDraftVersionCommand,
   ): Promise<CreatedBuilderDraftVersion> {
     try {
-      const created = await this.repository.createDraftVersion(command);
-      if (!created) {
+      return await this.repository.createDraftVersion(command);
+    } catch (error) {
+      if (error instanceof NotFoundException) throw error;
+      if (error instanceof BuilderApplicationNotFoundError) {
         throw new NotFoundException({
           error: {
-            code: 'APP_NOT_FOUND',
-            message:
-              'The base application version was not found in the active tenant.',
+            code: 'APPLICATION_NOT_FOUND',
+            message: 'Application was not found in the active tenant.',
           },
         });
       }
-      return created;
-    } catch (error) {
-      if (error instanceof NotFoundException) throw error;
+      if (error instanceof BuilderBaseVersionNotFoundError) {
+        throw new NotFoundException({
+          error: {
+            code: 'BASE_VERSION_NOT_FOUND',
+            message: 'The requested base version was not found.',
+          },
+        });
+      }
       if (error instanceof BuilderBaseVersionNotPublishedError) {
-        throw new ConflictException({
+        throw new UnprocessableEntityException({
           error: {
             code: 'BASE_VERSION_NOT_PUBLISHED',
             message:
@@ -130,7 +139,7 @@ export class BuilderApplicationService {
       if (error instanceof BuilderDraftVersionExistsError) {
         throw new ConflictException({
           error: {
-            code: 'DRAFT_VERSION_EXISTS',
+            code: 'VERSION_ALREADY_EXISTS',
             message:
               'The next draft version already exists for this application.',
           },
