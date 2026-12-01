@@ -26,7 +26,7 @@ import {
   getCatalogFeatures,
   getAppConfigApiMode,
 } from "../../../../lib/app-config/client";
-import AppSummaryView from "../../../../components/app-builder/AppSummaryView";
+import AppDesignerV25 from "../../../../components/app-builder/AppDesignerV25";
 import Stepper from "../../../../components/builder/Stepper";
 import SourceEditor from "../../../../components/builder/SourceEditor";
 import NormalizeView from "../../../../components/builder/NormalizeView";
@@ -113,9 +113,10 @@ export default async function BuilderAppPageContent({
 
   if (v25Draft?.definition?.schemaVersion === "2.5") {
     return (
-      <AppSummaryView
+      <AppDesignerV25
         initialDraft={v25Draft.definition}
         initialLockVersion={v25Draft.lockVersion}
+        initialSnapshotChecksum={v25Draft.snapshotChecksum}
         catalogFeatures={v25CatalogFeatures}
         isMockMode={isMockMode}
         canEdit={canEdit}
