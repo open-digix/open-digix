@@ -129,10 +129,13 @@ export default function PagesTab({
   // Tự động nhảy tới trang / thành phần / trường lỗi khi người dùng bấm lỗi
   useEffect(() => {
     if (
-      highlightedPageIndex !== undefined &&
-      highlightedPageIndex >= 0 &&
-      highlightedPageIndex < pages.length
+      highlightedPageIndex === undefined ||
+      highlightedPageIndex < 0 ||
+      highlightedPageIndex >= pages.length
     ) {
+      return;
+    }
+    const timer = setTimeout(() => {
       setSelectedPageIdx(highlightedPageIndex);
       if (highlightedComponentIndex !== undefined) {
         setExpandedCompIdx(highlightedComponentIndex);
@@ -149,8 +152,9 @@ export default function PagesTab({
           el.scrollIntoView({ behavior: "smooth", block: "center" });
           el.focus();
         }
-      }, 60);
-    }
+      }, 40);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [highlightedPageIndex, highlightedComponentIndex, highlightedField, pages.length]);
 
   const updatePageAt = (idx: number, updater: (p: AppDraftPage) => AppDraftPage) => {
@@ -1236,15 +1240,29 @@ export default function PagesTab({
 
       {/* Hộp xác nhận xóa trang */}
       <ConfirmDialog
-        open={pendingDeletePageIdx !== null && pendingDeletePage !== null}
+        isOpen={pendingDeletePageIdx !== null && pendingDeletePage !== null}
+        onClose={() => setPendingDeletePageIdx(null)}
         title={`Xóa trang "${pendingDeletePage?.label || ""}"?`}
         description="Toàn bộ thành phần bên trong trang này cũng sẽ bị xóa khỏi bản nháp. Bạn có chắc chắn muốn xóa?"
-        confirmLabel="Xóa trang"
-        cancelLabel="Hủy"
-        danger
-        onConfirm={confirmDeletePage}
-        onCancel={() => setPendingDeletePageIdx(null)}
-      />
+      >
+        <div className="modal-actions" style={{ marginTop: 16 }}>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => setPendingDeletePageIdx(null)}
+          >
+            Hủy
+          </button>
+          <button
+            type="button"
+            className="button primary"
+            style={{ background: "var(--ws-danger)", borderColor: "var(--ws-danger)" }}
+            onClick={confirmDeletePage}
+          >
+            Xóa trang
+          </button>
+        </div>
+      </ConfirmDialog>
     </div>
   );
 }

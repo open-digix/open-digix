@@ -86,10 +86,13 @@ export default function RolesTab({
 
   useEffect(() => {
     if (
-      highlightedRoleIndex !== undefined &&
-      highlightedRoleIndex >= 0 &&
-      highlightedRoleIndex < roles.length
+      highlightedRoleIndex === undefined ||
+      highlightedRoleIndex < 0 ||
+      highlightedRoleIndex >= roles.length
     ) {
+      return;
+    }
+    const timer = setTimeout(() => {
       setSelectedRoleIdx(highlightedRoleIndex);
       if (highlightedField === "permissions") {
         setTimeout(() => {
@@ -97,9 +100,10 @@ export default function RolesTab({
             'input[type="checkbox"]',
           ) as HTMLElement | null;
           firstCheckbox?.focus();
-        }, 50);
+        }, 40);
       }
-    }
+    }, 0);
+    return () => clearTimeout(timer);
   }, [highlightedRoleIndex, highlightedField, roles.length]);
 
   const enabledCatalogFeatures = catalogFeatures.filter((cf) =>
@@ -456,19 +460,33 @@ export default function RolesTab({
 
       {/* Hộp xác nhận xóa vai trò (cảnh báo nếu đang được trang/thành phần tham chiếu) */}
       <ConfirmDialog
-        open={pendingDeleteIdx !== null && pendingDeleteRole !== null}
+        isOpen={pendingDeleteIdx !== null && pendingDeleteRole !== null}
+        onClose={() => setPendingDeleteIdx(null)}
         title={`Xóa vai trò "${pendingDeleteRole ? getRoleLabel(pendingDeleteRole.id) : ""}"?`}
         description={
           pendingDeleteRefs.length > 0
             ? `Cảnh báo: Vai trò này đang được tham chiếu tại ${pendingDeleteRefs.join(", ")}. Nếu xóa, bạn cần cập nhật lại giới hạn vai trò ở các vị trí đó để tránh lỗi kiểm tra.`
             : "Bạn có chắc chắn muốn xóa vai trò này khỏi bản nháp?"
         }
-        confirmLabel="Xóa vai trò"
-        cancelLabel="Hủy"
-        danger
-        onConfirm={confirmDeleteRole}
-        onCancel={() => setPendingDeleteIdx(null)}
-      />
+      >
+        <div className="modal-actions" style={{ marginTop: 16 }}>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => setPendingDeleteIdx(null)}
+          >
+            Hủy
+          </button>
+          <button
+            type="button"
+            className="button primary"
+            style={{ background: "var(--ws-danger)", borderColor: "var(--ws-danger)" }}
+            onClick={confirmDeleteRole}
+          >
+            Xóa vai trò
+          </button>
+        </div>
+      </ConfirmDialog>
     </div>
   );
 }

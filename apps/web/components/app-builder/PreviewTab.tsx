@@ -139,10 +139,32 @@ export default function PreviewTab({
 
   // Tự động tải bản xem trước khi không có thay đổi chưa lưu và đã có vai trò
   useEffect(() => {
-    if (!isDirty && effectiveRoleId) {
-      loadPreview(effectiveRoleId, viewport);
-    }
-  }, [isDirty, effectiveRoleId, viewport, loadPreview]);
+    if (isDirty || !effectiveRoleId) return;
+    let cancelled = false;
+    previewDraftAction({
+      appId: draft.appId,
+      roleId: effectiveRoleId,
+      viewport,
+      version: draft.version,
+    }).then((res) => {
+      if (cancelled) return;
+      if (!res.ok) {
+        setPreviewData(null);
+        if (res.issues && res.issues.length > 0) {
+          onValidationIssues(res.issues);
+        }
+        setPreviewError(res.error || "Không thể tải bản xem trước.");
+        return;
+      }
+      if (res.preview) {
+        setPreviewError(null);
+        setPreviewData(res.preview);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isDirty, effectiveRoleId, viewport, draft.appId, draft.version, onValidationIssues]);
 
   const handleSaveAndPreview = async () => {
     const saved = await onRequestSave();
