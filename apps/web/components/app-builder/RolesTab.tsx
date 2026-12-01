@@ -29,6 +29,7 @@ import {
   formatResourceLabel,
   getFeatureLabel,
 } from "../../lib/app-config/feature-labels";
+import { formatPermissionLabelVi } from "../../lib/app-config/issue-messages";
 import { getRoleLabel } from "../../lib/tenant/types";
 import ConfirmDialog from "../common/ConfirmDialog";
 
@@ -40,6 +41,7 @@ export interface RolesTabProps {
   canEdit: boolean;
   onChangeRoles: (next: AppDraftRole[]) => void;
   highlightedRoleIndex?: number;
+  highlightedPermissionIndex?: number;
   highlightedField?: string;
 }
 
@@ -72,6 +74,7 @@ export default function RolesTab({
   canEdit,
   onChangeRoles,
   highlightedRoleIndex,
+  highlightedPermissionIndex,
   highlightedField,
 }: RolesTabProps) {
   const [selectedRoleIdx, setSelectedRoleIdx] = useState<number>(0);
@@ -96,19 +99,43 @@ export default function RolesTab({
       setSelectedRoleIdx(highlightedRoleIndex);
       if (highlightedField === "permissions") {
         setTimeout(() => {
-          const firstCheckbox = permContainerRef.current?.querySelector(
-            'input[type="checkbox"]',
-          ) as HTMLElement | null;
-          firstCheckbox?.focus();
+          const exactSelector =
+            highlightedPermissionIndex !== undefined
+              ? `[data-perm-index="${highlightedPermissionIndex}"]`
+              : 'input[type="checkbox"]';
+          const targetEl =
+            (permContainerRef.current?.querySelector(exactSelector) as HTMLElement | null) ||
+            (permContainerRef.current?.querySelector('input[type="checkbox"]') as HTMLElement | null);
+          if (targetEl) {
+            targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+            targetEl.focus();
+          }
         }, 40);
       }
     }, 0);
     return () => clearTimeout(timer);
-  }, [highlightedRoleIndex, highlightedField, roles.length]);
+  }, [highlightedRoleIndex, highlightedPermissionIndex, highlightedField, roles.length]);
 
   const enabledCatalogFeatures = catalogFeatures.filter((cf) =>
     enabledFeatures.some((ef) => ef.id === cf.id),
   );
+  const enabledPermissionSet = new Set(
+    enabledCatalogFeatures.flatMap((cf) => cf.actions.map((a) => a.permission)),
+  );
+  const orphanPermissions: Array<{ permission: string; indexInRole: number }> = activeRole
+    ? activeRole.permissions
+        .map((permission, indexInRole) => ({ permission, indexInRole }))
+        .filter(({ permission }) => !enabledPermissionSet.has(permission))
+    : [];
+
+  const handleRemoveAllOrphanPermissions = () => {
+    if (!canEdit || safeSelectedIdx < 0 || !activeRole) return;
+    const nextPerms = activeRole.permissions.filter((p) => enabledPermissionSet.has(p));
+    const next = roles.map((r, idx) =>
+      idx === safeSelectedIdx ? { ...r, permissions: nextPerms } : r,
+    );
+    onChangeRoles(next);
+  };
 
   const handleAddRole = (presetId?: string) => {
     if (!canEdit) return;
@@ -360,6 +387,94 @@ export default function RolesTab({
                 </p>
               </div>
 
+              {orphanPermissions.length > 0 && (
+                <div
+                  style={{
+                    padding: 14,
+                    marginBottom: 14,
+                    borderRadius: 10,
+                    border: "1px solid var(--ws-danger)",
+                    background: "var(--ws-bg-surface-2)",
+                  }}
+                  data-testid="orphan-permissions-group"
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      flexWrap: "wrap",
+                      gap: 8,
+                      marginBottom: 10,
+                    }}
+                  >
+                    <strong style={{ fontSize: 14, color: "var(--ws-danger)" }}>
+                      Quyền của chức năng đã tắt ({orphanPermissions.length})
+                    </strong>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        style={{
+                          padding: "3px 10px",
+                          fontSize: 11,
+                          height: "auto",
+                          color: "var(--ws-danger)",
+                        }}
+                        onClick={handleRemoveAllOrphanPermissions}
+                        data-testid="btn-remove-all-orphan-perms"
+                      >
+                        Gỡ tất cả
+                      </button>
+                    )}
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    {orphanPermissions.map(({ permission, indexInRole }) => {
+                      const isThisPermHighlighted =
+                        highlightedRoleIndex === safeSelectedIdx &&
+                        highlightedPermissionIndex === indexInRole;
+                      return (
+                        <div
+                          key={`${permission}-${indexInRole}`}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 8,
+                            padding: "6px 10px",
+                            borderRadius: 6,
+                            background: "var(--ws-bg-surface)",
+                            border: isThisPermHighlighted
+                              ? "2px solid var(--ws-danger)"
+                              : "1px solid var(--ws-border)",
+                            fontSize: 13,
+                          }}
+                        >
+                          <span>{formatPermissionLabelVi(permission, catalogFeatures)}</span>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              className="button secondary"
+                              style={{
+                                padding: "2px 8px",
+                                fontSize: 11,
+                                height: "auto",
+                                color: "var(--ws-danger)",
+                              }}
+                              onClick={() => handleTogglePermission(permission)}
+                              data-perm-index={indexInRole}
+                              data-testid={`btn-remove-orphan-${indexInRole}`}
+                            >
+                              Gỡ
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {enabledCatalogFeatures.length === 0 ? (
                 <div className="info-banner" role="status">
                   Chưa có chức năng nào được bật. Hãy bật chức năng ở thẻ &quot;Chức năng&quot; trước khi gán quyền.
@@ -415,7 +530,12 @@ export default function RolesTab({
                           }}
                         >
                           {feat.actions.map((act) => {
-                            const checked = activeRole.permissions.includes(act.permission);
+                            const permIndexInRole = activeRole.permissions.indexOf(act.permission);
+                            const checked = permIndexInRole >= 0;
+                            const isThisPermHighlighted =
+                              highlightedRoleIndex === safeSelectedIdx &&
+                              highlightedPermissionIndex !== undefined &&
+                              highlightedPermissionIndex === permIndexInRole;
                             return (
                               <label
                                 key={act.permission}
@@ -426,9 +546,11 @@ export default function RolesTab({
                                   padding: "6px 10px",
                                   borderRadius: 6,
                                   background: "var(--ws-bg-surface)",
-                                  border: checked
-                                    ? "1px solid var(--ws-accent)"
-                                    : "1px solid var(--ws-border)",
+                                  border: isThisPermHighlighted
+                                    ? "2px solid var(--ws-danger)"
+                                    : checked
+                                      ? "1px solid var(--ws-accent)"
+                                      : "1px solid var(--ws-border)",
                                   cursor: canEdit ? "pointer" : "default",
                                   fontSize: 13,
                                 }}
@@ -438,6 +560,7 @@ export default function RolesTab({
                                   checked={checked}
                                   disabled={!canEdit}
                                   onChange={() => handleTogglePermission(act.permission)}
+                                  data-perm-index={checked ? permIndexInRole : undefined}
                                   data-testid={`perm-${activeRole.id}-${act.permission}`}
                                 />
                                 <span>

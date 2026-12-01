@@ -20,9 +20,15 @@ import type {
   AppDraftPage,
   AppDraftRole,
   AppDraftWorkflow,
+  CatalogFeature,
   ValidateDraftIssue,
 } from "./types";
-import { getFeatureLabel } from "./feature-labels";
+import {
+  formatActionLabel,
+  formatResourceLabel,
+  getFeatureLabel,
+} from "./feature-labels";
+import { getRoleLabel } from "../tenant/types";
 
 /**
  * Bảng dịch tiếng Việt đầy đủ cho toàn bộ mã lỗi APP_V2_ISSUE_CODES
@@ -76,12 +82,13 @@ export interface ParsedIssueTarget {
   pageIndex?: number;
   componentIndex?: number;
   roleIndex?: number;
+  permissionIndex?: number;
   featureIndex?: number;
   field?: string;
 }
 
 /**
- * Phân tích JSON Pointer path từ backend (ví dụ `/pages/1/components/0/action`)
+ * Phân tích JSON Pointer path từ backend (ví dụ `/pages/1/components/0/action`, `/roles/0/permissions/2`)
  * để điều hướng chính xác tới thẻ, trang, thành phần, vai trò và ô nhập lỗi.
  */
 export function parseIssuePath(path: string): ParsedIssueTarget {
@@ -115,6 +122,17 @@ export function parseIssuePath(path: string): ParsedIssueTarget {
     return { tab: "pages" };
   }
 
+  // /roles/:roleIdx/permissions/:permIdx
+  const rolePermMatch = clean.match(/^\/roles\/(\d+)\/permissions\/(\d+)/);
+  if (rolePermMatch) {
+    return {
+      tab: "roles",
+      roleIndex: parseInt(rolePermMatch[1], 10),
+      permissionIndex: parseInt(rolePermMatch[2], 10),
+      field: "permissions",
+    };
+  }
+
   // /roles/:roleIdx/:field?
   const roleMatch = clean.match(/^\/roles\/(\d+)(?:\/([^/]+))?/);
   if (roleMatch) {
@@ -140,6 +158,33 @@ export function parseIssuePath(path: string): ParsedIssueTarget {
   }
 
   return { tab: "features" };
+}
+
+export function formatPermissionLabelVi(
+  permission: string,
+  catalogFeatures?: CatalogFeature[],
+): string {
+  const trimmed = (permission || "").trim();
+  if (!trimmed) return "Quyền không xác định";
+
+  if (catalogFeatures) {
+    for (const feat of catalogFeatures) {
+      const act = feat.actions.find((a) => a.permission === trimmed);
+      if (act) {
+        return `${formatResourceLabel(act.resource)}: ${formatActionLabel(act.action)}`;
+      }
+    }
+  }
+
+  const parts = trimmed.split(".");
+  if (parts.length >= 4) {
+    const resource = parts[parts.length - 2];
+    const action = parts[parts.length - 1];
+    return `${formatResourceLabel(resource)}: ${formatActionLabel(action)}`;
+  }
+  if (trimmed === "share.manage") return "Chia sẻ ứng dụng";
+  if (trimmed === "ai.sources.manage") return "Quản lý nguồn tri thức AI";
+  return trimmed;
 }
 
 const FIELD_LABELS_VI: Record<string, string> = {
@@ -187,7 +232,9 @@ export function formatIssueLocationVi(
   if (target.tab === "roles") {
     if (target.roleIndex !== undefined) {
       const role = draft.roles[target.roleIndex];
-      const roleName = role?.id ? `Vai trò "${role.id}"` : `Vai trò #${target.roleIndex + 1}`;
+      const roleName = role?.id
+        ? `Vai trò ${getRoleLabel(role.id)}`
+        : `Vai trò #${target.roleIndex + 1}`;
       const fieldName = target.field ? FIELD_LABELS_VI[target.field] : undefined;
       return fieldName ? `${roleName} → ${fieldName}` : roleName;
     }
@@ -203,6 +250,97 @@ export function formatIssueLocationVi(
   }
 
   return "Chức năng ứng dụng";
+}
+
+export interface GroupedIssueDisplay {
+  key: string;
+  location: string;
+  message: string;
+  firstIssue: ValidateDraftIssue;
+  count: number;
+}
+
+/**
+ * Gom nhóm các lỗi cùng vai trò và cùng mã (ví dụ nhiều quyền mồ côi của cùng một vai trò)
+ * thành 1 dòng tiếng Việt dễ hiểu, không lộ mã kỹ thuật.
+ */
+export function groupIssuesForDisplay(
+  issues: ValidateDraftIssue[],
+  draft: AppDraftDefinitionV25,
+  catalogFeatures?: CatalogFeature[],
+): GroupedIssueDisplay[] {
+  const result: GroupedIssueDisplay[] = [];
+  const roleGroupMap = new Map<
+    string,
+    {
+      index: number;
+      roleName: string;
+      code: string;
+      permLabels: string[];
+      firstIssue: ValidateDraftIssue;
+    }
+  >();
+
+  issues.forEach((issue, idx) => {
+    const parsed = parseIssuePath(issue.path);
+    if (
+      parsed.tab === "roles" &&
+      parsed.roleIndex !== undefined &&
+      parsed.permissionIndex !== undefined &&
+      issue.code === "UNKNOWN_PERMISSION"
+    ) {
+      const role = draft.roles[parsed.roleIndex];
+      const roleName = role?.id
+        ? `Vai trò ${getRoleLabel(role.id)}`
+        : `Vai trò #${parsed.roleIndex + 1}`;
+      const rawPerm = role?.permissions?.[parsed.permissionIndex] || "";
+      const permLabel = formatPermissionLabelVi(rawPerm, catalogFeatures);
+      const groupKey = `role:${parsed.roleIndex}:${issue.code}`;
+      const existing = roleGroupMap.get(groupKey);
+      if (existing) {
+        if (!existing.permLabels.includes(permLabel)) {
+          existing.permLabels.push(permLabel);
+        }
+      } else {
+        roleGroupMap.set(groupKey, {
+          index: result.length,
+          roleName,
+          code: issue.code,
+          permLabels: [permLabel],
+          firstIssue: issue,
+        });
+        result.push({
+          key: groupKey,
+          location: roleName,
+          message: "",
+          firstIssue: issue,
+          count: 1,
+        });
+      }
+      return;
+    }
+
+    result.push({
+      key: `${issue.code}-${issue.path}-${idx}`,
+      location: formatIssueLocationVi(issue.path, draft),
+      message: formatIssueMessageVi(issue),
+      firstIssue: issue,
+      count: 1,
+    });
+  });
+
+  roleGroupMap.forEach((group) => {
+    const quoted = group.permLabels.map((l) => `"${l}"`).join(", ");
+    result[group.index] = {
+      key: `role:${group.index}:${group.code}`,
+      location: group.roleName,
+      message: `Quyền ${quoted} thuộc chức năng chưa bật.`,
+      firstIssue: group.firstIssue,
+      count: group.permLabels.length,
+    };
+  });
+
+  return result;
 }
 
 /**

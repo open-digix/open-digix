@@ -26,6 +26,7 @@ export interface SingleLayoutProps {
   onActionCompleted?: () => void;
   appId?: string;
   pageId?: string;
+  readOnlyPreview?: boolean;
   currentMembershipId?: string;
   userRoles?: string[];
 }
@@ -36,6 +37,7 @@ export default function SingleLayout({
   onActionCompleted,
   appId,
   pageId,
+  readOnlyPreview,
   currentMembershipId,
   userRoles,
 }: SingleLayoutProps) {
@@ -68,6 +70,7 @@ export default function SingleLayout({
           onActionCompleted={onActionCompleted}
           appId={appId}
           pageId={pageId}
+          readOnlyPreview={readOnlyPreview}
           currentMembershipId={currentMembershipId}
           userRoles={userRoles}
         />

@@ -280,5 +280,123 @@ describe("AppDesignerV25 (F05 Trinh thiet ke & Xem truoc)", () => {
     await waitFor(() => {
       expect(screen.getByTestId("preview-stage")).toHaveAttribute("data-viewport", "mobile");
     });
+
+    // Lỗi 1: trong xem trước không có link <a href="/app/..."> nào để lọt điều hướng, nhưng ô tìm kiếm vẫn dùng được
+    const previewStage = screen.getByTestId("preview-stage");
+    expect(previewStage.querySelectorAll('a[href^="/app/"]').length).toBe(0);
+    const searchInput = previewStage.querySelector('input[type="text"]') as HTMLInputElement | null;
+    expect(searchInput).not.toBeNull();
+    expect(searchInput?.disabled).toBe(false);
+  });
+
+  it("Loi 2: tat chuc nang dang duoc dung mo hop xac nhan, dong y tu go quyen va giu thanh phan", () => {
+    const draftWithRequestComp: AppDraftDefinitionV25 = {
+      ...sampleDraft,
+      pages: [
+        {
+          ...sampleDraft.pages[0],
+          components: [
+            {
+              id: "tp_req",
+              type: "form",
+              featureId: "erp.purchase_requests",
+              resource: "requests",
+              action: "create",
+              zone: "main",
+              order: 0,
+            },
+          ],
+        },
+      ],
+    };
+
+    render(
+      <AppDesignerV25
+        initialDraft={draftWithRequestComp}
+        initialLockVersion={1}
+        catalogFeatures={MOCK_CATALOG_FEATURES}
+      />,
+    );
+
+    const prCheckbox = screen.getByRole("checkbox", { name: "Yêu cầu mua hàng" }) as HTMLInputElement;
+    expect(prCheckbox.checked).toBe(true);
+
+    // Bỏ chọn -> mở hộp xác nhận liệt kê thành phần và quyền vai trò
+    fireEvent.click(prCheckbox);
+    const dialogBody = screen.getByTestId("confirm-disable-feature-body");
+    expect(dialogBody.textContent).toContain("Yêu cầu mua");
+    expect(dialogBody.textContent).toContain("Người mua hàng");
+
+    // Bấm Hủy -> giữ nguyên
+    fireEvent.click(screen.getByRole("button", { name: "Hủy" }));
+    expect(prCheckbox.checked).toBe(true);
+
+    // Bỏ chọn lại và xác nhận tắt + gỡ quyền
+    fireEvent.click(prCheckbox);
+    fireEvent.click(screen.getByTestId("btn-confirm-disable-feature"));
+    expect(prCheckbox.checked).toBe(false);
+
+    // Kiểm tra thẻ Vai trò: quyền Yêu cầu mua đã được tự gỡ, chỉ còn 1 quyền Vật tư
+    fireEvent.click(screen.getByTestId("tab-roles"));
+    expect(screen.getByTestId("role-item-buyer").textContent).toContain("1 quyền đã cấp");
+  });
+
+  it("Loi 2 & 3: gom loi quyen mo coi thanh 1 dong tieng Viet, bam nhay dung nut Go trong nhom Quyen cua chuc nang da tat", async () => {
+    const draftWithOrphanPerms: AppDraftDefinitionV25 = {
+      ...sampleDraft,
+      features: [{ id: "erp.materials", version: 1 }], // đã tắt erp.purchase_requests nhưng role còn quyền cũ
+    };
+
+    vi.mocked(actions.saveDraftV25Action).mockResolvedValueOnce({
+      ok: false,
+      status: 422,
+      code: "DRAFT_VALIDATION_FAILED",
+      issues: [
+        {
+          code: "UNKNOWN_PERMISSION",
+          path: "/roles/0/permissions/1",
+          message: "Permission erp.purchase_requests.requests.create is not available.",
+        },
+        {
+          code: "UNKNOWN_PERMISSION",
+          path: "/roles/0/permissions/2",
+          message: "Permission erp.purchase_requests.requests.read is not available.",
+        },
+      ],
+    });
+
+    render(
+      <AppDesignerV25
+        initialDraft={draftWithOrphanPerms}
+        initialLockVersion={1}
+        catalogFeatures={MOCK_CATALOG_FEATURES}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("btn-save-draft"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("validation-issues-panel")).toBeInTheDocument();
+    });
+
+    // 2 lỗi cùng vai trò + cùng mã được gom thành 1 dòng, dùng nhãn tiếng Việt, không lộ "buyer" hay mã quyền thô
+    const issuesPanel = screen.getByTestId("validation-issues-panel");
+    expect(screen.getAllByTestId(/^issue-item-/)).toHaveLength(1);
+    expect(issuesPanel.textContent).toContain("Vai trò Người mua hàng");
+    expect(issuesPanel.textContent).toContain("Yêu cầu mua: tạo");
+    expect(issuesPanel.textContent).toContain("Yêu cầu mua: xem");
+    expect(issuesPanel.textContent).not.toContain("buyer");
+    expect(issuesPanel.textContent).not.toContain("erp.purchase_requests.requests.create");
+
+    // Bấm vào lỗi -> chuyển sang thẻ Vai trò, hiện nhóm "Quyền của chức năng đã tắt" và có nút Gỡ tất cả
+    fireEvent.click(screen.getByTestId("issue-item-0"));
+    await waitFor(() => {
+      expect(screen.getByTestId("orphan-permissions-group")).toBeInTheDocument();
+      expect(screen.getByTestId("btn-remove-orphan-1")).toBeInTheDocument();
+    });
+
+    // Bấm "Gỡ tất cả" -> nhóm quyền mồ côi biến mất
+    fireEvent.click(screen.getByTestId("btn-remove-all-orphan-perms"));
+    expect(screen.queryByTestId("orphan-permissions-group")).not.toBeInTheDocument();
   });
 });

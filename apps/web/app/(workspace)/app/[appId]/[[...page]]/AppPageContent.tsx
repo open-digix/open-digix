@@ -173,17 +173,18 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
     isPageVisible(p, normalized, activeRoleId)
   );
 
-  const requestedPageId = page?.[0];
+  const requestedPageSlug = page?.[0];
   const recordId = page?.[1];
-  const isRequestedAllowed =
-    requestedPageId && visiblePages.some((p) => p.id === requestedPageId);
+  const matchedPage = requestedPageSlug
+    ? visiblePages.find((p) => p.path === requestedPageSlug || p.id === requestedPageSlug)
+    : undefined;
 
   // Nếu người dùng nhập trực tiếp URL trang không có quyền xem, chuyển hướng về trang hợp lệ đầu tiên
-  if (requestedPageId && !isRequestedAllowed && visiblePages.length > 0) {
-    redirect(`/app/${appId}/${visiblePages[0].id}`);
+  if (requestedPageSlug && !matchedPage && visiblePages.length > 0) {
+    redirect(`/app/${appId}/${visiblePages[0].path || visiblePages[0].id}`);
   }
 
-  const activePageId = isRequestedAllowed ? requestedPageId : visiblePages[0]?.id;
+  const activePageId = matchedPage ? matchedPage.id : visiblePages[0]?.id;
 
   const currentMembershipId = context?.currentMembership?.id;
 

@@ -25,6 +25,7 @@ export interface FormComponentProps {
   onActionCompleted?: () => void;
   appId?: string;
   pageId?: string;
+  readOnlyPreview?: boolean;
   currentMembershipId?: string;
   userRoles?: string[];
 }
@@ -39,6 +40,7 @@ export default function FormComponent({
   component,
   dataSource,
   onActionCompleted,
+  readOnlyPreview = false,
 }: FormComponentProps) {
   const { resource, featureId, action = "create", label } = component;
   const [formData, setFormData] = useState<Record<string, string>>({});
@@ -759,7 +761,8 @@ export default function FormComponent({
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
           <button
             type="submit"
-            disabled={isSubmitting}
+            disabled={isSubmitting || readOnlyPreview}
+            aria-disabled={readOnlyPreview ? "true" : undefined}
             className="button primary"
           >
             {isSubmitting ? "Đang gửi..." : isRequestResource ? "Lưu bản nháp" : "Lưu dữ liệu"}

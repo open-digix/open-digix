@@ -16,9 +16,11 @@
 
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import type {
   AppDraftFeature,
+  AppDraftPage,
+  AppDraftRole,
   CatalogFeature,
   FeatureId,
 } from "../../lib/app-config/types";
@@ -29,36 +31,93 @@ import {
   getFeatureLabel,
 } from "../../lib/app-config/feature-labels";
 import { getMissingDependencies } from "../../lib/app-config/dependencies";
+import { formatPermissionLabelVi } from "../../lib/app-config/issue-messages";
+import { getRoleLabel } from "../../lib/tenant/types";
+import ConfirmDialog from "../common/ConfirmDialog";
 
 export interface FeaturesTabProps {
   selectedFeatures: AppDraftFeature[];
   catalogFeatures: CatalogFeature[];
+  pages?: AppDraftPage[];
+  roles?: AppDraftRole[];
   canEdit: boolean;
   onChangeFeatures: (next: AppDraftFeature[]) => void;
+  onDisableFeatureWithCleanup?: (featureId: FeatureId, permissionsToRemove: string[]) => void;
   highlightedFeatureIndex?: number;
 }
 
 export default function FeaturesTab({
   selectedFeatures,
   catalogFeatures,
+  pages = [],
+  roles = [],
   canEdit,
   onChangeFeatures,
+  onDisableFeatureWithCleanup,
   highlightedFeatureIndex,
 }: FeaturesTabProps) {
+  const [pendingDisableFeature, setPendingDisableFeature] = useState<CatalogFeature | null>(null);
   const selectedIds = selectedFeatures.map((f) => f.id);
   const missingDeps = getMissingDependencies(selectedIds, catalogFeatures);
+
+  const getFeatureUsage = (feat: CatalogFeature) => {
+    const featPermSet = new Set(feat.actions.map((a) => a.permission));
+    const usedComponents: string[] = [];
+    pages.forEach((p) => {
+      p.components.forEach((c, cIdx) => {
+        if (c.featureId === feat.id) {
+          usedComponents.push(
+            `Trang "${p.label || p.path}" → ${c.label || `Thành phần #${cIdx + 1}`}`,
+          );
+        }
+      });
+    });
+
+    const usedRoles: Array<{ roleLabel: string; permLabels: string[] }> = [];
+    roles.forEach((r) => {
+      const matched = r.permissions.filter(
+        (p) => featPermSet.has(p) || p.startsWith(`${feat.id}.`),
+      );
+      if (matched.length > 0) {
+        usedRoles.push({
+          roleLabel: getRoleLabel(r.id),
+          permLabels: matched.map((p) => formatPermissionLabelVi(p, catalogFeatures)),
+        });
+      }
+    });
+
+    return { usedComponents, usedRoles, permissionsToRemove: Array.from(featPermSet) };
+  };
 
   const handleToggle = (feat: CatalogFeature) => {
     if (!canEdit) return;
     const exists = selectedIds.includes(feat.id);
     if (exists) {
+      const usage = getFeatureUsage(feat);
+      if (usage.usedComponents.length > 0 || usage.usedRoles.length > 0) {
+        setPendingDisableFeature(feat);
+        return;
+      }
       onChangeFeatures(selectedFeatures.filter((f) => f.id !== feat.id));
     } else {
       const next = [...selectedFeatures, { id: feat.id, version: feat.version }];
-      // Tự động gợi ý/thêm phụ thuộc nếu người dùng bật chức năng mới? Giữ để người dùng chủ động hoặc tự thêm phụ thuộc
       onChangeFeatures(next);
     }
   };
+
+  const handleConfirmDisable = () => {
+    if (!pendingDisableFeature) return;
+    const feat = pendingDisableFeature;
+    const perms = feat.actions.map((a) => a.permission);
+    if (onDisableFeatureWithCleanup) {
+      onDisableFeatureWithCleanup(feat.id, perms);
+    } else {
+      onChangeFeatures(selectedFeatures.filter((f) => f.id !== feat.id));
+    }
+    setPendingDisableFeature(null);
+  };
+
+  const pendingUsage = pendingDisableFeature ? getFeatureUsage(pendingDisableFeature) : null;
 
   const handleAddMissingDeps = () => {
     if (!canEdit || missingDeps.length === 0) return;
@@ -238,6 +297,60 @@ export default function FeaturesTab({
           ))}
         </div>
       </div>
+
+      {/* Hộp xác nhận khi tắt chức năng đang được thành phần hoặc vai trò sử dụng */}
+      <ConfirmDialog
+        isOpen={pendingDisableFeature !== null}
+        onClose={() => setPendingDisableFeature(null)}
+        title={`Tắt chức năng "${pendingDisableFeature ? getFeatureLabel(pendingDisableFeature.id) : ""}"?`}
+        description="Chức năng này đang được sử dụng trong bản nháp. Nếu tiếp tục, hệ thống sẽ tắt chức năng và tự động gỡ các quyền liên quan khỏi mọi vai trò; các thành phần sẽ được giữ lại (đánh dấu Chức năng chưa bật) để bạn tự đổi hoặc xóa."
+      >
+        <div
+          style={{ display: "flex", flexDirection: "column", gap: 10, fontSize: 13 }}
+          data-testid="confirm-disable-feature-body"
+        >
+          {pendingUsage && pendingUsage.usedComponents.length > 0 && (
+            <div>
+              <strong>Thành phần đang dùng ({pendingUsage.usedComponents.length}):</strong>
+              <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+                {pendingUsage.usedComponents.map((item, idx) => (
+                  <li key={idx}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {pendingUsage && pendingUsage.usedRoles.length > 0 && (
+            <div>
+              <strong>Quyền vai trò sẽ được tự gỡ ({pendingUsage.usedRoles.length} vai trò):</strong>
+              <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+                {pendingUsage.usedRoles.map((r, idx) => (
+                  <li key={idx}>
+                    <strong>{r.roleLabel}:</strong> {r.permLabels.join(", ")}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+        <div className="modal-actions" style={{ marginTop: 16 }}>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => setPendingDisableFeature(null)}
+          >
+            Hủy
+          </button>
+          <button
+            type="button"
+            className="button primary"
+            style={{ background: "var(--ws-danger)", borderColor: "var(--ws-danger)" }}
+            onClick={handleConfirmDisable}
+            data-testid="btn-confirm-disable-feature"
+          >
+            Tắt chức năng và gỡ quyền
+          </button>
+        </div>
+      </ConfirmDialog>
     </div>
   );
 }

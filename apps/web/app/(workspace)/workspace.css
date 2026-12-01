@@ -3796,9 +3796,10 @@
   box-sizing: border-box;
 }
 
-.ws-root .preview-readonly-body button,
-.ws-root .preview-readonly-body input[type="submit"],
-.ws-root .preview-readonly-body a.button {
+.ws-root .preview-readonly-body form button,
+.ws-root .preview-readonly-body form input[type="submit"],
+.ws-root .preview-readonly-body .action-content button,
+.ws-root .preview-readonly-body a {
   pointer-events: none;
   opacity: 0.65;
   cursor: not-allowed;

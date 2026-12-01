@@ -32,6 +32,7 @@ export interface TableComponentProps {
   onActionCompleted?: () => void;
   appId?: string;
   pageId?: string;
+  readOnlyPreview?: boolean;
   currentMembershipId?: string;
   userRoles?: string[];
 }
@@ -41,6 +42,7 @@ export default function TableComponent({
   dataSource,
   appId,
   pageId,
+  readOnlyPreview = false,
   currentMembershipId,
 }: TableComponentProps) {
   const { resource, featureId, label } = component;
@@ -389,6 +391,7 @@ export default function TableComponent({
   }, [rawKeys, isRequestResource, resource, isTaskResource, hasCodeOrSku, component.zone]);
 
   const getRecordDetailUrl = (row: Record<string, unknown>): string | null => {
+    if (readOnlyPreview) return null;
     if (!appId || !pageId) return null;
 
     if (isTaskResource) {
@@ -492,19 +495,28 @@ export default function TableComponent({
 
     const detailUrl = getRecordDetailUrl(row);
     if (
-      (col === "code" ||
-        col === "customer_code" ||
-        col === "customerCode" ||
-        col === "sku" ||
-        col === "businessRecordId" ||
-        col === "business_record_id" ||
-        col === "id") &&
-      detailUrl
+      col === "code" ||
+      col === "customer_code" ||
+      col === "customerCode" ||
+      col === "sku" ||
+      col === "businessRecordId" ||
+      col === "business_record_id" ||
+      col === "id"
     ) {
+      if (detailUrl) {
+        return (
+          <Link href={detailUrl} style={{ color: "var(--ws-accent)", fontWeight: 700, whiteSpace: "nowrap" }}>
+            {String(val)}
+          </Link>
+        );
+      }
       return (
-        <Link href={detailUrl} style={{ color: "var(--ws-accent)", fontWeight: 700, whiteSpace: "nowrap" }}>
+        <span
+          aria-disabled={readOnlyPreview ? "true" : undefined}
+          style={{ color: "var(--ws-accent)", fontWeight: 700, whiteSpace: "nowrap" }}
+        >
           {String(val)}
-        </Link>
+        </span>
       );
     }
 
@@ -545,7 +557,7 @@ export default function TableComponent({
     return String(val);
   };
 
-  const showActionColumn = Boolean(appId && pageId && component.zone !== "side");
+  const showActionColumn = Boolean(appId && pageId && component.zone !== "side" && !readOnlyPreview);
   const getColClassName = (col: string): string | undefined => {
     if (col === "sku") return "col-sku";
     if (col === "name") return "col-name";

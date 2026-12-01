@@ -30,6 +30,7 @@ export interface ComponentRendererProps {
   onActionCompleted?: () => void;
   appId?: string;
   pageId?: string;
+  readOnlyPreview?: boolean;
   currentMembershipId?: string;
   userRoles?: string[];
 }
@@ -108,6 +109,7 @@ export function RenderDynamicComponent({
   onActionCompleted,
   appId,
   pageId,
+  readOnlyPreview,
   currentMembershipId,
   userRoles,
 }: ComponentRendererProps) {
@@ -123,6 +125,7 @@ export function RenderDynamicComponent({
             onActionCompleted={onActionCompleted}
             appId={appId}
             pageId={pageId}
+            readOnlyPreview={readOnlyPreview}
             currentMembershipId={currentMembershipId}
             userRoles={userRoles}
           />
@@ -135,6 +138,7 @@ export function RenderDynamicComponent({
             onActionCompleted={onActionCompleted}
             appId={appId}
             pageId={pageId}
+            readOnlyPreview={readOnlyPreview}
             currentMembershipId={currentMembershipId}
             userRoles={userRoles}
           />
@@ -151,6 +155,7 @@ export function RenderDynamicComponent({
             onActionCompleted={onActionCompleted}
             appId={appId}
             pageId={pageId}
+            readOnlyPreview={readOnlyPreview}
             currentMembershipId={currentMembershipId}
             userRoles={userRoles}
           />

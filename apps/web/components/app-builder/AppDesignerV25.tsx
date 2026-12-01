@@ -32,8 +32,7 @@ import {
   validateDraftAction,
 } from "../../lib/app-config/actions";
 import {
-  formatIssueLocationVi,
-  formatIssueMessageVi,
+  groupIssuesForDisplay,
   parseIssuePath,
   type BuilderTabId,
   type ParsedIssueTarget,
@@ -121,6 +120,23 @@ export default function AppDesignerV25({
   const handleChangeFeatures = useCallback(
     (nextFeatures: AppDraftFeature[]) => {
       markDraftEdited((prev) => ({ ...prev, features: nextFeatures }));
+    },
+    [markDraftEdited],
+  );
+
+  const handleDisableFeatureWithCleanup = useCallback(
+    (featureId: string, permissionsToRemove: string[]) => {
+      const removeSet = new Set(permissionsToRemove);
+      markDraftEdited((prev) => ({
+        ...prev,
+        features: prev.features.filter((f) => f.id !== featureId),
+        roles: prev.roles.map((r) => ({
+          ...r,
+          permissions: r.permissions.filter(
+            (p) => !removeSet.has(p) && !p.startsWith(`${featureId}.`),
+          ),
+        })),
+      }));
     },
     [markDraftEdited],
   );
@@ -279,6 +295,11 @@ export default function AppDesignerV25({
     if (!confirmDiscard()) return;
     router.push("/builder");
   };
+
+  const groupedIssues = useMemo(
+    () => groupIssuesForDisplay(issues, draft, catalogFeatures),
+    [issues, draft, catalogFeatures],
+  );
 
   const startingPointLabel =
     draft.startingPoint === "erp"
@@ -449,8 +470,8 @@ export default function AppDesignerV25({
         </div>
       )}
 
-      {/* Bảng danh sách lỗi kiểm tra (422) – bấm nhảy đúng vị trí */}
-      {issues.length > 0 && (
+      {/* Bảng danh sách lỗi kiểm tra (422) – gom theo vai trò/mã lỗi, bấm nhảy đúng vị trí */}
+      {groupedIssues.length > 0 && (
         <div
           className="panel"
           style={{
@@ -471,7 +492,7 @@ export default function AppDesignerV25({
             }}
           >
             <strong style={{ color: "var(--ws-danger)", fontSize: 14 }}>
-              Phát hiện {issues.length} lỗi cần sửa trước khi lưu / xem trước
+              Phát hiện {groupedIssues.length} nhóm lỗi cần sửa trước khi lưu / xem trước
             </strong>
           </div>
           <ul
@@ -484,11 +505,11 @@ export default function AppDesignerV25({
               gap: 6,
             }}
           >
-            {issues.map((issue, idx) => (
-              <li key={`${issue.code}-${issue.path}-${idx}`}>
+            {groupedIssues.map((item, idx) => (
+              <li key={item.key}>
                 <button
                   type="button"
-                  onClick={() => handleJumpToIssue(issue)}
+                  onClick={() => handleJumpToIssue(item.firstIssue)}
                   className="designer-issue-item"
                   style={{
                     width: "100%",
@@ -504,9 +525,9 @@ export default function AppDesignerV25({
                   data-testid={`issue-item-${idx}`}
                 >
                   <div style={{ fontWeight: 700, color: "var(--ws-danger)" }}>
-                    {formatIssueLocationVi(issue.path, draft)}
+                    {item.location}
                   </div>
-                  <div style={{ marginTop: 2 }}>{formatIssueMessageVi(issue)}</div>
+                  <div style={{ marginTop: 2 }}>{item.message}</div>
                 </button>
               </li>
             ))}
@@ -552,8 +573,11 @@ export default function AppDesignerV25({
           <FeaturesTab
             selectedFeatures={draft.features}
             catalogFeatures={catalogFeatures}
+            pages={draft.pages}
+            roles={draft.roles}
             canEdit={canEdit}
             onChangeFeatures={handleChangeFeatures}
+            onDisableFeatureWithCleanup={handleDisableFeatureWithCleanup}
             highlightedFeatureIndex={
               highlightedTarget?.tab === "features"
                 ? highlightedTarget.featureIndex
@@ -599,6 +623,11 @@ export default function AppDesignerV25({
             highlightedRoleIndex={
               highlightedTarget?.tab === "roles"
                 ? highlightedTarget.roleIndex
+                : undefined
+            }
+            highlightedPermissionIndex={
+              highlightedTarget?.tab === "roles"
+                ? highlightedTarget.permissionIndex
                 : undefined
             }
             highlightedField={
