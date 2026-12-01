@@ -19,7 +19,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import AppSelect from "./AppSelect";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
-import { AppPageContent } from "../../app/(workspace)/app/[appId]/[[...page]]/page";
+import AppPageContent from "../../app/(workspace)/app/[appId]/[[...page]]/AppPageContent";
 import type { MeMembership, MeUser } from "../../lib/tenant/types";
 
 let currentMockPath = "/apps";

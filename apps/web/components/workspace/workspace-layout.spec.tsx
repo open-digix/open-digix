@@ -245,8 +245,8 @@ describe("Workspace Layout Components", () => {
     });
 
     it("WorkspaceLayout renders 401 error message when session expired", async () => {
-      const { WorkspaceLayoutContent } = await import(
-        "../../app/(workspace)/layout"
+      const { default: WorkspaceLayoutContent } = await import(
+        "../../app/(workspace)/WorkspaceLayoutContent"
       );
       globalThis.fetch = vi.fn().mockResolvedValue({
         status: 401,
@@ -266,8 +266,8 @@ describe("Workspace Layout Components", () => {
     });
 
     it("WorkspaceLayout renders 403 error message when forbidden", async () => {
-      const { WorkspaceLayoutContent } = await import(
-        "../../app/(workspace)/layout"
+      const { default: WorkspaceLayoutContent } = await import(
+        "../../app/(workspace)/WorkspaceLayoutContent"
       );
       globalThis.fetch = vi.fn().mockResolvedValue({
         status: 403,
@@ -286,8 +286,8 @@ describe("Workspace Layout Components", () => {
     });
 
     it("WorkspaceLayout renders 500/unavailable error message with retry", async () => {
-      const { WorkspaceLayoutContent } = await import(
-        "../../app/(workspace)/layout"
+      const { default: WorkspaceLayoutContent } = await import(
+        "../../app/(workspace)/WorkspaceLayoutContent"
       );
       globalThis.fetch = vi.fn().mockRejectedValue(new Error("Connection refused"));
 
