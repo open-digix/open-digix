@@ -379,6 +379,24 @@ export class BuilderDraftService {
     const draft = await this.getDraft(tenantId, applicationId, version);
     const snapshotChecksum = draft.snapshotChecksum;
 
+    if (draft.schemaVersion === '2.5') {
+      const result = this.appV2Validator.validate(draft.definition, {
+        target: 'draft',
+        catalog: this.catalog.getFeatures(),
+        ...this.publishContext.getContext(),
+      });
+      return {
+        valid: result.valid,
+        snapshotChecksum,
+        issues: result.issues.map((issue) => ({
+          severity: 'error' as const,
+          code: issue.code,
+          path: issue.path,
+          message: issue.message,
+        })),
+      };
+    }
+
     const schemaResult = this.schemaValidator.validate(draft.definition);
     if (!schemaResult.valid) {
       return {

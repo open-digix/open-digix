@@ -1,8 +1,15 @@
-import { Injectable } from '@nestjs/common';
 import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  BuilderBaseVersionNotPublishedError,
+  BuilderDraftVersionExistsError,
   BuilderApplicationRepository,
   type AccessibleBuilderApplication,
   type CreatedBuilderApplication,
+  type CreatedBuilderDraftVersion,
 } from './builder-application.repository';
 import { builderJsonChecksum } from './builder-checksum';
 import { BUILDER_SCHEMA_VERSION } from './builder.types';
@@ -18,6 +25,13 @@ export interface CreateBlankBuilderApplicationCommand {
   readonly schemaVersion?: '2.5';
   readonly startingPoint?: 'erp' | 'crm' | 'blank';
   readonly presetVersion?: number;
+}
+
+export interface CreateBuilderDraftVersionCommand {
+  readonly tenantId: string;
+  readonly applicationId: string;
+  readonly baseVersion: number;
+  readonly createdByMembershipId: string;
 }
 
 @Injectable()
@@ -85,5 +99,44 @@ export class BuilderApplicationService {
     membershipId: string,
   ): Promise<readonly AccessibleBuilderApplication[]> {
     return this.repository.listAccessibleApplications(tenantId, membershipId);
+  }
+
+  async createDraftVersion(
+    command: CreateBuilderDraftVersionCommand,
+  ): Promise<CreatedBuilderDraftVersion> {
+    try {
+      const created = await this.repository.createDraftVersion(command);
+      if (!created) {
+        throw new NotFoundException({
+          error: {
+            code: 'APP_NOT_FOUND',
+            message:
+              'The base application version was not found in the active tenant.',
+          },
+        });
+      }
+      return created;
+    } catch (error) {
+      if (error instanceof NotFoundException) throw error;
+      if (error instanceof BuilderBaseVersionNotPublishedError) {
+        throw new ConflictException({
+          error: {
+            code: 'BASE_VERSION_NOT_PUBLISHED',
+            message:
+              'A new draft can only be created from a published version.',
+          },
+        });
+      }
+      if (error instanceof BuilderDraftVersionExistsError) {
+        throw new ConflictException({
+          error: {
+            code: 'DRAFT_VERSION_EXISTS',
+            message:
+              'The next draft version already exists for this application.',
+          },
+        });
+      }
+      throw error;
+    }
   }
 }
