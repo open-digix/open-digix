@@ -144,7 +144,14 @@ export default function DashboardOverview({
       <div className="section-title">
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <h2>Chỉ số hoạt động</h2>
-          <span className="demo-pill" style={{ display: "inline-flex" }}>
+          <span
+            className="demo-pill"
+            tabIndex={0}
+            role="status"
+            data-tooltip="Đang dùng dữ liệu mẫu, chưa nối dữ liệu thật"
+            aria-label="Đang dùng dữ liệu mẫu, chưa nối dữ liệu thật"
+            style={{ display: "inline-flex" }}
+          >
             <span /> DỮ LIỆU MẪU
           </span>
         </div>

@@ -19,7 +19,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import AppSelect from "./AppSelect";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
-import AppPage from "../../app/(workspace)/app/[appId]/[[...page]]/page";
+import AppPageContent from "../../app/(workspace)/app/[appId]/[[...page]]/AppPageContent";
 import type { MeMembership, MeUser } from "../../lib/tenant/types";
 
 let currentMockPath = "/apps";
@@ -195,7 +195,7 @@ describe("WEB-F07 App Framework & Navigation", () => {
 
   describe("Route /app/[appId] Deep Link & Permission Protection", () => {
     it("renders safe state when app does not exist", async () => {
-      const pageResult = await AppPage({
+      const pageResult = await AppPageContent({
         params: Promise.resolve({ appId: "non-existent-app-id" }),
       });
 
@@ -219,7 +219,7 @@ describe("WEB-F07 App Framework & Navigation", () => {
 
     it("renders safe state when user does not have permission", async () => {
       // Role "guest" has no access to CRM A (requires sales, admin, owner, tenant_admin)
-      const pageResult = await AppPage({
+      const pageResult = await AppPageContent({
         params: Promise.resolve({
           appId: "22222222-2222-4222-8222-222222222222",
         }),

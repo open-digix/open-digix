@@ -186,9 +186,8 @@ describe("Builder Step 03 & 04 Components", () => {
   });
 
   it("Point 3: blocks edit and validate step when draft is unnormalized, showing clear notice", async () => {
-    const BuilderAppPage = (
-      await import("../../app/(workspace)/builder/[appId]/page")
-    ).default;
+    const builderModule = await import("../../app/(workspace)/builder/[appId]/BuilderAppPageContent");
+    const BuilderAppPage = builderModule.default;
 
     globalThis.fetch = vi.fn().mockImplementation((url: string) => {
       if (url.includes("/v1/me")) {

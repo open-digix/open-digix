@@ -16,7 +16,7 @@
 
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import type {
   PublishedAppV25,
@@ -75,6 +75,13 @@ export default function AppRenderer({
 
   // Trang đang được chọn (internal state)
   const [internalPageId, setInternalPageId] = useState<string>("");
+  const [actionCompletedVersion, setActionCompletedVersion] = useState(0);
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const handleActionCompleted = () => setActionCompletedVersion((v) => v + 1);
+
+  const tabsNavRef = React.useRef<HTMLDivElement | null>(null);
+  const [indicatorStyle, setIndicatorStyle] = useState({ left: 0, width: 0 });
 
   const activePage = useMemo(() => {
     if (internalPageId) {
@@ -104,6 +111,30 @@ export default function AppRenderer({
     router.push(`/app/${normalizedApp.appId}/${pageId}`);
   };
 
+  const handleConfirmResetMock = () => {
+    if (typeof dataSource.resetData === "function") {
+      dataSource.resetData();
+    }
+    setShowResetModal(false);
+    setResetNotice("Đã đặt lại dữ liệu mẫu về trạng thái ban đầu.");
+    setActionCompletedVersion((v) => v + 1);
+    if (recordId && activePage) {
+      router.push(`/app/${normalizedApp.appId}/${activePage.id}`);
+    }
+  };
+
+  useEffect(() => {
+    const el = tabsNavRef.current;
+    if (!el) return;
+    const activeTab = el.querySelector(".tab.active") as HTMLElement | null;
+    if (activeTab) {
+      setIndicatorStyle({
+        left: activeTab.offsetLeft,
+        width: activeTab.offsetWidth,
+      });
+    }
+  }, [activePage?.id, visiblePages]);
+
   const isMock = showMockBanner !== undefined ? showMockBanner : dataSource.isMock;
 
   return (
@@ -125,17 +156,90 @@ export default function AppRenderer({
           role="status"
           aria-label="Thông báo chế độ mẫu thử"
           className="info-banner"
-          style={{ marginBottom: 16, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}
+          style={{ marginBottom: 16, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}
           data-testid="mock-preview-banner"
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
               <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
               <line x1="12" y1="9" x2="12" y2="13" />
               <line x1="12" y1="17" x2="12.01" y2="17" />
             </svg>
             <strong style={{ whiteSpace: "nowrap", flexShrink: 0 }}>MẪU THỬ</strong>
-            <span>– Dữ liệu mô phỏng, thao tác không ghi vào cơ sở dữ liệu thật.</span>
+            <span>– Dữ liệu mẫu chỉ giữ trong phiên này, thao tác không ghi vào cơ sở dữ liệu thật.</span>
+          </div>
+          {typeof dataSource.resetData === "function" && (
+            <button
+              type="button"
+              onClick={() => {
+                setResetNotice(null);
+                setShowResetModal(true);
+              }}
+              className="button secondary"
+              style={{ padding: "5px 12px", fontSize: 12, height: "auto", whiteSpace: "nowrap" }}
+              data-testid="btn-reset-mock-data"
+            >
+              Đặt lại dữ liệu mẫu
+            </button>
+          )}
+        </div>
+      )}
+
+      {resetNotice && (
+        <div role="status" className="info-banner" style={{ marginBottom: 16 }} data-testid="mock-reset-notice">
+          {resetNotice}
+        </div>
+      )}
+
+      {/* Modal xác nhận đặt lại dữ liệu mẫu */}
+      {showResetModal && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-mock-modal-title"
+          data-testid="reset-mock-modal"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowResetModal(false);
+          }}
+        >
+          <div className="modal">
+            <div className="modal-head">
+              <div>
+                <h2 id="reset-mock-modal-title">Đặt lại dữ liệu mẫu</h2>
+                <p>Khôi phục toàn bộ dữ liệu mô phỏng của ứng dụng này</p>
+              </div>
+              <button
+                type="button"
+                className="modal-close"
+                aria-label="Đóng hộp thoại"
+                onClick={() => setShowResetModal(false)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="modal-body">
+              <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: "var(--ws-text)" }}>
+                Thao tác này sẽ xóa toàn bộ thay đổi bạn đã thực hiện trong phiên này và đưa dữ liệu mẫu về trạng thái ban đầu. Bạn có chắc chắn muốn tiếp tục?
+              </p>
+            </div>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setShowResetModal(false)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="button primary"
+                onClick={handleConfirmResetMock}
+                data-testid="btn-confirm-reset-mock"
+              >
+                Xác nhận đặt lại
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -163,10 +267,11 @@ export default function AppRenderer({
         {/* Thanh tab trang của hệ thống */}
         {visiblePages.length > 0 && (
           <div
+            ref={tabsNavRef}
             role="tablist"
             aria-label="Menu các trang trong ứng dụng"
             className="tabs"
-            style={{ borderBottom: "none", margin: 0 }}
+            style={{ borderBottom: "none", margin: 0, position: "relative" }}
           >
             {visiblePages.map((page) => {
               const isActive = activePage?.id === page.id;
@@ -187,16 +292,26 @@ export default function AppRenderer({
                 </button>
               );
             })}
+            <span
+              className="tab-sliding-indicator"
+              style={{
+                left: indicatorStyle.left,
+                width: indicatorStyle.width,
+                opacity: indicatorStyle.width > 0 ? 1 : 0,
+              }}
+              aria-hidden="true"
+            />
           </div>
         )}
       </div>
 
       {/* Vùng nội dung trang */}
       <main
+        key={recordId ? `detail-${recordId}` : activePage ? `page-${activePage.id}` : "empty"}
         id={activePage ? `panel-${activePage.id}` : undefined}
         role="tabpanel"
         aria-labelledby={activePage ? `tab-${activePage.id}` : undefined}
-        className="app-runtime-main"
+        className="app-runtime-main ws-app-page-transition"
         style={{ flex: 1, width: "100%" }}
       >
         {!activePage ? (
@@ -207,6 +322,7 @@ export default function AppRenderer({
           </div>
         ) : recordId ? (
           <RecordDetailView
+            key={`${recordId}-${actionCompletedVersion}`}
             appId={normalizedApp.appId}
             pageId={activePage.id}
             recordId={recordId}
@@ -216,14 +332,17 @@ export default function AppRenderer({
             }
             featureId={activePage.components.find((c) => c.featureId)?.featureId}
             dataSource={dataSource}
+            currentRole={currentRole}
             currentMembershipId={currentMembershipId}
             userRoles={userRoles}
             onBack={() => router.push(`/app/${normalizedApp.appId}/${activePage.id}`)}
           />
         ) : activePage.layout === "two_columns" ? (
           <TwoColumnsLayout
+            key={actionCompletedVersion}
             components={visibleComponents}
             dataSource={dataSource}
+            onActionCompleted={handleActionCompleted}
             appId={normalizedApp.appId}
             pageId={activePage.id}
             currentMembershipId={currentMembershipId}
@@ -231,8 +350,10 @@ export default function AppRenderer({
           />
         ) : (
           <SingleLayout
+            key={actionCompletedVersion}
             components={visibleComponents}
             dataSource={dataSource}
+            onActionCompleted={handleActionCompleted}
             appId={normalizedApp.appId}
             pageId={activePage.id}
             currentMembershipId={currentMembershipId}

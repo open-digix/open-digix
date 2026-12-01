@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
@@ -30,7 +31,7 @@ export const metadata: Metadata = {
   title: "Tạo ứng dụng · DigiX",
 };
 
-export default async function NewAppPage() {
+async function NewAppPageContent() {
   await connection();
   const context = await getTenantContext();
 
@@ -79,5 +80,21 @@ export default async function NewAppPage() {
         isMockMode={isMockMode}
       />
     </div>
+  );
+}
+
+export default function NewAppPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="page new-app-page">
+          <div className="panel" style={{ padding: 48, textAlign: "center" }}>
+            <p style={{ color: "var(--ws-muted)" }}>Đang chuẩn bị trình tạo ứng dụng...</p>
+          </div>
+        </div>
+      }
+    >
+      <NewAppPageContent />
+    </Suspense>
   );
 }

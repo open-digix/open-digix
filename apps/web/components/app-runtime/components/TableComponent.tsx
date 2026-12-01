@@ -19,6 +19,12 @@
 import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import type { NormalizedComponent, DataSource } from "@/lib/app-runtime/types";
+import {
+  COLUMN_LABELS,
+  formatDateVi,
+  renderMembershipText,
+  getMaterialsSummary,
+} from "@/lib/app-runtime/display";
 
 export interface TableComponentProps {
   component: NormalizedComponent;
@@ -45,6 +51,7 @@ export default function TableComponent({
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [now] = useState(() => Date.now());
+  const [materialsMap, setMaterialsMap] = useState<Record<string, string>>({});
 
   const isRequestResource =
     resource === "requests" ||
@@ -55,6 +62,28 @@ export default function TableComponent({
     resource === "workflow_tasks" ||
     resource === "workflow-tasks" ||
     resource === "tasks";
+
+  useEffect(() => {
+    let isMounted = true;
+    if (isRequestResource) {
+      dataSource
+        .list("materials", { limit: 100 })
+        .then((res) => {
+          if (!isMounted) return;
+          const map: Record<string, string> = {};
+          for (const item of res.items || []) {
+            if (item.id) {
+              map[String(item.id)] = String(item.name || item.sku || "");
+            }
+          }
+          setMaterialsMap(map);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [dataSource, isRequestResource]);
 
   const RESOURCE_TITLES: Record<string, string> = {
     materials: "Danh sách vật tư",
@@ -70,64 +99,6 @@ export default function TableComponent({
     tasks: "Nhiệm vụ công việc cần xử lý",
   };
   const displayTitle = label || RESOURCE_TITLES[resource] || `Danh sách ${resource}`;
-
-  const COLUMN_LABELS: Record<string, string> = {
-    id: "Mã",
-    code: "Mã",
-    customer_code: "Mã KH",
-    customerCode: "Mã KH",
-    customer_id: "Mã KH",
-    customerId: "Mã KH",
-    sku: "Mã SKU",
-    businessRecordId: "Mã chứng từ",
-    business_record_id: "Mã chứng từ",
-    purchaseRequestId: "Mã yêu cầu",
-    purchase_request_id: "Mã yêu cầu",
-    requesterMembershipId: "Người yêu cầu",
-    requester_membership_id: "Người yêu cầu",
-    approverMembershipId: "Người duyệt",
-    approver_membership_id: "Người duyệt",
-    receivedByMembershipId: "Người nhận",
-    received_by_membership_id: "Người nhận",
-    createdByMembershipId: "Người tạo",
-    created_by_membership_id: "Người tạo",
-    assigneeMembershipId: "Người xử lý",
-    assignee_membership_id: "Người xử lý",
-    dueAt: "Hạn xử lý",
-    due_at: "Hạn xử lý",
-    rejectionReason: "Lý do từ chối",
-    rejection_reason: "Lý do từ chối",
-    title: "Tiêu đề",
-    requester: "Người đề xuất",
-    date: "Ngày",
-    totalEstimated: "Dự toán (VNĐ)",
-    name: "Tên",
-    unit: "Đơn vị",
-    stock: "Tồn kho",
-    unitPrice: "Đơn giá (VNĐ)",
-    category: "Phân loại",
-    industry: "Ngành nghề",
-    contactPerson: "Người liên hệ",
-    phone: "Số điện thoại",
-    email: "Email",
-    customerName: "Khách hàng",
-    value: "Giá trị (VNĐ)",
-    status: "Trạng thái",
-    stage: "Giai đoạn",
-    lockVersion: "Phiên bản",
-    lock_version: "Phiên bản",
-    probability: "Xác suất (%)",
-    description: "Mô tả",
-    warehouse: "Kho",
-    quantity: "Số lượng",
-    reserved: "Đã giữ chỗ",
-    createdAt: "Ngày tạo",
-    created_at: "Ngày tạo",
-    updatedAt: "Ngày cập nhật",
-    updated_at: "Ngày cập nhật",
-    submittedAt: "Ngày gửi duyệt",
-    decidedAt: "Ngày duyệt",
-  };
 
   const renderStatusPill = (val: unknown) => {
     const s = String(val).toLowerCase();
@@ -197,8 +168,8 @@ export default function TableComponent({
 
   const renderMembershipCell = (val: unknown) => {
     if (!val) return "—";
-    const str = String(val);
-    if (currentMembershipId && str === currentMembershipId) {
+    const text = renderMembershipText(val, currentMembershipId);
+    if (text === "Bạn") {
       return (
         <span
           className="badge"
@@ -215,10 +186,10 @@ export default function TableComponent({
     }
     return (
       <span
-        title={str}
-        style={{ fontFamily: "monospace", fontSize: 12, color: "var(--ws-text-muted)" }}
+        title={String(val)}
+        style={{ fontSize: 13, color: "var(--ws-text)" }}
       >
-        {str.length > 8 ? `${str.slice(0, 8)}...` : str}
+        {text}
       </span>
     );
   };
@@ -354,18 +325,22 @@ export default function TableComponent({
 
   const columns = useMemo(() => {
     if (isRequestResource) {
-      // Prioritize request fields
-      const reqCols = [
+      return [
         "businessRecordId",
-        "status",
+        "materialsSummary",
         "requesterMembershipId",
-        "lockVersion",
+        "status",
         "createdAt",
       ];
-      const available = reqCols.filter((c) => rawKeys.includes(c));
-      if (available.length > 0) return available;
     }
     if (resource === "materials") {
+      if (component.zone === "side") {
+        const sideCols = ["sku", "name", "unit"];
+        if (rawKeys.includes("stock")) {
+          sideCols.push("stock");
+        }
+        return sideCols.filter((c) => rawKeys.includes(c));
+      }
       const matCols = ["sku", "name", "unit", "createdByMembershipId", "lockVersion"];
       const available = matCols.filter((c) => rawKeys.includes(c));
       if (available.length > 0) return available;
@@ -411,7 +386,7 @@ export default function TableComponent({
         return true;
       })
       .slice(0, 5);
-  }, [rawKeys, isRequestResource, resource, isTaskResource, hasCodeOrSku]);
+  }, [rawKeys, isRequestResource, resource, isTaskResource, hasCodeOrSku, component.zone]);
 
   const getRecordDetailUrl = (row: Record<string, unknown>): string | null => {
     if (!appId || !pageId) return null;
@@ -419,17 +394,41 @@ export default function TableComponent({
     if (isTaskResource) {
       const targetReqId = String(row.purchaseRequestId || row.purchase_request_id || row.id || "");
       if (targetReqId) {
-        return `/app/${appId}/purchase/${targetReqId}?resource=requests`;
+        return `/app/${appId}/purchase/${targetReqId}`;
       }
     }
 
-    const recId = String(row.id || row.purchaseRequestId || "");
+    const recId = String(row.id || row.purchaseRequestId || row.businessRecordId || "");
     if (!recId) return null;
-    return `/app/${appId}/${pageId}/${recId}?resource=${resource}`;
+    return `/app/${appId}/${pageId}/${recId}`;
   };
 
   const renderCellContent = (col: string, val: unknown, row: Record<string, unknown>) => {
-    if (val === null || val === undefined) return "—";
+    if (col === "materialsSummary" || col === "materials" || col === "lines") {
+      return getMaterialsSummary(row, materialsMap);
+    }
+
+    if (val === null || val === undefined) {
+      if (col === "businessRecordId") {
+        const fallbackId = String(row.businessRecordId || row.id || "—");
+        const detailUrl = getRecordDetailUrl(row);
+        if (detailUrl && fallbackId !== "—") {
+          return (
+            <Link href={detailUrl} style={{ color: "var(--ws-accent)", fontWeight: 700, whiteSpace: "nowrap" }}>
+              {fallbackId}
+            </Link>
+          );
+        }
+        return <span style={{ whiteSpace: "nowrap" }}>{fallbackId}</span>;
+      }
+      if (col === "requesterMembershipId") {
+        return renderMembershipCell(row.requesterMembershipId || row.requester || row.createdByMembershipId);
+      }
+      if (col === "createdAt" || col === "created_at" || col === "date") {
+        return formatDate(row.createdAt || row.created_at || row.date);
+      }
+      return "—";
+    }
 
     // Overdue check for tasks
     if (isTaskResource && (col === "dueAt" || col === "due_at")) {
@@ -509,11 +508,30 @@ export default function TableComponent({
       );
     }
 
-    if ((col === "name" || col === "title") && detailUrl) {
+    if (col === "name" || col === "title") {
+      const isSideZone = component.zone === "side";
       return (
-        <Link href={detailUrl} style={{ color: "var(--ws-text)", fontWeight: 600, textDecoration: "none" }}>
-          {String(val)}
-        </Link>
+        <span
+          title={String(val)}
+          style={{
+            display: "-webkit-box",
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: "vertical",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            wordBreak: "break-word",
+            lineHeight: 1.35,
+            minWidth: isSideZone ? 110 : undefined,
+          }}
+        >
+          {detailUrl ? (
+            <Link href={detailUrl} style={{ color: "var(--ws-text)", fontWeight: 600, textDecoration: "none" }}>
+              {String(val)}
+            </Link>
+          ) : (
+            String(val)
+          )}
+        </span>
       );
     }
 
@@ -527,36 +545,43 @@ export default function TableComponent({
     return String(val);
   };
 
+  const showActionColumn = Boolean(appId && pageId && component.zone !== "side");
+  const getColClassName = (col: string): string | undefined => {
+    if (col === "sku") return "col-sku";
+    if (col === "name") return "col-name";
+    if (col === "unit") return "col-unit";
+    if (col === "stock") return "col-stock";
+    return undefined;
+  };
+
   return (
     <div
-      className="panel"
+      className={`panel${component.zone === "side" ? " side-zone-table" : ""}`}
       style={{ padding: 20 }}
       data-testid={`table-${component.id}`}
     >
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 16 }}>
+      <div className="table-header-toolbar">
         <div>
           <h4 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
             {displayTitle}
           </h4>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <div className="table-search-cluster">
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Tìm kiếm..."
             className="input"
-            style={{ padding: "6px 12px", height: "auto", fontSize: 13 }}
           />
           <button
             type="button"
             onClick={handleReload}
             title="Tải lại dữ liệu"
-            className="button secondary"
-            style={{ padding: "6px 10px", height: "auto" }}
+            className="button secondary reload-btn"
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.3" />
             </svg>
           </button>
@@ -624,24 +649,24 @@ export default function TableComponent({
           <thead>
             <tr>
               {columns.map((col) => (
-                <th key={col}>
+                <th key={col} className={getColClassName(col)}>
                   {COLUMN_LABELS[col] || col}
                 </th>
               ))}
-              {appId && pageId && <th>Thao tác</th>}
+              {showActionColumn && <th>Thao tác</th>}
             </tr>
           </thead>
-          <tbody>
+          <tbody key={statusFilter} className={loading && items.length === 0 ? "table-loading" : "table-body-fade-in"}>
             {loading && items.length === 0 ? (
               // Skeleton Rows
               [1, 2, 3].map((n) => (
                 <tr key={n}>
                   {columns.map((col) => (
-                    <td key={col}>
+                    <td key={col} className={getColClassName(col)}>
                       <div className="skeleton" style={{ height: 16, width: "80%", borderRadius: 4 }} />
                     </td>
                   ))}
-                  {appId && pageId && (
+                  {showActionColumn && (
                     <td>
                       <div className="skeleton" style={{ height: 16, width: 60, borderRadius: 4 }} />
                     </td>
@@ -651,7 +676,7 @@ export default function TableComponent({
             ) : processedItems.length === 0 ? (
               <tr>
                 <td
-                  colSpan={columns.length + (appId && pageId ? 1 : 0)}
+                  colSpan={columns.length + (showActionColumn ? 1 : 0)}
                   style={{ textAlign: "center", padding: "32px 16px", color: "var(--ws-muted)" }}
                 >
                   {loadError
@@ -665,11 +690,11 @@ export default function TableComponent({
                 return (
                   <tr key={String(row.id || row.taskId || idx)}>
                     {columns.map((col) => (
-                      <td key={col}>
+                      <td key={col} className={getColClassName(col)}>
                         {renderCellContent(col, row[col], row)}
                       </td>
                     ))}
-                    {appId && pageId && (
+                    {showActionColumn && (
                       <td>
                         {detailUrl ? (
                           <Link
@@ -693,7 +718,7 @@ export default function TableComponent({
       </div>
 
       {/* Mobile Card List (< 640px) */}
-      <div className="table-mobile-cards">
+      <div key={statusFilter} className={`table-mobile-cards ${loading && items.length === 0 ? "table-loading" : "table-body-fade-in"}`}>
         {loading && items.length === 0 ? (
           [1, 2, 3].map((n) => (
             <div key={n} className="mobile-card-item">
@@ -709,26 +734,57 @@ export default function TableComponent({
           processedItems.map((row, idx) => {
             const detailUrl = getRecordDetailUrl(row);
             const code = String(
+              row.businessRecordId ||
               row.customer_code ||
               row.customerCode ||
               row.sku ||
-              row.businessRecordId ||
               row.code ||
               row.id ||
               `Mã #${idx + 1}`
             );
-            const title = String(row.name || row.title || row.customerName || "Bản ghi");
+            const title = isRequestResource
+              ? getMaterialsSummary(row, materialsMap)
+              : String(row.name || row.title || row.customerName || "Bản ghi");
             const statusVal = row.status || row.stage || row.requestStatus;
+            const creator = isRequestResource
+              ? renderMembershipText(
+                  row.requesterMembershipId || row.requester || row.createdByMembershipId,
+                  currentMembershipId
+                )
+              : null;
+            const dateStr = isRequestResource
+              ? formatDateVi(row.createdAt || row.created_at || row.date)
+              : null;
 
             return (
               <div key={String(row.id || row.taskId || idx)} className="mobile-card-item">
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                  <span className="mobile-card-code">{code}</span>
+                  <span
+                    className="mobile-card-code"
+                    style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "60%" }}
+                  >
+                    {code}
+                  </span>
                   {statusVal ? renderStatusPill(statusVal) : null}
                 </div>
-                <div style={{ fontSize: 14, fontWeight: 600, color: "var(--ws-text)" }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: "var(--ws-text)", marginTop: 4 }}>
                   {title}
                 </div>
+                {isRequestResource && (
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      fontSize: 12,
+                      color: "var(--ws-muted)",
+                      marginTop: 4,
+                    }}
+                  >
+                    <span>{creator}</span>
+                    <span>{dateStr}</span>
+                  </div>
+                )}
                 {detailUrl && (
                   <div style={{ marginTop: 6, display: "flex", justifyContent: "flex-end" }}>
                     <Link

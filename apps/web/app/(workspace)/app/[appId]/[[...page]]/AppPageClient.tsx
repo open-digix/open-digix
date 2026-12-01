@@ -16,9 +16,9 @@
 
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useEffect } from "react";
 import type { PublishedAppV25 } from "@/lib/app-runtime/types";
-import { MockDataSource } from "@/lib/app-runtime/data-source";
+import { getSessionMockDataSource } from "@/lib/app-runtime/data-source";
 import { ApiDataSource } from "@/lib/app-runtime/api-data-source";
 import AppRenderer from "@/components/app-runtime/AppRenderer";
 
@@ -43,12 +43,26 @@ export default function AppPageClient({
   roleId,
   isApiMode,
 }: AppPageClientProps) {
+  useEffect(() => {
+    if (app?.name) {
+      document.title = `${app.name} · DigiX`;
+    }
+  }, [app?.name]);
+
+  const currentRole = useMemo(() => {
+    if (!roleId) return undefined;
+    return (app.roles || []).find((r) => r.id === roleId);
+  }, [app.roles, roleId]);
+
   const dataSource = useMemo(() => {
     if (isApiMode) {
       return new ApiDataSource(targetAppId || app.appId);
     }
-    return new MockDataSource();
-  }, [isApiMode, targetAppId, app.appId]);
+    return getSessionMockDataSource(app.tenantId, targetAppId || app.appId, {
+      currentRole,
+      currentMembershipId,
+    });
+  }, [isApiMode, targetAppId, app.appId, app.tenantId, currentRole, currentMembershipId]);
 
   return (
     <div className="app-runtime-container" data-testid="app-runtime-container">
