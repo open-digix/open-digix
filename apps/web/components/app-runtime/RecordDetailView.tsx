@@ -18,13 +18,16 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import type { DataSource } from "@/lib/app-runtime/types";
+import type { AppRole, DataSource } from "@/lib/app-runtime/types";
+import { hasPermission } from "@/lib/app-runtime/permissions";
 import {
   STAGE_LABELS,
   REQUEST_STATUS_CONFIG,
   formatDateVi,
   renderMembershipText,
   getNextStage,
+  formatHistoryResultVi,
+  formatHistoryActionVi,
 } from "@/lib/app-runtime/display";
 
 export interface RecordDetailViewProps {
@@ -35,6 +38,7 @@ export interface RecordDetailViewProps {
   featureId?: string;
   dataSource: DataSource;
   onBack?: () => void;
+  currentRole?: AppRole;
   currentMembershipId?: string;
   userRoles?: string[];
 }
@@ -47,6 +51,7 @@ export default function RecordDetailView({
   featureId,
   dataSource,
   onBack,
+  currentRole,
   currentMembershipId,
 }: RecordDetailViewProps) {
   const [record, setRecord] = useState<Record<string, unknown> | null>(null);
@@ -90,6 +95,7 @@ export default function RecordDetailView({
 
   // ERP: Request action states (submit, approve, reject, receive)
   const [isProcessingAction, setIsProcessingAction] = useState(false);
+  const [showApproveModal, setShowApproveModal] = useState(false);
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [rejectError, setRejectError] = useState<string | null>(null);
@@ -448,12 +454,14 @@ export default function RecordDetailView({
             reject: "Đã từ chối yêu cầu mua.",
           };
           setActionSuccess(actionLabels[actionType] || "Đã cập nhật trạng thái yêu cầu.");
+          setShowApproveModal(false);
           setShowRejectForm(false);
           setRejectReason("");
           setRejectError(null);
           await fetchRecord();
           await fetchHistory();
         } else {
+          setShowApproveModal(false);
           if (res.status === 409 || res.code === "VERSION_CONFLICT") {
             setAdvanceConflict(
               res.message ||
@@ -613,7 +621,35 @@ export default function RecordDetailView({
     ""
   );
   const approverId = String(record.approverMembershipId || record.approver_membership_id || "");
-  const isRequesterUser = Boolean(currentMembershipId && requesterId && requesterId === currentMembershipId);
+  const isRequesterUser = Boolean(
+    requesterId === "Bạn" ||
+      (currentMembershipId &&
+        requesterId &&
+        requesterId.toLowerCase() === currentMembershipId.toLowerCase()) ||
+      (dataSource.isMock && requesterId === "membership-dung")
+  );
+
+  // Role permissions from app config (applies to both mock and API modes)
+  const hasSubmitPerm = hasPermission(currentRole, {
+    featureId: "erp.purchase_requests",
+    resource: "requests",
+    action: "submit",
+  });
+  const hasApprovePerm = hasPermission(currentRole, {
+    featureId: "erp.purchase_requests",
+    resource: "requests",
+    action: "approve",
+  });
+  const hasRejectPerm = hasPermission(currentRole, {
+    featureId: "erp.purchase_requests",
+    resource: "requests",
+    action: "reject",
+  });
+  const hasReceivePerm = hasPermission(currentRole, {
+    featureId: "erp.inventory",
+    resource: "receipts",
+    action: "receive",
+  });
 
   // CRM Next stage calculation
   const isWon = currentStage === "won";
@@ -685,7 +721,7 @@ export default function RecordDetailView({
           {/* Action Buttons: Workflow for Purchase Requests */}
           {isRequestResource && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              {requestStatus === "draft" && (
+              {requestStatus === "draft" && hasSubmitPerm && isRequesterUser && (
                 <button
                   type="button"
                   disabled={isProcessingAction}
@@ -715,43 +751,50 @@ export default function RecordDetailView({
                     </div>
                   ) : (
                     <>
-                      <button
-                        type="button"
-                        disabled={isProcessingAction}
-                        onClick={() => handleRequestAction("approve")}
-                        className="button primary"
-                        style={{ height: 38 }}
-                      >
-                        {isProcessingAction ? "Đang duyệt..." : "Phê duyệt"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isProcessingAction}
-                        onClick={() => {
-                          setShowRejectForm(!showRejectForm);
-                          setRejectError(null);
-                        }}
-                        className="button secondary"
-                        style={{
-                          height: 38,
-                          color: "var(--ws-danger)",
-                          borderColor: "var(--ws-border-danger-soft, var(--ws-border))",
-                        }}
-                      >
-                        {showRejectForm ? "Đóng form từ chối" : "Từ chối"}
-                      </button>
+                      {hasApprovePerm && (
+                        <button
+                          type="button"
+                          disabled={isProcessingAction}
+                          onClick={() => setShowApproveModal(true)}
+                          className="button primary"
+                          style={{ height: 38 }}
+                          data-testid="btn-approve-request"
+                        >
+                          {isProcessingAction ? "Đang duyệt..." : "Phê duyệt"}
+                        </button>
+                      )}
+                      {hasRejectPerm && (
+                        <button
+                          type="button"
+                          disabled={isProcessingAction}
+                          onClick={() => {
+                            setShowRejectForm(true);
+                            setRejectError(null);
+                          }}
+                          className="button secondary"
+                          style={{
+                            height: 38,
+                            color: "var(--ws-danger)",
+                            borderColor: "var(--ws-border-danger-soft, var(--ws-border))",
+                          }}
+                          data-testid="btn-reject-request"
+                        >
+                          Từ chối
+                        </button>
+                      )}
                     </>
                   )}
                 </>
               )}
 
-              {requestStatus === "approved" && (
+              {requestStatus === "approved" && hasReceivePerm && (
                 <button
                   type="button"
                   disabled={isProcessingAction}
                   onClick={() => handleRequestAction("receive")}
                   className="button primary"
                   style={{ height: 38 }}
+                  data-testid="btn-receive-inventory"
                 >
                   {isProcessingAction ? "Đang nhập kho..." : "Nhập kho vật tư"}
                 </button>
@@ -775,61 +818,158 @@ export default function RecordDetailView({
         </div>
       </div>
 
-      {/* Rejection Form Box */}
+      {/* Approve Confirmation Modal */}
+      {isRequestResource && showApproveModal && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="approve-request-modal-title"
+          data-testid="approve-confirm-modal"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isProcessingAction) {
+              setShowApproveModal(false);
+            }
+          }}
+        >
+          <div className="modal">
+            <div className="modal-head">
+              <div>
+                <h2 id="approve-request-modal-title">Xác nhận phê duyệt</h2>
+                <p>Yêu cầu sẽ chuyển sang trạng thái Đã duyệt</p>
+              </div>
+              <button
+                type="button"
+                className="modal-close"
+                aria-label="Đóng hộp thoại"
+                disabled={isProcessingAction}
+                onClick={() => setShowApproveModal(false)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="modal-body">
+              <p style={{ margin: 0, fontSize: 14, color: "var(--ws-text)", lineHeight: 1.6 }}>
+                Phê duyệt yêu cầu <strong>{codeVal}</strong>?
+              </p>
+            </div>
+            <div className="modal-actions">
+              <button
+                type="button"
+                disabled={isProcessingAction}
+                onClick={() => setShowApproveModal(false)}
+                className="button secondary"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={isProcessingAction}
+                onClick={() => handleRequestAction("approve")}
+                className="button primary"
+                data-testid="btn-confirm-approve"
+              >
+                {isProcessingAction ? "Đang duyệt..." : "Xác nhận phê duyệt"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Rejection Reason Modal */}
       {isRequestResource && showRejectForm && (
         <div
-          className="panel"
-          style={{
-            padding: 16,
-            marginBottom: 20,
-            border: "1px solid var(--ws-border-danger-soft, var(--ws-danger))",
-            background: "var(--ws-bg-surface-2)",
-          }}
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reject-request-modal-title"
           data-testid="reject-request-form"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isProcessingAction) {
+              setShowRejectForm(false);
+              setRejectReason("");
+              setRejectError(null);
+            }
+          }}
         >
-          <h5 style={{ margin: "0 0 8px", fontSize: 14, fontWeight: 600, color: "var(--ws-danger)" }}>
-            Nhập lý do từ chối yêu cầu mua
-          </h5>
-          <p style={{ margin: "0 0 12px", fontSize: 12, color: "var(--ws-muted)" }}>
-            Lý do từ chối là bắt buộc để người đề xuất nắm được thông tin điều chỉnh.
-          </p>
-          <textarea
-            value={rejectReason}
-            onChange={(e) => {
-              setRejectReason(e.target.value);
-              if (rejectError) setRejectError(null);
-            }}
-            placeholder="Ví dụ: Vượt ngân sách dự kiến của phòng ban..."
-            rows={3}
-            className="input"
-            style={{ width: "100%", marginBottom: 8, padding: 8, resize: "vertical" }}
-          />
-          {rejectError && (
-            <p style={{ margin: "0 0 10px", fontSize: 12, color: "var(--ws-danger)" }}>
-              {rejectError}
-            </p>
-          )}
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-            <button
-              type="button"
-              onClick={() => {
-                setShowRejectForm(false);
-                setRejectReason("");
-                setRejectError(null);
-              }}
-              className="button secondary"
-            >
-              Hủy
-            </button>
-            <button
-              type="button"
-              disabled={isProcessingAction}
-              onClick={() => handleRequestAction("reject")}
-              className="button primary"
-              style={{ background: "var(--ws-danger)", borderColor: "var(--ws-danger)" }}
-            >
-              {isProcessingAction ? "Đang xử lý..." : "Xác nhận từ chối"}
-            </button>
+          <div className="modal">
+            <div className="modal-head">
+              <div>
+                <h2 id="reject-request-modal-title" style={{ color: "var(--ws-danger)" }}>
+                  Từ chối yêu cầu mua
+                </h2>
+                <p>Nhập lý do từ chối cho yêu cầu {codeVal}</p>
+              </div>
+              <button
+                type="button"
+                className="modal-close"
+                aria-label="Đóng hộp thoại"
+                disabled={isProcessingAction}
+                onClick={() => {
+                  setShowRejectForm(false);
+                  setRejectReason("");
+                  setRejectError(null);
+                }}
+              >
+                ×
+              </button>
+            </div>
+            <div className="modal-body">
+              <label
+                htmlFor="reject-reason-input"
+                style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 6, color: "var(--ws-text)" }}
+              >
+                Lý do từ chối *
+              </label>
+              <textarea
+                id="reject-reason-input"
+                value={rejectReason}
+                onChange={(e) => {
+                  setRejectReason(e.target.value);
+                  if (rejectError) setRejectError(null);
+                }}
+                placeholder="Ví dụ: Vượt ngân sách dự kiến của phòng ban..."
+                rows={3}
+                aria-invalid={Boolean(rejectError)}
+                className="input"
+                style={{
+                  width: "100%",
+                  marginBottom: 8,
+                  padding: 8,
+                  resize: "vertical",
+                  borderColor: rejectError ? "var(--ws-danger)" : undefined,
+                }}
+              />
+              {rejectError && (
+                <p role="alert" style={{ margin: "0 0 4px", fontSize: 12, color: "var(--ws-danger)" }} data-testid="reject-reason-error">
+                  {rejectError}
+                </p>
+              )}
+            </div>
+            <div className="modal-actions">
+              <button
+                type="button"
+                disabled={isProcessingAction}
+                onClick={() => {
+                  setShowRejectForm(false);
+                  setRejectReason("");
+                  setRejectError(null);
+                }}
+                className="button secondary"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={isProcessingAction}
+                onClick={() => handleRequestAction("reject")}
+                className="button primary"
+                style={{ background: "var(--ws-danger)", borderColor: "var(--ws-danger)" }}
+                data-testid="btn-confirm-reject"
+              >
+                {isProcessingAction ? "Đang xử lý..." : "Xác nhận từ chối"}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1246,22 +1386,23 @@ export default function RecordDetailView({
                   </tr>
                 ) : (
                   (auditHistory.length > 0 ? auditHistory : historyList).map((entry, idx) => {
-                    const actionName = String(entry.action || "");
+                    const actionLabel = formatHistoryActionVi(entry.action);
                     const actor = renderMembershipText(entry.actorMembershipId, currentMembershipId);
+                    const resultDisplay = formatHistoryResultVi(entry.result);
                     return (
                       <tr key={idx}>
                         <td>{formatDateVi(entry.occurredAt || entry.created_at)}</td>
                         <td>
                           <span className="badge" style={{ fontSize: 11 }}>
-                            {actionName || "Thao tác"}
+                            {actionLabel}
                           </span>
                         </td>
                         <td>{actor}</td>
                         <td>
                           <span
-                            className={`app-badge ${entry.result === "success" ? "published" : "draft"}`}
+                            className={`app-badge ${resultDisplay.className}`}
                           >
-                            {String(entry.result || "Thành công")}
+                            {resultDisplay.label}
                           </span>
                         </td>
                       </tr>

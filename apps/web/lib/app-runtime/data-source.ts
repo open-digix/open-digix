@@ -15,6 +15,7 @@
  */
 
 import type {
+  AppRole,
   DataSource,
   DataSourceQuery,
   DataSourceListResult,
@@ -23,10 +24,50 @@ import type {
   DataSourceOperationResult,
 } from "./types";
 import { STAGE_LABELS, getNextStage } from "./display";
+import { hasPermission } from "./permissions";
 
 interface SyntheticRecord {
   id?: string;
   [key: string]: unknown;
+}
+
+export interface MockDataSourceOptions {
+  storageKey?: string;
+  currentRole?: AppRole;
+  currentMembershipId?: string;
+}
+
+const sessionMockStoreCache = new Map<string, MockDataSource>();
+
+export function buildMockStorageKey(tenantId?: string, appId?: string): string {
+  return `digix_mock_runtime:${(tenantId || "default").trim()}:${(appId || "default").trim()}`;
+}
+
+export function getSessionMockDataSource(
+  tenantId?: string,
+  appId?: string,
+  options?: { currentRole?: AppRole; currentMembershipId?: string }
+): MockDataSource {
+  const storageKey = buildMockStorageKey(tenantId, appId);
+  let instance = sessionMockStoreCache.get(storageKey);
+  if (!instance) {
+    instance = new MockDataSource({
+      storageKey,
+      currentRole: options?.currentRole,
+      currentMembershipId: options?.currentMembershipId,
+    });
+    sessionMockStoreCache.set(storageKey, instance);
+  } else {
+    instance.setContext({
+      currentRole: options?.currentRole,
+      currentMembershipId: options?.currentMembershipId,
+    });
+  }
+  return instance;
+}
+
+export function clearSessionMockStoreCache(): void {
+  sessionMockStoreCache.clear();
 }
 
 export function encodeCursor(offset: number): string {
@@ -53,9 +94,70 @@ export function decodeCursor(cursor?: string | null): number {
 export class MockDataSource implements DataSource {
   public readonly isMock = true;
   private data: Record<string, SyntheticRecord[]> = {};
+  private readonly storageKey?: string;
+  private currentRole?: AppRole;
+  private currentMembershipId?: string;
 
-  constructor() {
-    this.resetData();
+  constructor(options?: MockDataSourceOptions) {
+    this.storageKey = options?.storageKey;
+    this.currentRole = options?.currentRole;
+    this.currentMembershipId = options?.currentMembershipId;
+    if (!this.loadFromStorage()) {
+      this.resetData();
+    }
+  }
+
+  public setContext(context: { currentRole?: AppRole; currentMembershipId?: string }) {
+    this.currentRole = context.currentRole;
+    this.currentMembershipId = context.currentMembershipId;
+  }
+
+  private loadFromStorage(): boolean {
+    if (!this.storageKey || typeof window === "undefined") {
+      return false;
+    }
+    try {
+      const raw = window.sessionStorage?.getItem(this.storageKey);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        this.data = parsed as Record<string, SyntheticRecord[]>;
+        return true;
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  }
+
+  private saveToStorage(): void {
+    if (!this.storageKey || typeof window === "undefined") {
+      return;
+    }
+    try {
+      window.sessionStorage?.setItem(this.storageKey, JSON.stringify(this.data));
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+  }
+
+  private isSelfRecord(record: SyntheticRecord): boolean {
+    const reqId = String(
+      record.requesterMembershipId ||
+        record.requester_membership_id ||
+        record.createdByMembershipId ||
+        record.created_by_membership_id ||
+        ""
+    ).trim();
+    if (!reqId) return false;
+    if (reqId === "Bạn" || reqId === "membership-dung") return true;
+    if (
+      this.currentMembershipId &&
+      reqId.toLowerCase() === this.currentMembershipId.toLowerCase()
+    ) {
+      return true;
+    }
+    return false;
   }
 
   public resetData() {
@@ -662,6 +764,7 @@ export class MockDataSource implements DataSource {
         },
       ],
     };
+    this.saveToStorage();
   }
 
   public async list(resource: string, query?: DataSourceQuery): Promise<DataSourceListResult> {
@@ -732,6 +835,45 @@ export class MockDataSource implements DataSource {
     payload: Record<string, unknown>,
     options?: DataSourceSubmitOptions
   ): Promise<DataSourceOperationResult> {
+    if (this.currentRole) {
+      if (
+        (resource === "receipts" || resource === "inventory") &&
+        (action === "create" || action === "receive")
+      ) {
+        const allowed = hasPermission(this.currentRole, {
+          featureId: "erp.inventory",
+          resource: "receipts",
+          action: "receive",
+        });
+        if (!allowed) {
+          return {
+            success: false,
+            status: 403,
+            code: "FORBIDDEN",
+            message: "Bạn không có quyền nhập kho vật tư.",
+          };
+        }
+      }
+      if (
+        (resource === "requests" || resource === "purchase-requests" || resource === "purchase_requests") &&
+        action === "create"
+      ) {
+        const allowed = hasPermission(this.currentRole, {
+          featureId: "erp.purchase_requests",
+          resource: "requests",
+          action: "create",
+        });
+        if (!allowed) {
+          return {
+            success: false,
+            status: 403,
+            code: "FORBIDDEN",
+            message: "Bạn không có quyền tạo yêu cầu mua.",
+          };
+        }
+      }
+    }
+
     if (!this.data[resource]) {
       this.data[resource] = [];
     }
@@ -763,12 +905,13 @@ export class MockDataSource implements DataSource {
     if (resource === "requests") {
       newRecord.businessRecordId = payload.businessRecordId || id;
       newRecord.business_record_id = newRecord.businessRecordId;
-      newRecord.requesterMembershipId = payload.requesterMembershipId || "Bạn";
+      newRecord.requesterMembershipId =
+        payload.requesterMembershipId || this.currentMembershipId || "Bạn";
       newRecord.lines = Array.isArray(payload.lines) ? payload.lines : [];
       newRecord.history = [
         {
           action: "Tạo yêu cầu",
-          actorMembershipId: "Bạn",
+          actorMembershipId: this.currentMembershipId || "Bạn",
           occurredAt: nowIso,
           result: "success",
         },
@@ -777,6 +920,7 @@ export class MockDataSource implements DataSource {
 
     // Insert at front
     this.data[resource].unshift(newRecord);
+    this.saveToStorage();
 
     const RESOURCE_NAMES: Record<string, string> = {
       requests: "yêu cầu mua",
@@ -821,41 +965,128 @@ export class MockDataSource implements DataSource {
 
         // ERP Request submit
         if (action === "submit") {
+          if (this.currentRole) {
+            const allowed = hasPermission(this.currentRole, {
+              featureId: "erp.purchase_requests",
+              resource: "requests",
+              action: "submit",
+            });
+            if (!allowed) {
+              return {
+                success: false,
+                status: 403,
+                code: "FORBIDDEN",
+                message: "Bạn không có quyền gửi duyệt yêu cầu mua.",
+              };
+            }
+            if (!this.isSelfRecord(record)) {
+              return {
+                success: false,
+                status: 403,
+                code: "FORBIDDEN",
+                message: "Chỉ người tạo yêu cầu mới có thể gửi duyệt.",
+              };
+            }
+          }
+          if (String(record.status || "").toLowerCase() !== "draft") {
+            return {
+              success: false,
+              status: 409,
+              code: "INVALID_STATE",
+              message: "Chỉ có thể gửi duyệt yêu cầu ở trạng thái Nháp.",
+            };
+          }
           record.status = "submitted";
           record.submittedAt = nowIso;
           (record.history as Record<string, unknown>[]).unshift({
             action: "Gửi duyệt yêu cầu",
-            actorMembershipId: "Bạn",
+            actorMembershipId: this.currentMembershipId || "Bạn",
             occurredAt: nowIso,
             result: "success",
           });
+          this.saveToStorage();
           return { success: true, message: `Yêu cầu ${targetId} đã được gửi duyệt thành công.`, data: record };
         }
 
         // ERP Request approve
         if (action === "approve") {
+          if (this.currentRole) {
+            const allowed = hasPermission(this.currentRole, {
+              featureId: "erp.purchase_requests",
+              resource: "requests",
+              action: "approve",
+            });
+            if (!allowed) {
+              return {
+                success: false,
+                status: 403,
+                code: "FORBIDDEN",
+                message: "Bạn không có quyền phê duyệt yêu cầu mua này.",
+              };
+            }
+            if (this.isSelfRecord(record)) {
+              return {
+                success: false,
+                status: 403,
+                code: "FORBIDDEN",
+                message: "Người tạo không thể tự phê duyệt yêu cầu của mình.",
+              };
+            }
+          }
           record.status = "approved";
           record.decidedAt = nowIso;
-          record.approverMembershipId = "membership-approver";
+          record.approverMembershipId = this.currentMembershipId || "membership-approver";
           const prevVer = Number(record.lockVersion ?? record.lock_version ?? 1);
           record.lockVersion = prevVer + 1;
           record.lock_version = record.lockVersion;
           (record.history as Record<string, unknown>[]).unshift({
             action: "Phê duyệt yêu cầu",
-            actorMembershipId: "membership-approver",
+            actorMembershipId: this.currentMembershipId || "membership-approver",
             occurredAt: nowIso,
             result: "success",
           });
+          this.saveToStorage();
           return { success: true, message: `Yêu cầu ${targetId} đã được phê duyệt thành công.`, data: record };
         }
 
         // ERP Request reject
         if (action === "reject") {
+          if (this.currentRole) {
+            const allowed = hasPermission(this.currentRole, {
+              featureId: "erp.purchase_requests",
+              resource: "requests",
+              action: "reject",
+            });
+            if (!allowed) {
+              return {
+                success: false,
+                status: 403,
+                code: "FORBIDDEN",
+                message: "Bạn không có quyền từ chối yêu cầu mua này.",
+              };
+            }
+            if (this.isSelfRecord(record)) {
+              return {
+                success: false,
+                status: 403,
+                code: "FORBIDDEN",
+                message: "Người tạo không thể tự từ chối yêu cầu của mình.",
+              };
+            }
+          }
+          const rawReason = String(payload?.reason ?? options?.reason ?? "").trim();
+          if (this.currentRole && !rawReason) {
+            return {
+              success: false,
+              status: 400,
+              code: "VALIDATION_ERROR",
+              message: "Vui lòng nhập lý do từ chối yêu cầu.",
+            };
+          }
           record.status = "rejected";
           record.decidedAt = nowIso;
-          record.approverMembershipId = "membership-approver";
-          const reason =
-            (payload?.reason as string) || (options?.reason as string) || "Vượt ngân sách dự kiến của phòng ban";
+          record.approverMembershipId = this.currentMembershipId || "membership-approver";
+          const reason = rawReason || "Vượt ngân sách dự kiến của phòng ban";
           record.rejectionReason = reason;
           record.rejection_reason = reason;
           const prevVer = Number(record.lockVersion ?? record.lock_version ?? 1);
@@ -863,10 +1094,11 @@ export class MockDataSource implements DataSource {
           record.lock_version = record.lockVersion;
           (record.history as Record<string, unknown>[]).unshift({
             action: "Từ chối yêu cầu",
-            actorMembershipId: "membership-approver",
+            actorMembershipId: this.currentMembershipId || "membership-approver",
             occurredAt: nowIso,
             result: "success",
           });
+          this.saveToStorage();
           return { success: true, message: `Yêu cầu ${targetId} đã bị từ chối.`, data: record };
         }
 
@@ -885,6 +1117,7 @@ export class MockDataSource implements DataSource {
           record.lockVersion = prevVer + 1;
           record.lock_version = record.lockVersion;
           record.updatedAt = nowIso;
+          this.saveToStorage();
           return { success: true, message: "Đã cập nhật ghi chú vật tư thành công.", data: record };
         }
 
@@ -912,6 +1145,7 @@ export class MockDataSource implements DataSource {
             opportunity_lock_version: prevVer,
             created_at: nowIso,
           });
+          this.saveToStorage();
 
           return {
             success: true,
@@ -923,12 +1157,46 @@ export class MockDataSource implements DataSource {
     }
 
     if (action === "approve") {
+      if (this.currentRole) {
+        const allowed = hasPermission(this.currentRole, {
+          featureId: "erp.purchase_requests",
+          resource: "requests",
+          action: "approve",
+        });
+        if (!allowed) {
+          return {
+            success: false,
+            status: 403,
+            code: "FORBIDDEN",
+            message: "Bạn không có quyền phê duyệt yêu cầu mua này.",
+          };
+        }
+      }
       const firstPending = list.find((r) => r.status === "pending" || r.status === "submitted");
       if (firstPending) {
         firstPending.status = "approved";
+        this.saveToStorage();
         return { success: true, message: `Đã phê duyệt yêu cầu chờ duyệt đầu tiên (${firstPending.id}) thành công.` };
       }
       return { success: true, message: "Không có yêu cầu nào đang chờ duyệt." };
+    }
+
+    if (action === "receive") {
+      if (this.currentRole) {
+        const allowed = hasPermission(this.currentRole, {
+          featureId: "erp.inventory",
+          resource: "receipts",
+          action: "receive",
+        });
+        if (!allowed) {
+          return {
+            success: false,
+            status: 403,
+            code: "FORBIDDEN",
+            message: "Bạn không có quyền nhập kho vật tư.",
+          };
+        }
+      }
     }
 
     return {

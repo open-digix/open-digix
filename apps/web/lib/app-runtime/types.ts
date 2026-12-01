@@ -130,6 +130,7 @@ export interface DataSourceOperationResult<T = Record<string, unknown>> {
 
 export interface DataSource {
   isMock: boolean;
+  resetData?(): void;
   list(resource: string, query?: DataSourceQuery): Promise<DataSourceListResult>;
   get(
     resource: string,

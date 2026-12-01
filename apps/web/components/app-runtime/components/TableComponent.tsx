@@ -521,7 +521,7 @@ export default function TableComponent({
             textOverflow: "ellipsis",
             wordBreak: "break-word",
             lineHeight: 1.35,
-            maxWidth: isSideZone ? 180 : undefined,
+            minWidth: isSideZone ? 110 : undefined,
           }}
         >
           {detailUrl ? (
@@ -546,10 +546,17 @@ export default function TableComponent({
   };
 
   const showActionColumn = Boolean(appId && pageId && component.zone !== "side");
+  const getColClassName = (col: string): string | undefined => {
+    if (col === "sku") return "col-sku";
+    if (col === "name") return "col-name";
+    if (col === "unit") return "col-unit";
+    if (col === "stock") return "col-stock";
+    return undefined;
+  };
 
   return (
     <div
-      className="panel"
+      className={`panel${component.zone === "side" ? " side-zone-table" : ""}`}
       style={{ padding: 20 }}
       data-testid={`table-${component.id}`}
     >
@@ -642,7 +649,7 @@ export default function TableComponent({
           <thead>
             <tr>
               {columns.map((col) => (
-                <th key={col}>
+                <th key={col} className={getColClassName(col)}>
                   {COLUMN_LABELS[col] || col}
                 </th>
               ))}
@@ -655,7 +662,7 @@ export default function TableComponent({
               [1, 2, 3].map((n) => (
                 <tr key={n}>
                   {columns.map((col) => (
-                    <td key={col}>
+                    <td key={col} className={getColClassName(col)}>
                       <div className="skeleton" style={{ height: 16, width: "80%", borderRadius: 4 }} />
                     </td>
                   ))}
@@ -683,7 +690,7 @@ export default function TableComponent({
                 return (
                   <tr key={String(row.id || row.taskId || idx)}>
                     {columns.map((col) => (
-                      <td key={col}>
+                      <td key={col} className={getColClassName(col)}>
                         {renderCellContent(col, row[col], row)}
                       </td>
                     ))}

@@ -47,9 +47,6 @@ describe("components", () => {
       expect(screen.getByRole("button", { name: "Lưu bản nháp" })).toBeDefined();
     });
 
-    const docInput = screen.getByPlaceholderText(/Để trống hệ thống/);
-    fireEvent.change(docInput, { target: { value: "PR-TEST-001" } });
-
     const submitBtn = screen.getByRole("button", { name: "Lưu bản nháp" });
     fireEvent.click(submitBtn);
 

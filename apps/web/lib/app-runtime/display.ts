@@ -205,3 +205,66 @@ export function getMaterialsSummary(
   if (row.name) return String(row.name);
   return "—";
 }
+
+const HISTORY_RESULT_MAP: Record<string, { label: string; className: string }> = {
+  success: { label: "Thành công", className: "published" },
+  succeeded: { label: "Thành công", className: "published" },
+  ok: { label: "Thành công", className: "published" },
+  "thành công": { label: "Thành công", className: "published" },
+  failed: { label: "Thất bại", className: "draft" },
+  failure: { label: "Thất bại", className: "draft" },
+  error: { label: "Thất bại", className: "draft" },
+  denied: { label: "Thất bại", className: "draft" },
+  forbidden: { label: "Thất bại", className: "draft" },
+  rejected: { label: "Thất bại", className: "draft" },
+  "thất bại": { label: "Thất bại", className: "draft" },
+};
+
+export function formatHistoryResultVi(result: unknown): { label: string; className: string } {
+  if (result === null || result === undefined || String(result).trim() === "") {
+    return { label: "Thành công", className: "published" };
+  }
+  const raw = String(result).trim();
+  const key = raw.toLowerCase();
+  if (HISTORY_RESULT_MAP[key]) {
+    return HISTORY_RESULT_MAP[key];
+  }
+  return { label: raw, className: "draft" };
+}
+
+const HISTORY_ACTION_MAP: Record<string, string> = {
+  create: "Tạo yêu cầu",
+  created: "Tạo yêu cầu",
+  submit: "Gửi duyệt yêu cầu",
+  submitted: "Gửi duyệt yêu cầu",
+  approve: "Phê duyệt yêu cầu",
+  approved: "Phê duyệt yêu cầu",
+  reject: "Từ chối yêu cầu",
+  rejected: "Từ chối yêu cầu",
+  receive: "Nhập kho vật tư",
+  received: "Nhập kho vật tư",
+  update: "Cập nhật thông tin",
+  updated: "Cập nhật thông tin",
+  update_note: "Cập nhật ghi chú",
+  advance: "Chuyển giai đoạn",
+  advanced: "Chuyển giai đoạn",
+};
+
+export function formatHistoryActionVi(action: unknown): string {
+  if (action === null || action === undefined) return "Thao tác";
+  const raw = String(action).trim();
+  if (!raw) return "Thao tác";
+
+  const lower = raw.toLowerCase();
+  if (HISTORY_ACTION_MAP[lower]) {
+    return HISTORY_ACTION_MAP[lower];
+  }
+
+  // Handle dotted/prefixed action codes like "erp.purchase_requests.requests.approve" or "purchase_request.submit"
+  const lastSegment = lower.split(/[.:/]/).pop() || lower;
+  if (HISTORY_ACTION_MAP[lastSegment]) {
+    return HISTORY_ACTION_MAP[lastSegment];
+  }
+
+  return raw;
+}

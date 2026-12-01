@@ -76,6 +76,8 @@ export default function AppRenderer({
   // Trang đang được chọn (internal state)
   const [internalPageId, setInternalPageId] = useState<string>("");
   const [actionCompletedVersion, setActionCompletedVersion] = useState(0);
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
   const handleActionCompleted = () => setActionCompletedVersion((v) => v + 1);
 
   const tabsNavRef = React.useRef<HTMLDivElement | null>(null);
@@ -107,6 +109,18 @@ export default function AppRenderer({
     setInternalPageId(pageId);
     onPageChange?.(pageId);
     router.push(`/app/${normalizedApp.appId}/${pageId}`);
+  };
+
+  const handleConfirmResetMock = () => {
+    if (typeof dataSource.resetData === "function") {
+      dataSource.resetData();
+    }
+    setShowResetModal(false);
+    setResetNotice("Đã đặt lại dữ liệu mẫu về trạng thái ban đầu.");
+    setActionCompletedVersion((v) => v + 1);
+    if (recordId && activePage) {
+      router.push(`/app/${normalizedApp.appId}/${activePage.id}`);
+    }
   };
 
   useEffect(() => {
@@ -142,17 +156,90 @@ export default function AppRenderer({
           role="status"
           aria-label="Thông báo chế độ mẫu thử"
           className="info-banner"
-          style={{ marginBottom: 16, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}
+          style={{ marginBottom: 16, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}
           data-testid="mock-preview-banner"
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
               <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
               <line x1="12" y1="9" x2="12" y2="13" />
               <line x1="12" y1="17" x2="12.01" y2="17" />
             </svg>
             <strong style={{ whiteSpace: "nowrap", flexShrink: 0 }}>MẪU THỬ</strong>
-            <span>– Dữ liệu mô phỏng, thao tác không ghi vào cơ sở dữ liệu thật.</span>
+            <span>– Dữ liệu mẫu chỉ giữ trong phiên này, thao tác không ghi vào cơ sở dữ liệu thật.</span>
+          </div>
+          {typeof dataSource.resetData === "function" && (
+            <button
+              type="button"
+              onClick={() => {
+                setResetNotice(null);
+                setShowResetModal(true);
+              }}
+              className="button secondary"
+              style={{ padding: "5px 12px", fontSize: 12, height: "auto", whiteSpace: "nowrap" }}
+              data-testid="btn-reset-mock-data"
+            >
+              Đặt lại dữ liệu mẫu
+            </button>
+          )}
+        </div>
+      )}
+
+      {resetNotice && (
+        <div role="status" className="info-banner" style={{ marginBottom: 16 }} data-testid="mock-reset-notice">
+          {resetNotice}
+        </div>
+      )}
+
+      {/* Modal xác nhận đặt lại dữ liệu mẫu */}
+      {showResetModal && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-mock-modal-title"
+          data-testid="reset-mock-modal"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowResetModal(false);
+          }}
+        >
+          <div className="modal">
+            <div className="modal-head">
+              <div>
+                <h2 id="reset-mock-modal-title">Đặt lại dữ liệu mẫu</h2>
+                <p>Khôi phục toàn bộ dữ liệu mô phỏng của ứng dụng này</p>
+              </div>
+              <button
+                type="button"
+                className="modal-close"
+                aria-label="Đóng hộp thoại"
+                onClick={() => setShowResetModal(false)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="modal-body">
+              <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: "var(--ws-text)" }}>
+                Thao tác này sẽ xóa toàn bộ thay đổi bạn đã thực hiện trong phiên này và đưa dữ liệu mẫu về trạng thái ban đầu. Bạn có chắc chắn muốn tiếp tục?
+              </p>
+            </div>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setShowResetModal(false)}
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="button primary"
+                onClick={handleConfirmResetMock}
+                data-testid="btn-confirm-reset-mock"
+              >
+                Xác nhận đặt lại
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -235,6 +322,7 @@ export default function AppRenderer({
           </div>
         ) : recordId ? (
           <RecordDetailView
+            key={`${recordId}-${actionCompletedVersion}`}
             appId={normalizedApp.appId}
             pageId={activePage.id}
             recordId={recordId}
@@ -244,6 +332,7 @@ export default function AppRenderer({
             }
             featureId={activePage.components.find((c) => c.featureId)?.featureId}
             dataSource={dataSource}
+            currentRole={currentRole}
             currentMembershipId={currentMembershipId}
             userRoles={userRoles}
             onBack={() => router.push(`/app/${normalizedApp.appId}/${activePage.id}`)}

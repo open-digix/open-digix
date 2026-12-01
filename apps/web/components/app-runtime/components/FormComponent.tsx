@@ -277,10 +277,7 @@ export default function FormComponent({
           }
         }
 
-        const bRecordId = formData.businessRecordId?.trim() || "";
-
         payload = {
-          ...(bRecordId ? { businessRecordId: bRecordId } : {}),
           lines: requestLines.map((l) => {
             const mat = materialOptions.find((m) => m.id === l.materialId);
             return {
@@ -417,21 +414,6 @@ export default function FormComponent({
         {/* Resource: Requests (Unified B07 Contract for Mock and API) */}
         {isRequestResource && (
           <>
-            <div>
-              <label htmlFor="req-business-id" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
-                Mã chứng từ liên kết (tùy chọn)
-              </label>
-              <input
-                id="req-business-id"
-                type="text"
-                name="businessRecordId"
-                value={formData.businessRecordId || ""}
-                onChange={handleChange}
-                placeholder="Để trống hệ thống sẽ tự sinh mã định danh duy nhất..."
-                className="input"
-              />
-            </div>
-
             <div>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
                 <label style={{ fontSize: 13, fontWeight: 600, color: "var(--ws-text)" }}>
