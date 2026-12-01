@@ -33,14 +33,6 @@ Các việc chia lại bên dưới **chạy song song với đợt này**:
 An bắt đầu B01/B02 (viết theo interface, chạy thật khi B00 xong) ngay khi nhận việc, trong lúc review điểm nối;
 B05 bắt đầu khi B04 có response mẫu.
 
-## Nguyên tắc chia lại để làm độc lập
-
-1. **Chia theo module, không chia theo lớp.** Mỗi module có một owner và một thư mục riêng (CODEOWNERS): An giữ `audit`, `files`, `catalog`, `validator`, `crm`, `ai`; Dũng giữ `authz`, `erp`, `apps/publish`, `runtime`, `shares`. Không ai sửa file của module người khác; cần đổi thì mở PR vào module đó hoặc xin owner.
-2. **Giao diện trước, logic sau, do chính owner module phát hành.** Mỗi owner merge interface của module mình ngay trong PR đầu tiên: Dũng — `AppAuthorizer` (trong B03) và `FeatureModule` (trong B06a); An — `AuditService.record` và `FileAccess` (PR đầu của B01/B02) và `SharedSourceResolver` (B13a, Dũng hiện thực ở B13c). Bên dùng viết theo interface, chạy thật khi bên cung cấp merge. Stub phải **gắn nhãn** và không được tính là hoàn thành. Không thêm việc điều phối riêng nào vào đợt Dũng đang làm.
-3. **Migration theo dải số của từng owner** (ví dụ Dũng 01xx, An 02xx — chốt theo quy ước repo, ghi vào README bằng một PR nhỏ do An mở, Dũng approve) để không xung đột thứ tự; chỉ B06a là migration nền dùng chung.
-4. **Tác giả ≠ người review ≠ người chứng kiến cổng.** Việc của An do Dũng review phần ACL/transaction, Duy Anh review phần hợp đồng với Web; việc của Dũng do An review như cũ (thêm Duy Anh đối chiếu OpenAPI khi là bên dùng). An điều phối cổng R nhưng người chứng kiến việc của An là Duy Anh hoặc Dũng.
-5. **Feature cắm qua `FeatureModule`:** runtime (B11) và publish (B10) không import trực tiếp ERP/CRM; ERP (Dũng) và CRM (An) tự đăng ký. Nhờ vậy CRM trễ không làm đứng ERP và ngược lại.
-
 ## R0 — Kiểm chứng lõi, bỏ blocker an toàn
 
 | ID  | Owner → review                             | Đầu ra/việc cần làm                                                                                                                                                                 | Phụ thuộc; bằng chứng để qua cửa                                                                                                             |
@@ -143,5 +135,32 @@ B05 bắt đầu khi B04 có response mẫu.
    Nếu đường găng hoặc làn của An vượt thời gian còn lại, báo người yêu cầu để chọn thêm nguồn lực/đổi cam kết hoặc giảm phạm vi **bằng quyết định sửa SRS**,
    không tự bỏ chia sẻ hay AI và không âm thầm trả việc về Dũng.
 
-**Chưa điền:** hạn từng việc, giờ khả dụng của Dũng/Duy Anh/An, ước lượng, ngày freeze và go/no-go.
-Việc này cố ý để mở, **không** ngầm cam kết đạt toàn bộ mức A trước hạn nộp.
+## Roadmap cấp tốc về đích (1/12 -> 4/12)
+
+### 1/12 Chốt phạm vi, gỡ blocker
+
+- owner xác nhận khả dụng làm việc
+- Chốt tiêu chí nghiệm thu R0-R5
+- dựng env kiểm thử
+
+### 2/12 Hoàn thành đường găng api
+
+- Dũng: B11, B12, B13c
+- An: B13b
+- Duy Anh: F05, F06
+
+### 3/12 Tích hợp Web và luồng AI/share
+
+- Duy Anh: F7-F10;
+- An: B14a;
+- Dũng: B14b;
+
+### 4/12 Sửa blocker, nghiệm thu, go/no-go
+
+- Sửa lỗi blocker
+- Chạy lại smoke test
+- Gateway/Web E2E
+- backup/restore/rétảt và kiểm tra quyền/revoke.
+- Hoàn tất toàn bộ bằng chứng, Ma trận TC-* và Biên bản R00 - R05
+
+- An: review app -> new plan

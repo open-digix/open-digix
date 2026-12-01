@@ -3,8 +3,9 @@
 Nguồn đối chiếu: `docs/delivery/ke-hoach-trien-khai-chi-tiet-v2.5.md`  
 Cập nhật lần cuối: 2026-11-30 21:37 (+07)
 
-> Quy ước:  
-> - `[x]` Đã có triển khai rõ trong code (chưa đồng nghĩa đã qua cổng nghiệm thu R*)  
+> Quy ước:
+>
+> - `[x]` Đã có triển khai rõ trong code (chưa đồng nghĩa đã qua cổng nghiệm thu R*)
 > - `[ ]` Chưa hoàn tất / chưa có triển khai đầy đủ theo kế hoạch
 
 ## R0 — Lõi an toàn
