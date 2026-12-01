@@ -162,6 +162,8 @@ export interface CreateAppResponse {
 
 export interface PatchDraftRequest {
   lockVersion: number;
+  definition?: AppDraftDefinitionV25;
+  idempotencyKey?: string;
   name?: string;
   startingPoint?: StartingPoint;
   features?: AppDraftFeature[];
@@ -195,6 +197,47 @@ export interface ValidateDraftResponse {
   valid: boolean;
   snapshotChecksum: string;
   issues: ValidateDraftIssue[];
+}
+
+export type PreviewViewport = "desktop" | "mobile";
+
+export interface PreviewDraftRequest {
+  roleId: string;
+  viewport: PreviewViewport;
+}
+
+export interface PreviewDraftResponse {
+  appId: string;
+  version: number;
+  mode: "preview";
+  roleId: string;
+  viewport: PreviewViewport;
+  snapshotChecksum: string;
+  snapshot: {
+    schemaVersion: "2.5";
+    name: string;
+    features: AppDraftFeature[];
+    pages: AppDraftPage[];
+  };
+  sampleData: {
+    label: string;
+    readOnly: boolean;
+    records: unknown[];
+  };
+}
+
+export interface PublishDraftRequest {
+  expectedChecksum: string;
+  lockVersion: number;
+  idempotencyKey?: string;
+}
+
+export interface PublishDraftResponse {
+  appId: string;
+  version: number;
+  publishedAt: string;
+  checksum: string;
+  lockVersion: number;
 }
 
 export const APP_KEY_REGEX = /^[a-z][a-z0-9_-]{1,63}$/;

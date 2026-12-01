@@ -1,0 +1,288 @@
+/*
+ * Copyright 2026 DigiX Lab
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type {
+  AppDraftComponent,
+  AppDraftDefinitionV25,
+  AppDraftPage,
+  AppDraftRole,
+  AppDraftWorkflow,
+  ValidateDraftIssue,
+} from "./types";
+import { getFeatureLabel } from "./feature-labels";
+
+/**
+ * Bảng dịch tiếng Việt đầy đủ cho toàn bộ mã lỗi APP_V2_ISSUE_CODES
+ * (đối chiếu apps/api/src/validator/app-v2.validator.ts).
+ */
+export const APP_V2_ISSUE_MESSAGES_VI: Record<string, string> = {
+  SCHEMA_VALIDATION_ERROR: "Cấu trúc bản nháp chưa đúng định dạng yêu cầu.",
+  PUBLISH_CONTEXT_INCOMPLETE: "Ngữ cảnh xuất bản của hệ thống chưa đầy đủ.",
+  CATALOG_VERSION_MISMATCH: "Phiên bản danh mục chức năng đã thay đổi so với bản nháp.",
+  SCOPE_MISMATCH: "Thông tin doanh nghiệp, mã ứng dụng hoặc phiên bản không khớp.",
+  DUPLICATE_FEATURE: "Chức năng bị chọn trùng lặp.",
+  UNSUPPORTED_FEATURE: "Chức năng này hiện không được danh mục hỗ trợ.",
+  MISSING_DEPENDENCY: "Thiếu chức năng phụ thuộc bắt buộc.",
+  FEATURE_IN_USE: "Không thể tắt chức năng đang có dữ liệu hoặc quy trình hoạt động.",
+  DUPLICATE_ROLE: "Mã vai trò bị trùng lặp.",
+  UNKNOWN_PERMISSION: "Quyền không có trong danh mục chức năng đang bật.",
+  DUPLICATE_PAGE: "Mã trang bị trùng lặp.",
+  DUPLICATE_PATH: "Đường dẫn trang bị trùng với một trang khác.",
+  DUPLICATE_MENU_ORDER: "Thứ tự menu giữa các trang bị trùng lặp.",
+  DUPLICATE_COMPONENT: "Mã thành phần trong trang bị trùng lặp.",
+  DUPLICATE_ORDER: "Thứ tự hiển thị thành phần trong cùng vùng bị trùng lặp.",
+  DUPLICATE_WORKFLOW: "Mã quy trình bị trùng lặp.",
+  WORKFLOW_FEATURE_DISABLED: "Quy trình đang gắn với chức năng chưa được bật.",
+  UNKNOWN_WORKFLOW_TRIGGER: "Sự kiện kích hoạt quy trình không hợp lệ cho chức năng này.",
+  UNKNOWN_ROLE: "Vai trò được tham chiếu không tồn tại trong ứng dụng.",
+  INVALID_ZONE: "Trang bố cục 1 cột không có vùng phụ.",
+  UNSUPPORTED_COMPONENT_VERSION: "Phiên bản thành phần không được hỗ trợ.",
+  COMPONENT_FEATURE_DISABLED: "Thành phần đang dùng chức năng chưa được bật.",
+  UNSUPPORTED_COMPONENT: "Loại thành phần này không được chức năng hỗ trợ.",
+  UNKNOWN_RESOURCE: "Tài nguyên không thuộc chức năng đã chọn.",
+  MISSING_ACTION: "Thành phần thao tác (Biểu mẫu / Nút thao tác) bắt buộc chọn hành động.",
+  READ_ONLY_COMPONENT_ACTION: "Thành phần chỉ đọc (Bảng / Chi tiết / Chỉ số) không được gắn hành động ghi.",
+  INVALID_BINDING: "Hành động không hợp lệ cho chức năng và tài nguyên đã chọn.",
+  NO_VISIBLE_ROLE: "Không có vai trò nào có thể xem thành phần này.",
+  ROLE_LACKS_PERMISSION: "Vai trò được xem thành phần chưa được cấp quyền tương ứng.",
+  EMPTY_FEATURES: "Cần chọn ít nhất một chức năng cho ứng dụng.",
+  VALIDATION_FAILED: "Bản nháp có lỗi cấu hình cần sửa trước khi tiếp tục.",
+};
+
+export function formatIssueMessageVi(issue: ValidateDraftIssue): string {
+  return (
+    APP_V2_ISSUE_MESSAGES_VI[issue.code] ||
+    "Cấu hình tại vị trí này chưa hợp lệ. Vui lòng kiểm tra lại."
+  );
+}
+
+export type BuilderTabId = "features" | "pages" | "roles" | "preview";
+
+export interface ParsedIssueTarget {
+  tab: BuilderTabId;
+  pageIndex?: number;
+  componentIndex?: number;
+  roleIndex?: number;
+  featureIndex?: number;
+  field?: string;
+}
+
+/**
+ * Phân tích JSON Pointer path từ backend (ví dụ `/pages/1/components/0/action`)
+ * để điều hướng chính xác tới thẻ, trang, thành phần, vai trò và ô nhập lỗi.
+ */
+export function parseIssuePath(path: string): ParsedIssueTarget {
+  const clean = (path || "").trim();
+  if (!clean || clean === "/") {
+    return { tab: "features" };
+  }
+
+  // /pages/:pageIdx/components/:compIdx/:field?
+  const compMatch = clean.match(/^\/pages\/(\d+)\/components\/(\d+)(?:\/([^/]+))?/);
+  if (compMatch) {
+    return {
+      tab: "pages",
+      pageIndex: parseInt(compMatch[1], 10),
+      componentIndex: parseInt(compMatch[2], 10),
+      field: compMatch[3] || undefined,
+    };
+  }
+
+  // /pages/:pageIdx/:field?
+  const pageMatch = clean.match(/^\/pages\/(\d+)(?:\/([^/]+))?/);
+  if (pageMatch) {
+    return {
+      tab: "pages",
+      pageIndex: parseInt(pageMatch[1], 10),
+      field: pageMatch[2] || undefined,
+    };
+  }
+
+  if (clean.startsWith("/pages")) {
+    return { tab: "pages" };
+  }
+
+  // /roles/:roleIdx/:field?
+  const roleMatch = clean.match(/^\/roles\/(\d+)(?:\/([^/]+))?/);
+  if (roleMatch) {
+    return {
+      tab: "roles",
+      roleIndex: parseInt(roleMatch[1], 10),
+      field: roleMatch[2] || undefined,
+    };
+  }
+
+  if (clean.startsWith("/roles")) {
+    return { tab: "roles" };
+  }
+
+  // /features/:featIdx
+  const featMatch = clean.match(/^\/features\/(\d+)/);
+  if (featMatch) {
+    return {
+      tab: "features",
+      featureIndex: parseInt(featMatch[1], 10),
+      field: "features",
+    };
+  }
+
+  return { tab: "features" };
+}
+
+const FIELD_LABELS_VI: Record<string, string> = {
+  label: "Tên hiển thị",
+  path: "Đường dẫn",
+  layout: "Bố cục",
+  menuOrder: "Thứ tự menu",
+  visibleToRoles: "Giới hạn vai trò",
+  featureId: "Chức năng",
+  type: "Loại thành phần",
+  resource: "Tài nguyên",
+  action: "Hành động",
+  zone: "Vùng hiển thị",
+  order: "Thứ tự",
+  permissions: "Quyền hạn",
+  id: "Mã định danh",
+};
+
+export function formatIssueLocationVi(
+  path: string,
+  draft: AppDraftDefinitionV25,
+): string {
+  const target = parseIssuePath(path);
+
+  if (target.tab === "pages") {
+    if (target.pageIndex !== undefined) {
+      const page = draft.pages[target.pageIndex];
+      const pageName = page?.label ? `Trang "${page.label}"` : `Trang #${target.pageIndex + 1}`;
+      if (target.componentIndex !== undefined) {
+        const comp = page?.components[target.componentIndex];
+        const compName = comp?.label
+          ? `Thành phần "${comp.label}"`
+          : `Thành phần #${target.componentIndex + 1}`;
+        const fieldName = target.field ? FIELD_LABELS_VI[target.field] : undefined;
+        return fieldName
+          ? `${pageName} → ${compName} → ${fieldName}`
+          : `${pageName} → ${compName}`;
+      }
+      const fieldName = target.field ? FIELD_LABELS_VI[target.field] : undefined;
+      return fieldName ? `${pageName} → ${fieldName}` : pageName;
+    }
+    return "Trang & menu";
+  }
+
+  if (target.tab === "roles") {
+    if (target.roleIndex !== undefined) {
+      const role = draft.roles[target.roleIndex];
+      const roleName = role?.id ? `Vai trò "${role.id}"` : `Vai trò #${target.roleIndex + 1}`;
+      const fieldName = target.field ? FIELD_LABELS_VI[target.field] : undefined;
+      return fieldName ? `${roleName} → ${fieldName}` : roleName;
+    }
+    return "Vai trò & quyền";
+  }
+
+  if (target.featureIndex !== undefined) {
+    const feat = draft.features[target.featureIndex];
+    if (feat?.id) {
+      return `Chức năng "${getFeatureLabel(feat.id)}"`;
+    }
+    return `Chức năng #${target.featureIndex + 1}`;
+  }
+
+  return "Chức năng ứng dụng";
+}
+
+/**
+ * Làm sạch định nghĩa bản nháp v2.5 trước khi gửi lên backend
+ * để tuân thủ tuyệt đối `additionalProperties: false` trong `app-v2.schema.ts`.
+ */
+export function sanitizeDraftDefinitionV25(
+  draft: AppDraftDefinitionV25,
+): AppDraftDefinitionV25 {
+  const features = (draft.features || []).map((f) => ({
+    id: f.id,
+    version: Number.isInteger(f.version) && f.version >= 1 ? f.version : 1,
+  }));
+
+  const roles: AppDraftRole[] = (draft.roles || []).map((r) => ({
+    id: r.id.trim().toLowerCase(),
+    permissions: Array.from(new Set((r.permissions || []).filter(Boolean))),
+  }));
+
+  const pages: AppDraftPage[] = (draft.pages || []).map((p, pageIdx) => {
+    const cleanPage: AppDraftPage = {
+      id: p.id.trim().toLowerCase(),
+      label: p.label.trim(),
+      path: p.path.trim().toLowerCase(),
+      layout: p.layout === "two_columns" ? "two_columns" : "single",
+      menuOrder: Number.isInteger(p.menuOrder) && (p.menuOrder as number) >= 0 ? p.menuOrder : pageIdx,
+      hidden: Boolean(p.hidden),
+      components: (p.components || []).map((c, compIdx) => {
+        const cleanComp: AppDraftComponent = {
+          id: c.id.trim().toLowerCase(),
+          type: c.type,
+          componentVersion:
+            Number.isInteger(c.componentVersion) && (c.componentVersion as number) >= 1
+              ? c.componentVersion
+              : 1,
+          featureId: c.featureId,
+          resource: c.resource,
+          zone: c.zone === "side" ? "side" : "main",
+          order: Number.isInteger(c.order) && (c.order as number) >= 0 ? c.order : compIdx,
+          hidden: Boolean(c.hidden),
+        };
+        if (c.action && c.action.trim()) {
+          cleanComp.action = c.action.trim();
+        }
+        if (c.label && c.label.trim()) {
+          cleanComp.label = c.label.trim();
+        }
+        const visibleRoles = Array.from(new Set((c.visibleToRoles || []).filter(Boolean)));
+        if (visibleRoles.length > 0) {
+          cleanComp.visibleToRoles = visibleRoles;
+        }
+        return cleanComp;
+      }),
+    };
+    const visiblePageRoles = Array.from(new Set((p.visibleToRoles || []).filter(Boolean)));
+    if (visiblePageRoles.length > 0) {
+      cleanPage.visibleToRoles = visiblePageRoles;
+    }
+    return cleanPage;
+  });
+
+  const result: AppDraftDefinitionV25 = {
+    schemaVersion: "2.5",
+    ...(draft.startingPoint ? { startingPoint: draft.startingPoint } : {}),
+    tenantId: draft.tenantId,
+    appId: draft.appId,
+    version: Number.isInteger(draft.version) && draft.version >= 1 ? draft.version : 1,
+    name: draft.name.trim(),
+    features,
+    roles,
+    pages,
+  };
+
+  if (Array.isArray(draft.workflows) && draft.workflows.length > 0) {
+    result.workflows = draft.workflows.map((w): AppDraftWorkflow => ({
+      id: w.id,
+      featureId: w.featureId,
+      trigger: w.trigger,
+    }));
+  }
+
+  return result;
+}

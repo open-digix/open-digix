@@ -17,17 +17,26 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type {
+  AppDraftComponent,
   AppDraftDefinitionV25,
+  AppDraftPage,
   AppSummary,
   CreateAppRequest,
   CreateAppResponse,
   DraftResponseV25,
   PatchDraftRequest,
+  PreviewDraftRequest,
+  PreviewDraftResponse,
+  PublishDraftRequest,
+  PublishDraftResponse,
   ValidateDraftIssue,
   ValidateDraftResponse,
 } from "./types";
+import { APP_KEY_REGEX } from "./types";
 import { MOCK_CATALOG_FEATURES } from "./catalog-mock";
 import { getMissingDependencies } from "./dependencies";
+import { sanitizeDraftDefinitionV25 } from "./issue-messages";
+import type { PublishedAppV25 } from "../app-runtime/types";
 
 export interface StoredDraft {
   definition: AppDraftDefinitionV25;
@@ -258,6 +267,310 @@ export function getMockDraft(
   };
 }
 
+export function validateDraftDefinitionV25(
+  definition: AppDraftDefinitionV25,
+  options?: { requireNonEmptyFeatures?: boolean },
+): ValidateDraftIssue[] {
+  const issues: ValidateDraftIssue[] = [];
+  const catalogMap = new Map(MOCK_CATALOG_FEATURES.map((f) => [f.id, f]));
+  const features = definition.features || [];
+  const selectedMap = new Map(features.map((f) => [f.id, f]));
+
+  if (options?.requireNonEmptyFeatures && features.length === 0) {
+    issues.push({
+      code: "EMPTY_FEATURES",
+      path: "/features",
+      message: "Chưa thể xuất bản: cần chọn ít nhất một chức năng.",
+    });
+  }
+
+  // Duplicate & unsupported features + dependencies
+  const seenFeat = new Set<string>();
+  features.forEach((entry, idx) => {
+    const path = `/features/${idx}`;
+    if (seenFeat.has(entry.id)) {
+      issues.push({
+        code: "DUPLICATE_FEATURE",
+        path,
+        message: `Chức năng bị trùng: ${entry.id}.`,
+      });
+    }
+    seenFeat.add(entry.id);
+
+    const catFeat = catalogMap.get(entry.id);
+    if (!catFeat || catFeat.version !== entry.version || catFeat.status !== "supported") {
+      issues.push({
+        code: "UNSUPPORTED_FEATURE",
+        path,
+        message: `Chức năng ${entry.id} không được hỗ trợ.`,
+      });
+      return;
+    }
+
+    for (const dep of catFeat.dependencies) {
+      if (!selectedMap.has(dep)) {
+        issues.push({
+          code: "MISSING_DEPENDENCY",
+          path,
+          message: `Thiếu chức năng phụ thuộc "${dep}" cho "${entry.id}".`,
+        });
+      }
+    }
+  });
+
+  // Roles & permissions
+  const roles = definition.roles || [];
+  const roleMap = new Map(roles.map((r) => [r.id, r]));
+  const seenRoles = new Set<string>();
+  const availablePermissions = new Set<string>([
+    ...MOCK_CATALOG_FEATURES.filter((f) => selectedMap.has(f.id)).flatMap((f) =>
+      f.actions.map((a) => a.permission),
+    ),
+    "share.manage",
+    "ai.sources.manage",
+  ]);
+
+  roles.forEach((role, i) => {
+    if (!APP_KEY_REGEX.test(role.id)) {
+      issues.push({
+        code: "SCHEMA_VALIDATION_ERROR",
+        path: `/roles/${i}/id`,
+        message: `Mã vai trò "${role.id}" không hợp lệ.`,
+      });
+    }
+    if (seenRoles.has(role.id)) {
+      issues.push({
+        code: "DUPLICATE_ROLE",
+        path: `/roles/${i}`,
+        message: `Vai trò "${role.id}" bị trùng.`,
+      });
+    }
+    seenRoles.add(role.id);
+
+    (role.permissions || []).forEach((perm, j) => {
+      if (!availablePermissions.has(perm)) {
+        issues.push({
+          code: "UNKNOWN_PERMISSION",
+          path: `/roles/${i}/permissions/${j}`,
+          message: `Quyền "${perm}" không tồn tại trong chức năng đang bật.`,
+        });
+      }
+    });
+  });
+
+  // Pages & components
+  const pages = definition.pages || [];
+  const seenPageIds = new Set<string>();
+  const seenPaths = new Set<string>();
+  const seenMenuOrders = new Set<string>();
+
+  pages.forEach((page, i) => {
+    const pagePath = `/pages/${i}`;
+    if (!page.label || !page.label.trim()) {
+      issues.push({
+        code: "SCHEMA_VALIDATION_ERROR",
+        path: `${pagePath}/label`,
+        message: "Tên trang không được để trống.",
+      });
+    }
+    if (!APP_KEY_REGEX.test(page.id)) {
+      issues.push({
+        code: "SCHEMA_VALIDATION_ERROR",
+        path: `${pagePath}/id`,
+        message: `Mã trang "${page.id}" không hợp lệ.`,
+      });
+    }
+    if (!APP_KEY_REGEX.test(page.path)) {
+      issues.push({
+        code: "SCHEMA_VALIDATION_ERROR",
+        path: `${pagePath}/path`,
+        message: `Đường dẫn "${page.path}" không hợp lệ.`,
+      });
+    }
+    if (seenPageIds.has(page.id)) {
+      issues.push({
+        code: "DUPLICATE_PAGE",
+        path: pagePath,
+        message: `Mã trang "${page.id}" bị trùng.`,
+      });
+    }
+    seenPageIds.add(page.id);
+
+    if (seenPaths.has(page.path)) {
+      issues.push({
+        code: "DUPLICATE_PATH",
+        path: `${pagePath}/path`,
+        message: `Đường dẫn "${page.path}" bị trùng.`,
+      });
+    }
+    seenPaths.add(page.path);
+
+    const orderKey = String(page.menuOrder ?? i);
+    if (seenMenuOrders.has(orderKey)) {
+      issues.push({
+        code: "DUPLICATE_MENU_ORDER",
+        path: `${pagePath}/menuOrder`,
+        message: `Thứ tự menu ${orderKey} bị trùng.`,
+      });
+    }
+    seenMenuOrders.add(orderKey);
+
+    page.visibleToRoles?.forEach((rId, rIdx) => {
+      if (!roleMap.has(rId)) {
+        issues.push({
+          code: "UNKNOWN_ROLE",
+          path: `${pagePath}/visibleToRoles/${rIdx}`,
+          message: `Vai trò "${rId}" không tồn tại.`,
+        });
+      }
+    });
+
+    const seenCompIds = new Set<string>();
+    const seenZoneOrders = new Set<string>();
+    (page.components || []).forEach((comp, j) => {
+      const compPath = `${pagePath}/components/${j}`;
+      if (!APP_KEY_REGEX.test(comp.id)) {
+        issues.push({
+          code: "SCHEMA_VALIDATION_ERROR",
+          path: `${compPath}/id`,
+          message: `Mã thành phần "${comp.id}" không hợp lệ.`,
+        });
+      }
+      if (seenCompIds.has(comp.id)) {
+        issues.push({
+          code: "DUPLICATE_COMPONENT",
+          path: compPath,
+          message: `Mã thành phần "${comp.id}" bị trùng.`,
+        });
+      }
+      seenCompIds.add(comp.id);
+
+      const zoneOrderKey = `${comp.zone}:${comp.order ?? j}`;
+      if (seenZoneOrders.has(zoneOrderKey)) {
+        issues.push({
+          code: "DUPLICATE_ORDER",
+          path: `${compPath}/order`,
+          message: `Thứ tự hiển thị thành phần bị trùng.`,
+        });
+      }
+      seenZoneOrders.add(zoneOrderKey);
+
+      comp.visibleToRoles?.forEach((rId, rIdx) => {
+        if (!roleMap.has(rId)) {
+          issues.push({
+            code: "UNKNOWN_ROLE",
+            path: `${compPath}/visibleToRoles/${rIdx}`,
+            message: `Vai trò "${rId}" không tồn tại.`,
+          });
+        }
+      });
+
+      if (page.layout === "single" && comp.zone === "side") {
+        issues.push({
+          code: "INVALID_ZONE",
+          path: `${compPath}/zone`,
+          message: "Trang 1 cột không có vùng phụ.",
+        });
+      }
+
+      const feat = selectedMap.has(comp.featureId) ? catalogMap.get(comp.featureId) : undefined;
+      if (!feat || feat.status !== "supported") {
+        issues.push({
+          code: "COMPONENT_FEATURE_DISABLED",
+          path: `${compPath}/featureId`,
+          message: `Chức năng "${comp.featureId}" chưa được bật.`,
+        });
+        return;
+      }
+
+      if (!feat.components.includes(comp.type)) {
+        issues.push({
+          code: "UNSUPPORTED_COMPONENT",
+          path: `${compPath}/type`,
+          message: `Chức năng "${comp.featureId}" không hỗ trợ loại thành phần "${comp.type}".`,
+        });
+      }
+
+      if (!feat.resources.includes(comp.resource)) {
+        issues.push({
+          code: "UNKNOWN_RESOURCE",
+          path: `${compPath}/resource`,
+          message: `Tài nguyên "${comp.resource}" không thuộc chức năng "${comp.featureId}".`,
+        });
+        return;
+      }
+
+      if ((comp.type === "form" || comp.type === "action") && !comp.action) {
+        issues.push({
+          code: "MISSING_ACTION",
+          path: `${compPath}/action`,
+          message: "Thành phần thao tác bắt buộc chọn hành động.",
+        });
+        return;
+      }
+
+      const effectiveAction = comp.action ?? "read";
+      if (
+        (comp.type === "table" || comp.type === "detail" || comp.type === "metric") &&
+        effectiveAction !== "read"
+      ) {
+        issues.push({
+          code: "READ_ONLY_COMPONENT_ACTION",
+          path: `${compPath}/action`,
+          message: "Thành phần chỉ đọc không được gắn hành động ghi.",
+        });
+        return;
+      }
+
+      const binding = feat.actions.find(
+        (a) => a.resource === comp.resource && a.action === effectiveAction,
+      );
+      if (!binding) {
+        issues.push({
+          code: "INVALID_BINDING",
+          path: `${compPath}/action`,
+          message: `Hành động "${effectiveAction}" không hợp lệ cho tài nguyên "${comp.resource}".`,
+        });
+        return;
+      }
+
+      if (roleMap.size === 0) return;
+      const pageRoles = page.visibleToRoles ?? [...roleMap.keys()];
+      const visibleRoles = comp.visibleToRoles
+        ? pageRoles.filter((r) => comp.visibleToRoles!.includes(r))
+        : pageRoles;
+
+      if (visibleRoles.length === 0) {
+        issues.push({
+          code: "NO_VISIBLE_ROLE",
+          path: `${compPath}/visibleToRoles`,
+          message: "Không có vai trò nào có thể xem thành phần này.",
+        });
+      } else if (comp.visibleToRoles || page.visibleToRoles) {
+        visibleRoles.forEach((rId) => {
+          if (roleMap.has(rId) && !roleMap.get(rId)!.permissions.includes(binding.permission)) {
+            issues.push({
+              code: "ROLE_LACKS_PERMISSION",
+              path: `${compPath}/visibleToRoles`,
+              message: `Vai trò "${rId}" thiếu quyền "${binding.permission}".`,
+            });
+          }
+        });
+      } else if (
+        !visibleRoles.some((rId) => roleMap.get(rId)?.permissions.includes(binding.permission))
+      ) {
+        issues.push({
+          code: "ROLE_LACKS_PERMISSION",
+          path: `${compPath}/action`,
+          message: `Chưa có vai trò nào được cấp quyền "${binding.permission}".`,
+        });
+      }
+    });
+  });
+
+  return issues;
+}
+
 export function patchMockDraft(
   tenantId: string,
   appId: string,
@@ -281,16 +594,37 @@ export function patchMockDraft(
     throw error;
   }
 
-  const now = new Date().toISOString();
-  if (patch.name !== undefined) stored.definition.name = patch.name;
-  if (patch.startingPoint !== undefined)
-    stored.definition.startingPoint = patch.startingPoint;
-  if (patch.features !== undefined) stored.definition.features = patch.features;
-  if (patch.roles !== undefined) stored.definition.roles = patch.roles;
-  if (patch.pages !== undefined) stored.definition.pages = patch.pages;
-  if (patch.workflows !== undefined)
-    stored.definition.workflows = patch.workflows;
+  const candidate: AppDraftDefinitionV25 = patch.definition
+    ? sanitizeDraftDefinitionV25(patch.definition)
+    : {
+        ...stored.definition,
+        ...(patch.name !== undefined ? { name: patch.name } : {}),
+        ...(patch.startingPoint !== undefined ? { startingPoint: patch.startingPoint } : {}),
+        ...(patch.features !== undefined ? { features: patch.features } : {}),
+        ...(patch.roles !== undefined ? { roles: patch.roles } : {}),
+        ...(patch.pages !== undefined ? { pages: patch.pages } : {}),
+        ...(patch.workflows !== undefined ? { workflows: patch.workflows } : {}),
+      };
 
+  // Khi gửi definition đầy đủ (chuẩn v2.5), kiểm tra nháp như backend PATCH và trả 422 nếu sai
+  if (patch.definition) {
+    const issues = validateDraftDefinitionV25(candidate);
+    if (issues.length > 0) {
+      const error = new Error("Bản nháp chưa hợp lệ, vui lòng sửa các lỗi được chỉ ra.");
+      const errObj = error as unknown as {
+        status: number;
+        code: string;
+        issues: ValidateDraftIssue[];
+      };
+      errObj.status = 422;
+      errObj.code = "DRAFT_VALIDATION_FAILED";
+      errObj.issues = issues;
+      throw error;
+    }
+  }
+
+  const now = new Date().toISOString();
+  stored.definition = candidate;
   stored.lockVersion += 1;
   stored.updatedAt = now;
   stored.snapshotChecksum = `mock-chk-${Date.now()}`;
@@ -298,19 +632,16 @@ export function patchMockDraft(
   // Update summary in app list
   const appSummary = data.apps.find((a) => a.appId === appId);
   if (appSummary) {
-    if (patch.name !== undefined) appSummary.name = patch.name;
-    if (patch.startingPoint !== undefined)
-      appSummary.startingPoint = patch.startingPoint;
-    if (patch.features !== undefined) {
-      appSummary.features = patch.features;
-      appSummary.featureCount = patch.features.length;
-    }
+    appSummary.name = candidate.name;
+    appSummary.startingPoint = candidate.startingPoint;
+    appSummary.features = candidate.features;
+    appSummary.featureCount = candidate.features.length;
     appSummary.updatedAt = now;
   }
 
   return {
     appId,
-    definition: { ...stored.definition },
+    definition: structuredClone(stored.definition),
     lockVersion: stored.lockVersion,
     snapshotChecksum: stored.snapshotChecksum,
     updatedAt: stored.updatedAt,
@@ -330,33 +661,21 @@ export function validateMockDraft(
     throw error;
   }
 
-  const issues: ValidateDraftIssue[] = [];
-  const features = stored.definition.features || [];
+  const issues = validateDraftDefinitionV25(stored.definition, {
+    requireNonEmptyFeatures: true,
+  });
 
-  // Check empty features
-  if (features.length === 0) {
-    issues.push({
-      code: "EMPTY_FEATURES",
-      path: "/features",
-      message: "Chưa thể xuất bản: cần chọn ít nhất một chức năng.",
-    });
-  }
-
-  // Check missing dependencies
-  const selectedIds = features.map((f) => f.id);
+  // Giữ tương thích kiểm tra phụ thuộc bổ sung nếu danh sách trống
+  const selectedIds = (stored.definition.features || []).map((f) => f.id);
   const missing = getMissingDependencies(selectedIds, MOCK_CATALOG_FEATURES);
-
-  for (const depId of missing) {
-    const dependent = features.find((f) => {
-      const feat = MOCK_CATALOG_FEATURES.find((c) => c.id === f.id);
-      return feat?.dependencies.includes(depId);
-    });
-    const idx = dependent ? features.indexOf(dependent) : 0;
-    issues.push({
-      code: "MISSING_DEPENDENCY",
-      path: `/features/${idx}`,
-      message: `Thiếu chức năng phụ thuộc "${depId}" cho chức năng đã chọn.`,
-    });
+  if (missing.length > 0 && !issues.some((i) => i.code === "MISSING_DEPENDENCY")) {
+    for (const depId of missing) {
+      issues.push({
+        code: "MISSING_DEPENDENCY",
+        path: "/features/0",
+        message: `Thiếu chức năng phụ thuộc "${depId}".`,
+      });
+    }
   }
 
   return {
@@ -364,4 +683,152 @@ export function validateMockDraft(
     snapshotChecksum: stored.snapshotChecksum,
     issues,
   };
+}
+
+function isVisibleToRole(visibleToRoles: string[] | undefined, roleId: string): boolean {
+  if (!visibleToRoles || visibleToRoles.length === 0) return true;
+  return visibleToRoles.includes(roleId);
+}
+
+function hasComponentPermission(
+  comp: AppDraftComponent,
+  permissions: Set<string>,
+): boolean {
+  const feat = MOCK_CATALOG_FEATURES.find((f) => f.id === comp.featureId);
+  if (!feat) return false;
+  const effectiveAction = comp.action ?? "read";
+  const binding = feat.actions.find(
+    (a) => a.resource === comp.resource && a.action === effectiveAction,
+  );
+  if (!binding) return false;
+  return permissions.has(binding.permission);
+}
+
+export function previewMockDraft(
+  tenantId: string,
+  appId: string,
+  input: PreviewDraftRequest,
+): PreviewDraftResponse {
+  const data = initTenantStore(tenantId);
+  const stored = data.drafts.get(appId);
+
+  if (!stored) {
+    const error = new Error("Không tìm thấy bản nháp ứng dụng.");
+    (error as unknown as { status: number }).status = 404;
+    throw error;
+  }
+
+  const issues = validateDraftDefinitionV25(stored.definition);
+  if (issues.length > 0) {
+    const error = new Error("Bản nháp cần hợp lệ trước khi xem trước.");
+    const errObj = error as unknown as {
+      status: number;
+      code: string;
+      issues: ValidateDraftIssue[];
+    };
+    errObj.status = 422;
+    errObj.code = "DRAFT_VALIDATION_FAILED";
+    errObj.issues = issues;
+    throw error;
+  }
+
+  const role = stored.definition.roles.find((r) => r.id === input.roleId);
+  if (!role) {
+    const error = new Error(`Vai trò "${input.roleId}" chưa được khai báo trong bản nháp.`);
+    (error as unknown as { status: number; code: string }).status = 400;
+    (error as unknown as { code: string }).code = "PREVIEW_ROLE_NOT_FOUND";
+    throw error;
+  }
+
+  const permissions = new Set(role.permissions);
+  const filteredPages: AppDraftPage[] = [...stored.definition.pages]
+    .sort((a, b) => (a.menuOrder ?? 0) - (b.menuOrder ?? 0))
+    .filter((p) => !p.hidden && isVisibleToRole(p.visibleToRoles, input.roleId))
+    .map((p) => ({
+      ...p,
+      components: [...p.components]
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+        .filter(
+          (c) =>
+            !c.hidden &&
+            isVisibleToRole(c.visibleToRoles, input.roleId) &&
+            hasComponentPermission(c, permissions),
+        ),
+    }))
+    .filter((p) => p.components.length > 0);
+
+  return {
+    appId,
+    version: stored.definition.version,
+    mode: "preview",
+    roleId: input.roleId,
+    viewport: input.viewport,
+    snapshotChecksum: stored.snapshotChecksum,
+    snapshot: {
+      schemaVersion: "2.5",
+      name: stored.definition.name,
+      features: stored.definition.features,
+      pages: filteredPages,
+    },
+    sampleData: {
+      label: "Dữ liệu thử - chỉ xem",
+      readOnly: true,
+      records: [],
+    },
+  };
+}
+
+export function publishMockDraft(
+  tenantId: string,
+  appId: string,
+  input: PublishDraftRequest,
+): PublishDraftResponse {
+  const data = initTenantStore(tenantId);
+  const stored = data.drafts.get(appId);
+  if (!stored) {
+    const error = new Error("Không tìm thấy bản nháp ứng dụng.");
+    (error as unknown as { status: number }).status = 404;
+    throw error;
+  }
+  if (input.lockVersion !== stored.lockVersion) {
+    const error = new Error("Bản nháp đã bị thay đổi. Vui lòng tải lại.");
+    (error as unknown as { status: number; code: string }).status = 409;
+    (error as unknown as { code: string }).code = "VERSION_CONFLICT";
+    throw error;
+  }
+  const issues = validateDraftDefinitionV25(stored.definition, {
+    requireNonEmptyFeatures: true,
+  });
+  if (issues.length > 0) {
+    const error = new Error("Bản nháp có lỗi, chưa thể xuất bản.");
+    const errObj = error as unknown as {
+      status: number;
+      code: string;
+      issues: ValidateDraftIssue[];
+    };
+    errObj.status = 422;
+    errObj.code = "DRAFT_VALIDATION_FAILED";
+    errObj.issues = issues;
+    throw error;
+  }
+  const summary = data.apps.find((a) => a.appId === appId);
+  if (summary) summary.status = "published";
+  stored.lockVersion += 1;
+  return {
+    appId,
+    version: stored.definition.version,
+    publishedAt: new Date().toISOString(),
+    checksum: stored.snapshotChecksum,
+    lockVersion: stored.lockVersion,
+  };
+}
+
+export function getMockPublishedVersion(
+  tenantId: string,
+  appId: string,
+): PublishedAppV25 | null {
+  const data = initTenantStore(tenantId);
+  const stored = data.drafts.get(appId);
+  if (!stored) return null;
+  return structuredClone(stored.definition) as PublishedAppV25;
 }
