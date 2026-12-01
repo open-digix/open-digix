@@ -25,6 +25,7 @@ import { WorkflowModule } from './workflow/workflow.module';
 import { AiModule } from './ai/ai.module';
 import { MaterialsModule } from './materials/materials.module';
 import { PurchaseRequestsModule } from './purchase-requests/purchase-requests.module';
+import { RuntimeModule } from './runtime/runtime.module';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { PurchaseRequestsModule } from './purchase-requests/purchase-requests.mo
     AiModule,
     MaterialsModule,
     PurchaseRequestsModule,
+    RuntimeModule,
   ],
   controllers: [AppController, HealthController],
   providers: [
