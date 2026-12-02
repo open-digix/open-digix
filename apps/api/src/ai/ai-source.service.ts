@@ -19,7 +19,10 @@ import {
 } from '../idempotency/idempotency.service';
 import type { IdempotencyScope } from '../idempotency/idempotency.types';
 import { AiIndexRepository } from './ai-index.repository';
-import { AiSourceGrantRepository } from './ai-source-grant.repository';
+import {
+  AiSourceGrantRepository,
+  hasVerifiedMaterialFileLink,
+} from './ai-source-grant.repository';
 import type { AiScope } from './ai.types';
 import { AiUnavailableError } from './ai.types';
 import type { AiGrantInput, AiSourceSelectionInput } from './ai-source.input';
@@ -129,6 +132,15 @@ export class AiSourceService {
       },
       'ai.sources.manage',
     );
+    if (!hasVerifiedMaterialFileLink()) {
+      throw new UnprocessableEntityException({
+        error: {
+          code: 'AI_SHARE_SOURCE_MAPPING_UNAVAILABLE',
+          message:
+            'Shared AI file sources require a verified material-to-file record mapping.',
+        },
+      });
+    }
     const targetVersionId = await this.requirePublishedVersion(
       actor.tenantId,
       input.targetApplicationId,
@@ -202,6 +214,10 @@ export class AiSourceService {
              FROM stored_files f
              JOIN business_records r
                ON r.tenant_id = f.tenant_id AND r.id = f.record_id
+             JOIN application_versions source_version
+               ON source_version.tenant_id = r.tenant_id
+              AND source_version.application_id = r.application_id
+              AND source_version.id = r.application_version_id
              JOIN app_share_record_ids sr
                ON sr.tenant_id = r.tenant_id
               AND sr.share_id = $4
@@ -221,6 +237,9 @@ export class AiSourceService {
                AND f.scan_status = 'clean'
                AND r.application_id = $2
                AND r.application_version_id = $6
+               AND r.requester_membership_id = $5
+               AND FALSE /* A material ID must be mapped to this business record before grants are enabled. */
+               AND source_version.status = 'published'
                AND owner_tm.status = 'active'
                AND owner_permission.permission = 'ai.sources.manage'
              LIMIT 1`,
@@ -409,19 +428,20 @@ export class AiSourceService {
       await this.idempotency.complete(scope, payload, 200, result);
       return result;
     } catch (error) {
-      if (error instanceof HttpException && error.getStatus() < 500) {
+      const normalized = normalizeAiSourceError(error);
+      if (normalized instanceof HttpException && normalized.getStatus() < 500) {
         try {
           await this.idempotency.fail(
             scope,
             payload,
-            error.getStatus(),
-            error.getResponse(),
+            normalized.getStatus(),
+            normalized.getResponse(),
           );
         } catch {
           // Preserve the original API error if the idempotency store is down.
         }
       }
-      throw normalizeAiSourceError(error);
+      throw normalized;
     }
   }
 }

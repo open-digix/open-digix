@@ -24,6 +24,10 @@ function safeSourceIds(sourceIds: readonly string[]): string[] {
 export class SharedSourceResolverService implements SharedSourceResolver {
   constructor(private readonly repository: AiSourceGrantRepository) {}
 
+  discover(scope: AiScope): Promise<readonly ResolvedSharedSource[]> {
+    return this.repository.findEligible(scope, null);
+  }
+
   resolve(
     scope: AiScope,
     requestedSourceIds: readonly string[],

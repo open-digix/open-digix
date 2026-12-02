@@ -10,12 +10,17 @@ import { AuditService } from '../audit/audit.service';
 import { AppAuthorizationService } from '../identity/app-authorization.service';
 import { AI_CONFIG, type AiConfig } from './ai.config';
 import type { AiCitation, AskAiResponse } from './ai-api.contract';
-import { AiIndexRepository, type SearchChunk } from './ai-index.repository';
+import {
+  AiIndexRepository,
+  type SearchChunk,
+  type SharedSearchChunk,
+} from './ai-index.repository';
 import {
   SHARED_SOURCE_RESOLVER,
   type AiScope,
   type EmbeddingAdapter,
   type InferenceAdapter,
+  type ResolvedSharedSource,
   type SharedSourceResolver,
 } from './ai.types';
 import { LocalAiAdapter } from './local-ai.adapter';
@@ -34,6 +39,14 @@ const unavailable = {
   retryable: true,
   citations: [],
 } as const;
+
+type EvidenceChunk =
+  | { kind: 'own'; chunk: SearchChunk }
+  | {
+      kind: 'shared';
+      chunk: SharedSearchChunk;
+      reference: ResolvedSharedSource;
+    };
 
 function parseSegments(
   raw: string,
@@ -186,9 +199,7 @@ export class AiAskService {
     scope: AiScope,
     question: string,
   ): Promise<AskAiResponse> {
-    // No client-supplied shared IDs in the v1 contract. B13c will supply the
-    // discovery/selection policy; [] must never enumerate cross-app sources.
-    await this.shared.resolve(scope, []);
+    const sharedReferences = await this.shared.discover(scope);
     const vector = (await this.model.embed([question]))[0];
     const semantic = await this.index.search(
       scope,
@@ -208,10 +219,57 @@ export class AiAskService {
     for (const candidate of candidates) {
       if (await this.access.canRead(scope, candidate)) eligible.push(candidate);
     }
-    if (!eligible.length) return noEvidence;
-    const chosen = eligible.slice(0, 5);
+    const sharedSemantic = await this.index.searchShared(
+      scope,
+      sharedReferences,
+      question,
+      this.model.model,
+      vector,
+    );
+    const sharedLexical = await this.index.searchShared(
+      scope,
+      sharedReferences,
+      question,
+      this.model.model,
+    );
+    const sharedCandidates = [
+      ...sharedSemantic.filter((candidate) => candidate.score >= 0.1),
+      ...sharedLexical.filter((candidate) => candidate.score > 0),
+    ].filter(
+      (candidate, index, all) =>
+        all.findIndex((item) => item.id === candidate.id) === index,
+    );
+    const liveReferences = await this.shared.recheck(scope, sharedReferences);
+    const sharedEligible: EvidenceChunk[] = [];
+    for (const candidate of sharedCandidates) {
+      const reference = liveReferences.find(
+        (item) =>
+          item.sourceId === candidate.source_id &&
+          item.ownerApplicationId === candidate.owner_application_id &&
+          item.version === candidate.version &&
+          item.authRevision === candidate.auth_revision &&
+          sharedReferences.some(
+            (original) =>
+              original.sourceId === item.sourceId &&
+              original.policyStamp === item.policyStamp,
+          ),
+      );
+      if (
+        reference &&
+        (await this.index.isCurrentSharedChunk(scope, candidate))
+      ) {
+        sharedEligible.push({ kind: 'shared', chunk: candidate, reference });
+      }
+    }
+    const chosen: EvidenceChunk[] = [
+      ...eligible.map((chunk): EvidenceChunk => ({ kind: 'own', chunk })),
+      ...sharedEligible,
+    ]
+      .sort((left, right) => right.chunk.score - left.chunk.score)
+      .slice(0, 5);
+    if (!chosen.length) return noEvidence;
     const evidence = JSON.stringify(
-      chosen.map((chunk, i) => ({
+      chosen.map(({ chunk }, i) => ({
         citationIndex: i + 1,
         text: chunk.content.slice(0, 5000),
       })),
@@ -242,27 +300,68 @@ export class AiAskService {
         return noEvidence;
       throw error;
     }
-    for (const chunk of chosen)
-      if (!(await this.access.canRead(scope, chunk))) return noEvidence;
+    const chosenShared = chosen.filter(
+      (item): item is Extract<EvidenceChunk, { kind: 'shared' }> =>
+        item.kind === 'shared',
+    );
+    const stillShared = await this.shared.recheck(
+      scope,
+      chosenShared.map((item) => item.reference),
+    );
+    if (
+      stillShared.length !== chosenShared.length ||
+      chosenShared.some(
+        ({ reference }) =>
+          !stillShared.some(
+            (current) =>
+              current.sourceId === reference.sourceId &&
+              current.policyStamp === reference.policyStamp,
+          ),
+      )
+    )
+      return noEvidence;
+    for (const item of chosen) {
+      if (item.kind === 'own') {
+        if (!(await this.access.canRead(scope, item.chunk))) return noEvidence;
+      } else if (!(await this.index.isCurrentSharedChunk(scope, item.chunk))) {
+        return noEvidence;
+      }
+    }
     const indexes = [
       ...new Set(segments.flatMap((segment) => segment.citationIndexes)),
     ];
     const citations: AiCitation[] = [];
     for (const index of indexes) {
-      const chunk = chosen[index - 1];
-      const title = await this.access.title(scope, chunk);
-      if (!title || !(await this.access.canRead(scope, chunk)))
-        return noEvidence;
-      citations.push({
-        sourceType: 'own',
-        sourceKind: chunk.kind,
-        sourceId: chunk.source_id,
-        sourceVersion: chunk.version,
-        chunkRef: chunk.id,
-        appId: scope.applicationId,
-        title,
-        ...(chunk.kind === 'file' ? { fileId: chunk.stored_file_id! } : {}),
-      });
+      const item = chosen[index - 1];
+      if (item.kind === 'shared') {
+        const chunk = item.chunk;
+        citations.push({
+          sourceType: 'shared',
+          sourceKind: chunk.kind,
+          sourceId: chunk.source_id,
+          sourceVersion: chunk.version,
+          chunkRef: chunk.id,
+          appId: chunk.owner_application_id,
+          title: chunk.title,
+          fileId: chunk.stored_file_id!,
+          recordId: chunk.record_id,
+        });
+      } else {
+        const chunk = item.chunk;
+        const title = await this.access.title(scope, chunk);
+        if (!title || !(await this.access.canRead(scope, chunk)))
+          return noEvidence;
+        citations.push({
+          sourceType: 'own',
+          sourceKind: chunk.kind,
+          sourceId: chunk.source_id,
+          sourceVersion: chunk.version,
+          chunkRef: chunk.id,
+          appId: scope.applicationId,
+          title,
+          ...(chunk.kind === 'file' ? { fileId: chunk.stored_file_id! } : {}),
+        });
+      }
     }
     if (!citations.length) return noEvidence;
     const positions = new Map(indexes.map((old, i) => [old, i + 1]));

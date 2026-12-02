@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { AiConfig } from './ai.config';
-import type { AiScope, EmbeddingModel } from './ai.types';
+import type { AiScope, EmbeddingModel, ResolvedSharedSource } from './ai.types';
 import { AiUnavailableError } from './ai.types';
 import type { IndexSource } from './knowledge-source.reader';
 import type { TextChunk } from './chunk-text';
@@ -32,6 +32,12 @@ export interface SearchChunk {
   auth_revision: number;
   content: string;
   score: number;
+}
+
+export interface SharedSearchChunk extends SearchChunk {
+  owner_application_id: string;
+  record_id: string;
+  title: string;
 }
 
 // Repeated inside finalization and retrieval, not just at enqueue/read time.
@@ -422,6 +428,108 @@ export class AiIndexRepository {
       ],
     );
     return result.rows;
+  }
+
+  /** Search only server-resolved sources. The resolver must recheck the grant
+   * before model input and again before returning generated text.
+   */
+  async searchShared(
+    scope: AiScope,
+    references: readonly ResolvedSharedSource[],
+    query: string,
+    model: EmbeddingModel,
+    vector?: readonly number[],
+  ): Promise<SharedSearchChunk[]> {
+    if (references.length === 0) return [];
+    if (!query.trim() || query.length > 4000)
+      throw new Error('Invalid AI search input');
+    if (vector) validateVectors([vector], 1, model.dimensions);
+    const result = await this.pool.query<SharedSearchChunk>(
+      `WITH permitted AS MATERIALIZED (
+         SELECT c.id, s.id AS source_id, s.kind, s.stored_file_id,
+           s.version, s.auth_revision, s.application_id AS owner_application_id,
+           f.record_id, f.original_name AS title,
+           c.content, c.search_document, c.embedding
+         FROM knowledge_sources s
+         JOIN knowledge_chunks c ON c.tenant_id = s.tenant_id
+           AND c.application_id = s.application_id AND c.source_id = s.id
+           AND c.generation_id = s.current_generation_id
+         JOIN index_jobs j ON j.id = c.generation_id AND j.status = 'succeeded'
+           AND j.auth_revision = s.auth_revision AND j.content_hash = s.content_hash
+         JOIN stored_files f ON f.tenant_id = s.tenant_id
+           AND f.id = s.stored_file_id AND f.scan_status = 'clean'
+         JOIN business_records r ON r.tenant_id = f.tenant_id
+           AND r.id = f.record_id AND r.application_id = s.application_id
+           AND r.application_version_id = s.application_version_id
+           AND r.requester_membership_id = s.selected_by_membership_id
+         WHERE s.tenant_id = $1 AND s.application_id <> $2
+           AND s.id = ANY($3::uuid[]) AND s.status = 'active'
+           AND j.model_id = $4 AND j.dimensions = $5
+           AND ${SELECTOR_ALLOWED} AND ${ORIGIN_ALLOWED}
+       )
+       SELECT id, source_id, kind, stored_file_id, version, auth_revision,
+         owner_application_id, record_id, title, content,
+         CASE WHEN $7::vector IS NULL
+           THEN ts_rank_cd(search_document, plainto_tsquery('simple', $6))::float8
+           ELSE (1 - (embedding <=> $7::vector))::float8 END AS score
+       FROM permitted
+       WHERE $7::vector IS NOT NULL OR search_document @@ plainto_tsquery('simple', $6)
+       ORDER BY score DESC, id LIMIT 5`,
+      [
+        scope.tenantId,
+        scope.applicationId,
+        references.map((reference) => reference.sourceId),
+        model.id,
+        model.dimensions,
+        query,
+        vector ? JSON.stringify(vector) : null,
+      ],
+    );
+    return result.rows.filter((row) =>
+      references.some(
+        (reference) =>
+          reference.sourceId === row.source_id &&
+          reference.ownerApplicationId === row.owner_application_id &&
+          reference.version === row.version &&
+          reference.authRevision === row.auth_revision,
+      ),
+    );
+  }
+
+  async isCurrentSharedChunk(
+    scope: AiScope,
+    chunk: SharedSearchChunk,
+  ): Promise<boolean> {
+    const result = await this.pool.query(
+      `SELECT 1 FROM knowledge_sources s
+       JOIN knowledge_chunks c ON c.tenant_id = s.tenant_id
+         AND c.application_id = s.application_id AND c.source_id = s.id
+         AND c.generation_id = s.current_generation_id
+       JOIN index_jobs j ON j.id = c.generation_id AND j.status = 'succeeded'
+         AND j.auth_revision = s.auth_revision AND j.content_hash = s.content_hash
+       JOIN stored_files f ON f.tenant_id = s.tenant_id
+         AND f.id = s.stored_file_id AND f.scan_status = 'clean'
+       JOIN business_records r ON r.tenant_id = f.tenant_id
+         AND r.id = f.record_id AND r.application_id = s.application_id
+         AND r.application_version_id = s.application_version_id
+         AND r.requester_membership_id = s.selected_by_membership_id
+       WHERE s.tenant_id = $1 AND s.application_id = $2
+         AND s.id = $3 AND c.id = $4 AND s.status = 'active'
+         AND s.version = $5 AND s.auth_revision = $6
+         AND f.record_id = $7 AND f.original_name = $8
+         AND ${SELECTOR_ALLOWED} AND ${ORIGIN_ALLOWED} LIMIT 1`,
+      [
+        scope.tenantId,
+        chunk.owner_application_id,
+        chunk.source_id,
+        chunk.id,
+        chunk.version,
+        chunk.auth_revision,
+        chunk.record_id,
+        chunk.title,
+      ],
+    );
+    return result.rowCount === 1;
   }
 
   /** Re-read the exact owner-app chunk at response time; never trust a model ID. */

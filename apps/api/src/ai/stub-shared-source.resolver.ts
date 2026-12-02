@@ -47,6 +47,14 @@ export class StubSharedSourceResolver implements SharedSourceResolver {
     this.sources.get(scopeKey(scope))?.delete(sourceId);
   }
 
+  discover(scope: AiScope): Promise<readonly ResolvedSharedSource[]> {
+    if (process.env.NODE_ENV !== 'test' || process.env.APP_ENV === 'demo')
+      return Promise.resolve([]);
+    return Promise.resolve([
+      ...(this.sources.get(scopeKey(scope))?.values() ?? []),
+    ]);
+  }
+
   resolve(
     scope: AiScope,
     requestedSourceIds: readonly string[],

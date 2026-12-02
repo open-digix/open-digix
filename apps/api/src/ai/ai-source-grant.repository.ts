@@ -4,6 +4,14 @@ import { DATABASE_POOL } from '../database/database.module';
 import type { AiScope, ResolvedSharedSource } from './ai.types';
 import type { AiSourceGrant } from './ai-source.types';
 
+/** B12 scopes material IDs; AI files are attached to business record IDs.
+ * There is no verified relation between them yet. Keep all shared reads
+ * disabled until an enforced mapping is agreed and migrated.
+ */
+export function hasVerifiedMaterialFileLink(): boolean {
+  return false;
+}
+
 interface SharedSourceRow extends QueryResultRow {
   source_id: string;
   source_version: number;
@@ -49,7 +57,8 @@ function mapGrant(row: AiSourceGrantRow): AiSourceGrant {
 }
 
 const SHARED_SOURCE_ELIGIBILITY = `
-  s.status = 'active'
+  FALSE /* No material-to-business-record FK exists yet; replace this predicate with a verified join. */
+  AND s.status = 'active'
   AND g.status = 'active'
   AND share.status = 'active'
   AND share.resource_type = 'materials'
@@ -59,6 +68,7 @@ const SHARED_SOURCE_ELIGIBILITY = `
   AND target_role.code = ANY(share.target_roles)
   AND target_permission.permission = 'ai.ask'
   AND owner_permission.permission = 'ai.sources.manage'
+  AND source_version.status = 'published'
   AND EXISTS (
     SELECT 1
     FROM stored_files f
@@ -75,6 +85,7 @@ const SHARED_SOURCE_ELIGIBILITY = `
       AND f.scan_status = 'clean'
       AND r.application_id = s.application_id
       AND r.application_version_id = s.application_version_id
+      AND r.requester_membership_id = s.selected_by_membership_id
   )`;
 
 /** Reads the live policy used by SharedSourceResolver.
@@ -89,12 +100,13 @@ export class AiSourceGrantRepository {
 
   async findEligible(
     scope: AiScope,
-    sourceIds: readonly string[],
+    sourceIds: readonly string[] | null,
   ): Promise<ResolvedSharedSource[]> {
-    if (sourceIds.length === 0) return [];
+    if (!hasVerifiedMaterialFileLink()) return [];
+    if (sourceIds?.length === 0) return [];
 
     const result = await this.pool.query<SharedSourceRow>(
-      `SELECT
+      `SELECT DISTINCT ON (s.id)
          s.id AS source_id,
          s.version AS source_version,
          s.auth_revision AS source_auth_revision,
@@ -122,6 +134,10 @@ export class AiSourceGrantRepository {
          ON scope_version.tenant_id = g.tenant_id
         AND scope_version.application_id = g.target_application_id
         AND scope_version.id = g.target_application_version_id
+       JOIN application_versions source_version
+         ON source_version.tenant_id = s.tenant_id
+        AND source_version.application_id = s.application_id
+        AND source_version.id = s.application_version_id
        JOIN applications target_application
          ON target_application.tenant_id = g.tenant_id
         AND target_application.id = g.target_application_id
@@ -156,12 +172,13 @@ export class AiSourceGrantRepository {
        WHERE s.tenant_id = $1
          AND g.target_application_id = $2
          AND g.target_application_version_id = $3
-         AND s.id = ANY($5::uuid[])
+         AND ($5::uuid[] IS NULL OR s.id = ANY($5::uuid[]))
          AND target_application.status = 'active'
          AND source_application.status = 'active'
          AND scope_version.status = 'published'
          AND ${SHARED_SOURCE_ELIGIBILITY}
-       ORDER BY s.id, g.updated_at DESC, g.id DESC`,
+       ORDER BY s.id, g.updated_at DESC, g.id DESC
+       LIMIT 100`,
       [
         scope.tenantId,
         scope.applicationId,
@@ -183,6 +200,7 @@ export class AiSourceGrantRepository {
         });
       }
     }
+    if (sourceIds === null) return [...unique.values()].slice(0, 20);
     return sourceIds.flatMap((sourceId) => {
       const source = unique.get(sourceId);
       return source ? [source] : [];

@@ -106,6 +106,7 @@ describe('temporary shared source providers', () => {
       ).toBe(resolver);
     }
     const real: SharedSourceResolver = {
+      discover: () => Promise.resolve([]),
       resolve: () => Promise.resolve([]),
       recheck: () => Promise.resolve([]),
     };
