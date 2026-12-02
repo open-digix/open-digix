@@ -23,7 +23,9 @@ import type {
   CatalogResponse,
   CreateAppRequest,
   CreateAppResponse,
+  CreateDraftVersionResponse,
   DraftResponseV25,
+  ManagedAppRoleResponse,
   PatchDraftRequest,
   PresetsResponse,
   PreviewDraftRequest,
@@ -38,9 +40,13 @@ import {
   MOCK_CATALOG_VERSION,
 } from "./catalog-mock";
 import {
+  assignMockAppRole,
   createMockApp,
+  createMockDraftVersion,
   getMockDraft,
   getMockPublishedVersion,
+  getMockRuntime,
+  hasMockAppRole,
   listMockApps,
   patchMockDraft,
   previewMockDraft,
@@ -65,6 +71,21 @@ function assertValidApiAppId(appId: string): string {
       400,
       "INVALID_APP_ID",
       "Mã ứng dụng không đúng định dạng UUID.",
+      undefined,
+      undefined,
+      "unprocessable",
+    );
+  }
+  return trimmed;
+}
+
+function assertValidApiMembershipId(membershipId: string): string {
+  const trimmed = (membershipId || "").trim();
+  if (!isValidAppUuid(trimmed)) {
+    throw new ApiError(
+      400,
+      "INVALID_MEMBERSHIP_ID",
+      "Mã thành viên không đúng định dạng UUID.",
       undefined,
       undefined,
       "unprocessable",
@@ -171,7 +192,7 @@ export async function getRuntime(
   appId: string,
   options?: { userRoles?: string[] }
 ): Promise<PublishedAppV25 | null> {
-  await getRequiredTenantId();
+  const tenantId = await getRequiredTenantId();
 
   if (getAppConfigApiMode() === "api") {
     const crmAppId = process.env.RUNTIME_CRM_APP_ID?.trim();
@@ -226,7 +247,10 @@ export async function getRuntime(
     ) {
       return null;
     }
-    return getRuntimeSync("erp-a");
+    return (
+      getMockRuntime(tenantId, "11111111-1111-4111-8111-111111111111") ??
+      getRuntimeSync("erp-a")
+    );
   }
 
   // CRM A
@@ -253,7 +277,16 @@ export async function getRuntime(
     ) {
       return null;
     }
-    return getRuntimeSync("crm-a");
+    return (
+      getMockRuntime(tenantId, "22222222-2222-4222-8222-222222222222") ??
+      getRuntimeSync("crm-a")
+    );
+  }
+
+  // Dynamic published apps in mock store (NEVER returns an unpublished draft)
+  const published = getMockRuntime(tenantId, appId);
+  if (published) {
+    return published;
   }
 
   return getRuntimeSync(appId);
@@ -279,22 +312,51 @@ export async function createApp(
 }
 
 /**
+ * POST /v1/apps/:appId/drafts
+ * Tạo bản nháp phiên bản mới từ phiên bản đã xuất bản (backend #127).
+ */
+export async function createDraftVersion(
+  appId: string,
+  baseVersion: number,
+  idempotencyKey?: string,
+): Promise<CreateDraftVersionResponse> {
+  const tenantId = await getRequiredTenantId();
+  const validBase = assertValidVersion(baseVersion);
+
+  if (getAppConfigApiMode() === "api") {
+    const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
+    const key = (idempotencyKey || "").trim() || randomUUID();
+    return apiCall<CreateDraftVersionResponse>(`/v1/apps/${safeAppId}/drafts`, {
+      method: "POST",
+      headers: {
+        "Idempotency-Key": key,
+      },
+      body: {
+        baseVersion: validBase,
+      },
+    });
+  }
+
+  return createMockDraftVersion(tenantId, appId, validBase);
+}
+
+/**
  * GET /v1/apps/:appId/drafts/:version
- * Version defaults to 1 for v2.5
+ * Version defaults to 1 for API mode, or latest version in mock mode when omitted.
  */
 export async function getDraft(
   appId: string,
-  version = 1,
+  version?: number,
 ): Promise<DraftResponseV25> {
   const tenantId = await getRequiredTenantId();
 
   if (getAppConfigApiMode() === "api") {
     const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
-    const safeVer = encodeURIComponent(String(assertValidVersion(version)));
+    const safeVer = encodeURIComponent(String(assertValidVersion(version ?? 1)));
     return apiCall<DraftResponseV25>(`/v1/apps/${safeAppId}/drafts/${safeVer}`);
   }
 
-  return getMockDraft(tenantId, appId);
+  return getMockDraft(tenantId, appId, version);
 }
 
 /**
@@ -358,7 +420,7 @@ export async function patchDraft(
     };
   }
 
-  return patchMockDraft(tenantId, appId, patch);
+  return patchMockDraft(tenantId, appId, patch, version);
 }
 
 /**
@@ -381,7 +443,7 @@ export async function validateDraft(
     );
   }
 
-  return validateMockDraft(tenantId, appId);
+  return validateMockDraft(tenantId, appId, version);
 }
 
 /**
@@ -409,7 +471,7 @@ export async function previewDraft(
     );
   }
 
-  return previewMockDraft(tenantId, appId, input);
+  return previewMockDraft(tenantId, appId, input, version);
 }
 
 /**
@@ -441,7 +503,7 @@ export async function publishDraft(
     );
   }
 
-  return publishMockDraft(tenantId, appId, input);
+  return publishMockDraft(tenantId, appId, input, version);
 }
 
 /**
@@ -469,12 +531,17 @@ export async function reconcilePublish(
     );
   }
 
-  const draft = getMockDraft(tenantId, appId);
-  return publishMockDraft(tenantId, appId, {
-    expectedChecksum: draft.snapshotChecksum || "",
-    lockVersion: draft.lockVersion,
-    idempotencyKey,
-  });
+  const draft = getMockDraft(tenantId, appId, version);
+  return publishMockDraft(
+    tenantId,
+    appId,
+    {
+      expectedChecksum: draft.snapshotChecksum || "",
+      lockVersion: draft.lockVersion,
+      idempotencyKey,
+    },
+    version,
+  );
 }
 
 /**
@@ -501,5 +568,61 @@ export async function getPublishedVersion(
     }
   }
 
-  return getMockPublishedVersion(tenantId, appId);
+  return getMockPublishedVersion(tenantId, appId, version);
+}
+
+/**
+ * PUT /v1/apps/:appId/memberships/:membershipId/roles
+ * Cấp vai trò cấp ứng dụng (ví dụ "publisher"). 409 APP_ROLE_ALREADY_ASSIGNED coi như thành công.
+ */
+export async function assignAppRole(
+  appId: string,
+  membershipId: string,
+  roleCode: string,
+): Promise<ManagedAppRoleResponse> {
+  const tenantId = await getRequiredTenantId();
+  const normalizedRole = roleCode.trim();
+
+  if (getAppConfigApiMode() === "api") {
+    const validAppId = assertValidApiAppId(appId);
+    const validMembershipId = assertValidApiMembershipId(membershipId);
+    const safeAppId = encodeURIComponent(validAppId);
+    const safeMembershipId = encodeURIComponent(validMembershipId);
+    try {
+      return await apiCall<ManagedAppRoleResponse>(
+        `/v1/apps/${safeAppId}/memberships/${safeMembershipId}/roles`,
+        {
+          method: "PUT",
+          body: { roleCode: normalizedRole },
+        },
+      );
+    } catch (err: unknown) {
+      if (
+        err instanceof ApiError &&
+        (err.status === 409 || err.code === "APP_ROLE_ALREADY_ASSIGNED")
+      ) {
+        return {
+          appId: validAppId,
+          membershipId: validMembershipId,
+          roleCode: normalizedRole,
+          status: "assigned",
+        };
+      }
+      throw err;
+    }
+  }
+
+  return assignMockAppRole(tenantId, appId, membershipId, normalizedRole);
+}
+
+/**
+ * Kiểm tra quyền cấp ứng dụng trong chế độ mock.
+ */
+export async function hasMockAppPublisherRole(
+  appId: string,
+  membershipId: string,
+): Promise<boolean> {
+  if (getAppConfigApiMode() !== "mock") return false;
+  const tenantId = await getRequiredTenantId();
+  return hasMockAppRole(tenantId, appId, membershipId, "publisher");
 }

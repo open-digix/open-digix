@@ -21,9 +21,12 @@ import type {
   AppDraftDefinitionV25,
   AppDraftPage,
   AppSummary,
+  AppVersionStatus,
   CreateAppRequest,
   CreateAppResponse,
+  CreateDraftVersionResponse,
   DraftResponseV25,
+  ManagedAppRoleResponse,
   PatchDraftRequest,
   PreviewDraftRequest,
   PreviewDraftResponse,
@@ -37,17 +40,52 @@ import { MOCK_CATALOG_FEATURES } from "./catalog-mock";
 import { getMissingDependencies } from "./dependencies";
 import { sanitizeDraftDefinitionV25 } from "./issue-messages";
 import type { PublishedAppV25 } from "../app-runtime/types";
+import { getRuntimeSync } from "../app-runtime/fixtures";
 
 export interface StoredDraft {
   definition: AppDraftDefinitionV25;
   lockVersion: number;
   snapshotChecksum: string;
   updatedAt: string;
+  status: AppVersionStatus;
 }
 
 export interface TenantAppData {
   apps: AppSummary[];
+  /** Keyed by `${appId}:${version}` (or `appId` legacy fallback) */
   drafts: Map<string, StoredDraft>;
+  /** Latest version number per appId */
+  latestVersions: Map<string, number>;
+  /** Immutable published snapshots keyed by `${appId}:${version}` */
+  publishedVersions: Map<string, PublishedAppV25>;
+  /** Latest published version number per appId */
+  latestPublishedVersions: Map<string, number>;
+  /** App-level assigned roles keyed by `${appId}:${membershipId}` -> Set<roleCode> */
+  appRoles: Map<string, Set<string>>;
+}
+
+function versionKey(appId: string, version: number): string {
+  return `${appId}:v${version}`;
+}
+
+function resolveStoredDraft(
+  data: TenantAppData,
+  appId: string,
+  version?: number,
+): StoredDraft | undefined {
+  if (version !== undefined) {
+    const exact = data.drafts.get(versionKey(appId, version));
+    if (exact) return exact;
+    const legacy = data.drafts.get(appId);
+    if (legacy && legacy.definition.version === version) return legacy;
+    return undefined;
+  }
+  const latest = data.latestVersions.get(appId);
+  if (latest !== undefined) {
+    const found = data.drafts.get(versionKey(appId, latest));
+    if (found) return found;
+  }
+  return data.drafts.get(appId);
 }
 
 declare global {
@@ -72,6 +110,7 @@ function initTenantStore(tenantId: string): TenantAppData {
           startingPoint: "erp",
           version: 1,
           status: "published",
+          versionStatus: "published",
           updatedAt: new Date(Date.now() - 1800000).toISOString(),
           featureCount: 3,
           features: [
@@ -88,6 +127,7 @@ function initTenantStore(tenantId: string): TenantAppData {
           startingPoint: "crm",
           version: 1,
           status: "published",
+          versionStatus: "published",
           updatedAt: new Date(Date.now() - 3600000).toISOString(),
           featureCount: 2,
           features: [
@@ -103,6 +143,7 @@ function initTenantStore(tenantId: string): TenantAppData {
           startingPoint: "erp",
           version: 1,
           status: "draft",
+          versionStatus: "draft",
           updatedAt: new Date(Date.now() - 3600000).toISOString(),
           featureCount: 3,
           features: [
@@ -119,6 +160,7 @@ function initTenantStore(tenantId: string): TenantAppData {
           startingPoint: "crm",
           version: 1,
           status: "draft",
+          versionStatus: "draft",
           updatedAt: new Date(Date.now() - 7200000).toISOString(),
           featureCount: 2,
           features: [
@@ -128,15 +170,63 @@ function initTenantStore(tenantId: string): TenantAppData {
         },
       ],
       drafts: new Map(),
+      latestVersions: new Map(),
+      publishedVersions: new Map(),
+      latestPublishedVersions: new Map(),
+      appRoles: new Map(),
     };
 
+    // Seed published ERP & CRM apps so they can also be inspected in Builder and compared in diff
+    const erpSeed = getRuntimeSync("erp-a");
+    if (erpSeed) {
+      const erpId = "11111111-1111-4111-8111-111111111111";
+      const erpDef: AppDraftDefinitionV25 = {
+        ...structuredClone(erpSeed),
+        tenantId,
+        appId: erpId,
+        version: 1,
+      } as AppDraftDefinitionV25;
+      data.drafts.set(versionKey(erpId, 1), {
+        definition: erpDef,
+        lockVersion: 1,
+        snapshotChecksum: "mock-chk-erp-v1",
+        updatedAt: new Date(Date.now() - 1800000).toISOString(),
+        status: "published",
+      });
+      data.latestVersions.set(erpId, 1);
+      data.publishedVersions.set(versionKey(erpId, 1), structuredClone(erpDef) as PublishedAppV25);
+      data.latestPublishedVersions.set(erpId, 1);
+    }
+
+    const crmSeed = getRuntimeSync("crm-a");
+    if (crmSeed) {
+      const crmId = "22222222-2222-4222-8222-222222222222";
+      const crmDef: AppDraftDefinitionV25 = {
+        ...structuredClone(crmSeed),
+        tenantId,
+        appId: crmId,
+        version: 1,
+      } as AppDraftDefinitionV25;
+      data.drafts.set(versionKey(crmId, 1), {
+        definition: crmDef,
+        lockVersion: 1,
+        snapshotChecksum: "mock-chk-crm-v1",
+        updatedAt: new Date(Date.now() - 3600000).toISOString(),
+        status: "published",
+      });
+      data.latestVersions.set(crmId, 1);
+      data.publishedVersions.set(versionKey(crmId, 1), structuredClone(crmDef) as PublishedAppV25);
+      data.latestPublishedVersions.set(crmId, 1);
+    }
+
     // Seed corresponding drafts
-    data.drafts.set("a1000000-0000-4000-8000-000000000001", {
+    const sample1Id = "a1000000-0000-4000-8000-000000000001";
+    data.drafts.set(versionKey(sample1Id, 1), {
       definition: {
         schemaVersion: "2.5",
         startingPoint: "erp",
         tenantId,
-        appId: "a1000000-0000-4000-8000-000000000001",
+        appId: sample1Id,
         version: 1,
         name: "ERP Quản lý vật tư mẫu",
         features: [
@@ -150,14 +240,17 @@ function initTenantStore(tenantId: string): TenantAppData {
       lockVersion: 1,
       snapshotChecksum: "mock-chk-001",
       updatedAt: new Date(Date.now() - 3600000).toISOString(),
+      status: "draft",
     });
+    data.latestVersions.set(sample1Id, 1);
 
-    data.drafts.set("a1000000-0000-4000-8000-000000000002", {
+    const sample2Id = "a1000000-0000-4000-8000-000000000002";
+    data.drafts.set(versionKey(sample2Id, 1), {
       definition: {
         schemaVersion: "2.5",
         startingPoint: "crm",
         tenantId,
-        appId: "a1000000-0000-4000-8000-000000000002",
+        appId: sample2Id,
         version: 1,
         name: "CRM Bán hàng mẫu",
         features: [
@@ -170,9 +263,17 @@ function initTenantStore(tenantId: string): TenantAppData {
       lockVersion: 1,
       snapshotChecksum: "mock-chk-002",
       updatedAt: new Date(Date.now() - 7200000).toISOString(),
+      status: "draft",
     });
+    data.latestVersions.set(sample2Id, 1);
 
     mockStore.set(tenantId, data);
+  } else {
+    // Ensure new fields exist after hot-reload
+    if (!data.latestVersions) data.latestVersions = new Map();
+    if (!data.publishedVersions) data.publishedVersions = new Map();
+    if (!data.latestPublishedVersions) data.latestPublishedVersions = new Map();
+    if (!data.appRoles) data.appRoles = new Map();
   }
   return data;
 }
@@ -217,9 +318,11 @@ export function createMockApp(
     lockVersion: 1,
     snapshotChecksum: `mock-chk-${Date.now()}`,
     updatedAt: now,
+    status: "draft",
   };
 
-  data.drafts.set(appId, storedDraft);
+  data.drafts.set(versionKey(appId, 1), storedDraft);
+  data.latestVersions.set(appId, 1);
 
   const summary: AppSummary = {
     appId,
@@ -229,6 +332,7 @@ export function createMockApp(
     startingPoint: req.startingPoint,
     version: 1,
     status: "draft",
+    versionStatus: "draft",
     updatedAt: now,
     featureCount: 0,
     features: [],
@@ -245,12 +349,88 @@ export function createMockApp(
   };
 }
 
+export function createMockDraftVersion(
+  tenantId: string,
+  appId: string,
+  baseVersion: number,
+): CreateDraftVersionResponse {
+  const data = initTenantStore(tenantId);
+  const basePublished =
+    data.publishedVersions.get(versionKey(appId, baseVersion)) ||
+    data.drafts.get(versionKey(appId, baseVersion))?.definition;
+
+  if (!basePublished) {
+    const error = new Error("Không tìm thấy phiên bản gốc để tạo bản nháp mới.");
+    (error as unknown as { status: number; code: string }).status = 404;
+    (error as unknown as { code: string }).code = "VERSION_NOT_FOUND";
+    throw error;
+  }
+
+  // Check if an active draft already exists for this app
+  for (const [key, stored] of data.drafts.entries()) {
+    if (key.startsWith(`${appId}:v`) && stored.status === "draft") {
+      const error = new Error(
+        `Ứng dụng đã có bản nháp phiên bản ${stored.definition.version} đang mở.`,
+      );
+      const errObj = error as unknown as {
+        status: number;
+        code: string;
+        existingVersion: number;
+      };
+      errObj.status = 409;
+      errObj.code = "DRAFT_ALREADY_EXISTS";
+      errObj.existingVersion = stored.definition.version;
+      throw error;
+    }
+  }
+
+  const latestVer = data.latestVersions.get(appId) ?? baseVersion;
+  const nextVersion = Math.max(latestVer, baseVersion) + 1;
+  const now = new Date().toISOString();
+  const nextDef: AppDraftDefinitionV25 = {
+    ...structuredClone(basePublished),
+    schemaVersion: "2.5",
+    tenantId,
+    appId,
+    version: nextVersion,
+  } as AppDraftDefinitionV25;
+  const checksum = `mock-chk-${appId.slice(0, 8)}-v${nextVersion}-${Date.now()}`;
+
+  data.drafts.set(versionKey(appId, nextVersion), {
+    definition: nextDef,
+    lockVersion: 1,
+    snapshotChecksum: checksum,
+    updatedAt: now,
+    status: "draft",
+  });
+  data.latestVersions.set(appId, nextVersion);
+
+  const summary = data.apps.find((a) => a.appId === appId);
+  if (summary) {
+    summary.version = nextVersion;
+    summary.status = "draft";
+    summary.versionStatus = "draft";
+    summary.updatedAt = now;
+  }
+
+  return {
+    appId,
+    version: nextVersion,
+    status: "draft",
+    schemaVersion: "2.5",
+    lockVersion: 1,
+    snapshotChecksum: checksum,
+    baseVersion,
+  };
+}
+
 export function getMockDraft(
   tenantId: string,
   appId: string,
+  version?: number,
 ): DraftResponseV25 {
   const data = initTenantStore(tenantId);
-  const stored = data.drafts.get(appId);
+  const stored = resolveStoredDraft(data, appId, version);
 
   if (!stored) {
     const error = new Error("Không tìm thấy bản nháp ứng dụng.");
@@ -260,7 +440,9 @@ export function getMockDraft(
 
   return {
     appId,
-    definition: { ...stored.definition },
+    version: stored.definition.version,
+    status: stored.status,
+    definition: structuredClone(stored.definition),
     lockVersion: stored.lockVersion,
     snapshotChecksum: stored.snapshotChecksum,
     updatedAt: stored.updatedAt,
@@ -269,19 +451,46 @@ export function getMockDraft(
 
 export function validateDraftDefinitionV25(
   definition: AppDraftDefinitionV25,
-  options?: { requireNonEmptyFeatures?: boolean },
+  options?: { requireNonEmptyFeatures?: boolean; requirePublishReady?: boolean },
 ): ValidateDraftIssue[] {
   const issues: ValidateDraftIssue[] = [];
   const catalogMap = new Map(MOCK_CATALOG_FEATURES.map((f) => [f.id, f]));
   const features = definition.features || [];
   const selectedMap = new Map(features.map((f) => [f.id, f]));
 
-  if (options?.requireNonEmptyFeatures && features.length === 0) {
+  if ((options?.requireNonEmptyFeatures || options?.requirePublishReady) && features.length === 0) {
     issues.push({
       code: "EMPTY_FEATURES",
       path: "/features",
       message: "Chưa thể xuất bản: cần chọn ít nhất một chức năng.",
     });
+  }
+
+  if (options?.requirePublishReady) {
+    if (!definition.roles || definition.roles.length === 0) {
+      issues.push({
+        code: "SCHEMA_VALIDATION_ERROR",
+        path: "/roles",
+        message: "Chưa thể xuất bản: cần khai báo ít nhất một vai trò.",
+      });
+    }
+    if (!definition.pages || definition.pages.length === 0) {
+      issues.push({
+        code: "SCHEMA_VALIDATION_ERROR",
+        path: "/pages",
+        message: "Chưa thể xuất bản: cần tạo ít nhất một trang.",
+      });
+    } else {
+      definition.pages.forEach((p, idx) => {
+        if (!p.components || p.components.length === 0) {
+          issues.push({
+            code: "SCHEMA_VALIDATION_ERROR",
+            path: `/pages/${idx}/components`,
+            message: `Trang "${p.label || p.id}" cần có ít nhất một thành phần.`,
+          });
+        }
+      });
+    }
   }
 
   // Duplicate & unsupported features + dependencies
@@ -575,13 +784,23 @@ export function patchMockDraft(
   tenantId: string,
   appId: string,
   patch: PatchDraftRequest,
+  version?: number,
 ): DraftResponseV25 {
   const data = initTenantStore(tenantId);
-  const stored = data.drafts.get(appId);
+  const stored = resolveStoredDraft(data, appId, version);
 
   if (!stored) {
     const error = new Error("Không tìm thấy bản nháp ứng dụng.");
     (error as unknown as { status: number }).status = 404;
+    throw error;
+  }
+
+  if (stored.status !== "draft") {
+    const error = new Error(
+      "Phiên bản này đã xuất bản và không thể chỉnh sửa trực tiếp. Hãy tạo bản nháp mới để sửa.",
+    );
+    (error as unknown as { status: number; code: string }).status = 400;
+    (error as unknown as { code: string }).code = "CANNOT_EDIT_NON_DRAFT";
     throw error;
   }
 
@@ -641,6 +860,8 @@ export function patchMockDraft(
 
   return {
     appId,
+    version: stored.definition.version,
+    status: stored.status,
     definition: structuredClone(stored.definition),
     lockVersion: stored.lockVersion,
     snapshotChecksum: stored.snapshotChecksum,
@@ -651,9 +872,10 @@ export function patchMockDraft(
 export function validateMockDraft(
   tenantId: string,
   appId: string,
+  version?: number,
 ): ValidateDraftResponse {
   const data = initTenantStore(tenantId);
-  const stored = data.drafts.get(appId);
+  const stored = resolveStoredDraft(data, appId, version);
 
   if (!stored) {
     const error = new Error("Không tìm thấy bản nháp ứng dụng.");
@@ -708,9 +930,10 @@ export function previewMockDraft(
   tenantId: string,
   appId: string,
   input: PreviewDraftRequest,
+  version?: number,
 ): PreviewDraftResponse {
   const data = initTenantStore(tenantId);
-  const stored = data.drafts.get(appId);
+  const stored = resolveStoredDraft(data, appId, version);
 
   if (!stored) {
     const error = new Error("Không tìm thấy bản nháp ứng dụng.");
@@ -782,9 +1005,10 @@ export function publishMockDraft(
   tenantId: string,
   appId: string,
   input: PublishDraftRequest,
+  version?: number,
 ): PublishDraftResponse {
   const data = initTenantStore(tenantId);
-  const stored = data.drafts.get(appId);
+  const stored = resolveStoredDraft(data, appId, version);
   if (!stored) {
     const error = new Error("Không tìm thấy bản nháp ứng dụng.");
     (error as unknown as { status: number }).status = 404;
@@ -796,8 +1020,15 @@ export function publishMockDraft(
     (error as unknown as { code: string }).code = "VERSION_CONFLICT";
     throw error;
   }
+  if (input.expectedChecksum && input.expectedChecksum !== stored.snapshotChecksum) {
+    const error = new Error("Nội dung bản nháp đã thay đổi so với lần tải trước. Vui lòng tải lại.");
+    (error as unknown as { status: number; code: string }).status = 409;
+    (error as unknown as { code: string }).code = "CHECKSUM_MISMATCH";
+    throw error;
+  }
   const issues = validateDraftDefinitionV25(stored.definition, {
     requireNonEmptyFeatures: true,
+    requirePublishReady: true,
   });
   if (issues.length > 0) {
     const error = new Error("Bản nháp có lỗi, chưa thể xuất bản.");
@@ -811,24 +1042,88 @@ export function publishMockDraft(
     errObj.issues = issues;
     throw error;
   }
-  const summary = data.apps.find((a) => a.appId === appId);
-  if (summary) summary.status = "published";
+  const now = new Date().toISOString();
+  const ver = stored.definition.version;
+  stored.status = "published";
   stored.lockVersion += 1;
+  stored.updatedAt = now;
+
+  // Store immutable snapshot for runtime & diffing
+  const snapshot = structuredClone(stored.definition) as PublishedAppV25;
+  data.publishedVersions.set(versionKey(appId, ver), snapshot);
+  data.latestPublishedVersions.set(appId, ver);
+
+  const summary = data.apps.find((a) => a.appId === appId);
+  if (summary) {
+    summary.status = "published";
+    summary.versionStatus = "published";
+    summary.version = ver;
+    summary.updatedAt = now;
+  }
   return {
     appId,
-    version: stored.definition.version,
-    publishedAt: new Date().toISOString(),
+    version: ver,
+    publishedAt: now,
     checksum: stored.snapshotChecksum,
     lockVersion: stored.lockVersion,
+    status: "published",
   };
 }
 
 export function getMockPublishedVersion(
   tenantId: string,
   appId: string,
+  version?: number,
 ): PublishedAppV25 | null {
   const data = initTenantStore(tenantId);
-  const stored = data.drafts.get(appId);
-  if (!stored) return null;
-  return structuredClone(stored.definition) as PublishedAppV25;
+  const targetVer = version ?? data.latestPublishedVersions.get(appId);
+  if (targetVer === undefined) return null;
+  const snapshot = data.publishedVersions.get(versionKey(appId, targetVer));
+  if (!snapshot) return null;
+  return structuredClone(snapshot);
+}
+
+export function getMockRuntime(
+  tenantId: string,
+  appId: string,
+): PublishedAppV25 | null {
+  const data = initTenantStore(tenantId);
+  const latestPublished = data.latestPublishedVersions.get(appId);
+  if (latestPublished === undefined) return null;
+  const snapshot = data.publishedVersions.get(versionKey(appId, latestPublished));
+  if (!snapshot) return null;
+  return structuredClone(snapshot);
+}
+
+export function assignMockAppRole(
+  tenantId: string,
+  appId: string,
+  membershipId: string,
+  roleCode: string,
+): ManagedAppRoleResponse {
+  const data = initTenantStore(tenantId);
+  const key = `${appId}:${membershipId}`;
+  let roleSet = data.appRoles.get(key);
+  if (!roleSet) {
+    roleSet = new Set<string>();
+    data.appRoles.set(key, roleSet);
+  }
+  roleSet.add(roleCode);
+  return {
+    appId,
+    membershipId,
+    roleCode,
+    status: "assigned",
+  };
+}
+
+export function hasMockAppRole(
+  tenantId: string,
+  appId: string,
+  membershipId: string,
+  roleCode: string,
+): boolean {
+  const data = initTenantStore(tenantId);
+  const roleSet = data.appRoles.get(`${appId}:${membershipId}`);
+  return Boolean(roleSet?.has(roleCode));
 }
