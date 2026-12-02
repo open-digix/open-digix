@@ -17,10 +17,13 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import AssistantView from "./AssistantView";
-import * as assistantClient from "../../lib/assistant/client";
 
-// Mock next/link
+const mockAskAction = vi.fn();
+
+vi.mock("../../lib/assistant/actions", () => ({
+  askAction: (...args: unknown[]) => mockAskAction(...args),
+}));
+
 vi.mock("next/link", () => ({
   default: ({
     children,
@@ -37,170 +40,194 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-describe("AssistantView Component", () => {
+import AssistantView from "./AssistantView";
+import * as assistantClient from "../../lib/assistant/client";
+
+const ERP_ID = "11111111-1111-4111-8111-111111111111";
+const CRM_ID = "22222222-2222-4222-8222-222222222222";
+
+describe("AssistantView Component (F09 B13b)", () => {
   beforeEach(() => {
-    vi.restoreAllMocks();
-    assistantClient.setMockUnavailable(false);
+    vi.clearAllMocks();
+    window.localStorage.clear();
   });
 
-  it("renders 3 columns and initial demo chat on mount", async () => {
-    render(<AssistantView />);
-
-    // Header title
-    expect(screen.getByText("Trợ lý AI")).toBeDefined();
-    expect(
-      screen.getByText(
-        "Trả lời từ nguồn quản trị đã chọn cho ứng dụng. Không tự thực hiện thao tác."
-      )
-    ).toBeDefined();
-
-    // App select
-    expect(screen.getByLabelText("Hỏi trong ứng dụng")).toBeDefined();
-
-    // Left column history
-    expect(screen.getByText("Cuộc trò chuyện mới")).toBeDefined();
-    expect(screen.getByText("Duyệt yêu cầu mua trên 50 triệu")).toBeDefined();
-
-    // Active chat messages
-    expect(
-      screen.getByText("Yêu cầu mua vật tư trên 50 triệu cần những ai duyệt?")
-    ).toBeDefined();
-    expect(
-      screen.getByText("Kiểm kê cuối năm làm vào ngày nào?")
-    ).toBeDefined();
-    expect(
-      screen.getByText("Chưa tìm thấy trong nguồn đang dùng")
-    ).toBeDefined();
-
-    // Right column sources
-    await waitFor(() => {
-      expect(screen.getByText("Nguồn đang dùng")).toBeDefined();
-      expect(screen.getByText("Quy chế mua sắm nội bộ")).toBeDefined();
+  it("render answered bằng segments + [n] không thực thi HTML, bấm [n] mở thẻ nguồn đúng thông tin", async () => {
+    mockAskAction.mockResolvedValueOnce({
+      ok: true,
+      isMock: false,
+      response: {
+        status: "answered",
+        answer: "<b>Không render HTML</b>\nDòng 2",
+        segments: [
+          { text: "<b>Không render HTML</b>\nDòng 2", citationIndexes: [1] },
+        ],
+        citations: [
+          {
+            sourceType: "own",
+            sourceKind: "file",
+            sourceId: "src-99",
+            sourceVersion: 4,
+            chunkRef: "c-1",
+            appId: ERP_ID,
+            title: "Quy trình phê duyệt vật tư",
+          },
+        ],
+      },
     });
+
+    const { container } = render(
+      <AssistantView
+        isApiMode={true}
+        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1, hasSources: true }]}
+      />,
+    );
+
+    // Ẩn cột "Nguồn đang dùng" ở chế độ API
+    expect(screen.queryByText("Nguồn đang dùng")).toBeNull();
+
+    const textarea = screen.getByTestId("assistant-query-input");
+    fireEvent.change(textarea, { target: { value: "Hỏi quy trình" } });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("assistant-answered-card")).toBeTruthy();
+    });
+
+    // Chữ thường, không parse thẻ <b> thành HTML
+    expect(container.querySelector('[data-testid="assistant-answer-segments"] b')).toBeNull();
+    expect(screen.getByTestId("assistant-answer-segments").textContent).toContain(
+      "<b>Không render HTML</b>",
+    );
+
+    // Không lưu câu hỏi vào localStorage
+    expect(window.localStorage.length).toBe(0);
+
+    // Bấm [1] mở thẻ nguồn có title, phiên bản 4, loại Tệp
+    fireEvent.click(screen.getByTestId("cite-btn-1"));
+    const detail = screen.getByTestId("citation-detail-card");
+    expect(detail.textContent).toContain("Quy trình phê duyệt vật tư");
+    expect(detail.textContent).toContain("phiên bản 4");
+    expect(detail.textContent).toContain("Tệp");
   });
 
-  it("sends message via Enter key, but allows Shift+Enter for newline", async () => {
-    const askSpy = vi.spyOn(assistantClient, "ask");
-    render(<AssistantView />);
+  it("hiển thị đúng trạng thái unavailable/disabled (khóa ô nhập, không nút Thử lại)", async () => {
+    mockAskAction.mockResolvedValueOnce({
+      ok: true,
+      isMock: false,
+      response: {
+        status: "unavailable",
+        reason: "disabled",
+        retryable: false,
+        citations: [],
+      },
+    });
 
-    const textarea = screen.getByPlaceholderText(
-      /Hỏi về quy chế, cách dùng ứng dụng/
-    ) as HTMLTextAreaElement;
+    render(
+      <AssistantView
+        isApiMode={true}
+        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1, hasSources: true }]}
+      />,
+    );
 
-    // Shift + Enter should NOT send
+    const textarea = screen.getByTestId("assistant-query-input");
+    fireEvent.change(textarea, { target: { value: "Hỏi thử" } });
+    fireEvent.click(screen.getByTestId("assistant-send-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("assistant-disabled-card")).toBeTruthy();
+    });
+    expect(screen.getByTestId("assistant-disabled-card").textContent).toContain(
+      "Trợ lý chưa bật cho ứng dụng này",
+    );
+    expect(screen.queryByTestId("btn-retry-ask")).toBeNull();
+    expect(screen.getByTestId("assistant-input-locked")).toBeTruthy();
+  });
+
+  it("hiển thị temporarily_unavailable kèm nút Thử lại gửi đúng câu hỏi cũ, và no_evidence không có Thử lại", async () => {
+    mockAskAction
+      .mockResolvedValueOnce({
+        ok: true,
+        isMock: false,
+        response: {
+          status: "unavailable",
+          reason: "temporarily_unavailable",
+          retryable: true,
+          citations: [],
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        isMock: false,
+        response: {
+          status: "no_evidence",
+          citations: [],
+        },
+      });
+
+    render(
+      <AssistantView
+        isApiMode={true}
+        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1, hasSources: true }]}
+      />,
+    );
+
+    const textarea = screen.getByTestId("assistant-query-input");
+    fireEvent.change(textarea, { target: { value: "Câu hỏi cần thử lại" } });
+    fireEvent.click(screen.getByTestId("assistant-send-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("assistant-temp-unavailable-card")).toBeTruthy();
+    });
+    expect(
+      screen.getByTestId("assistant-temp-unavailable-card").textContent,
+    ).toContain("Tạm thời không trả lời được");
+
+    fireEvent.click(screen.getByTestId("btn-retry-ask"));
+    await waitFor(() => {
+      expect(mockAskAction).toHaveBeenNthCalledWith(
+        2,
+        ERP_ID,
+        "Câu hỏi cần thử lại",
+        undefined,
+      );
+      expect(screen.getByTestId("assistant-no-evidence-card")).toBeTruthy();
+    });
+    expect(
+      screen.getByTestId("assistant-no-evidence-card").textContent,
+    ).toContain("Chưa tìm thấy trong nguồn đang dùng");
+  });
+
+  it("chặn câu hỏi rỗng / quá 4000 ký tự ở client, giữ Shift+Enter và xóa hội thoại khi đổi app", async () => {
+    const clearSpy = vi.spyOn(assistantClient, "clearAssistantSessionForApp");
+    render(
+      <AssistantView
+        isApiMode={false}
+        initialApps={[
+          { id: ERP_ID, name: "Vật tư và mua hàng", version: 1, hasSources: true },
+          { id: CRM_ID, name: "Khách hàng", version: 1, hasSources: false },
+        ]}
+      />,
+    );
+
+    const textarea = screen.getByTestId("assistant-query-input");
+
+    // Shift+Enter không gửi
     fireEvent.change(textarea, { target: { value: "Dòng 1" } });
     fireEvent.keyDown(textarea, { key: "Enter", shiftKey: true });
-    expect(askSpy).not.toHaveBeenCalled();
+    expect(mockAskAction).not.toHaveBeenCalled();
 
-    // Enter without shift should send
-    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
-    await waitFor(() => {
-      expect(askSpy).toHaveBeenCalledWith("app-erp", "Dòng 1");
+    // Quá 4000 ký tự -> báo lỗi tại ô nhập, không gọi askAction
+    fireEvent.change(textarea, { target: { value: "x".repeat(4001) } });
+    fireEvent.click(screen.getByTestId("assistant-send-btn"));
+    expect(screen.getByTestId("assistant-input-error").textContent).toContain("4000");
+    expect(mockAskAction).not.toHaveBeenCalled();
+
+    // Đổi app gọi clearAssistantSessionForApp
+    fireEvent.change(screen.getByTestId("assistant-app-select"), {
+      target: { value: CRM_ID },
     });
-  });
-
-  it("sends exact prompt text when clicking suggestion pills", async () => {
-    const askSpy = vi.spyOn(assistantClient, "ask");
-    render(<AssistantView />);
-
-    const pill = screen.getByRole("button", { name: "Nhập kho khi nào?" });
-    fireEvent.click(pill);
-
-    await waitFor(() => {
-      expect(askSpy).toHaveBeenCalledWith("app-erp", "Nhập kho khi nào?");
-    });
-  });
-
-  it("switches to State A (Start screen) on new chat and sends exact text from start suggestion", async () => {
-    const askSpy = vi.spyOn(assistantClient, "ask");
-    render(<AssistantView userName="Dung" />);
-
-    // Click "+ Cuộc trò chuyện mới"
-    const newChatBtn = screen.getByText("Cuộc trò chuyện mới");
-    fireEvent.click(newChatBtn);
-
-    // State A title should appear
-    expect(screen.getByText("Chào Dung, bạn cần hỏi gì?")).toBeDefined();
-    await waitFor(() => {
-      expect(
-        screen.getByText(
-          /Trợ lý dùng.*nguồn quản trị viên đã chọn và luôn ghi rõ nguồn/
-        )
-      ).toBeDefined();
-    });
-
-    // Click start suggestion button
-    const suggestionBtn = screen.getByRole("button", {
-      name: "Yêu cầu mua trên 50 triệu cần ai duyệt?",
-    });
-    fireEvent.click(suggestionBtn);
-
-    await waitFor(() => {
-      expect(askSpy).toHaveBeenCalledWith(
-        "app-erp",
-        "Yêu cầu mua trên 50 triệu cần ai duyệt?"
-      );
-    });
-  });
-
-  it("switches to State C when choosing an app without sources", async () => {
-    render(<AssistantView />);
-
-    const select = screen.getByLabelText("Hỏi trong ứng dụng");
-
-    // Switching with active messages triggers confirm dialog
-    fireEvent.change(select, { target: { value: "app-crm" } });
-
-    expect(screen.getByText("Đổi ứng dụng đang hỏi?")).toBeDefined();
-    const confirmBtn = screen.getByRole("button", { name: "Đổi ứng dụng" });
-    fireEvent.click(confirmBtn);
-
-    // State C appears
-    await waitFor(() => {
-      expect(
-        screen.getByText("Ứng dụng này chưa có nguồn cho trợ lý")
-      ).toBeDefined();
-      expect(
-        screen.getByText(/Trợ lý chỉ trả lời từ tài liệu được quản trị viên chọn/)
-      ).toBeDefined();
-      expect(screen.getByText("Chọn nguồn cho trợ lý")).toBeDefined();
-    });
-  });
-
-  it("renders State B (unavailable) with disabled input and retry button", async () => {
-    vi.spyOn(assistantClient, "isMockUnavailable").mockReturnValue(true);
-
-    render(<AssistantView />);
-
-    expect(screen.getByText("Trợ lý AI đang tạm ngừng")).toBeDefined();
-    expect(screen.getByText("Tạm thời chưa gửi được câu hỏi")).toBeDefined();
-
-    const retryBtn = screen.getByRole("button", { name: "Thử lại" });
-    expect(retryBtn).toBeDefined();
-
-    fireEvent.click(retryBtn);
-    expect(screen.queryByText("Trợ lý AI đang tạm ngừng")).toBeNull();
-  });
-
-  it("handles citation click to select source and feedback buttons", async () => {
-    render(<AssistantView />);
-
-    // Click citation button '1'
-    const citeBtns = screen.getAllByRole("button", { name: /Xem nguồn số 1/ });
-    fireEvent.click(citeBtns[0]);
-
-    // Source card should be selected and show snippet
-    await waitFor(() => {
-      expect(
-        screen.getByText(
-          /Mục 4.2: Yêu cầu trên 50.000.000 đ do trưởng bộ phận và kế toán trưởng/
-        )
-      ).toBeDefined();
-    });
-
-    // Helpful feedback
-    const helpfulBtns = screen.getAllByRole("button", { name: "Hữu ích" });
-    fireEvent.click(helpfulBtns[0]);
-    expect(screen.getByText("Cảm ơn, đã ghi nhận.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Đổi ứng dụng" }));
+    expect(clearSpy).toHaveBeenCalledWith(ERP_ID);
   });
 });

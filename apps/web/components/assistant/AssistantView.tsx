@@ -16,107 +16,154 @@
 
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import Link from "next/link";
 import AssistantHistory from "./AssistantHistory";
 import AssistantSources from "./AssistantSources";
 import ConfirmDialog from "../common/ConfirmDialog";
+import { askAction } from "../../lib/assistant/actions";
 import {
-  ask,
-  listSources,
-  isMockUnavailable,
-  setMockUnavailable,
+  clearAssistantSessionForApp,
+  formatSourceKindVi,
+  formatSourceTypeVi,
+  getMockSourcesForApp,
   MOCK_APPS,
   MOCK_INITIAL_HISTORY,
+  validateQuestionInput,
 } from "../../lib/assistant/client";
 import type {
   AiAppOption,
-  AiSource,
-  AiHistoryItem,
   AiChatMessage,
+  AiCitation,
+  AiHistoryItem,
+  AiMockSimulationMode,
+  MockAiSource,
 } from "../../lib/assistant/types";
+import { ASSISTANT_MAX_QUESTION_LENGTH } from "../../lib/assistant/types";
 
 export interface AssistantViewProps {
   initialApps?: AiAppOption[];
+  initialSelectedAppId?: string;
   initialHistory?: AiHistoryItem[];
   userName?: string;
   canManageSources?: boolean;
+  isApiMode?: boolean;
 }
 
+const DEMO_INITIAL_MESSAGES: AiChatMessage[] = [
+  {
+    id: "msg-1",
+    role: "user",
+    question: "Yêu cầu mua vật tư trên 50 triệu cần những ai duyệt?",
+  },
+  {
+    id: "msg-2",
+    role: "assistant",
+    status: "answered",
+    answer:
+      "Với ứng dụng Mua sắm – Kho (MẪU THỬ), yêu cầu mua có tổng giá trị trên 50.000.000 đ cần qua hai bước duyệt:\n1. Trưởng bộ phận đề xuất duyệt nhu cầu và số lượng.\n2. Kế toán trưởng duyệt ngân sách trước khi chuyển kho.\n3. Người tạo yêu cầu không được tự duyệt yêu cầu của chính mình.",
+    segments: [
+      {
+        text: "Với ứng dụng Mua sắm – Kho (MẪU THỬ), yêu cầu mua có tổng giá trị trên 50.000.000 đ cần qua hai bước duyệt:\n1. Trưởng bộ phận đề xuất duyệt nhu cầu và số lượng.",
+        citationIndexes: [1],
+      },
+      {
+        text: "\n2. Kế toán trưởng duyệt ngân sách trước khi chuyển kho.",
+        citationIndexes: [1],
+      },
+      {
+        text: "\n3. Người tạo yêu cầu không được tự duyệt yêu cầu của chính mình.",
+        citationIndexes: [2],
+      },
+    ],
+    citations: [
+      {
+        sourceType: "own",
+        sourceKind: "file",
+        sourceId: "src-1",
+        sourceVersion: 3,
+        chunkRef: "sec-4.2",
+        appId: "11111111-1111-4111-8111-111111111111",
+        title: "Quy chế mua sắm nội bộ (MẪU THỬ)",
+        fileId: "file-mock-001",
+      },
+      {
+        sourceType: "own",
+        sourceKind: "published_config",
+        sourceId: "src-2",
+        sourceVersion: 1,
+        chunkRef: "workflow-approval",
+        appId: "11111111-1111-4111-8111-111111111111",
+        title: "Cấu hình ứng dụng đã xuất bản (MẪU THỬ)",
+      },
+    ],
+  },
+  {
+    id: "msg-3",
+    role: "user",
+    question: "Kiểm kê cuối năm làm vào ngày nào?",
+  },
+  {
+    id: "msg-4",
+    role: "assistant",
+    status: "no_evidence",
+  },
+];
+
 export default function AssistantView({
-  initialApps = MOCK_APPS,
-  initialHistory = MOCK_INITIAL_HISTORY,
+  initialApps,
+  initialSelectedAppId,
+  initialHistory,
   userName = "Dung",
   canManageSources = true,
+  isApiMode = false,
 }: AssistantViewProps) {
-  const [apps] = useState<AiAppOption[]>(initialApps);
-  const [currentAppId, setCurrentAppId] = useState<string>(
-    initialApps[0]?.id || "app-erp"
+  const resolvedInitialApps = useMemo(
+    () => (initialApps !== undefined ? initialApps : isApiMode ? [] : MOCK_APPS),
+    [initialApps, isApiMode],
   );
-  const [sources, setSources] = useState<AiSource[]>([]);
-  const [selectedSourceId, setSelectedSourceId] = useState<string | null>("src-1");
-  const [history] = useState<AiHistoryItem[]>(initialHistory);
-  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>("hist-1");
+  const resolvedInitialHistory = useMemo(
+    () =>
+      initialHistory !== undefined
+        ? initialHistory
+        : isApiMode
+          ? []
+          : MOCK_INITIAL_HISTORY,
+    [initialHistory, isApiMode],
+  );
 
-  // Initial demo conversation matching 1-dang-tro-chuyen.html
-  const [messages, setMessages] = useState<AiChatMessage[]>([
-    {
-      id: "msg-1",
-      role: "user",
-      question: "Yêu cầu mua vật tư trên 50 triệu cần những ai duyệt?",
-    },
-    {
-      id: "msg-2",
-      role: "assistant",
-      status: "answered",
-      answerIntro:
-        "Với ứng dụng Mua sắm – Kho, yêu cầu mua có tổng giá trị trên 50.000.000 đ cần qua hai bước duyệt:",
-      items: [
-        {
-          text: "Trưởng bộ phận đề xuất duyệt nhu cầu và số lượng.",
-          citeNum: 1,
-        },
-        {
-          text: "Kế toán trưởng duyệt ngân sách trước khi chuyển kho.",
-          citeNum: 1,
-        },
-        {
-          text: "Người tạo yêu cầu không được tự duyệt yêu cầu của chính mình.",
-          citeNum: 2,
-        },
-      ],
-      citations: [
-        {
-          sourceId: "src-1",
-          number: 1,
-          title: "Quy chế mua sắm nội bộ",
-          location: "mục 4.2",
-          snippet:
-            "Mục 4.2: Yêu cầu trên 50.000.000 đ do trưởng bộ phận và kế toán trưởng lần lượt duyệt. (Nội dung MẪU THỬ)",
-        },
-        {
-          sourceId: "src-2",
-          number: 2,
-          title: "Cấu hình ứng dụng",
-          location: "bản v1.2",
-        },
-      ],
-    },
-    {
-      id: "msg-3",
-      role: "user",
-      question: "Kiểm kê cuối năm làm vào ngày nào?",
-    },
-    {
-      id: "msg-4",
-      role: "assistant",
-      status: "no_evidence",
-    },
-  ]);
+  const [apps] = useState<AiAppOption[]>(resolvedInitialApps);
+  const [currentAppId, setCurrentAppId] = useState<string>(
+    initialSelectedAppId || resolvedInitialApps[0]?.id || "",
+  );
+  const [selectedSourceId, setSelectedSourceId] = useState<string | null>(
+    isApiMode ? null : "src-1",
+  );
+  const [history] = useState<AiHistoryItem[]>(resolvedInitialHistory);
+  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(
+    isApiMode ? null : "hist-1",
+  );
 
+  // Hội thoại trong bộ nhớ RAM (không bao giờ lưu câu hỏi vào localStorage)
+  const [messages, setMessages] = useState<AiChatMessage[]>(() =>
+    isApiMode ? [] : DEMO_INITIAL_MESSAGES,
+  );
   const [input, setInput] = useState("");
+  const [inputError, setInputError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [isUnavailable, setIsUnavailable] = useState(isMockUnavailable());
+
+  // Trạng thái disabled khóa ô nhập (không có nút Thử lại)
+  const [isDisabledForApp, setIsDisabledForApp] = useState(false);
+
+  // Công tắc mô phỏng trạng thái (chỉ hiển thị ở chế độ mock)
+  const [mockSimMode, setMockSimMode] = useState<AiMockSimulationMode>("auto");
+
+  // Thẻ chi tiết nguồn khi bấm số [n] hoặc chip nguồn
+  const [activeCitation, setActiveCitation] = useState<{
+    messageId: string;
+    index: number;
+    citation: AiCitation;
+  } | null>(null);
 
   // Drawer states
   const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState(false);
@@ -129,38 +176,50 @@ export default function AssistantView({
   // Copy feedback tracking
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
 
-  // Abort controller for streaming/cancelling
   const abortRef = useRef<boolean>(false);
+  const msgSeqRef = useRef<number>(10);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Load apps & sources on mount or app change
+  // Lắng nghe sự kiện đổi app từ AppSelect (F07) để xóa hội thoại
   useEffect(() => {
-    let mounted = true;
-    listSources(currentAppId).then((res) => {
-      if (mounted) {
-        setSources(res);
-        setSelectedSourceId((prev) => (prev ? prev : res[0]?.id || null));
-      }
-    });
-    return () => {
-      mounted = false;
+    const onCleared = () => {
+      setMessages([]);
+      setSelectedHistoryId(null);
+      setActiveCitation(null);
+      setInputError(null);
+      setIsDisabledForApp(false);
     };
-  }, [currentAppId]);
+    window.addEventListener("digix:assistant-session-cleared", onCleared);
+    return () => {
+      window.removeEventListener("digix:assistant-session-cleared", onCleared);
+    };
+  }, []);
 
   const currentApp = apps.find((a) => a.id === currentAppId) || apps[0];
+
+  // Cột "Nguồn đang dùng" ẩn hoàn toàn ở chế độ API (chỉ giữ ở mock)
+  const mockSources: MockAiSource[] = useMemo(
+    () => (isApiMode ? [] : getMockSourcesForApp(currentAppId)),
+    [isApiMode, currentAppId],
+  );
+  const showMockSourcesPanel = !isApiMode && Boolean(currentApp?.hasSources);
+  const isMockAppWithoutSources = !isApiMode && Boolean(currentApp) && !currentApp?.hasSources;
 
   const handleSelectHistory = (item: AiHistoryItem) => {
     setSelectedHistoryId(item.id);
     if (item.appId !== currentAppId) {
-      setCurrentAppId(item.appId);
+      executeAppSwitch(item.appId);
     }
   };
 
   const handleNewChat = () => {
     setMessages([]);
     setSelectedHistoryId(null);
+    setActiveCitation(null);
     setInput("");
+    setInputError(null);
+    setIsDisabledForApp(false);
     if (textareaRef.current) {
       textareaRef.current.focus();
     }
@@ -178,54 +237,104 @@ export default function AssistantView({
   };
 
   const executeAppSwitch = (newAppId: string) => {
+    clearAssistantSessionForApp(currentAppId);
     setCurrentAppId(newAppId);
     setMessages([]);
     setSelectedHistoryId(null);
     setSelectedSourceId(null);
+    setActiveCitation(null);
     setInput("");
+    setInputError(null);
+    setIsDisabledForApp(false);
     setIsSwitchConfirmOpen(false);
     setPendingSwitchAppId(null);
   };
 
-  const handleSend = async (questionText?: string) => {
-    const textToSend = (questionText || input).trim();
-    if (!textToSend || isLoading || isUnavailable) return;
+  const handleSend = async (
+    questionText?: string,
+    options?: { isRetry?: boolean },
+  ) => {
+    if (isLoading || isDisabledForApp || !currentAppId) return;
 
-    setInput("");
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "auto";
+    const rawText = questionText !== undefined ? questionText : input;
+    const validationErr = validateQuestionInput(rawText);
+    if (validationErr) {
+      setInputError(validationErr);
+      return;
     }
 
-    const userMsgId = `user-${Date.now()}`;
-    const assistantMsgId = `asst-${Date.now()}`;
+    const textToSend = rawText.trim();
+    setInputError(null);
+    if (questionText === undefined) {
+      setInput("");
+      if (textareaRef.current) {
+        textareaRef.current.style.height = "auto";
+      }
+    }
 
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: userMsgId,
-        role: "user",
-        question: textToSend,
-      },
-    ]);
+    msgSeqRef.current += 1;
+    const userMsgId = `user-${msgSeqRef.current}`;
+    msgSeqRef.current += 1;
+    const assistantMsgId = `asst-${msgSeqRef.current}`;
+
+    if (!options?.isRetry) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: userMsgId,
+          role: "user",
+          question: textToSend,
+        },
+      ]);
+    }
 
     setIsLoading(true);
     abortRef.current = false;
 
     try {
-      const res = await ask(currentAppId, textToSend);
+      const result = await askAction(
+        currentAppId,
+        textToSend,
+        isApiMode ? undefined : { mockMode: mockSimMode },
+      );
 
-      if (abortRef.current) {
+      if (abortRef.current) return;
+
+      if (!result.ok) {
+        if (result.status === 422) {
+          setInputError(result.error);
+          if (!options?.isRetry) {
+            setMessages((prev) => prev.filter((m) => m.id !== userMsgId));
+          }
+          return;
+        }
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: assistantMsgId,
+            role: "assistant",
+            status: "error",
+            errorCode: result.code,
+            errorMessage: result.error,
+          },
+        ]);
         return;
       }
 
+      const res = result.response;
       if (res.status === "unavailable") {
-        setIsUnavailable(true);
+        if (res.reason === "disabled") {
+          setIsDisabledForApp(true);
+        }
         setMessages((prev) => [
           ...prev,
           {
             id: assistantMsgId,
             role: "assistant",
             status: "unavailable",
+            unavailableReason: res.reason,
+            retryable: res.retryable,
+            retryQuestion: res.retryable ? textToSend : undefined,
           },
         ]);
       } else if (res.status === "no_evidence") {
@@ -244,8 +353,8 @@ export default function AssistantView({
             id: assistantMsgId,
             role: "assistant",
             status: "answered",
-            answerIntro: res.answerIntro,
-            items: res.items,
+            answer: res.answer,
+            segments: res.segments,
             citations: res.citations,
           },
         ]);
@@ -258,6 +367,9 @@ export default function AssistantView({
             id: assistantMsgId,
             role: "assistant",
             status: "unavailable",
+            unavailableReason: "temporarily_unavailable",
+            retryable: true,
+            retryQuestion: textToSend,
           },
         ]);
       }
@@ -274,31 +386,35 @@ export default function AssistantView({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      handleSend();
+      void handleSend();
     }
   };
 
   const handleTextareaInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setInput(e.target.value);
-    // Auto-expand textarea from 2 to 6 rows
+    const val = e.target.value;
+    setInput(val);
+    if (val.trim().length > ASSISTANT_MAX_QUESTION_LENGTH) {
+      setInputError(
+        `Câu hỏi tối đa ${ASSISTANT_MAX_QUESTION_LENGTH} ký tự (hiện tại ${val.trim().length} ký tự).`,
+      );
+    } else if (inputError) {
+      setInputError(null);
+    }
     e.target.style.height = "auto";
     e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
   };
 
   const handleCopyMessage = (msg: AiChatMessage) => {
-    let textToCopy = "";
-    if (msg.answerIntro) {
-      textToCopy += msg.answerIntro + "\n";
-    }
-    if (msg.items) {
-      msg.items.forEach((it, idx) => {
-        textToCopy += `${idx + 1}. ${it.text}\n`;
-      });
+    let textToCopy = msg.answer || "";
+    if (!textToCopy && msg.segments) {
+      textToCopy = msg.segments.map((s) => s.text).join("");
     }
     if (msg.citations && msg.citations.length > 0) {
       textToCopy +=
-        "Nguồn: " +
-        msg.citations.map((c) => `${c.number} ${c.title}`).join(", ");
+        "\nNguồn: " +
+        msg.citations
+          .map((c, idx) => `[${idx + 1}] ${c.title} (phiên bản ${c.sourceVersion})`)
+          .join(", ");
     }
 
     navigator.clipboard?.writeText(textToCopy.trim()).catch(() => {
@@ -313,27 +429,39 @@ export default function AssistantView({
 
   const handleFeedback = (msgId: string, type: "helpful" | "incorrect") => {
     setMessages((prev) =>
-      prev.map((m) => (m.id === msgId ? { ...m, feedback: type } : m))
+      prev.map((m) => (m.id === msgId ? { ...m, feedback: type } : m)),
     );
   };
 
-  const handleCiteClick = (num: number) => {
-    const found = sources.find((s) => s.number === num);
-    if (found) {
-      setSelectedSourceId(found.id);
-      setIsSourcesDrawerOpen(true);
+  const handleOpenCitation = (
+    messageId: string,
+    oneBasedIndex: number,
+    citations?: readonly AiCitation[],
+  ) => {
+    if (!citations || oneBasedIndex < 1 || oneBasedIndex > citations.length) {
+      return;
+    }
+    const citation = citations[oneBasedIndex - 1];
+    setActiveCitation((prev) =>
+      prev && prev.messageId === messageId && prev.index === oneBasedIndex
+        ? null
+        : { messageId, index: oneBasedIndex, citation },
+    );
+
+    if (!isApiMode) {
+      const matchedMock = mockSources.find(
+        (s) => s.id === citation.sourceId || s.number === oneBasedIndex,
+      );
+      if (matchedMock) {
+        setSelectedSourceId(matchedMock.id);
+      }
     }
   };
 
-  const handleRetryUnavailable = () => {
-    setMockUnavailable(false);
-    setIsUnavailable(false);
-  };
-
-  const activeSourcesCount = sources.filter((s) => s.status === "active").length;
+  const activeSourcesCount = mockSources.filter((s) => s.status === "active").length;
 
   return (
-    <div className="assistant-view">
+    <div className="assistant-view" data-testid="assistant-view">
       {/* Cột trái: Lịch sử */}
       <AssistantHistory
         isOpen={isHistoryDrawerOpen}
@@ -369,31 +497,68 @@ export default function AssistantView({
               <span>Lịch sử</span>
             </button>
             <div>
-              <div className="assistant-center-title">Trợ lý AI</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div className="assistant-center-title">Trợ lý AI</div>
+                {!isApiMode && (
+                  <span className="badge" style={{ fontSize: 10 }}>
+                    MẪU THỬ
+                  </span>
+                )}
+              </div>
               <div className="assistant-center-subtitle">
                 Trả lời từ nguồn quản trị đã chọn cho ứng dụng. Không tự thực hiện thao tác.
               </div>
             </div>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <label className="assistant-app-select-label">
-              <span>Hỏi trong ứng dụng</span>
-              <select
-                className="assistant-app-select"
-                value={currentAppId}
-                onChange={(e) => handleAppChangeRequest(e.target.value)}
-                aria-label="Hỏi trong ứng dụng"
-              >
-                {apps.map((app) => (
-                  <option key={app.id} value={app.id}>
-                    {app.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            {apps.length > 0 && (
+              <label className="assistant-app-select-label">
+                <span>Hỏi trong ứng dụng</span>
+                <select
+                  className="assistant-app-select"
+                  value={currentAppId}
+                  onChange={(e) => handleAppChangeRequest(e.target.value)}
+                  aria-label="Hỏi trong ứng dụng"
+                  data-testid="assistant-app-select"
+                >
+                  {apps.map((app) => (
+                    <option key={app.id} value={app.id}>
+                      {app.version ? `${app.name} · v${app.version}` : app.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
 
-            {currentApp?.hasSources && (
+            {/* Công tắc mô phỏng trạng thái — CHỈ hiển thị ở chế độ mẫu */}
+            {!isApiMode && (
+              <label className="assistant-app-select-label">
+                <span>Mô phỏng (mẫu)</span>
+                <select
+                  className="assistant-app-select"
+                  value={mockSimMode}
+                  onChange={(e) => {
+                    const nextMode = e.target.value as AiMockSimulationMode;
+                    setMockSimMode(nextMode);
+                    setIsDisabledForApp(false);
+                  }}
+                  aria-label="Mô phỏng trạng thái trợ lý"
+                  data-testid="mock-ai-status-select"
+                >
+                  <option value="auto">Tự động (mẫu)</option>
+                  <option value="answered">Trả lời có trích dẫn</option>
+                  <option value="no_evidence">Không đủ bằng chứng</option>
+                  <option value="disabled">Chưa bật (disabled)</option>
+                  <option value="temporarily_unavailable">
+                    Tạm lỗi (temporarily_unavailable)
+                  </option>
+                  <option value="version_unavailable">Chưa xuất bản (409)</option>
+                </select>
+              </label>
+            )}
+
+            {showMockSourcesPanel && (
               <button
                 type="button"
                 className="assistant-btn-drawer-trigger assistant-sources-trigger"
@@ -428,8 +593,20 @@ export default function AssistantView({
             aria-live="polite"
             aria-atomic="false"
           >
-            {/* TRẠNG THÁI C: Ứng dụng chưa có nguồn */}
-            {!currentApp?.hasSources ? (
+            {apps.length === 0 ? (
+              <div className="assistant-state-box" data-testid="assistant-no-apps">
+                <h2 className="assistant-state-title">
+                  Chưa có ứng dụng nào sẵn sàng cho trợ lý
+                </h2>
+                <p className="assistant-state-desc">
+                  Bạn cần có quyền truy cập ít nhất một ứng dụng đã xuất bản để đặt câu hỏi.
+                </p>
+                <Link href="/apps" className="assistant-btn-secondary">
+                  Xem danh mục ứng dụng
+                </Link>
+              </div>
+            ) : isMockAppWithoutSources ? (
+              /* TRẠNG THÁI C (chế độ mẫu): Ứng dụng chưa có nguồn */
               <div className="assistant-state-box assistant-no-sources-box">
                 <div
                   className="assistant-state-icon yellow"
@@ -477,75 +654,8 @@ export default function AssistantView({
                   </div>
                 </div>
               </div>
-            ) : isUnavailable ? (
-              /* TRẠNG THÁI B: Trợ lý đang tạm tắt */
-              <div className="assistant-state-box">
-                <div
-                  role="status"
-                  className="assistant-unavailable-banner"
-                >
-                  <div
-                    className="assistant-unavailable-icon"
-                    aria-hidden="true"
-                  >
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                    >
-                      <circle cx="12" cy="12" r="9" />
-                      <path d="M12 7v6M12 16v.5" />
-                    </svg>
-                  </div>
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 14 }}>
-                      Trợ lý AI đang tạm ngừng
-                    </div>
-                    <div
-                      style={{
-                        color: "var(--ws-muted)",
-                        marginTop: 4,
-                        fontSize: 13,
-                        lineHeight: 1.5,
-                      }}
-                    >
-                      Các ứng dụng, việc cần duyệt và hồ sơ vẫn dùng bình thường. Bạn
-                      có thể thử lại sau ít phút.
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
-                  <button
-                    type="button"
-                    className="assistant-btn-primary"
-                    onClick={handleRetryUnavailable}
-                  >
-                    Thử lại
-                  </button>
-                  <Link
-                    href="/tasks"
-                    className="assistant-btn-secondary"
-                  >
-                    Về việc của tôi
-                  </Link>
-                </div>
-                <p
-                  style={{
-                    margin: "16px 0 0",
-                    fontSize: 12,
-                    color: "var(--ws-muted)",
-                  }}
-                >
-                  Ứng với trạng thái <code>unavailable</code> từ máy chủ. Ô nhập khóa
-                  lại, lịch sử cũ vẫn xem được.
-                </p>
-              </div>
             ) : messages.length === 0 ? (
-              /* TRẠNG THÁI A: Màn bắt đầu */
+              /* Màn bắt đầu */
               <div className="assistant-state-box assistant-start-screen">
                 <div
                   className="assistant-state-icon teal"
@@ -566,16 +676,17 @@ export default function AssistantView({
                   Chào {userName}, bạn cần hỏi gì?
                 </h2>
                 <p className="assistant-state-desc">
-                  Đang hỏi trong <strong>{currentApp?.name}</strong>. Trợ lý dùng{" "}
-                  {activeSourcesCount} nguồn quản trị viên đã chọn và luôn ghi rõ
-                  nguồn.
+                  Đang hỏi trong <strong>{currentApp?.name}</strong>.{" "}
+                  {isApiMode
+                    ? "Trợ lý chỉ trả lời khi có căn cứ từ nguồn bạn được phép xem."
+                    : `Trợ lý dùng ${activeSourcesCount} nguồn MẪU THỬ và luôn ghi rõ nguồn.`}
                 </p>
 
                 <div className="assistant-start-suggestions">
                   <button
                     type="button"
                     className="assistant-start-suggestion-btn"
-                    onClick={() => handleSend("Yêu cầu mua trên 50 triệu cần ai duyệt?")}
+                    onClick={() => void handleSend("Yêu cầu mua trên 50 triệu cần ai duyệt?")}
                   >
                     Yêu cầu mua trên 50 triệu cần ai duyệt?
                   </button>
@@ -583,7 +694,7 @@ export default function AssistantView({
                     type="button"
                     className="assistant-start-suggestion-btn"
                     onClick={() =>
-                      handleSend("Khi nào được nhập kho một yêu cầu mua?")
+                      void handleSend("Khi nào được nhập kho một yêu cầu mua?")
                     }
                   >
                     Khi nào được nhập kho một yêu cầu mua?
@@ -591,39 +702,102 @@ export default function AssistantView({
                   <button
                     type="button"
                     className="assistant-start-suggestion-btn"
-                    onClick={() => handleSend("Tồn kho được tính như thế nào?")}
+                    onClick={() => void handleSend("Tồn kho được tính như thế nào?")}
                   >
                     Tồn kho được tính như thế nào?
                   </button>
                 </div>
-                <p
-                  style={{
-                    margin: 0,
-                    fontSize: 12,
-                    color: "var(--ws-muted)",
-                    textAlign: "center",
-                  }}
-                >
-                  Câu gợi ý lấy từ nguồn của ứng dụng, bấm vào là gửi đúng câu đó.
-                </p>
               </div>
             ) : (
-              /* ĐANG TRÒ CHUYỆN: Danh sách tin nhắn */
+              /* Danh sách tin nhắn */
               messages.map((m) => {
                 if (m.role === "user") {
                   return (
                     <div
                       key={m.id}
                       className="assistant-bubble-user"
+                      style={{ whiteSpace: "pre-line" }}
                     >
                       {m.question}
                     </div>
                   );
                 }
 
+                if (m.status === "error") {
+                  return (
+                    <div
+                      key={m.id}
+                      className="assistant-bubble-row"
+                      data-testid="assistant-error-card"
+                    >
+                      <div className="assistant-avatar yellow" aria-hidden="true">
+                        !
+                      </div>
+                      <div className="assistant-card-response warning" role="alert">
+                        <div className="assistant-response-title-warning">
+                          {m.errorMessage || "Không thể xử lý câu hỏi."}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
+                if (m.status === "unavailable") {
+                  const isDisabled = m.unavailableReason === "disabled";
+                  return (
+                    <div
+                      key={m.id}
+                      className="assistant-bubble-row"
+                      data-testid={
+                        isDisabled
+                          ? "assistant-disabled-card"
+                          : "assistant-temp-unavailable-card"
+                      }
+                    >
+                      <div
+                        className="assistant-avatar yellow"
+                        aria-hidden="true"
+                      >
+                        !
+                      </div>
+                      <div className="assistant-card-response warning" role="status">
+                        <div className="assistant-response-title-warning">
+                          {isDisabled
+                            ? "Trợ lý chưa bật cho ứng dụng này"
+                            : "Tạm thời không trả lời được"}
+                        </div>
+                        <div style={{ marginTop: 4 }}>
+                          {isDisabled
+                            ? "Các ứng dụng, việc cần duyệt và hồ sơ vẫn hoạt động bình thường. Hãy liên hệ quản trị viên khi cần bật trợ lý."
+                            : "Hệ thống trợ lý đang bận hoặc tạm gián đoạn. Bạn có thể thử gửi lại câu hỏi."}
+                        </div>
+                        {!isDisabled && m.retryable && m.retryQuestion && (
+                          <div style={{ marginTop: 10 }}>
+                            <button
+                              type="button"
+                              className="assistant-btn-primary"
+                              onClick={() =>
+                                void handleSend(m.retryQuestion, { isRetry: true })
+                              }
+                              disabled={isLoading}
+                              data-testid="btn-retry-ask"
+                            >
+                              Thử lại
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
+
                 if (m.status === "no_evidence") {
                   return (
-                    <div key={m.id} className="assistant-bubble-row">
+                    <div
+                      key={m.id}
+                      className="assistant-bubble-row"
+                      data-testid="assistant-no-evidence-card"
+                    >
                       <div
                         className="assistant-avatar yellow"
                         aria-hidden="true"
@@ -654,8 +828,18 @@ export default function AssistantView({
                   );
                 }
 
+                const messageCitations = m.citations || [];
+                const activeForMsg =
+                  activeCitation && activeCitation.messageId === m.id
+                    ? activeCitation
+                    : null;
+
                 return (
-                  <div key={m.id} className="assistant-bubble-row">
+                  <div
+                    key={m.id}
+                    className="assistant-bubble-row"
+                    data-testid="assistant-answered-card"
+                  >
                     <div
                       className="assistant-avatar teal"
                       aria-hidden="true"
@@ -672,50 +856,113 @@ export default function AssistantView({
                       </svg>
                     </div>
                     <div className="assistant-card-response">
-                      {m.answerIntro && <div>{m.answerIntro}</div>}
+                      {/* Render từng segment bằng chữ thường (giữ \n, tuyệt đối không HTML) + số nguồn [n] */}
+                      <div
+                        style={{ whiteSpace: "pre-line", lineHeight: 1.65 }}
+                        data-testid="assistant-answer-segments"
+                      >
+                        {m.segments && m.segments.length > 0 ? (
+                          m.segments.map((seg, segIdx) => (
+                            <React.Fragment key={segIdx}>
+                              <span>{seg.text}</span>{" "}
+                              {seg.citationIndexes.map((citeIdx) => (
+                                <button
+                                  key={`${segIdx}-${citeIdx}`}
+                                  type="button"
+                                  className="assistant-cite-btn"
+                                  onClick={() =>
+                                    handleOpenCitation(
+                                      m.id,
+                                      citeIdx,
+                                      messageCitations,
+                                    )
+                                  }
+                                  aria-label={`Xem nguồn số ${citeIdx}`}
+                                  data-testid={`cite-btn-${citeIdx}`}
+                                >
+                                  [{citeIdx}]
+                                </button>
+                              ))}
+                            </React.Fragment>
+                          ))
+                        ) : (
+                          <span>{m.answer || ""}</span>
+                        )}
+                      </div>
 
-                      {m.items && m.items.length > 0 && (
-                        <ol className="assistant-response-items">
-                          {m.items.map((it, idx) => (
-                            <li key={idx}>
-                              {it.text}{" "}
-                              <button
-                                type="button"
-                                className="assistant-cite-btn"
-                                onClick={() => handleCiteClick(it.citeNum)}
-                                aria-label={`Xem nguồn số ${it.citeNum}`}
-                              >
-                                {it.citeNum}
-                              </button>
-                            </li>
-                          ))}
-                        </ol>
+                      {/* Thẻ chi tiết nguồn khi bấm [n] */}
+                      {activeForMsg && (
+                        <div
+                          className="info-banner"
+                          role="region"
+                          aria-label="Chi tiết nguồn trích dẫn"
+                          style={{
+                            marginTop: 10,
+                            marginBottom: 4,
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "flex-start",
+                            gap: 10,
+                          }}
+                          data-testid="citation-detail-card"
+                        >
+                          <div style={{ fontSize: 13 }}>
+                            <div>
+                              <strong>
+                                [{activeForMsg.index}] {activeForMsg.citation.title}
+                              </strong>
+                            </div>
+                            <div style={{ color: "var(--ws-muted)", marginTop: 2 }}>
+                              {formatSourceKindVi(activeForMsg.citation.sourceKind)} · phiên bản{" "}
+                              {activeForMsg.citation.sourceVersion} ·{" "}
+                              {formatSourceTypeVi(activeForMsg.citation.sourceType)}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="button secondary"
+                            style={{ padding: "2px 8px", height: "auto", fontSize: 12 }}
+                            onClick={() => setActiveCitation(null)}
+                            aria-label="Đóng thẻ nguồn"
+                          >
+                            Đóng
+                          </button>
+                        </div>
                       )}
 
-                      {/* Hàng chip nguồn */}
-                      {m.citations && m.citations.length > 0 && (
-                        <div className="assistant-citations-row">
+                      {/* Hàng Nguồn: cuối câu trả lời */}
+                      {messageCitations.length > 0 && (
+                        <div
+                          className="assistant-citations-row"
+                          data-testid="assistant-citations-row"
+                        >
                           <span className="assistant-citations-label">Nguồn:</span>
-                          {m.citations.map((c) => {
+                          {messageCitations.map((c, idx) => {
+                            const citeNumber = idx + 1;
                             const isSelected =
-                              sources.find((s) => s.id === selectedSourceId)
-                                ?.number === c.number;
+                              activeForMsg?.index === citeNumber;
                             return (
                               <button
-                                key={c.sourceId}
+                                key={`${c.sourceId}-${c.chunkRef}-${citeNumber}`}
                                 type="button"
                                 className={`assistant-citation-chip ${isSelected ? "selected" : ""}`}
-                                onClick={() => handleCiteClick(c.number)}
+                                onClick={() =>
+                                  handleOpenCitation(
+                                    m.id,
+                                    citeNumber,
+                                    messageCitations,
+                                  )
+                                }
                               >
-                                <strong>{c.number}</strong> {c.title}
-                                {c.location ? ` · ${c.location}` : ""}
+                                <strong>[{citeNumber}]</strong> {c.title} · phiên bản{" "}
+                                {c.sourceVersion}
                               </button>
                             );
                           })}
                         </div>
                       )}
 
-                      {/* Hàng nút icon hành động */}
+                      {/* Hàng nút hành động */}
                       <div className="assistant-actions-row">
                         <button
                           type="button"
@@ -723,25 +970,6 @@ export default function AssistantView({
                           onClick={() => handleCopyMessage(m)}
                           aria-label="Sao chép câu trả lời"
                         >
-                          <svg
-                            width="15"
-                            height="15"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            aria-hidden="true"
-                          >
-                            <rect
-                              x="9"
-                              y="9"
-                              width="13"
-                              height="13"
-                              rx="2"
-                              ry="2"
-                            />
-                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                          </svg>
                           <span>
                             {copiedMsgId === m.id ? "Đã sao chép" : "Sao chép"}
                           </span>
@@ -753,17 +981,6 @@ export default function AssistantView({
                           onClick={() => handleFeedback(m.id, "helpful")}
                           aria-label="Hữu ích"
                         >
-                          <svg
-                            width="15"
-                            height="15"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            aria-hidden="true"
-                          >
-                            <path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3" />
-                          </svg>
                           <span>Hữu ích</span>
                         </button>
 
@@ -773,17 +990,6 @@ export default function AssistantView({
                           onClick={() => handleFeedback(m.id, "incorrect")}
                           aria-label="Chưa đúng"
                         >
-                          <svg
-                            width="15"
-                            height="15"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            aria-hidden="true"
-                          >
-                            <path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3" />
-                          </svg>
                           <span>Chưa đúng</span>
                         </button>
 
@@ -808,9 +1014,7 @@ export default function AssistantView({
             {isLoading && (
               <div className="assistant-loading-box">
                 <span className="assistant-loading-spinner" aria-hidden="true" />
-                <span>
-                  Đang tìm trong {activeSourcesCount} nguồn của ứng dụng…
-                </span>
+                <span>Đang tìm trong nguồn của ứng dụng…</span>
                 <button
                   type="button"
                   className="assistant-btn-stop"
@@ -827,48 +1031,59 @@ export default function AssistantView({
         {/* Khung nhập dính đáy */}
         <div className="assistant-center-input-wrap">
           <div className="assistant-input-inner">
-            {/* Hàng câu gợi ý pill */}
-            {currentApp?.hasSources && !isUnavailable && (
+            {/* Hàng câu gợi ý pill (chỉ khi có app, không disabled, không thiếu nguồn mock) */}
+            {apps.length > 0 && !isMockAppWithoutSources && !isDisabledForApp && (
               <div className="assistant-prompt-pills">
                 <button
                   type="button"
                   className="assistant-prompt-pill"
-                  onClick={() => handleSend("Nhập kho khi nào?")}
+                  onClick={() => void handleSend("Nhập kho khi nào?")}
                 >
                   Nhập kho khi nào?
                 </button>
                 <button
                   type="button"
                   className="assistant-prompt-pill"
-                  onClick={() => handleSend("Ai được sửa yêu cầu đã gửi?")}
+                  onClick={() => void handleSend("Ai được sửa yêu cầu đã gửi?")}
                 >
                   Ai được sửa yêu cầu đã gửi?
                 </button>
                 <button
                   type="button"
                   className="assistant-prompt-pill"
-                  onClick={() => handleSend("Tồn kho tính thế nào?")}
+                  onClick={() => void handleSend("Tồn kho tính thế nào?")}
                 >
                   Tồn kho tính thế nào?
                 </button>
               </div>
             )}
 
+            {/* Lỗi tại ô nhập (422 / rỗng / > 4000 ký tự) */}
+            {inputError && (
+              <div
+                className="info-banner"
+                role="alert"
+                style={{
+                  marginBottom: 8,
+                  borderColor: "var(--ws-danger)",
+                  color: "var(--ws-danger)",
+                  fontSize: 12,
+                }}
+                data-testid="assistant-input-error"
+              >
+                {inputError}
+              </div>
+            )}
+
             {/* Khung nhập chính */}
-            {isUnavailable ? (
-              <div className="assistant-input-box locked">
+            {isDisabledForApp ? (
+              <div
+                className="assistant-input-box locked"
+                data-testid="assistant-input-locked"
+              >
                 <span style={{ flex: 1, fontSize: 14 }}>
-                  Tạm thời chưa gửi được câu hỏi
+                  Trợ lý chưa bật cho ứng dụng này
                 </span>
-                <span
-                  aria-hidden="true"
-                  style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 10,
-                    background: "var(--ws-line)",
-                  }}
-                />
               </div>
             ) : (
               <div className="assistant-input-box">
@@ -882,18 +1097,28 @@ export default function AssistantView({
                   id="assistant-query-input"
                   ref={textareaRef}
                   rows={2}
-                  placeholder={`Hỏi về quy chế, cách dùng ứng dụng ${currentApp?.name}…`}
+                  placeholder={
+                    currentApp
+                      ? `Hỏi về quy chế, cách dùng ứng dụng ${currentApp.name}…`
+                      : "Chọn ứng dụng để đặt câu hỏi…"
+                  }
                   value={input}
                   onChange={handleTextareaInput}
                   onKeyDown={handleKeyDown}
-                  disabled={isLoading || !currentApp?.hasSources}
+                  disabled={
+                    isLoading || apps.length === 0 || isMockAppWithoutSources
+                  }
+                  data-testid="assistant-query-input"
                 />
                 <button
                   type="button"
                   className={`assistant-btn-send ${input.trim() ? "has-text" : ""}`}
-                  onClick={() => handleSend()}
-                  disabled={!input.trim() || isLoading || !currentApp?.hasSources}
+                  onClick={() => void handleSend()}
+                  disabled={
+                    isLoading || apps.length === 0 || isMockAppWithoutSources
+                  }
                   aria-label="Gửi câu hỏi"
+                  data-testid="assistant-send-btn"
                 >
                   <svg
                     width="18"
@@ -918,12 +1143,12 @@ export default function AssistantView({
         </div>
       </main>
 
-      {/* Cột phải: Nguồn đang dùng */}
-      {currentApp?.hasSources && (
+      {/* Cột phải: Nguồn đang dùng — CHỈ hiện ở chế độ mẫu (ẩn ở chế độ API) */}
+      {showMockSourcesPanel && (
         <AssistantSources
           isOpen={isSourcesDrawerOpen}
           onClose={() => setIsSourcesDrawerOpen(false)}
-          sources={sources}
+          sources={mockSources}
           selectedSourceId={selectedSourceId}
           onSelectSource={(id) => setSelectedSourceId(id)}
           canManageSources={canManageSources}
