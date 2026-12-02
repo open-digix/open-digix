@@ -361,10 +361,10 @@ export async function suggestWorkflowServer(
       const cloned = structuredClone(baseDef);
       const firstPage = cloned.pages[0];
       if (firstPage) {
-        const hasSuggestedMetric = firstPage.components.some(
-          (c) => c.id === "ai_suggested_metric_1",
+        const hasSuggestedComp = firstPage.components.some(
+          (c) => c.id === "ai_suggested_table_1",
         );
-        if (!hasSuggestedMetric) {
+        if (!hasSuggestedComp) {
           const primaryFeature = cloned.features[0]?.id || "erp.materials";
           const primaryResource =
             primaryFeature === "erp.materials"
@@ -375,9 +375,9 @@ export async function suggestWorkflowServer(
                   ? "customers"
                   : "materials";
           firstPage.components.push({
-            id: "ai_suggested_metric_1",
-            type: "metric",
-            label: "Tổng số bản ghi theo dõi (Gợi ý AI MẪU THỬ)",
+            id: "ai_suggested_table_1",
+            type: "table",
+            label: "Bảng theo dõi nhanh (Gợi ý AI MẪU THỬ)",
             featureId: primaryFeature,
             resource: primaryResource,
             action: "read",

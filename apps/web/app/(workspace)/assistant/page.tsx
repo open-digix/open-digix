@@ -33,10 +33,12 @@ interface AssistantPageProps {
 }
 
 async function AssistantPageContent({
-  requestedAppId,
+  searchParams,
 }: {
-  requestedAppId?: string;
+  searchParams?: Promise<{ appId?: string }>;
 }) {
+  const resolved = searchParams ? await searchParams : undefined;
+  const requestedAppId = resolved?.appId;
   const isApiMode = getAssistantServerApiMode() === "api";
   let userName = "Dung";
   let canManageSources = !isApiMode;
@@ -107,10 +109,7 @@ async function AssistantPageContent({
   );
 }
 
-export default async function AssistantPage({
-  searchParams,
-}: AssistantPageProps) {
-  const resolved = searchParams ? await searchParams : undefined;
+export default function AssistantPage({ searchParams }: AssistantPageProps) {
   return (
     <Suspense
       fallback={
@@ -121,7 +120,7 @@ export default async function AssistantPage({
         </div>
       }
     >
-      <AssistantPageContent requestedAppId={resolved?.appId} />
+      <AssistantPageContent searchParams={searchParams} />
     </Suspense>
   );
 }
