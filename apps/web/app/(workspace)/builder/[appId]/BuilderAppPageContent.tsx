@@ -29,6 +29,7 @@ import {
   hasMockAppPublisherRole,
   listApps,
 } from "../../../../lib/app-config/client";
+import { groupAppVersions } from "../../../../lib/app-config/app-list";
 import type { PublishedAppV25 } from "../../../../lib/app-runtime/types";
 import AppDesignerV25 from "../../../../components/app-builder/AppDesignerV25";
 import Stepper from "../../../../components/builder/Stepper";
@@ -121,13 +122,13 @@ export default async function BuilderAppPageContent({
   try {
     let summaryStatus: string | undefined;
     try {
-      const apps = await listApps();
+      const apps = groupAppVersions(await listApps());
       const matchedSummary = apps.find((a) => a.appId === appId);
       if (matchedSummary) {
-        if (targetVersion === undefined && matchedSummary.version >= 1) {
-          targetVersion = matchedSummary.version;
+        if (targetVersion === undefined && matchedSummary.latestVersion >= 1) {
+          targetVersion = matchedSummary.latestVersion;
         }
-        summaryStatus = matchedSummary.versionStatus || matchedSummary.status;
+        summaryStatus = matchedSummary.latestStatus;
       }
     } catch {
       // Ignore summary lookup failures and proceed with direct draft fetch

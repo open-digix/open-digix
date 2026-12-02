@@ -22,17 +22,20 @@ import {
   listAppsAction,
   reconcilePublishAction,
 } from "@/lib/app-config/actions";
-import type { AppSummary } from "@/lib/app-config/types";
+import {
+  groupAppVersions,
+  type GroupedAppSummary,
+} from "@/lib/app-config/app-list";
 import { useMockToast } from "@/components/workspace/MockToast";
 import { getAppInitials } from "@/lib/app-runtime/initials";
 
-export function resolveBuilderAppStatus(app: AppSummary): {
+export function resolveBuilderAppStatus(statusRaw?: string): {
   code: "draft" | "published" | "failed" | "reconciliation_required";
   label: string;
   badgeClass: string;
   color: string;
 } {
-  const raw = (app.versionStatus || app.status || "draft").toLowerCase();
+  const raw = (statusRaw || "draft").toLowerCase();
   if (raw === "published") {
     return {
       code: "published",
@@ -88,7 +91,7 @@ function formatUpdatedAtVi(iso?: string): string | null {
 }
 
 export default function BuilderListView() {
-  const [apps, setApps] = useState<AppSummary[]>([]);
+  const [apps, setApps] = useState<GroupedAppSummary[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [reconcilingAppId, setReconcilingAppId] = useState<string | null>(null);
@@ -101,7 +104,7 @@ export default function BuilderListView() {
   const loadApps = useCallback(async () => {
     try {
       const data = await listAppsAction();
-      setApps(data);
+      setApps(groupAppVersions(data));
     } catch (err) {
       console.error("Lỗi tải danh sách ứng dụng:", err);
     } finally {
@@ -114,7 +117,7 @@ export default function BuilderListView() {
     listAppsAction()
       .then((data) => {
         if (!isMounted) return;
-        setApps(data);
+        setApps(groupAppVersions(data));
       })
       .catch((err) => {
         console.error("Lỗi tải danh sách ứng dụng:", err);
@@ -128,19 +131,20 @@ export default function BuilderListView() {
     };
   }, []);
 
-  const handleReconcile = async (app: AppSummary) => {
+  const handleReconcile = async (app: GroupedAppSummary) => {
     if (reconcilingAppId) return;
     setReconcilingAppId(app.appId);
+    const targetVersion = app.latestDraft?.version ?? app.latestVersion;
     try {
       const res = await reconcilePublishAction({
         appId: app.appId,
-        version: app.version,
+        version: targetVersion,
       });
       if (!res.ok) {
         showToast(res.error || "Không thể đối soát trạng thái xuất bản.");
       } else {
         showToast(
-          `Đã đối soát thành công phiên bản v${res.published?.version ?? app.version}.`,
+          `Đã đối soát thành công phiên bản v${res.published?.version ?? targetVersion}.`,
         );
         await loadApps();
       }
@@ -154,7 +158,7 @@ export default function BuilderListView() {
   const filteredApps = apps.filter((app) => {
     if (search.trim()) {
       const q = search.toLowerCase();
-      const statusLabel = resolveBuilderAppStatus(app).label.toLowerCase();
+      const statusLabel = resolveBuilderAppStatus(app.latestStatus).label.toLowerCase();
       return (
         app.name.toLowerCase().includes(q) ||
         app.appKey.toLowerCase().includes(q) ||
@@ -221,7 +225,7 @@ export default function BuilderListView() {
       ) : (
         <div className="app-grid" style={{ gap: 20 }}>
           {filteredApps.map((app) => {
-            const statusInfo = resolveBuilderAppStatus(app);
+            const statusInfo = resolveBuilderAppStatus(app.latestStatus);
             const updatedLabel = formatUpdatedAtVi(app.updatedAt);
             const needsReconcile =
               statusInfo.code === "failed" ||
@@ -253,7 +257,10 @@ export default function BuilderListView() {
                 </div>
                 <h3>{app.name}</h3>
                 <p style={{ fontSize: 12, color: "var(--ws-muted)", margin: "4px 0 12px" }}>
-                  Phiên bản v{app.version}
+                  Phiên bản v{app.latestVersion}
+                  {app.published && statusInfo.code !== "published"
+                    ? ` · Đang chạy v${app.published.version}`
+                    : ""}
                   {updatedLabel ? ` · Cập nhật ${updatedLabel}` : ""}
                 </p>
                 <div
@@ -273,7 +280,7 @@ export default function BuilderListView() {
                         : "Đối soát"}
                     </button>
                   )}
-                  {statusInfo.code === "published" && (
+                  {app.published && (
                     <Link
                       href={`/app/${app.appId}`}
                       className="button primary"

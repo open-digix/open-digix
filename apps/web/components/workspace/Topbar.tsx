@@ -25,8 +25,7 @@ import LogoutButton from "../../app/components/LogoutButton";
 import ThemeSelector from "./ThemeSelector";
 import type { MeMembership, MeUser } from "../../lib/tenant/types";
 import { getRoleLabel } from "../../lib/tenant/types";
-import { getRuntimeSync } from "../../lib/app-runtime/fixtures";
-import { getRuntimeAction } from "../../lib/app-config/actions";
+import { getRuntimeMetaAction } from "../../lib/app-config/actions";
 import type { PublishedAppV25 } from "../../lib/app-runtime/types";
 
 interface TopbarProps {
@@ -95,25 +94,37 @@ export default function Topbar({
   const matchApp = pathname.match(/^\/app\/([^/]+)/);
   const currentAppId = matchApp ? matchApp[1] : null;
 
-  const syncApp = currentAppId ? getRuntimeSync(currentAppId) : null;
-  const [asyncApp, setAsyncApp] = useState<PublishedAppV25 | null>(null);
+  const [runtimeState, setRuntimeState] = useState<{
+    appId: string | null;
+    app: PublishedAppV25 | null;
+    isApiMode: boolean;
+  }>({ appId: null, app: null, isApiMode: false });
 
   useEffect(() => {
     if (!currentAppId) return;
     let isMounted = true;
-    getRuntimeAction(currentAppId, { userRoles: roles })
-      .then((data) => {
-        if (isMounted) setAsyncApp(data);
+    getRuntimeMetaAction(currentAppId, { userRoles: roles })
+      .then((res) => {
+        if (isMounted) {
+          setRuntimeState({
+            appId: currentAppId,
+            app: res.app,
+            isApiMode: res.isApiMode,
+          });
+        }
       })
       .catch(() => {
-        if (isMounted) setAsyncApp(null);
+        if (isMounted) {
+          setRuntimeState({ appId: currentAppId, app: null, isApiMode: false });
+        }
       });
     return () => {
       isMounted = false;
     };
   }, [currentAppId, roles]);
 
-  const currentApp = currentAppId ? (asyncApp ?? syncApp) : null;
+  const currentApp =
+    currentAppId && runtimeState.appId === currentAppId ? runtimeState.app : null;
 
   // Compute breadcrumb title
   let pageTitle = "Không gian làm việc";
@@ -157,16 +168,18 @@ export default function Topbar({
   const currentTenant = activeMemberships.find((m) => m.tenant.id === currentTenantId)?.tenant;
   const tenantName = currentTenant?.name || "Doanh nghiệp";
 
-  // Determine if this is a sample data screen (apps, assistant, settings, or /app/...)
-  const isSampleDataPage = [
-    "/apps",
-    "/tasks",
-    "/records",
-    "/reports",
-    "/assistant",
-    "/settings",
-    "/app",
-  ].some((p) => pathname.startsWith(p));
+  // Determine if this is a sample data screen (ẩn pill DỮ LIỆU MẪU khi runtime đang chạy API thật)
+  const isSampleDataPage =
+    !(currentAppId && runtimeState.isApiMode) &&
+    [
+      "/apps",
+      "/tasks",
+      "/records",
+      "/reports",
+      "/assistant",
+      "/settings",
+      "/app",
+    ].some((p) => pathname.startsWith(p));
 
   // User display name & avatar initial
   const displayName = user.displayName || user.email || "Người dùng";
