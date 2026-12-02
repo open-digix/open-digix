@@ -30,6 +30,17 @@ interface ContractSpec {
     schemas: {
       Suggested: { properties: { suggestion: { $ref: string } } };
     };
+    responses: Record<
+      string,
+      {
+        content: {
+          'application/json': {
+            example?: { error: { code: string } };
+            examples?: Record<string, { value: { error: { code: string } } }>;
+          };
+        };
+      }
+    >;
   };
 }
 
@@ -88,10 +99,19 @@ describe('B13b public API contract (no HTTP controller)', () => {
 
   it('validates the three answer examples against the public schemas', () => {
     const examples = ask.responses['200'].content['application/json'].examples;
+    const answered = examples.answered.value as unknown as Extract<
+      AskAiResponse,
+      { status: 'answered' }
+    >;
+    expect(validateExample('Answered', answered)).toBe(true);
+    expect(answered.segments.map((segment) => segment.text).join('')).toBe(
+      answered.answer,
+    );
     expect(
-      validateExample(
-        'Answered',
-        examples.answered.value as unknown as AskAiResponse,
+      answered.segments.every((segment) =>
+        segment.citationIndexes.every(
+          (index) => index >= 1 && index <= answered.citations.length,
+        ),
       ),
     ).toBe(true);
     expect(validateExample('NoEvidence', examples.no_evidence.value)).toBe(
@@ -100,11 +120,21 @@ describe('B13b public API contract (no HTTP controller)', () => {
     expect(validateExample('Unavailable', examples.unavailable.value)).toBe(
       true,
     );
+    expect(
+      validateExample('Unavailable', examples.temporarily_unavailable.value),
+    ).toBe(true);
+    expect(() =>
+      validateExample('Unavailable', {
+        status: 'unavailable',
+        citations: [],
+      }),
+    ).toThrow();
     expect(examples.no_evidence.value).toEqual({
       status: 'no_evidence',
       citations: [],
     });
     expect(examples.no_evidence.value.answer).toBeUndefined();
+    expect(examples.no_evidence.value.segments).toBeUndefined();
   });
 
   it('references the draft v2.5 schema and validates the suggestion example', () => {
@@ -120,6 +150,84 @@ describe('B13b public API contract (no HTTP controller)', () => {
     expect(example.suggestion.appId).toBe(
       '22222222-2222-4222-8222-222222222222',
     );
+    for (const snapshotChecksum of ['short', 'A'.repeat(64), 'g'.repeat(64)]) {
+      expect(() =>
+        validateExample('Suggested', { ...example, snapshotChecksum }),
+      ).toThrow();
+    }
+    expect(() =>
+      validateExample('Suggested', { ...example, citations: [] }),
+    ).toThrow();
+    const examples =
+      suggest.responses['200'].content['application/json'].examples;
+    expect(validateExample('Unavailable', examples.unavailable.value)).toBe(
+      true,
+    );
+    expect(
+      validateExample('Unavailable', examples.temporarily_unavailable.value),
+    ).toBe(true);
+  });
+
+  it('rejects whitespace-only questions and publishes stable error examples', () => {
+    const ajv = new Ajv2020({ strict: false });
+    const validate = ajv.compile(
+      ask.requestBody!.content['application/json'].schema,
+    );
+    expect(validate({ question: '   \n\t' })).toBe(false);
+    expect(validate({ question: '  Ý kiến?  ' })).toBe(true);
+    expect(validate({ question: 'x'.repeat(4001) })).toBe(false);
+
+    const errorCodes = [
+      ['404', 'APP_NOT_FOUND'],
+      ['422', 'INVALID_INPUT'],
+    ] as const;
+    for (const operation of [ask, suggest]) {
+      for (const [status, code] of errorCodes) {
+        const ref = operation.responses[status] as unknown as {
+          $ref: string;
+        };
+        const responseName = ref.$ref.split('/').at(-1)!;
+        expect(
+          spec.components.responses[responseName].content['application/json']
+            .example?.error.code,
+        ).toBe(code);
+      }
+    }
+    const unauthorized =
+      spec.components.responses.Unauthorized.content['application/json']
+        .examples!;
+    for (const response of Object.values(spec.components.responses)) {
+      const content = response.content['application/json'];
+      if (content.example) {
+        expect(validateExample('ApiError', content.example)).toBe(true);
+      }
+      for (const example of Object.values(content.examples ?? {})) {
+        expect(validateExample('ApiError', example.value)).toBe(true);
+      }
+    }
+    expect(unauthorized.missingToken.value.error.code).toBe(
+      'AUTHENTICATION_REQUIRED',
+    );
+    expect(unauthorized.invalidToken.value.error.code).toBe(
+      'INVALID_ACCESS_TOKEN',
+    );
+    const forbidden =
+      spec.components.responses.Forbidden.content['application/json'].examples!;
+    expect(forbidden.missingPermission.value.error.code).toBe(
+      'APP_PERMISSION_REQUIRED',
+    );
+    expect(forbidden.missingAppRole.value.error.code).toBe('APP_ROLE_REQUIRED');
+    for (const [operation, code] of [
+      [ask, 'VERSION_UNAVAILABLE'],
+      [suggest, 'VERSION_CONFLICT'],
+    ] as const) {
+      const ref = operation.responses['409'] as unknown as { $ref: string };
+      const responseName = ref.$ref.split('/').at(-1)!;
+      expect(
+        spec.components.responses[responseName].content['application/json']
+          .example?.error.code,
+      ).toBe(code);
+    }
   });
 
   it('rejects leaks and answered responses without authorized citations', () => {
@@ -134,6 +242,25 @@ describe('B13b public API contract (no HTTP controller)', () => {
         citations: [],
       }),
     ).toThrow();
+    expect(() =>
+      validateExample('Answered', {
+        ...answered,
+        segments: [{ text: answered.answer, citationIndexes: [0] }],
+      }),
+    ).toThrow();
+    expect(() =>
+      validateExample('Answered', { ...answered, segments: [] }),
+    ).toThrow();
+    for (const reason of ['disabled', 'temporarily_unavailable']) {
+      expect(() =>
+        validateExample('Unavailable', {
+          status: 'unavailable',
+          reason,
+          retryable: reason === 'disabled',
+          citations: [],
+        }),
+      ).toThrow();
+    }
     expect(() =>
       validateExample('NoEvidence', {
         status: 'no_evidence',
