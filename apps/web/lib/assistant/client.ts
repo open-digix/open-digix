@@ -14,22 +14,14 @@
  * limitations under the License.
  */
 
+import { listRuntimeAppsAction } from "../app-config/actions";
 import type {
-  AiAskResponse,
-  AiSource,
   AiAppOption,
+  AiCitation,
   AiHistoryItem,
+  MockAiSource,
 } from "./types";
-
-let mockUnavailable = false;
-
-export function setMockUnavailable(val: boolean) {
-  mockUnavailable = val;
-}
-
-export function isMockUnavailable(): boolean {
-  return mockUnavailable;
-}
+import { ASSISTANT_MAX_QUESTION_LENGTH } from "./types";
 
 const ASSISTANT_STORAGE_PREFIX = "digix_assistant:";
 
@@ -77,32 +69,48 @@ export function clearAssistantSessionForApp(appId?: string | null): void {
   }
 }
 
-export function getAssistantApiMode(): "mock" | "api" {
-  const mode = process.env.NEXT_PUBLIC_ASSISTANT_API_MODE?.trim().toLowerCase();
-  return mode === "api" ? "api" : "mock";
+export function validateQuestionInput(question: string): string | null {
+  const trimmed = (question ?? "").trim();
+  if (trimmed.length === 0) {
+    return "Vui lòng nhập câu hỏi.";
+  }
+  if (trimmed.length > ASSISTANT_MAX_QUESTION_LENGTH) {
+    return `Câu hỏi tối đa ${ASSISTANT_MAX_QUESTION_LENGTH} ký tự (hiện tại ${trimmed.length} ký tự).`;
+  }
+  return null;
+}
+
+export function formatSourceKindVi(kind: AiCitation["sourceKind"]): string {
+  return kind === "file" ? "Tệp" : "Cấu hình ứng dụng";
+}
+
+export function formatSourceTypeVi(type: AiCitation["sourceType"]): string {
+  return type === "shared" ? "Nguồn được chia sẻ" : "Nguồn ứng dụng";
 }
 
 export const MOCK_APPS: AiAppOption[] = [
   {
-    id: "app-erp",
-    name: "Mua sắm – Kho (ERP)",
+    id: "11111111-1111-4111-8111-111111111111",
+    name: "Vật tư và mua hàng",
+    version: 1,
     key: "erp",
     hasSources: true,
   },
   {
-    id: "app-crm",
-    name: "Khách hàng (CRM)",
+    id: "22222222-2222-4222-8222-222222222222",
+    name: "Khách hàng của đội kinh doanh",
+    version: 1,
     key: "crm",
     hasSources: false,
   },
 ];
 
-export const MOCK_ERP_SOURCES: AiSource[] = [
+export const MOCK_ERP_SOURCES: MockAiSource[] = [
   {
     id: "src-1",
     number: 1,
-    name: "Quy chế mua sắm nội bộ",
-    type: "Tài liệu",
+    name: "Quy chế mua sắm nội bộ (MẪU THỬ)",
+    type: "Tệp",
     version: "phiên bản 3",
     updatedAt: "12/11/2026",
     status: "active",
@@ -112,24 +120,16 @@ export const MOCK_ERP_SOURCES: AiSource[] = [
   {
     id: "src-2",
     number: 2,
-    name: "Cấu hình ứng dụng đã xuất bản",
-    type: "Ứng dụng Mua sắm – Kho",
-    version: "bản v1.2",
-    status: "active",
-  },
-  {
-    id: "src-3",
-    number: 3,
-    name: "Danh mục vật tư",
-    type: "Dữ liệu ứng dụng",
-    version: "chỉ đọc",
+    name: "Cấu hình ứng dụng đã xuất bản (MẪU THỬ)",
+    type: "Cấu hình ứng dụng",
+    version: "phiên bản 1",
     status: "active",
   },
   {
     id: "src-4",
-    number: 4,
-    name: "Hướng dẫn kiểm kê cuối năm",
-    type: "Tài liệu",
+    number: 3,
+    name: "Hướng dẫn kiểm kê cuối năm (MẪU THỬ)",
+    type: "Tệp",
     status: "scanning",
   },
 ];
@@ -137,125 +137,49 @@ export const MOCK_ERP_SOURCES: AiSource[] = [
 export const MOCK_INITIAL_HISTORY: AiHistoryItem[] = [
   {
     id: "hist-1",
-    appId: "app-erp",
-    appName: "Mua sắm – Kho",
+    appId: "11111111-1111-4111-8111-111111111111",
+    appName: "Vật tư và mua hàng",
     title: "Duyệt yêu cầu mua trên 50 triệu",
     timestamp: "15:40",
     group: "today",
   },
   {
     id: "hist-2",
-    appId: "app-erp",
-    appName: "Mua sắm – Kho",
+    appId: "11111111-1111-4111-8111-111111111111",
+    appName: "Vật tư và mua hàng",
     title: "Nhập kho khi đã duyệt một phần",
     timestamp: "10:12",
     group: "today",
   },
-  {
-    id: "hist-3",
-    appId: "app-crm",
-    appName: "Khách hàng (CRM)",
-    title: "Các giai đoạn của cơ hội bán hàng",
-    timestamp: "21/11",
-    group: "past_7_days",
-  },
-  {
-    id: "hist-4",
-    appId: "app-erp",
-    appName: "Mua sắm – Kho",
-    title: "Mã vật tư có được trùng không?",
-    timestamp: "20/11",
-    group: "past_7_days",
-  },
 ];
 
+/**
+ * Lấy danh sách ứng dụng hỏi được qua GET /v1/runtime/apps (F08).
+ */
 export async function listAiApps(): Promise<AiAppOption[]> {
-  return MOCK_APPS;
+  const runtimeApps = await listRuntimeAppsAction();
+  return runtimeApps.map((app) => ({
+    id: app.appId,
+    name: app.name,
+    version: app.version,
+    key: app.appKey,
+    hasSources:
+      app.appId === "11111111-1111-4111-8111-111111111111" ||
+      app.startingPoint === "erp",
+  }));
 }
 
-export async function listSources(appId: string): Promise<AiSource[]> {
-  if (getAssistantApiMode() === "api") {
-    const res = await fetch(`/v1/apps/${encodeURIComponent(appId)}/ai/sources`);
-    if (!res.ok) throw new Error("Không thể tải danh sách nguồn");
-    return res.json();
-  }
-
-  if (appId === "app-erp" || appId === "erp") {
+/**
+ * Danh sách nguồn chỉ dùng cho cột phải ở chế độ mẫu (mock).
+ * Không gọi route `/ai/sources` ở chế độ API.
+ */
+export function getMockSourcesForApp(appId: string): MockAiSource[] {
+  if (
+    appId === "11111111-1111-4111-8111-111111111111" ||
+    appId === "app-erp" ||
+    appId === "erp"
+  ) {
     return MOCK_ERP_SOURCES;
   }
   return [];
-}
-
-export async function ask(
-  appId: string,
-  question: string,
-  options?: { forceUnavailable?: boolean }
-): Promise<AiAskResponse> {
-  if (options?.forceUnavailable || mockUnavailable) {
-    return { status: "unavailable" };
-  }
-
-  if (getAssistantApiMode() === "api") {
-    const res = await fetch(`/v1/apps/${encodeURIComponent(appId)}/ai/ask`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question }),
-    });
-    if (!res.ok) {
-      if (res.status === 503) return { status: "unavailable" };
-      throw new Error("Lỗi khi gửi câu hỏi tới AI");
-    }
-    return res.json();
-  }
-
-  // Dữ liệu mẫu MẪU THỬ:
-  const qNorm = question.trim().toLowerCase();
-
-  // Nhận diện câu hỏi mẫu về duyệt yêu cầu mua trên 50 triệu
-  if (
-    (qNorm.includes("50 triệu") ||
-      (qNorm.includes("duyệt") && (qNorm.includes("mua") || qNorm.includes("ai")))) &&
-    (appId === "app-erp" || appId === "erp")
-  ) {
-    return {
-      status: "answered",
-      answerIntro:
-        "Với ứng dụng Mua sắm – Kho, yêu cầu mua có tổng giá trị trên 50.000.000 đ cần qua hai bước duyệt:",
-      items: [
-        {
-          text: "Trưởng bộ phận đề xuất duyệt nhu cầu và số lượng.",
-          citeNum: 1,
-        },
-        {
-          text: "Kế toán trưởng duyệt ngân sách trước khi chuyển kho.",
-          citeNum: 1,
-        },
-        {
-          text: "Người tạo yêu cầu không được tự duyệt yêu cầu của chính mình.",
-          citeNum: 2,
-        },
-      ],
-      answer:
-        "Với ứng dụng Mua sắm – Kho, yêu cầu mua có tổng giá trị trên 50.000.000 đ cần qua hai bước duyệt:\n1. Trưởng bộ phận đề xuất duyệt nhu cầu và số lượng. [1]\n2. Kế toán trưởng duyệt ngân sách trước khi chuyển kho. [1]\n3. Người tạo yêu cầu không được tự duyệt yêu cầu của chính mình. [2]",
-      citations: [
-        {
-          sourceId: "src-1",
-          number: 1,
-          title: "Quy chế mua sắm nội bộ",
-          location: "mục 4.2",
-          snippet:
-            "Mục 4.2: Yêu cầu trên 50.000.000 đ do trưởng bộ phận và kế toán trưởng lần lượt duyệt. (Nội dung MẪU THỬ)",
-        },
-        {
-          sourceId: "src-2",
-          number: 2,
-          title: "Cấu hình ứng dụng",
-          location: "bản v1.2",
-        },
-      ],
-    };
-  }
-
-  // Các câu hỏi khác ngoài dữ liệu mẫu trả về no_evidence
-  return { status: "no_evidence" };
 }
