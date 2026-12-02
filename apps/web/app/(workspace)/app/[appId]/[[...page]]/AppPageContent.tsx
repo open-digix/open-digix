@@ -17,7 +17,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getTenantContext } from "@/lib/api/server";
-import { getRuntime, getAppConfigApiMode } from "@/lib/app-config/client";
+import { getRuntime, getAppConfigApiMode, listApps } from "@/lib/app-config/client";
 import { normalizeApp } from "@/lib/app-runtime/normalize";
 import { isPageVisible } from "@/lib/app-runtime/visibility";
 import AppPageClient from "./AppPageClient";
@@ -32,15 +32,21 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
   const crmAppId = process.env.RUNTIME_CRM_APP_ID?.trim();
   const erpAppId = process.env.RUNTIME_ERP_APP_ID?.trim();
 
-  const isErpApp =
+  const isErpSeedSlug =
     appId === "11111111-1111-4111-8111-111111111111" ||
     appId === "erp-a" ||
-    appId === "erp" ||
-    (erpAppId && appId === erpAppId);
+    appId === "erp";
 
-  // If in API mode and required seed app ID is not configured
+  const isErpApp = isErpSeedSlug || Boolean(erpAppId && appId === erpAppId);
+
+  const isCrmSeedSlug =
+    appId === "22222222-2222-4222-8222-222222222222" ||
+    appId === "crm-a" ||
+    appId === "crm";
+
+  // If in API mode and a sample seed slug is requested without env config
   if (isApiMode) {
-    if (isErpApp && !erpAppId) {
+    if (isErpSeedSlug && !erpAppId) {
       return (
         <div className="page" data-testid="app-not-configured-page">
           <div
@@ -77,7 +83,7 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
       );
     }
 
-    if (!isErpApp && !crmAppId) {
+    if (isCrmSeedSlug && !crmAppId) {
       return (
         <div className="page" data-testid="app-not-configured-page">
           <div
@@ -117,10 +123,75 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
 
   const context = await getTenantContext();
   const roles = context?.roles || [];
+  const hasBuilderAccess = roles.some((r) =>
+    ["designer", "publisher", "tenant_admin"].includes(r),
+  );
 
   const app = await getRuntime(appId, { userRoles: roles });
 
   if (!app) {
+    let isUnpublishedDraft = false;
+    try {
+      const apps = await listApps();
+      const matched = apps.find((a) => a.appId === appId);
+      if (matched) {
+        const status = (matched.versionStatus || matched.status || "").toLowerCase();
+        if (status !== "published") {
+          isUnpublishedDraft = true;
+        }
+      }
+    } catch {
+      // Ignore lookup failures and show generic not-found/unpublished state
+    }
+
+    if (isUnpublishedDraft) {
+      return (
+        <div className="page" data-testid="app-unpublished-page">
+          <div
+            className="card"
+            style={{
+              maxWidth: 520,
+              margin: "40px auto",
+              textAlign: "center",
+              padding: 32,
+            }}
+          >
+            <div
+              className="info-banner"
+              style={{ marginBottom: 16 }}
+              role="status"
+            >
+              <b>Ứng dụng chưa được xuất bản</b>
+            </div>
+            <p
+              style={{
+                color: "var(--ws-muted)",
+                marginBottom: 24,
+                fontSize: 13,
+                lineHeight: 1.6,
+              }}
+            >
+              Ứng dụng này hiện mới ở dạng bản nháp và chưa có phiên bản xuất bản để vận hành.
+            </p>
+            <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+              {hasBuilderAccess && (
+                <Link
+                  href={`/builder/${appId}`}
+                  className="button primary"
+                  data-testid="link-back-to-builder"
+                >
+                  Về trình thiết kế
+                </Link>
+              )}
+              <Link href="/apps" className="button secondary">
+                Quay lại danh mục ứng dụng
+              </Link>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="page" data-testid="app-not-found-page">
         <div
@@ -149,9 +220,16 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
           >
             Ứng dụng này không tồn tại hoặc tài khoản của bạn chưa được cấp quyền truy cập.
           </p>
-          <Link href="/apps" className="button primary">
-            Quay lại danh mục ứng dụng
-          </Link>
+          <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+            {hasBuilderAccess && (
+              <Link href="/builder" className="button secondary">
+                Về Thiết kế ứng dụng
+              </Link>
+            )}
+            <Link href="/apps" className="button primary">
+              Quay lại danh mục ứng dụng
+            </Link>
+          </div>
         </div>
       </div>
     );

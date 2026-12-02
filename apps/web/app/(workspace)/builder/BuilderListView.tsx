@@ -16,21 +16,97 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { listAppsAction } from "@/lib/app-config/actions";
+import {
+  listAppsAction,
+  reconcilePublishAction,
+} from "@/lib/app-config/actions";
 import type { AppSummary } from "@/lib/app-config/types";
 import { useMockToast } from "@/components/workspace/MockToast";
 import { getAppInitials } from "@/lib/app-runtime/initials";
+
+export function resolveBuilderAppStatus(app: AppSummary): {
+  code: "draft" | "published" | "failed" | "reconciliation_required";
+  label: string;
+  badgeClass: string;
+  color: string;
+} {
+  const raw = (app.versionStatus || app.status || "draft").toLowerCase();
+  if (raw === "published") {
+    return {
+      code: "published",
+      label: "Đã xuất bản",
+      badgeClass: "app-badge published",
+      color: "var(--ws-success)",
+    };
+  }
+  if (raw === "failed") {
+    return {
+      code: "failed",
+      label: "Xuất bản lỗi",
+      badgeClass: "app-badge failed",
+      color: "var(--ws-danger)",
+    };
+  }
+  if (raw === "reconciliation_required" || raw === "publishing") {
+    return {
+      code: "reconciliation_required",
+      label: "Đang đối soát",
+      badgeClass: "app-badge reconciling",
+      color: "var(--ws-warning)",
+    };
+  }
+  return {
+    code: "draft",
+    label: "Bản nháp",
+    badgeClass: "app-badge draft",
+    color: "var(--ws-muted)",
+  };
+}
+
+function formatStartingPointShort(sp?: string): string {
+  if (sp === "erp") return "ERP";
+  if (sp === "crm") return "CRM";
+  if (sp === "blank") return "Trống";
+  return "Tùy chỉnh";
+}
+
+function formatUpdatedAtVi(iso?: string): string | null {
+  if (!iso) return null;
+  try {
+    return new Intl.DateTimeFormat("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    }).format(new Date(iso));
+  } catch {
+    return null;
+  }
+}
 
 export default function BuilderListView() {
   const [apps, setApps] = useState<AppSummary[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
-  const { ToastContainer } = useMockToast();
+  const [reconcilingAppId, setReconcilingAppId] = useState<string | null>(null);
+  const { showToast, ToastContainer } = useMockToast();
 
   useEffect(() => {
     document.title = "Thiết kế ứng dụng · DigiX";
+  }, []);
+
+  const loadApps = useCallback(async () => {
+    try {
+      const data = await listAppsAction();
+      setApps(data);
+    } catch (err) {
+      console.error("Lỗi tải danh sách ứng dụng:", err);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -38,10 +114,10 @@ export default function BuilderListView() {
     listAppsAction()
       .then((data) => {
         if (!isMounted) return;
-        setApps(data.filter((a) => a.status === "draft"));
+        setApps(data);
       })
       .catch((err) => {
-        console.error("Lỗi tải danh sách bản nháp:", err);
+        console.error("Lỗi tải danh sách ứng dụng:", err);
       })
       .finally(() => {
         if (isMounted) setLoading(false);
@@ -52,12 +128,37 @@ export default function BuilderListView() {
     };
   }, []);
 
+  const handleReconcile = async (app: AppSummary) => {
+    if (reconcilingAppId) return;
+    setReconcilingAppId(app.appId);
+    try {
+      const res = await reconcilePublishAction({
+        appId: app.appId,
+        version: app.version,
+      });
+      if (!res.ok) {
+        showToast(res.error || "Không thể đối soát trạng thái xuất bản.");
+      } else {
+        showToast(
+          `Đã đối soát thành công phiên bản v${res.published?.version ?? app.version}.`,
+        );
+        await loadApps();
+      }
+    } catch {
+      showToast("Không thể kết nối máy chủ để đối soát.");
+    } finally {
+      setReconcilingAppId(null);
+    }
+  };
+
   const filteredApps = apps.filter((app) => {
     if (search.trim()) {
       const q = search.toLowerCase();
+      const statusLabel = resolveBuilderAppStatus(app).label.toLowerCase();
       return (
         app.name.toLowerCase().includes(q) ||
-        app.appKey.toLowerCase().includes(q)
+        app.appKey.toLowerCase().includes(q) ||
+        statusLabel.includes(q)
       );
     }
     return true;
@@ -70,7 +171,7 @@ export default function BuilderListView() {
           <div className="eyebrow">THIẾT KẾ ỨNG DỤNG</div>
           <h1>Thiết kế ứng dụng</h1>
           <p>
-            Tùy chỉnh và tạo cấu hình cho các ứng dụng composable trong tổ chức.
+            Quản lý, chỉnh sửa và xuất bản toàn bộ ứng dụng trong doanh nghiệp.
           </p>
         </div>
         <div className="page-header-actions">
@@ -95,7 +196,7 @@ export default function BuilderListView() {
       <div className="app-search-bar" style={{ marginTop: 16 }}>
         <input
           type="text"
-          placeholder="Tìm theo tên hoặc mã bản nháp..."
+          placeholder="Tìm theo tên ứng dụng hoặc trạng thái..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="input search-input"
@@ -104,14 +205,14 @@ export default function BuilderListView() {
 
       {loading ? (
         <div className="panel empty-state">
-          <p>Đang tải danh sách bản nháp...</p>
+          <p>Đang tải danh sách ứng dụng...</p>
         </div>
       ) : filteredApps.length === 0 ? (
         <div className="panel empty-state" style={{ padding: 36, textAlign: "center" }}>
           <p style={{ margin: "0 0 16px", color: "var(--ws-text-muted)" }}>
             {search.trim()
-              ? "Không tìm thấy bản nháp nào phù hợp với từ khóa tìm kiếm."
-              : "Chưa có bản nháp nào. Bấm 'Tạo ứng dụng mới' để bắt đầu thiết kế."}
+              ? "Không tìm thấy ứng dụng nào phù hợp với từ khóa tìm kiếm."
+              : "Chưa có ứng dụng nào. Bấm 'Tạo ứng dụng mới' để bắt đầu thiết kế."}
           </p>
           <Link href="/builder/new" className="button primary">
             Tạo ứng dụng mới
@@ -119,35 +220,92 @@ export default function BuilderListView() {
         </div>
       ) : (
         <div className="app-grid" style={{ gap: 20 }}>
-          {filteredApps.map((app) => (
-            <div key={app.appId} className="panel app-card">
-              <div className="app-card-head">
-                <span className="app-icon">{getAppInitials(app.name)}</span>
-                <span className="app-badge draft">Bản nháp</span>
-              </div>
-              <h3>{app.name}</h3>
-              <p>{`Bản nháp quy trình ${app.name}`}</p>
-              <div className="app-card-foot">
-                <span>v{app.version}</span>
-                <Link href={`/builder/${app.appId}`} className="button secondary">
-                  <span>Chỉnh sửa</span>
-                  <svg
-                    aria-hidden="true"
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+          {filteredApps.map((app) => {
+            const statusInfo = resolveBuilderAppStatus(app);
+            const updatedLabel = formatUpdatedAtVi(app.updatedAt);
+            const needsReconcile =
+              statusInfo.code === "failed" ||
+              statusInfo.code === "reconciliation_required";
+
+            return (
+              <div
+                key={app.appId}
+                className="panel app-card"
+                data-testid={`builder-app-card-${app.appKey}`}
+              >
+                <div className="app-card-head">
+                  <span className="app-icon">{getAppInitials(app.name)}</span>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                    <span className="badge" style={{ fontSize: 11 }}>
+                      {formatStartingPointShort(app.startingPoint)}
+                    </span>
+                    <span
+                      className={statusInfo.badgeClass}
+                      style={{
+                        color: statusInfo.color,
+                        borderColor: statusInfo.color,
+                      }}
+                      data-testid={`builder-app-status-${app.appKey}`}
+                    >
+                      {statusInfo.label}
+                    </span>
+                  </div>
+                </div>
+                <h3>{app.name}</h3>
+                <p style={{ fontSize: 12, color: "var(--ws-muted)", margin: "4px 0 12px" }}>
+                  Phiên bản v{app.version}
+                  {updatedLabel ? ` · Cập nhật ${updatedLabel}` : ""}
+                </p>
+                <div
+                  className="app-card-foot"
+                  style={{ flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}
+                >
+                  {needsReconcile && (
+                    <button
+                      type="button"
+                      className="button primary"
+                      onClick={() => void handleReconcile(app)}
+                      disabled={reconcilingAppId === app.appId}
+                      data-testid={`btn-reconcile-${app.appKey}`}
+                    >
+                      {reconcilingAppId === app.appId
+                        ? "Đang đối soát..."
+                        : "Đối soát"}
+                    </button>
+                  )}
+                  {statusInfo.code === "published" && (
+                    <Link
+                      href={`/app/${app.appId}`}
+                      className="button primary"
+                      data-testid={`btn-open-app-${app.appKey}`}
+                    >
+                      Mở ứng dụng
+                    </Link>
+                  )}
+                  <Link
+                    href={`/builder/${app.appId}`}
+                    className="button secondary"
+                    data-testid={`btn-continue-design-${app.appKey}`}
                   >
-                    <path d="M5 12h14M13 6l6 6-6 6" />
-                  </svg>
-                </Link>
+                    <span>Tiếp tục thiết kế</span>
+                    <svg
+                      aria-hidden="true"
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M5 12h14M13 6l6 6-6 6" />
+                    </svg>
+                  </Link>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
