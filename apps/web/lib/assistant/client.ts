@@ -31,6 +31,52 @@ export function isMockUnavailable(): boolean {
   return mockUnavailable;
 }
 
+const ASSISTANT_STORAGE_PREFIX = "digix_assistant:";
+
+/**
+ * Xóa hội thoại và bộ nhớ đệm nguồn trợ lý gắn với ứng dụng cũ khi người dùng đổi app (F07).
+ */
+export function clearAssistantSessionForApp(appId?: string | null): void {
+  if (typeof window === "undefined") return;
+  const normalizedId = (appId || "").trim();
+
+  const clearFromStorage = (storage: Storage | undefined) => {
+    if (!storage) return;
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i);
+        if (!key) continue;
+        const isAssistantKey =
+          key.startsWith(ASSISTANT_STORAGE_PREFIX) ||
+          key.startsWith("assistant_");
+        if (!isAssistantKey) continue;
+        if (!normalizedId || key.includes(normalizedId)) {
+          keysToRemove.push(key);
+        }
+      }
+      for (const k of keysToRemove) {
+        storage.removeItem(k);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  clearFromStorage(window.sessionStorage);
+  clearFromStorage(window.localStorage);
+
+  try {
+    window.dispatchEvent(
+      new CustomEvent("digix:assistant-session-cleared", {
+        detail: { appId: normalizedId || null },
+      }),
+    );
+  } catch {
+    // Ignore dispatch errors
+  }
+}
+
 export function getAssistantApiMode(): "mock" | "api" {
   const mode = process.env.NEXT_PUBLIC_ASSISTANT_API_MODE?.trim().toLowerCase();
   return mode === "api" ? "api" : "mock";
