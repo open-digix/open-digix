@@ -11,6 +11,7 @@ import { crmFoundationMigration } from './migrations/0010-crm-foundation';
 import { builderV25FoundationMigration } from './migrations/0011-builder-drafts-v25';
 import { erpPurchaseRequestWorkflowMigration } from './migrations/0012-erp-purchase-request-workflow';
 import { builderPublishPermissionMigration } from './migrations/0013-builder-publish-permission';
+import { appSharesMigration } from './migrations/0014-app-shares';
 
 export interface Migration {
   id: string;
@@ -32,4 +33,5 @@ export const migrations: readonly Migration[] = [
   builderV25FoundationMigration,
   erpPurchaseRequestWorkflowMigration,
   builderPublishPermissionMigration,
+  appSharesMigration,
 ];

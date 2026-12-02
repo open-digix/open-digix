@@ -6,6 +6,8 @@ import { migrations } from './migrations';
 
 const REQUIRED_TABLES = [
   'app_membership_roles',
+  'app_share_record_ids',
+  'app_shares',
   'application_versions',
   'application_role_permissions',
   'application_roles',
@@ -232,6 +234,8 @@ export async function verifySchema(
   const customerSecondaryAlphaId = randomUUID();
   const contactAlphaId = randomUUID();
   const opportunityAlphaId = randomUUID();
+  const appShareAlphaId = randomUUID();
+  const appShareSecondaryId = randomUUID();
   const rejectedCrossTenantCases: string[] = [];
   const rejectedIntegrityCases: string[] = [];
 
@@ -563,6 +567,42 @@ export async function verifySchema(
       ],
     );
     await client.query(
+      `INSERT INTO app_shares (
+        id,
+        tenant_id,
+        source_application_id,
+        target_application_id,
+        resource_type,
+        allowed_actions,
+        write_actions,
+        record_scope,
+        target_roles,
+        created_by_membership_id,
+        approved_by_membership_id
+      ) VALUES
+        ($1, $2, $3, $4, 'materials', ARRAY['read']::text[], ARRAY[]::text[],
+         jsonb_build_object('type', 'ids', 'ids', jsonb_build_array($5::text)),
+         ARRAY['reader']::text[], $6, $6),
+        ($7, $2, $4, $3, 'materials', ARRAY['read']::text[], ARRAY[]::text[],
+         jsonb_build_object('type', 'ids', 'ids', jsonb_build_array($5::text)),
+         ARRAY['reader']::text[], $6, $6)`,
+      [
+        appShareAlphaId,
+        tenantAlphaId,
+        applicationAlphaId,
+        applicationSecondaryAlphaId,
+        materialAlphaId,
+        membershipAlphaId,
+        appShareSecondaryId,
+      ],
+    );
+    await client.query(
+      `INSERT INTO app_share_record_ids (
+        tenant_id, share_id, source_application_id, record_id
+      ) VALUES ($1, $2, $3, $4)`,
+      [tenantAlphaId, appShareAlphaId, applicationAlphaId, materialAlphaId],
+    );
+    await client.query(
       `INSERT INTO purchase_request_lines (
         id,
         tenant_id,
@@ -869,6 +909,36 @@ export async function verifySchema(
           applicationVersionAlphaId,
           membershipBetaId,
         ],
+      },
+      {
+        name: 'app share cannot target an application from another tenant',
+        sql: `INSERT INTO app_shares (
+                tenant_id, source_application_id, target_application_id,
+                resource_type, allowed_actions, record_scope, target_roles,
+                created_by_membership_id, approved_by_membership_id
+              ) VALUES ($1, $2, $3, 'materials', ARRAY['read']::text[],
+                '{"type":"ids","ids":["00000000-0000-1000-8000-000000000000"]}'::jsonb,
+                ARRAY['reader']::text[], $4, $4)`,
+        values: [
+          tenantAlphaId,
+          applicationAlphaId,
+          applicationBetaId,
+          membershipAlphaId,
+        ],
+        expectedConstraint: 'app_shares_tenant_target_fk',
+      },
+      {
+        name: 'app share record cannot use a material from another app',
+        sql: `INSERT INTO app_share_record_ids (
+                tenant_id, share_id, source_application_id, record_id
+              ) VALUES ($1, $2, $3, $4)`,
+        values: [
+          tenantAlphaId,
+          appShareSecondaryId,
+          applicationSecondaryAlphaId,
+          materialAlphaId,
+        ],
+        expectedConstraint: 'app_share_record_ids_record_fk',
       },
       {
         name: 'purchase request cannot use a business record from another tenant',
@@ -1195,6 +1265,17 @@ export async function verifySchema(
           applicationVersionAlphaId,
           membershipAlphaId,
         ],
+      },
+      {
+        name: 'app share cannot link an application to itself',
+        sql: `INSERT INTO app_shares (
+                tenant_id, source_application_id, target_application_id,
+                resource_type, allowed_actions, record_scope, target_roles,
+                created_by_membership_id, approved_by_membership_id
+              ) VALUES ($1, $2, $2, 'materials', ARRAY['read']::text[],
+                '{"type":"ids","ids":["00000000-0000-1000-8000-000000000000"]}'::jsonb,
+                ARRAY['reader']::text[], $3, $3)`,
+        values: [tenantAlphaId, applicationAlphaId, membershipAlphaId],
       },
       {
         name: 'invalid purchase request status is rejected',

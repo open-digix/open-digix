@@ -139,6 +139,35 @@ describe('AI index worker', () => {
   });
 
   it('denies shared sources until B13c implements live policy', async () => {
-    expect(await new DenySharedSourceResolver().resolve()).toEqual([]);
+    const resolver = new DenySharedSourceResolver();
+    const scope = {
+      tenantId: 'tenant',
+      applicationId: 'app',
+      applicationVersionId: 'version',
+      membershipId: 'membership',
+    };
+    const references = [
+      {
+        sourceId: 'source-1',
+        version: 1,
+        authRevision: 1,
+        ownerApplicationId: 'owner',
+        policyStamp: 'stamp-1',
+      },
+      {
+        sourceId: 'source-2',
+        version: 1,
+        authRevision: 1,
+        ownerApplicationId: 'owner',
+        policyStamp: 'stamp-2',
+      },
+    ];
+    expect(
+      await resolver.resolve(
+        scope,
+        references.map((ref) => ref.sourceId),
+      ),
+    ).toEqual([]);
+    expect(await resolver.recheck(scope, references)).toEqual([]);
   });
 });
