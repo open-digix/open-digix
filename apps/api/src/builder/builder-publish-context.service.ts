@@ -30,6 +30,7 @@ export class BuilderPublishContextService {
         'app.source.write',
         'app.publish',
         'share.manage',
+        'ai.ask',
         'ai.sources.manage',
       ],
       componentVersions: {

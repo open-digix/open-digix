@@ -28,6 +28,8 @@ export const AuditAction = {
   SHARE_UPDATED: 'app_share.updated',
   SHARE_REVOKED: 'app_share.revoked',
   SHARE_ACCESSED: 'app_share.accessed',
+  AI_ASK: 'ai.ask',
+  AI_SUGGEST_WORKFLOW: 'ai.suggest_workflow',
 } as const;
 
 export type AuditActionType = (typeof AuditAction)[keyof typeof AuditAction];
@@ -51,6 +53,8 @@ export type AuditResultType = (typeof AuditResult)[keyof typeof AuditResult];
 export const METADATA_ALLOWLIST: Record<string, readonly string[]> = {
   // Các key mặc định cho action không có cấu hình riêng.
   default: ['correlationId', 'reasonCode', 'ip', 'userAgent', 'path', 'method'],
+  [AuditAction.AI_ASK]: ['status', 'citationCount', 'durationMs'],
+  [AuditAction.AI_SUGGEST_WORKFLOW]: ['status', 'citationCount', 'durationMs'],
   // Chỉ lưu thông tin nhà cung cấp đăng nhập và ngữ cảnh cần thiết.
   [AuditAction.AUTH_LOGIN]: ['correlationId', 'provider', 'reasonCode', 'ip'],
   // Chỉ lưu mã liên kết yêu cầu và IP khi đăng xuất.

@@ -26,6 +26,8 @@ export interface IndexJob {
 export interface SearchChunk {
   id: string;
   source_id: string;
+  kind: 'file' | 'published_config';
+  stored_file_id: string | null;
   version: number;
   auth_revision: number;
   content: string;
@@ -62,6 +64,21 @@ const ORIGIN_ALLOWED = `
 
 export class AiIndexRepository {
   constructor(private readonly pool: Pool) {}
+
+  async publishedVersion(
+    tenantId: string,
+    applicationId: string,
+  ): Promise<string | null> {
+    const result = await this.pool.query<{ id: string }>(
+      `SELECT v.id FROM application_versions v
+       JOIN applications a ON a.tenant_id = v.tenant_id AND a.id = v.application_id
+       WHERE v.tenant_id = $1 AND v.application_id = $2
+         AND v.status = 'published' AND a.status <> 'retired'
+       ORDER BY v.version DESC LIMIT 1`,
+      [tenantId, applicationId],
+    );
+    return result.rows[0]?.id ?? null;
+  }
 
   async overdueDeletionCount(): Promise<number> {
     const result = await this.pool.query<{ count: string }>(
@@ -362,7 +379,8 @@ export class AiIndexRepository {
     if (vector) validateVectors([vector], 1, model.dimensions);
     const result = await this.pool.query<SearchChunk>(
       `WITH permitted AS MATERIALIZED (
-         SELECT c.id, s.id AS source_id, s.version, s.auth_revision,
+          SELECT c.id, s.id AS source_id, s.kind, s.stored_file_id,
+            s.version, s.auth_revision,
            c.content, c.search_document, c.embedding
          FROM knowledge_sources s
          JOIN knowledge_chunks c ON c.tenant_id = s.tenant_id
@@ -384,7 +402,7 @@ export class AiIndexRepository {
              WHERE tm.tenant_id = s.tenant_id AND tm.id = $4 AND tm.status = 'active'
            )
        )
-       SELECT id, source_id, version, auth_revision, content,
+        SELECT id, source_id, kind, stored_file_id, version, auth_revision, content,
          CASE WHEN $8::vector IS NULL
            THEN ts_rank_cd(search_document, plainto_tsquery('simple', $7))::float8
            ELSE (1 - (embedding <=> $8::vector))::float8 END AS score
@@ -404,5 +422,47 @@ export class AiIndexRepository {
       ],
     );
     return result.rows;
+  }
+
+  /** Re-read the exact owner-app chunk at response time; never trust a model ID. */
+  async isCurrentOwnChunk(
+    scope: AiScope,
+    chunk: SearchChunk,
+  ): Promise<boolean> {
+    const result = await this.pool.query(
+      `SELECT 1 FROM knowledge_sources s
+       JOIN knowledge_chunks c ON c.tenant_id = s.tenant_id
+         AND c.application_id = s.application_id AND c.source_id = s.id
+         AND c.generation_id = s.current_generation_id
+       JOIN index_jobs j ON j.id = c.generation_id AND j.status = 'succeeded'
+         AND j.auth_revision = s.auth_revision AND j.content_hash = s.content_hash
+       WHERE s.tenant_id = $1 AND s.application_id = $2
+         AND s.application_version_id = $3 AND s.id = $5 AND c.id = $6
+         AND s.version = $7 AND s.auth_revision = $8 AND s.status = 'active'
+         AND s.kind = $9 AND s.stored_file_id IS NOT DISTINCT FROM $10::uuid
+         AND ${SELECTOR_ALLOWED} AND ${ORIGIN_ALLOWED}
+         AND EXISTS (
+           SELECT 1 FROM tenant_memberships tm
+           JOIN app_membership_roles amr ON amr.tenant_id = tm.tenant_id
+             AND amr.membership_id = tm.id AND amr.application_id = s.application_id
+           JOIN knowledge_source_roles sr ON sr.tenant_id = amr.tenant_id
+             AND sr.application_id = amr.application_id AND sr.role_id = amr.role_id
+             AND sr.source_id = s.id
+           WHERE tm.tenant_id = s.tenant_id AND tm.id = $4 AND tm.status = 'active'
+         ) LIMIT 1`,
+      [
+        scope.tenantId,
+        scope.applicationId,
+        scope.applicationVersionId,
+        scope.membershipId,
+        chunk.source_id,
+        chunk.id,
+        chunk.version,
+        chunk.auth_revision,
+        chunk.kind,
+        chunk.stored_file_id,
+      ],
+    );
+    return result.rowCount === 1;
   }
 }

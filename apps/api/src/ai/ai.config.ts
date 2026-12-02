@@ -1,3 +1,5 @@
+export const AI_CONFIG = Symbol('AI_CONFIG');
+
 export interface AiConfig {
   enabled: boolean;
   embeddingUrl: string;
