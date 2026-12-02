@@ -52,6 +52,24 @@ export class RuntimeController {
   }
 }
 
+@Controller('v1/runtime')
+export class RuntimeApplicationsController {
+  constructor(private readonly runtime: RuntimeService) {}
+
+  @Get('apps')
+  @TenantScoped()
+  async listRuntimeApplications(
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    const items = await this.runtime.listRuntimeApplications(
+      context.membership.tenant.id,
+      context.membership.id,
+    );
+
+    return { items };
+  }
+}
+
 function parseRuntimeVersion(value: string): number {
   const normalized = value.trim();
   if (!/^[1-9][0-9]*$/.test(normalized)) {

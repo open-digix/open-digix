@@ -32,9 +32,37 @@ describe('RuntimeService', () => {
     ],
   };
 
+  function validDefinition(appId: string, version: number, name: string) {
+    return {
+      schemaVersion: '2.5',
+      appId,
+      version,
+      name,
+      features: [{ id: 'erp.materials', version: 1 }],
+      pages: [
+        {
+          id: 'materials',
+          label: 'Materials',
+          path: '/materials',
+          layout: 'single',
+          components: [
+            {
+              id: 'materials-table',
+              type: 'table',
+              featureId: 'erp.materials',
+              resource: 'materials',
+              zone: 'main',
+            },
+          ],
+        },
+      ],
+    };
+  }
+
   function createService() {
     const repository = {
       findPublished: jest.fn(),
+      listAccessiblePublished: jest.fn(),
     } as unknown as jest.Mocked<RuntimeRepository>;
     const dashboard = {
       count: jest.fn(),
@@ -66,6 +94,131 @@ describe('RuntimeService', () => {
       catalogService,
     };
   }
+
+  it('returns one runnable published app per accessible application', async () => {
+    const { service, repository } = createService();
+    repository.listAccessiblePublished.mockResolvedValue([
+      {
+        applicationId: 'app-b',
+        version: 1,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: '2026-11-demo-1',
+        snapshotChecksum: 'b'.repeat(64),
+        definition: validDefinition('app-b', 1, 'CRM app'),
+      },
+      {
+        applicationId: 'app-a',
+        version: 2,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: '2026-11-demo-1',
+        snapshotChecksum: 'a'.repeat(64),
+        definition: validDefinition('app-a', 2, 'ERP app'),
+      },
+    ]);
+
+    await expect(
+      service.listRuntimeApplications(tenantId, membershipId),
+    ).resolves.toEqual([
+      expect.objectContaining({ appId: 'app-b', name: 'CRM app', version: 1 }),
+      expect.objectContaining({ appId: 'app-a', name: 'ERP app', version: 2 }),
+    ]);
+  });
+
+  it('fails closed for a malformed or stale published runtime snapshot', async () => {
+    const { service, repository } = createService();
+    repository.listAccessiblePublished.mockResolvedValue([
+      {
+        applicationId: 'app-a',
+        version: 1,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: 'old-catalog',
+        snapshotChecksum: 'a'.repeat(64),
+        definition: {
+          schemaVersion: '2.5',
+          appId: 'app-a',
+          version: 1,
+          name: 'Stale app',
+        },
+      },
+      {
+        applicationId: 'app-b',
+        version: 1,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: '2026-11-demo-1',
+        snapshotChecksum: 'b'.repeat(64),
+        definition: { schemaVersion: '2.5', appId: 'wrong-app', version: 1 },
+      },
+    ]);
+
+    await expect(
+      service.listRuntimeApplications(tenantId, membershipId),
+    ).resolves.toEqual([]);
+  });
+
+  it('omits apps with malformed snapshots, no visible pages or revoked permissions', async () => {
+    const { service, repository, authorization } = createService();
+    repository.listAccessiblePublished.mockResolvedValue([
+      {
+        applicationId: 'malformed',
+        version: 1,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: '2026-11-demo-1',
+        snapshotChecksum: 'a'.repeat(64),
+        definition: {
+          schemaVersion: '2.5',
+          appId: 'malformed',
+          version: 1,
+          name: 'Malformed',
+        },
+      },
+      {
+        applicationId: 'no-permission',
+        version: 1,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: '2026-11-demo-1',
+        snapshotChecksum: 'b'.repeat(64),
+        definition: validDefinition('no-permission', 1, 'No permission'),
+      },
+      {
+        applicationId: 'revoked',
+        version: 1,
+        schemaVersion: '2.5',
+        pinnedCatalogVersion: '2026-11-demo-1',
+        snapshotChecksum: 'c'.repeat(64),
+        definition: validDefinition('revoked', 1, 'Revoked'),
+      },
+    ]);
+    authorization.requireAppAccess.mockImplementation((input) => {
+      if (input.applicationId === 'revoked') {
+        return Promise.reject(new NotFoundException());
+      }
+      return Promise.resolve({
+        tenantId,
+        applicationId: input.applicationId,
+        membershipId,
+        applicationStatus: 'active',
+        roleCodes: ['employee'],
+        permissions:
+          input.applicationId === 'no-permission'
+            ? []
+            : ['erp.materials.materials.read'],
+      });
+    });
+
+    await expect(
+      service.listRuntimeApplications(tenantId, membershipId),
+    ).resolves.toEqual([]);
+  });
+
+  it('propagates repository failures instead of returning an incomplete list', async () => {
+    const { service, repository } = createService();
+    repository.listAccessiblePublished.mockRejectedValue(
+      new Error('database unavailable'),
+    );
+    await expect(
+      service.listRuntimeApplications(tenantId, membershipId),
+    ).rejects.toThrow('database unavailable');
+  });
 
   it('returns only published components allowed by role and permission', async () => {
     const { service, repository } = createService();
