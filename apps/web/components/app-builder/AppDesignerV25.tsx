@@ -39,11 +39,16 @@ import {
 import {
   groupIssuesForDisplay,
   parseIssuePath,
+  sanitizeDraftDefinitionV25,
   type BuilderTabId,
   type ParsedIssueTarget,
 } from "../../lib/app-config/issue-messages";
+import { computeDraftDiffV25 } from "../../lib/app-config/diff-v25";
 import { syncAutoPresetRolesForFeatures } from "../../lib/app-config/role-presets";
+import { suggestAction } from "../../lib/assistant/actions";
+import type { AiCitation } from "../../lib/assistant/types";
 import { useUnsavedChangesGuard } from "../../lib/tenant/useUnsavedChangesGuard";
+import AiSuggestionModal from "./AiSuggestionModal";
 import FeaturesTab from "./FeaturesTab";
 import PagesTab from "./PagesTab";
 import RolesTab from "./RolesTab";
@@ -118,6 +123,17 @@ export default function AppDesignerV25({
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isConflict, setIsConflict] = useState<boolean>(false);
+
+  // Gợi ý cấu hình bằng AI (F09 / B13b)
+  const [isRequestingAiSuggest, setIsRequestingAiSuggest] = useState(false);
+  const [isApplyingAiSuggest, setIsApplyingAiSuggest] = useState(false);
+  const [aiSuggestionState, setAiSuggestionState] = useState<{
+    suggestion: AppDraftDefinitionV25;
+    lockVersion: number;
+    citations: readonly AiCitation[];
+  } | null>(null);
+  const [aiSuggestError, setAiSuggestError] = useState<string | null>(null);
+  const [aiSuggestApplyConflict, setAiSuggestApplyConflict] = useState(false);
   const [pendingIdempotencyKey, setPendingIdempotencyKey] = useState<string>("");
   const [unlockedPresetRoles, setUnlockedPresetRoles] = useState<Set<string>>(
     () => new Set(),
@@ -433,6 +449,128 @@ export default function AppDesignerV25({
     setHighlightedTarget(parsed);
   }, []);
 
+  const handleRequestAiSuggestion = useCallback(async () => {
+    if (!effectiveCanEdit || isRequestingAiSuggest) return;
+    setSaveError(null);
+    setSaveMessage(null);
+    setAiSuggestError(null);
+    setAiSuggestApplyConflict(false);
+
+    if (isDirty) {
+      setSaveError(
+        "Bản nháp có thay đổi chưa lưu. Vui lòng bấm Lưu trước khi yêu cầu gợi ý bằng AI.",
+      );
+      return;
+    }
+
+    setIsRequestingAiSuggest(true);
+    try {
+      const res = await suggestAction(draft.appId, draft.version);
+      if (!res.ok) {
+        if (res.status === 409) {
+          setIsConflict(true);
+        }
+        setSaveError(
+          res.error || "Không thể yêu cầu gợi ý cấu hình từ AI.",
+        );
+        return;
+      }
+
+      const payload = res.response;
+      if (payload.status === "unavailable") {
+        setSaveError(
+          payload.reason === "disabled"
+            ? "Trợ lý chưa bật cho ứng dụng này"
+            : "Tạm thời không tạo được gợi ý cấu hình. Vui lòng thử lại sau.",
+        );
+        return;
+      }
+      if (payload.status === "no_evidence") {
+        setSaveError(
+          "Chưa tìm thấy đủ căn cứ trong nguồn đang dùng để đề xuất cấu hình.",
+        );
+        return;
+      }
+
+      const sanitized = sanitizeDraftDefinitionV25(
+        payload.suggestion as unknown as AppDraftDefinitionV25,
+      );
+      setAiSuggestionState({
+        suggestion: sanitized,
+        lockVersion: payload.lockVersion,
+        citations: payload.citations,
+      });
+    } catch {
+      setSaveError("Tạm thời không tạo được gợi ý cấu hình. Vui lòng thử lại sau.");
+    } finally {
+      setIsRequestingAiSuggest(false);
+    }
+  }, [effectiveCanEdit, isRequestingAiSuggest, isDirty, draft.appId, draft.version]);
+
+  const handleApplyAiSuggestion = useCallback(async () => {
+    if (!aiSuggestionState || isApplyingAiSuggest) return;
+    setIsApplyingAiSuggest(true);
+    setAiSuggestError(null);
+    setAiSuggestApplyConflict(false);
+
+    try {
+      const sanitized = sanitizeDraftDefinitionV25(aiSuggestionState.suggestion);
+      const res = await saveDraftV25Action({
+        appId: draft.appId,
+        version: draft.version,
+        lockVersion: aiSuggestionState.lockVersion,
+        definition: sanitized,
+        idempotencyKey: generateIdempotencyKey(),
+      });
+
+      if (!res.ok) {
+        if (res.status === 409 || res.kind === "conflict") {
+          setAiSuggestApplyConflict(true);
+          setIsConflict(true);
+          setAiSuggestError(
+            "Bản nháp đã bị thay đổi ở nơi khác. Vui lòng tải lại trước khi áp dụng.",
+          );
+          return;
+        }
+        if (res.issues && res.issues.length > 0) {
+          setIssues(res.issues);
+          setValidationValid(false);
+        }
+        setAiSuggestError(
+          res.error || "Không thể lưu gợi ý cấu hình từ AI.",
+        );
+        return;
+      }
+
+      const appliedDef = res.definition ?? sanitized;
+      setDraft(appliedDef);
+      setSavedSnapshot(JSON.stringify(appliedDef));
+      if (typeof res.newLockVersion === "number") {
+        setLockVersion(res.newLockVersion);
+      }
+      if (res.snapshotChecksum) {
+        setSnapshotChecksum(res.snapshotChecksum);
+      }
+      setIssues([]);
+      setValidationValid(null);
+      setAiSuggestionState(null);
+      setSaveMessage("Đã áp dụng và lưu gợi ý cấu hình từ AI.");
+    } catch {
+      setAiSuggestError("Không thể kết nối máy chủ để lưu gợi ý cấu hình.");
+    } finally {
+      setIsApplyingAiSuggest(false);
+    }
+  }, [aiSuggestionState, isApplyingAiSuggest, draft.appId, draft.version]);
+
+  const aiSuggestionDiff = useMemo(() => {
+    if (!aiSuggestionState) return null;
+    return computeDraftDiffV25(
+      aiSuggestionState.suggestion,
+      draft as unknown as PublishedAppV25,
+      catalogFeatures,
+    );
+  }, [aiSuggestionState, draft, catalogFeatures]);
+
   const handleBackToList = () => {
     if (!confirmDiscard()) return;
     router.push("/builder");
@@ -575,6 +713,17 @@ export default function AppDesignerV25({
             </>
           ) : (
             <>
+              {effectiveCanEdit && (
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => void handleRequestAiSuggestion()}
+                  disabled={isRequestingAiSuggest || isSaving || isValidating}
+                  data-testid="btn-ai-suggest"
+                >
+                  {isRequestingAiSuggest ? "Đang gợi ý..." : "Gợi ý bằng AI"}
+                </button>
+              )}
               <button
                 type="button"
                 className="button secondary"
@@ -983,6 +1132,29 @@ export default function AppDesignerV25({
           </div>
         )}
       </details>
+
+      {/* Hộp xem trước & xác nhận gợi ý cấu hình từ AI (F09) */}
+      <AiSuggestionModal
+        isOpen={Boolean(aiSuggestionState)}
+        onClose={() => {
+          setAiSuggestionState(null);
+          setAiSuggestError(null);
+          setAiSuggestApplyConflict(false);
+        }}
+        onApply={() => void handleApplyAiSuggestion()}
+        onReloadConflict={() => {
+          setAiSuggestionState(null);
+          setAiSuggestError(null);
+          setAiSuggestApplyConflict(false);
+          void handleReload();
+        }}
+        diff={aiSuggestionDiff}
+        citations={aiSuggestionState?.citations ?? []}
+        isApplying={isApplyingAiSuggest}
+        applyError={aiSuggestError}
+        isApplyConflict={aiSuggestApplyConflict}
+        isMockMode={isMockMode}
+      />
     </div>
   );
 }
