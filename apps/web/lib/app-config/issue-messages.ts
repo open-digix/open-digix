@@ -75,7 +75,7 @@ export function formatIssueMessageVi(issue: ValidateDraftIssue): string {
   );
 }
 
-export type BuilderTabId = "features" | "pages" | "roles" | "preview";
+export type BuilderTabId = "features" | "pages" | "roles" | "preview" | "publish";
 
 export interface ParsedIssueTarget {
   tab: BuilderTabId;

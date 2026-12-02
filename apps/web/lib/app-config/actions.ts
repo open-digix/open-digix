@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import { getTenantContext, ApiError, formatApiErrorVi } from "../api/server";
 import {
   createApp,
+  createDraftVersion,
   getAppConfigApiMode,
   getCatalogFeatures,
   getDraft,
@@ -37,8 +38,10 @@ import type { PublishedAppV25 } from "../app-runtime/types";
 import type {
   AppDraftDefinitionV25,
   AppSummary,
+  AppVersionStatus,
   CatalogFeature,
   CatalogPreset,
+  CreateDraftVersionResponse,
   FeatureId,
   PreviewDraftResponse,
   PreviewViewport,
@@ -293,6 +296,7 @@ export async function patchDraftFeaturesAction(
 
 export async function saveDraftV25Action(input: {
   appId: string;
+  version?: number;
   lockVersion: number;
   definition: AppDraftDefinitionV25;
   idempotencyKey?: string;
@@ -329,11 +333,16 @@ export async function saveDraftV25Action(input: {
       };
     }
 
-    const updated = await patchDraft(input.appId, {
-      lockVersion: input.lockVersion,
-      definition: input.definition,
-      idempotencyKey: input.idempotencyKey || randomUUID(),
-    });
+    const targetVersion = input.version ?? input.definition.version ?? 1;
+    const updated = await patchDraft(
+      input.appId,
+      {
+        lockVersion: input.lockVersion,
+        definition: input.definition,
+        idempotencyKey: input.idempotencyKey || randomUUID(),
+      },
+      targetVersion,
+    );
 
     return {
       ok: true,
@@ -377,18 +386,25 @@ export async function saveDraftV25Action(input: {
   }
 }
 
-export async function getDraftV25Action(appId: string): Promise<{
+export async function getDraftV25Action(
+  appId: string,
+  version?: number,
+): Promise<{
   ok: boolean;
   draft?: AppDraftDefinitionV25;
+  version?: number;
+  draftStatus?: AppVersionStatus | string;
   lockVersion?: number;
   snapshotChecksum?: string;
   error?: string;
 }> {
   try {
-    const res = await getDraft(appId);
+    const res = await getDraft(appId, version);
     return {
       ok: true,
       draft: res.definition,
+      version: res.version ?? res.definition.version,
+      draftStatus: res.status ?? "draft",
       lockVersion: res.lockVersion,
       snapshotChecksum: res.snapshotChecksum,
     };
@@ -400,9 +416,73 @@ export async function getDraftV25Action(appId: string): Promise<{
   }
 }
 
+export async function createDraftVersionAction(input: {
+  appId: string;
+  baseVersion: number;
+  idempotencyKey?: string;
+}): Promise<{
+  ok: boolean;
+  created?: CreateDraftVersionResponse;
+  status?: number;
+  code?: string;
+  existingVersion?: number;
+  error?: string;
+}> {
+  try {
+    const context = await getTenantContext();
+    if (!context) {
+      return {
+        ok: false,
+        status: 401,
+        code: "UNAUTHENTICATED",
+        error: "Yêu cầu đăng nhập.",
+      };
+    }
+
+    const canEdit = context.roles.some((r) => ["designer", "tenant_admin"].includes(r));
+    if (!canEdit) {
+      return {
+        ok: false,
+        status: 403,
+        code: "FORBIDDEN",
+        error: "Chỉ vai trò Thiết kế hoặc Quản trị doanh nghiệp mới có quyền tạo bản nháp mới.",
+      };
+    }
+
+    const created = await createDraftVersion(
+      input.appId,
+      input.baseVersion,
+      input.idempotencyKey || randomUUID(),
+    );
+    return { ok: true, created };
+  } catch (err: unknown) {
+    const errorObj = err as {
+      status?: number;
+      code?: string;
+      existingVersion?: number;
+    };
+    if (errorObj.status === 409) {
+      return {
+        ok: false,
+        status: 409,
+        code: errorObj.code ?? "DRAFT_ALREADY_EXISTS",
+        existingVersion: errorObj.existingVersion,
+        error: "Ứng dụng đã có bản nháp đang mở. Đang chuyển sang bản nháp hiện có.",
+      };
+    }
+    return {
+      ok: false,
+      status: errorObj.status,
+      code: errorObj.code ?? "CREATE_DRAFT_FAILED",
+      error: sanitizeServerErrorMessage(err, "Không thể tạo bản nháp mới từ phiên bản đã xuất bản."),
+    };
+  }
+}
+
 export async function validateDraftAction(
   appId: string,
   options?: {
+    version?: number;
     lockVersion?: number;
     definition?: AppDraftDefinitionV25;
     idempotencyKey?: string;
@@ -419,10 +499,18 @@ export async function validateDraftAction(
 }> {
   try {
     const mode = getAppConfigApiMode();
+    const explicitVersion =
+      options?.version ??
+      (options?.definition?.version && options.definition.version > 1
+        ? options.definition.version
+        : undefined);
 
     // Chế độ API: backend PR #127 đã hỗ trợ AppV2Validator cho nháp v2.5 -> gọi thẳng POST .../validate
     if (mode === "api") {
-      const res = await validateDraft(appId);
+      const res =
+        explicitVersion !== undefined
+          ? await validateDraft(appId, explicitVersion)
+          : await validateDraft(appId);
       return {
         ok: true,
         valid: res.valid,
@@ -437,6 +525,7 @@ export async function validateDraftAction(
     if (options?.definition && options?.lockVersion !== undefined) {
       const saved = await saveDraftV25Action({
         appId,
+        version: explicitVersion,
         lockVersion: options.lockVersion,
         definition: options.definition,
         idempotencyKey: options.idempotencyKey,
@@ -463,7 +552,10 @@ export async function validateDraftAction(
       snapshotChecksum = saved.snapshotChecksum;
     }
 
-    const res = await validateDraft(appId);
+    const res =
+      explicitVersion !== undefined
+        ? await validateDraft(appId, explicitVersion)
+        : await validateDraft(appId);
     return {
       ok: true,
       valid: res.valid,
@@ -552,7 +644,9 @@ export async function publishDraftAction(input: {
   ok: boolean;
   published?: PublishDraftResponse;
   status?: number;
+  kind?: string;
   code?: string;
+  needsReconcile?: boolean;
   error?: string;
   issues?: ValidateDraftIssue[];
 }> {
@@ -567,6 +661,19 @@ export async function publishDraftAction(input: {
       };
     }
 
+    const canPublish = context.roles.some((r) =>
+      ["publisher", "tenant_admin"].includes(r),
+    );
+    if (!canPublish) {
+      return {
+        ok: false,
+        status: 403,
+        kind: "forbidden",
+        code: "FORBIDDEN",
+        error: "Bạn không có quyền xuất bản ứng dụng này.",
+      };
+    }
+
     const published = await publishDraft(
       input.appId,
       {
@@ -576,16 +683,83 @@ export async function publishDraftAction(input: {
       },
       input.version ?? 1,
     );
+
+    if (
+      published.status === "failed" ||
+      published.status === "reconciliation_required"
+    ) {
+      return {
+        ok: false,
+        published,
+        needsReconcile: true,
+        code:
+          published.status === "reconciliation_required"
+            ? "RECONCILIATION_REQUIRED"
+            : "PUBLISH_FAILED",
+        error:
+          "Chưa xác nhận được kết quả xuất bản. Vui lòng bấm Đối soát để kiểm tra và hoàn tất.",
+      };
+    }
+
     return { ok: true, published };
   } catch (err: unknown) {
-    const errorObj = err as { status?: number; code?: string };
+    const errorObj = err as { status?: number; code?: string; kind?: string };
+    const status = errorObj.status;
     const issues = extractIssues(err);
+
+    if (status === 403 || errorObj.kind === "forbidden" || errorObj.code === "FORBIDDEN") {
+      return {
+        ok: false,
+        status: 403,
+        kind: "forbidden",
+        code: "FORBIDDEN",
+        error: "Bạn không có quyền xuất bản ứng dụng này.",
+      };
+    }
+
+    if (
+      status === 409 ||
+      errorObj.kind === "conflict" ||
+      errorObj.code === "VERSION_CONFLICT" ||
+      errorObj.code === "CONCURRENCY_CONFLICT" ||
+      errorObj.code === "CHECKSUM_MISMATCH"
+    ) {
+      return {
+        ok: false,
+        status: 409,
+        kind: "conflict",
+        code: errorObj.code ?? "VERSION_CONFLICT",
+        error:
+          "Bản nháp đã bị thay đổi ở nơi khác. Vui lòng tải lại để cập nhật trước khi xuất bản.",
+      };
+    }
+
+    if (status === 422 || errorObj.code === "DRAFT_VALIDATION_FAILED" || issues.length > 0) {
+      return {
+        ok: false,
+        status: 422,
+        kind: "unprocessable",
+        code: "DRAFT_VALIDATION_FAILED",
+        error: "Bản nháp còn lỗi cấu hình, chưa thể xuất bản. Vui lòng sửa các lỗi bên dưới.",
+        ...(issues.length > 0 ? { issues } : {}),
+      };
+    }
+
+    const isUncertainState =
+      !status ||
+      status >= 500 ||
+      errorObj.code === "RECONCILIATION_REQUIRED" ||
+      errorObj.code === "PUBLISH_RECONCILIATION_REQUIRED";
+
     return {
       ok: false,
-      status: errorObj.status,
+      status,
+      kind: errorObj.kind,
       code: errorObj.code ?? "PUBLISH_FAILED",
-      error: sanitizeServerErrorMessage(err, "Không thể xuất bản ứng dụng."),
-      ...(issues.length > 0 ? { issues } : {}),
+      needsReconcile: isUncertainState,
+      error: isUncertainState
+        ? "Chưa xác nhận được kết quả xuất bản. Vui lòng bấm Đối soát để kiểm tra và hoàn tất."
+        : sanitizeServerErrorMessage(err, "Không thể xuất bản ứng dụng."),
     };
   }
 }
@@ -598,6 +772,7 @@ export async function reconcilePublishAction(input: {
   ok: boolean;
   published?: PublishDraftResponse;
   status?: number;
+  kind?: string;
   code?: string;
   error?: string;
 }> {
@@ -612,6 +787,19 @@ export async function reconcilePublishAction(input: {
       };
     }
 
+    const canPublish = context.roles.some((r) =>
+      ["publisher", "tenant_admin"].includes(r),
+    );
+    if (!canPublish) {
+      return {
+        ok: false,
+        status: 403,
+        kind: "forbidden",
+        code: "FORBIDDEN",
+        error: "Bạn không có quyền đối soát xuất bản ứng dụng này.",
+      };
+    }
+
     const published = await reconcilePublish(
       input.appId,
       input.idempotencyKey || randomUUID(),
@@ -619,10 +807,20 @@ export async function reconcilePublishAction(input: {
     );
     return { ok: true, published };
   } catch (err: unknown) {
-    const errorObj = err as { status?: number; code?: string };
+    const errorObj = err as { status?: number; code?: string; kind?: string };
+    if (errorObj.status === 403 || errorObj.kind === "forbidden") {
+      return {
+        ok: false,
+        status: 403,
+        kind: "forbidden",
+        code: "FORBIDDEN",
+        error: "Bạn không có quyền đối soát xuất bản ứng dụng này.",
+      };
+    }
     return {
       ok: false,
       status: errorObj.status,
+      kind: errorObj.kind,
       code: errorObj.code ?? "RECONCILE_FAILED",
       error: sanitizeServerErrorMessage(err, "Không thể đối soát trạng thái xuất bản."),
     };

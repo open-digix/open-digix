@@ -23,6 +23,7 @@ import type {
   CatalogResponse,
   CreateAppRequest,
   CreateAppResponse,
+  CreateDraftVersionResponse,
   DraftResponseV25,
   PatchDraftRequest,
   PresetsResponse,
@@ -39,8 +40,10 @@ import {
 } from "./catalog-mock";
 import {
   createMockApp,
+  createMockDraftVersion,
   getMockDraft,
   getMockPublishedVersion,
+  getMockRuntime,
   listMockApps,
   patchMockDraft,
   previewMockDraft,
@@ -171,7 +174,7 @@ export async function getRuntime(
   appId: string,
   options?: { userRoles?: string[] }
 ): Promise<PublishedAppV25 | null> {
-  await getRequiredTenantId();
+  const tenantId = await getRequiredTenantId();
 
   if (getAppConfigApiMode() === "api") {
     const crmAppId = process.env.RUNTIME_CRM_APP_ID?.trim();
@@ -226,7 +229,10 @@ export async function getRuntime(
     ) {
       return null;
     }
-    return getRuntimeSync("erp-a");
+    return (
+      getMockRuntime(tenantId, "11111111-1111-4111-8111-111111111111") ??
+      getRuntimeSync("erp-a")
+    );
   }
 
   // CRM A
@@ -253,7 +259,16 @@ export async function getRuntime(
     ) {
       return null;
     }
-    return getRuntimeSync("crm-a");
+    return (
+      getMockRuntime(tenantId, "22222222-2222-4222-8222-222222222222") ??
+      getRuntimeSync("crm-a")
+    );
+  }
+
+  // Dynamic published apps in mock store (NEVER returns an unpublished draft)
+  const published = getMockRuntime(tenantId, appId);
+  if (published) {
+    return published;
   }
 
   return getRuntimeSync(appId);
@@ -279,22 +294,51 @@ export async function createApp(
 }
 
 /**
+ * POST /v1/apps/:appId/drafts
+ * Tạo bản nháp phiên bản mới từ phiên bản đã xuất bản (backend #127).
+ */
+export async function createDraftVersion(
+  appId: string,
+  baseVersion: number,
+  idempotencyKey?: string,
+): Promise<CreateDraftVersionResponse> {
+  const tenantId = await getRequiredTenantId();
+  const validBase = assertValidVersion(baseVersion);
+
+  if (getAppConfigApiMode() === "api") {
+    const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
+    const key = (idempotencyKey || "").trim() || randomUUID();
+    return apiCall<CreateDraftVersionResponse>(`/v1/apps/${safeAppId}/drafts`, {
+      method: "POST",
+      headers: {
+        "Idempotency-Key": key,
+      },
+      body: {
+        baseVersion: validBase,
+      },
+    });
+  }
+
+  return createMockDraftVersion(tenantId, appId, validBase);
+}
+
+/**
  * GET /v1/apps/:appId/drafts/:version
- * Version defaults to 1 for v2.5
+ * Version defaults to 1 for API mode, or latest version in mock mode when omitted.
  */
 export async function getDraft(
   appId: string,
-  version = 1,
+  version?: number,
 ): Promise<DraftResponseV25> {
   const tenantId = await getRequiredTenantId();
 
   if (getAppConfigApiMode() === "api") {
     const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
-    const safeVer = encodeURIComponent(String(assertValidVersion(version)));
+    const safeVer = encodeURIComponent(String(assertValidVersion(version ?? 1)));
     return apiCall<DraftResponseV25>(`/v1/apps/${safeAppId}/drafts/${safeVer}`);
   }
 
-  return getMockDraft(tenantId, appId);
+  return getMockDraft(tenantId, appId, version);
 }
 
 /**
@@ -358,7 +402,7 @@ export async function patchDraft(
     };
   }
 
-  return patchMockDraft(tenantId, appId, patch);
+  return patchMockDraft(tenantId, appId, patch, version);
 }
 
 /**
@@ -381,7 +425,7 @@ export async function validateDraft(
     );
   }
 
-  return validateMockDraft(tenantId, appId);
+  return validateMockDraft(tenantId, appId, version);
 }
 
 /**
@@ -409,7 +453,7 @@ export async function previewDraft(
     );
   }
 
-  return previewMockDraft(tenantId, appId, input);
+  return previewMockDraft(tenantId, appId, input, version);
 }
 
 /**
@@ -441,7 +485,7 @@ export async function publishDraft(
     );
   }
 
-  return publishMockDraft(tenantId, appId, input);
+  return publishMockDraft(tenantId, appId, input, version);
 }
 
 /**
@@ -469,12 +513,17 @@ export async function reconcilePublish(
     );
   }
 
-  const draft = getMockDraft(tenantId, appId);
-  return publishMockDraft(tenantId, appId, {
-    expectedChecksum: draft.snapshotChecksum || "",
-    lockVersion: draft.lockVersion,
-    idempotencyKey,
-  });
+  const draft = getMockDraft(tenantId, appId, version);
+  return publishMockDraft(
+    tenantId,
+    appId,
+    {
+      expectedChecksum: draft.snapshotChecksum || "",
+      lockVersion: draft.lockVersion,
+      idempotencyKey,
+    },
+    version,
+  );
 }
 
 /**
@@ -501,5 +550,5 @@ export async function getPublishedVersion(
     }
   }
 
-  return getMockPublishedVersion(tenantId, appId);
+  return getMockPublishedVersion(tenantId, appId, version);
 }

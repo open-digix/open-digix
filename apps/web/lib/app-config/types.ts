@@ -131,6 +131,13 @@ export interface AppDraftStored {
   updatedAt: string;
 }
 
+export type AppVersionStatus =
+  | "draft"
+  | "published"
+  | "failed"
+  | "reconciliation_required"
+  | "publishing";
+
 export interface AppSummary {
   appId: string;
   appKey: string;
@@ -138,8 +145,11 @@ export interface AppSummary {
   schemaVersion: "1.0" | "2.5";
   startingPoint?: StartingPoint;
   version: number;
-  status: "draft" | "published";
-  updatedAt: string;
+  status: AppVersionStatus | string;
+  versionStatus?: AppVersionStatus | string;
+  lockVersion?: number;
+  snapshotChecksum?: string;
+  updatedAt?: string;
   featureCount?: number;
   features?: AppDraftFeature[];
 }
@@ -181,10 +191,23 @@ export interface PatchDraftResponse {
 
 export interface DraftResponseV25 {
   appId: string;
+  version?: number;
+  status?: AppVersionStatus | string;
   definition: AppDraftDefinitionV25;
   lockVersion: number;
   snapshotChecksum?: string;
   updatedAt?: string;
+}
+
+export interface CreateDraftVersionResponse {
+  appId: string;
+  version: number;
+  status: "draft";
+  schemaVersion?: string;
+  lockVersion: number;
+  snapshotChecksum?: string;
+  pinnedCatalogVersion?: string;
+  baseVersion: number;
 }
 
 export interface ValidateDraftIssue {
@@ -238,6 +261,7 @@ export interface PublishDraftResponse {
   publishedAt: string;
   checksum: string;
   lockVersion: number;
+  status?: AppVersionStatus | string;
 }
 
 export const APP_KEY_REGEX = /^[a-z][a-z0-9_-]{1,63}$/;
