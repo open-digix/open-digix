@@ -8,7 +8,7 @@ describe('BuilderPublishContextService', () => {
       { featureId: 'erp.purchase_requests', trigger: 'submit' },
     ]);
     expect(context.systemPermissions).toEqual(
-      expect.arrayContaining(['app.publish', 'app.draft.write']),
+      expect.arrayContaining(['app.publish', 'app.draft.write', 'ai.ask']),
     );
     expect(context.componentVersions).toEqual({
       form: [1],

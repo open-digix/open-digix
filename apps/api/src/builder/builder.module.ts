@@ -49,6 +49,7 @@ import { WorkflowModule } from '../workflow/workflow.module';
     BuilderApplicationService,
     BuilderSourceService,
     BuilderDraftService,
+    BuilderPublishContextService,
   ],
 })
 export class BuilderModule {}
