@@ -4,6 +4,34 @@ import { DATABASE_POOL } from '../database/database.module';
 import { ApplicationAclBootstrapService } from '../identity/application-acl-bootstrap.service';
 import { builderJsonChecksum } from './builder-checksum';
 
+export class BuilderBaseVersionNotPublishedError extends Error {
+  constructor() {
+    super('The base application version is not published');
+    this.name = 'BuilderBaseVersionNotPublishedError';
+  }
+}
+
+export class BuilderApplicationNotFoundError extends Error {
+  constructor() {
+    super('The application was not found in the active tenant');
+    this.name = 'BuilderApplicationNotFoundError';
+  }
+}
+
+export class BuilderBaseVersionNotFoundError extends Error {
+  constructor() {
+    super('The base application version was not found');
+    this.name = 'BuilderBaseVersionNotFoundError';
+  }
+}
+
+export class BuilderDraftVersionExistsError extends Error {
+  constructor() {
+    super('The next application version already exists');
+    this.name = 'BuilderDraftVersionExistsError';
+  }
+}
+
 export interface CreateBuilderApplicationInput {
   readonly tenantId: string;
   readonly createdByMembershipId: string;
@@ -28,6 +56,25 @@ export interface CreatedBuilderApplication {
   readonly version: number;
   readonly versionStatus: 'draft';
   readonly lockVersion: number;
+}
+
+export interface CreateBuilderDraftVersionInput {
+  readonly tenantId: string;
+  readonly applicationId: string;
+  readonly baseVersion: number;
+  readonly createdByMembershipId: string;
+}
+
+export interface CreatedBuilderDraftVersion {
+  readonly appId: string;
+  readonly versionId: string;
+  readonly version: number;
+  readonly status: 'draft';
+  readonly schemaVersion: string;
+  readonly lockVersion: number;
+  readonly snapshotChecksum: string;
+  readonly pinnedCatalogVersion: string | null;
+  readonly baseVersion: number;
 }
 
 export interface AccessibleBuilderApplication {
@@ -55,6 +102,27 @@ interface ApplicationVersionRow extends QueryResultRow {
   version: number;
   status: 'draft';
   lock_version: number;
+}
+
+interface PublishedVersionRow extends QueryResultRow {
+  application_id: string;
+  version_id: string;
+  version: number;
+  version_status: string;
+  schema_version: string;
+  definition: Record<string, unknown>;
+  definition_checksum: string;
+  pinned_catalog_version: string | null;
+}
+
+interface CreatedDraftVersionRow extends QueryResultRow {
+  id: string;
+  version: number;
+  status: 'draft';
+  schema_version: string;
+  lock_version: number;
+  definition_checksum: string;
+  pinned_catalog_version: string | null;
 }
 
 interface AccessibleApplicationRow extends QueryResultRow {
@@ -132,6 +200,47 @@ const CREATE_APPLICATION_VERSION_QUERY = `
   RETURNING id, version, status, lock_version
 `;
 
+const LOCK_PUBLISHED_VERSION_QUERY = `
+  SELECT
+    v.application_id,
+    v.id AS version_id,
+    v.version,
+    v.status AS version_status,
+    v.schema_version,
+    v.definition,
+    v.definition_checksum,
+    v.pinned_catalog_version
+  FROM application_versions v
+  WHERE v.tenant_id = $1::uuid
+    AND v.application_id = $2::uuid
+    AND v.version = $3
+  FOR UPDATE
+`;
+
+const APPLICATION_EXISTS_QUERY = `
+  SELECT 1
+  FROM applications
+  WHERE tenant_id = $1::uuid
+    AND id = $2::uuid
+`;
+
+const CREATE_DRAFT_VERSION_QUERY = `
+  INSERT INTO application_versions (
+    tenant_id,
+    application_id,
+    version,
+    schema_version,
+    status,
+    definition,
+    definition_checksum,
+    pinned_catalog_version,
+    created_by_membership_id
+  )
+  VALUES ($1::uuid, $2::uuid, $3, $4, 'draft', $5::jsonb, $6, $7, $8::uuid)
+  RETURNING id, version, status, schema_version, lock_version,
+    definition_checksum, pinned_catalog_version
+`;
+
 @Injectable()
 export class BuilderApplicationRepository {
   constructor(
@@ -199,6 +308,94 @@ export class BuilderApplicationRepository {
       client.release();
     }
   }
+
+  async createDraftVersion(
+    input: CreateBuilderDraftVersionInput,
+  ): Promise<CreatedBuilderDraftVersion> {
+    const client = await this.pool.connect();
+
+    try {
+      await client.query('BEGIN');
+      const baseResult = await client.query<PublishedVersionRow>(
+        LOCK_PUBLISHED_VERSION_QUERY,
+        [input.tenantId, input.applicationId, input.baseVersion],
+      );
+      const base = baseResult.rows[0];
+      if (!base) {
+        const applicationResult = await client.query(APPLICATION_EXISTS_QUERY, [
+          input.tenantId,
+          input.applicationId,
+        ]);
+        if (applicationResult.rows.length === 0) {
+          throw new BuilderApplicationNotFoundError();
+        }
+        throw new BuilderBaseVersionNotFoundError();
+      }
+      if (base.version_status !== 'published') {
+        throw new BuilderBaseVersionNotPublishedError();
+      }
+      const version = base.version + 1;
+      const definition = {
+        ...base.definition,
+        version,
+      };
+      const snapshotChecksum = builderJsonChecksum(definition);
+
+      let result: { rows: CreatedDraftVersionRow[] };
+      try {
+        result = await client.query<CreatedDraftVersionRow>(
+          CREATE_DRAFT_VERSION_QUERY,
+          [
+            input.tenantId,
+            input.applicationId,
+            version,
+            base.schema_version,
+            JSON.stringify(definition),
+            snapshotChecksum,
+            base.pinned_catalog_version,
+            input.createdByMembershipId,
+          ],
+        );
+      } catch (error) {
+        if (isUniqueViolation(error)) {
+          throw new BuilderDraftVersionExistsError();
+        }
+        throw error;
+      }
+
+      const created = result.rows[0];
+      if (!created) {
+        throw new Error('Database did not return the created draft version');
+      }
+      await client.query('COMMIT');
+
+      return {
+        appId: input.applicationId,
+        versionId: created.id,
+        version: created.version,
+        status: created.status,
+        schemaVersion: created.schema_version,
+        lockVersion: created.lock_version,
+        snapshotChecksum: created.definition_checksum,
+        pinnedCatalogVersion: created.pinned_catalog_version,
+        baseVersion: base.version,
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: unknown }).code === '23505'
+  );
 }
 
 async function insertApplication(

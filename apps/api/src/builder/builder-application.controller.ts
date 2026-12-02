@@ -3,11 +3,16 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
+  HttpException,
   HttpCode,
   HttpStatus,
+  Param,
   Post,
 } from '@nestjs/common';
 import type { TenantContext } from '../identity/identity.types';
+import { IdempotencyService } from '../idempotency/idempotency.service';
+import { RequireAppPermission } from '../identity/app-permission.decorator';
 import { RequireRoles } from '../identity/roles.decorator';
 import {
   CurrentTenantContext,
@@ -15,6 +20,8 @@ import {
 } from '../identity/tenant-context.decorator';
 import { BuilderApplicationService } from './builder-application.service';
 import { parseCreateBuilderApplicationBody } from './create-builder-application.input';
+import { parseCreateDraftVersionBody } from './create-draft-version.input';
+import { parseApplicationId } from './normalize-draft.input';
 
 export interface CreatedBuilderApplicationResponse {
   readonly appId: string;
@@ -41,9 +48,23 @@ export interface BuilderApplicationListItemResponse {
   readonly pinnedCatalogVersion: string | null;
 }
 
+export interface CreatedBuilderDraftVersionResponse {
+  readonly appId: string;
+  readonly version: number;
+  readonly status: 'draft';
+  readonly schemaVersion: string;
+  readonly lockVersion: number;
+  readonly snapshotChecksum: string;
+  readonly pinnedCatalogVersion: string | null;
+  readonly baseVersion: number;
+}
+
 @Controller('v1/apps')
 export class BuilderApplicationController {
-  constructor(private readonly applications: BuilderApplicationService) {}
+  constructor(
+    private readonly applications: BuilderApplicationService,
+    private readonly idempotency: IdempotencyService,
+  ) {}
 
   @Get()
   @TenantScoped()
@@ -117,4 +138,119 @@ export class BuilderApplicationController {
       ...(input.schemaVersion ? { schemaVersion: input.schemaVersion } : {}),
     };
   }
+
+  @Post(':appId/drafts')
+  @HttpCode(HttpStatus.CREATED)
+  @RequireAppPermission('app.draft.write')
+  async createDraftVersion(
+    @Param('appId') appId: string,
+    @Body() body: unknown,
+    @CurrentTenantContext() context: TenantContext,
+    @Headers('Idempotency-Key') idempotencyKeyHeader?: string,
+  ): Promise<CreatedBuilderDraftVersionResponse> {
+    const applicationId = parseApplicationId(appId);
+    const input = parseCreateDraftVersionBody(body);
+    const idempotencyKey = parseIdempotencyKey(idempotencyKeyHeader);
+    if (!idempotencyKey) {
+      throw new BadRequestException({
+        error: {
+          code: 'MISSING_IDEMPOTENCY_KEY',
+          message: 'Idempotency-Key is required when creating a draft version.',
+        },
+      });
+    }
+
+    const tenantId = context.membership.tenant.id;
+    const payload = { baseVersion: input.baseVersion };
+    const scope = {
+      tenantId,
+      applicationId,
+      actorMembershipId: context.membership.id,
+      action: 'app.draft.write',
+      idempotencyKey,
+    };
+    const claim = await this.idempotency.claim(scope, payload);
+    if (claim.kind === 'replay') {
+      if (claim.responseStatus >= 400) {
+        throw new HttpException(
+          claim.responseBody as string | Record<string, unknown>,
+          claim.responseStatus,
+        );
+      }
+      return claim.responseBody as CreatedBuilderDraftVersionResponse;
+    }
+
+    try {
+      const result = await this.applications.createDraftVersion({
+        tenantId,
+        applicationId,
+        baseVersion: input.baseVersion,
+        createdByMembershipId: context.membership.id,
+      });
+      const response: CreatedBuilderDraftVersionResponse = {
+        appId: result.appId,
+        version: result.version,
+        status: result.status,
+        schemaVersion: result.schemaVersion,
+        lockVersion: result.lockVersion,
+        snapshotChecksum: result.snapshotChecksum,
+        pinnedCatalogVersion: result.pinnedCatalogVersion,
+        baseVersion: result.baseVersion,
+      };
+      await this.idempotency.complete(
+        scope,
+        payload,
+        HttpStatus.CREATED,
+        response,
+      );
+      return response;
+    } catch (error) {
+      const response = toHttpErrorResponse(error);
+      if (response.status < 500) {
+        try {
+          await this.idempotency.fail(
+            scope,
+            payload,
+            response.status,
+            response.body,
+          );
+        } catch {
+          // Preserve the original application error if idempotency persistence fails.
+        }
+      }
+      throw error;
+    }
+  }
+}
+
+function parseIdempotencyKey(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const key = value.trim();
+  if (!key || key.length > 255) {
+    throw new BadRequestException({
+      error: {
+        code: 'INVALID_IDEMPOTENCY_KEY',
+        message: 'Idempotency-Key must contain 1 to 255 characters.',
+      },
+    });
+  }
+  return key;
+}
+
+function toHttpErrorResponse(error: unknown): {
+  readonly status: number;
+  readonly body: unknown;
+} {
+  if (error instanceof HttpException) {
+    return { status: error.getStatus(), body: error.getResponse() };
+  }
+  return {
+    status: HttpStatus.INTERNAL_SERVER_ERROR,
+    body: {
+      error: {
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'The draft version could not be created.',
+      },
+    },
+  };
 }

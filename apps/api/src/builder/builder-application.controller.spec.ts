@@ -34,7 +34,9 @@ describe('BuilderApplicationController', () => {
   };
 
   let createBlankDraft: jest.Mock;
+  let createDraftVersion: jest.Mock;
   let listAccessibleApplications: jest.Mock;
+  let idempotency: { claim: jest.Mock; complete: jest.Mock; fail: jest.Mock };
   let controller: BuilderApplicationController;
 
   beforeEach(() => {
@@ -62,10 +64,30 @@ describe('BuilderApplicationController', () => {
         pinnedCatalogVersion: null,
       },
     ]);
-    controller = new BuilderApplicationController({
-      createBlankDraft,
-      listAccessibleApplications,
-    } as unknown as BuilderApplicationService);
+    createDraftVersion = jest.fn().mockResolvedValue({
+      appId: '33333333-3333-4333-8333-333333333333',
+      versionId: '55555555-5555-4555-8555-555555555555',
+      version: 2,
+      status: 'draft',
+      schemaVersion: '2.5',
+      lockVersion: 1,
+      snapshotChecksum: 'b'.repeat(64),
+      pinnedCatalogVersion: '2026-11-demo-1',
+      baseVersion: 1,
+    });
+    idempotency = {
+      claim: jest.fn(),
+      complete: jest.fn(),
+      fail: jest.fn(),
+    };
+    controller = new BuilderApplicationController(
+      {
+        createBlankDraft,
+        createDraftVersion,
+        listAccessibleApplications,
+      } as unknown as BuilderApplicationService,
+      idempotency as never,
+    );
   });
 
   it('lists applications returned for the verified tenant membership', async () => {
@@ -105,6 +127,62 @@ describe('BuilderApplicationController', () => {
       response: { error: { code: 'APP_TEMPLATE_NOT_AVAILABLE' } },
     });
     expect(createBlankDraft).not.toHaveBeenCalled();
+  });
+
+  it('creates a new draft version from the verified tenant context', async () => {
+    idempotency.claim.mockResolvedValue({
+      kind: 'claimed',
+      requestHash: 'hash',
+    });
+
+    await expect(
+      controller.createDraftVersion(
+        '33333333-3333-4333-8333-333333333333',
+        { baseVersion: 1 },
+        context,
+        'draft-v2',
+      ),
+    ).resolves.toEqual({
+      appId: '33333333-3333-4333-8333-333333333333',
+      version: 2,
+      status: 'draft',
+      schemaVersion: '2.5',
+      lockVersion: 1,
+      snapshotChecksum: 'b'.repeat(64),
+      pinnedCatalogVersion: '2026-11-demo-1',
+      baseVersion: 1,
+    });
+    expect(createDraftVersion).toHaveBeenCalledWith({
+      tenantId: context.membership.tenant.id,
+      applicationId: '33333333-3333-4333-8333-333333333333',
+      baseVersion: 1,
+      createdByMembershipId: context.membership.id,
+    });
+    expect(idempotency.complete).toHaveBeenCalledWith(
+      expect.objectContaining({ idempotencyKey: 'draft-v2' }),
+      { baseVersion: 1 },
+      201,
+      expect.objectContaining({ version: 2 }),
+    );
+  });
+
+  it('does not cache a transient draft-version failure', async () => {
+    idempotency.claim.mockResolvedValue({
+      kind: 'claimed',
+      requestHash: 'hash',
+    });
+    createDraftVersion.mockRejectedValueOnce(new Error('database unavailable'));
+
+    await expect(
+      controller.createDraftVersion(
+        '33333333-3333-4333-8333-333333333333',
+        { baseVersion: 1 },
+        context,
+        'draft-transient-1',
+      ),
+    ).rejects.toThrow('database unavailable');
+
+    expect(idempotency.fail).not.toHaveBeenCalled();
   });
 
   it('requires designer or tenant administrator role and tenant context', () => {

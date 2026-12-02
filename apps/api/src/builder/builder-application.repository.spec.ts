@@ -144,6 +144,200 @@ describe('BuilderApplicationRepository', () => {
     );
   });
 
+  it('creates the next v2.5 draft from a published version atomically', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            application_id: applicationRow.id,
+            version_id: versionRow.id,
+            version: 1,
+            version_status: 'published',
+            schema_version: '2.5',
+            definition: {
+              schemaVersion: '2.5',
+              appId: applicationRow.id,
+              tenantId: input.tenantId,
+              version: 1,
+              name: input.name,
+              features: [],
+              roles: [],
+              pages: [],
+            },
+            definition_checksum: 'a'.repeat(64),
+            pinned_catalog_version: '2026-11-demo-1',
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: '55555555-5555-4555-8555-555555555555',
+            version: 2,
+            status: 'draft',
+            schema_version: '2.5',
+            lock_version: 1,
+            definition_checksum: 'b'.repeat(64),
+            pinned_catalog_version: '2026-11-demo-1',
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+
+    await expect(
+      repository.createDraftVersion({
+        tenantId: input.tenantId,
+        applicationId: applicationRow.id,
+        baseVersion: 1,
+        createdByMembershipId: input.createdByMembershipId,
+      }),
+    ).resolves.toEqual({
+      appId: applicationRow.id,
+      versionId: '55555555-5555-4555-8555-555555555555',
+      version: 2,
+      status: 'draft',
+      schemaVersion: '2.5',
+      lockVersion: 1,
+      snapshotChecksum: 'b'.repeat(64),
+      pinnedCatalogVersion: '2026-11-demo-1',
+      baseVersion: 1,
+    });
+
+    expect(query).toHaveBeenNthCalledWith(1, 'BEGIN');
+    expect(query).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('FOR UPDATE'),
+      [input.tenantId, applicationRow.id, 1],
+    );
+    expect(query).toHaveBeenNthCalledWith(
+      3,
+      expect.stringContaining('INSERT INTO application_versions'),
+      expect.arrayContaining([input.tenantId, applicationRow.id, 2]),
+    );
+    expect(query).toHaveBeenNthCalledWith(4, 'COMMIT');
+  });
+
+  it('does not create a draft from an unpublished base version', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            application_id: applicationRow.id,
+            version_id: versionRow.id,
+            version: 1,
+            version_status: 'draft',
+            schema_version: '2.5',
+            definition: {},
+            definition_checksum: 'a'.repeat(64),
+            pinned_catalog_version: null,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+
+    await expect(
+      repository.createDraftVersion({
+        tenantId: input.tenantId,
+        applicationId: applicationRow.id,
+        baseVersion: 1,
+        createdByMembershipId: input.createdByMembershipId,
+      }),
+    ).rejects.toThrow('base application version is not published');
+    expect(query).toHaveBeenLastCalledWith('ROLLBACK');
+  });
+
+  it('distinguishes a missing application from a missing base version', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    await expect(
+      repository.createDraftVersion({
+        tenantId: input.tenantId,
+        applicationId: applicationRow.id,
+        baseVersion: 1,
+        createdByMembershipId: input.createdByMembershipId,
+      }),
+    ).rejects.toThrow('application was not found');
+
+    query.mockReset();
+    query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ '?column?': 1 }] });
+
+    await expect(
+      repository.createDraftVersion({
+        tenantId: input.tenantId,
+        applicationId: applicationRow.id,
+        baseVersion: 1,
+        createdByMembershipId: input.createdByMembershipId,
+      }),
+    ).rejects.toThrow('base application version was not found');
+    expect(query).toHaveBeenLastCalledWith('ROLLBACK');
+  });
+
+  it('clones a published v1 version without changing its schema', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            application_id: applicationRow.id,
+            version_id: versionRow.id,
+            version: 1,
+            version_status: 'published',
+            schema_version: '1.0',
+            definition: {
+              schemaVersion: '1.0',
+              appId: 'purchase-request',
+              tenantId: input.tenantId,
+              version: 1,
+              name: input.name,
+              roles: ['employee'],
+              fields: [],
+              steps: [],
+              transitions: [],
+            },
+            definition_checksum: 'a'.repeat(64),
+            pinned_catalog_version: null,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: '55555555-5555-4555-8555-555555555555',
+            version: 2,
+            status: 'draft',
+            schema_version: '1.0',
+            lock_version: 1,
+            definition_checksum: 'b'.repeat(64),
+            pinned_catalog_version: null,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+
+    await expect(
+      repository.createDraftVersion({
+        tenantId: input.tenantId,
+        applicationId: applicationRow.id,
+        baseVersion: 1,
+        createdByMembershipId: input.createdByMembershipId,
+      }),
+    ).resolves.toEqual(
+      expect.objectContaining({
+        version: 2,
+        schemaVersion: '1.0',
+        baseVersion: 1,
+      }),
+    );
+  });
+
   it('stores absent optional application metadata as null', async () => {
     query
       .mockResolvedValueOnce({ rows: [] })

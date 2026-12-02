@@ -1,8 +1,18 @@
-import { Injectable } from '@nestjs/common';
 import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import {
+  BuilderApplicationNotFoundError,
+  BuilderBaseVersionNotPublishedError,
+  BuilderBaseVersionNotFoundError,
+  BuilderDraftVersionExistsError,
   BuilderApplicationRepository,
   type AccessibleBuilderApplication,
   type CreatedBuilderApplication,
+  type CreatedBuilderDraftVersion,
 } from './builder-application.repository';
 import { builderJsonChecksum } from './builder-checksum';
 import { BUILDER_SCHEMA_VERSION } from './builder.types';
@@ -18,6 +28,13 @@ export interface CreateBlankBuilderApplicationCommand {
   readonly schemaVersion?: '2.5';
   readonly startingPoint?: 'erp' | 'crm' | 'blank';
   readonly presetVersion?: number;
+}
+
+export interface CreateBuilderDraftVersionCommand {
+  readonly tenantId: string;
+  readonly applicationId: string;
+  readonly baseVersion: number;
+  readonly createdByMembershipId: string;
 }
 
 @Injectable()
@@ -85,5 +102,50 @@ export class BuilderApplicationService {
     membershipId: string,
   ): Promise<readonly AccessibleBuilderApplication[]> {
     return this.repository.listAccessibleApplications(tenantId, membershipId);
+  }
+
+  async createDraftVersion(
+    command: CreateBuilderDraftVersionCommand,
+  ): Promise<CreatedBuilderDraftVersion> {
+    try {
+      return await this.repository.createDraftVersion(command);
+    } catch (error) {
+      if (error instanceof NotFoundException) throw error;
+      if (error instanceof BuilderApplicationNotFoundError) {
+        throw new NotFoundException({
+          error: {
+            code: 'APPLICATION_NOT_FOUND',
+            message: 'Application was not found in the active tenant.',
+          },
+        });
+      }
+      if (error instanceof BuilderBaseVersionNotFoundError) {
+        throw new NotFoundException({
+          error: {
+            code: 'BASE_VERSION_NOT_FOUND',
+            message: 'The requested base version was not found.',
+          },
+        });
+      }
+      if (error instanceof BuilderBaseVersionNotPublishedError) {
+        throw new UnprocessableEntityException({
+          error: {
+            code: 'BASE_VERSION_NOT_PUBLISHED',
+            message:
+              'A new draft can only be created from a published version.',
+          },
+        });
+      }
+      if (error instanceof BuilderDraftVersionExistsError) {
+        throw new ConflictException({
+          error: {
+            code: 'VERSION_ALREADY_EXISTS',
+            message:
+              'The next draft version already exists for this application.',
+          },
+        });
+      }
+      throw error;
+    }
   }
 }
