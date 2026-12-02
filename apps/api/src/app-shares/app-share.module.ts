@@ -16,5 +16,6 @@ import { AppShareService } from './app-share.service';
     AppShareIncomingController,
   ],
   providers: [AppShareRepository, AppShareService, AppShareAccessService],
+  exports: [AppShareRepository],
 })
 export class AppShareModule {}

@@ -141,6 +141,26 @@ export class AppShareRepository {
     return result.rows[0] ? mapRow(result.rows[0]) : null;
   }
 
+  async findByIdForUpdate(
+    writer: ShareWriter,
+    tenantId: string,
+    shareId: string,
+  ): Promise<AppShare | null> {
+    const result = await writer.query<AppShareRow>(
+      `SELECT s.*,
+         ARRAY(
+           SELECT r.record_id
+           FROM app_share_record_ids r
+           WHERE r.tenant_id = s.tenant_id AND r.share_id = s.id
+         ) AS record_ids
+       FROM app_shares s
+       WHERE s.tenant_id = $1 AND s.id = $2
+       FOR UPDATE`,
+      [tenantId, shareId],
+    );
+    return result.rows[0] ? mapRow(result.rows[0]) : null;
+  }
+
   async list(tenantId: string, applicationId: string): Promise<AppShare[]> {
     const result = await this.pool.query<AppShareRow>(
       `SELECT ${columns}
