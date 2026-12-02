@@ -25,7 +25,10 @@ import {
   getDraft as getDraftV25,
   getCatalogFeatures,
   getAppConfigApiMode,
+  getPublishedVersion,
+  listApps,
 } from "../../../../lib/app-config/client";
+import type { PublishedAppV25 } from "../../../../lib/app-runtime/types";
 import AppDesignerV25 from "../../../../components/app-builder/AppDesignerV25";
 import Stepper from "../../../../components/builder/Stepper";
 import SourceEditor from "../../../../components/builder/SourceEditor";
@@ -39,7 +42,7 @@ import type {
 
 export interface BuilderAppPageProps {
   params: Promise<{ appId: string }>;
-  searchParams: Promise<{ step?: string; "canh-bao"?: string }>;
+  searchParams: Promise<{ step?: string; "canh-bao"?: string; version?: string }>;
 }
 
 export default async function BuilderAppPageContent({
@@ -76,6 +79,9 @@ export default async function BuilderAppPageContent({
     ["designer", "publisher", "tenant_admin"].includes(r),
   );
   const canEdit = roles.some((r) => ["designer", "tenant_admin"].includes(r));
+  const canPublish = roles.some((r) =>
+    ["publisher", "tenant_admin"].includes(r),
+  );
 
   if (!canAccess) {
     return (
@@ -98,14 +104,50 @@ export default async function BuilderAppPageContent({
   // First, check if this is a v2.5 draft
   let v25Draft: Awaited<ReturnType<typeof getDraftV25>> | null = null;
   let v25CatalogFeatures: Awaited<ReturnType<typeof getCatalogFeatures>>["features"] = [];
+  let v25DraftStatus: string = "draft";
+  let v25LatestPublished: PublishedAppV25 | null = null;
   const isMockMode = getAppConfigApiMode() === "mock";
 
+  const parsedVersionParam = resolvedSearchParams.version
+    ? Number.parseInt(resolvedSearchParams.version, 10)
+    : NaN;
+  let targetVersion: number | undefined =
+    Number.isInteger(parsedVersionParam) && parsedVersionParam >= 1
+      ? parsedVersionParam
+      : undefined;
+
   try {
-    const draft = await getDraftV25(appId);
+    let summaryStatus: string | undefined;
+    try {
+      const apps = await listApps();
+      const matchedSummary = apps.find((a) => a.appId === appId);
+      if (matchedSummary) {
+        if (targetVersion === undefined && matchedSummary.version >= 1) {
+          targetVersion = matchedSummary.version;
+        }
+        summaryStatus = matchedSummary.versionStatus || matchedSummary.status;
+      }
+    } catch {
+      // Ignore summary lookup failures and proceed with direct draft fetch
+    }
+
+    const draft = await getDraftV25(appId, targetVersion);
     if (draft?.definition?.schemaVersion === "2.5") {
       v25Draft = draft;
+      v25DraftStatus = draft.status || summaryStatus || "draft";
       const catalogRes = await getCatalogFeatures();
       v25CatalogFeatures = catalogRes.features;
+
+      const currentVer = draft.version ?? draft.definition.version ?? 1;
+      try {
+        if (currentVer > 1) {
+          v25LatestPublished = await getPublishedVersion(appId, currentVer - 1);
+        } else if (v25DraftStatus === "published") {
+          v25LatestPublished = await getPublishedVersion(appId, 1);
+        }
+      } catch {
+        v25LatestPublished = null;
+      }
     }
   } catch {
     // If not found in v2.5 store, fallback to v1 workflow below
@@ -115,11 +157,14 @@ export default async function BuilderAppPageContent({
     return (
       <AppDesignerV25
         initialDraft={v25Draft.definition}
+        initialDraftStatus={v25DraftStatus}
         initialLockVersion={v25Draft.lockVersion}
         initialSnapshotChecksum={v25Draft.snapshotChecksum}
+        initialLatestPublished={v25LatestPublished}
         catalogFeatures={v25CatalogFeatures}
         isMockMode={isMockMode}
         canEdit={canEdit}
+        canPublish={canPublish}
         canhBao={canhBao}
       />
     );

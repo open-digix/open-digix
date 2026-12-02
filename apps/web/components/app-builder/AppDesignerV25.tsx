@@ -17,16 +17,21 @@
 "use client";
 
 import React, { useState, useMemo, useCallback } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type {
   AppDraftDefinitionV25,
   AppDraftFeature,
   AppDraftPage,
   AppDraftRole,
+  AppVersionStatus,
   CatalogFeature,
+  PublishDraftResponse,
   ValidateDraftIssue,
 } from "../../lib/app-config/types";
+import type { PublishedAppV25 } from "../../lib/app-runtime/types";
 import {
+  createDraftVersionAction,
   getDraftV25Action,
   saveDraftV25Action,
   validateDraftAction,
@@ -42,14 +47,18 @@ import FeaturesTab from "./FeaturesTab";
 import PagesTab from "./PagesTab";
 import RolesTab from "./RolesTab";
 import PreviewTab from "./PreviewTab";
+import PublishTab from "./PublishTab";
 
 export interface AppDesignerV25Props {
   initialDraft: AppDraftDefinitionV25;
+  initialDraftStatus?: AppVersionStatus | string;
   initialLockVersion: number;
   initialSnapshotChecksum?: string;
+  initialLatestPublished?: PublishedAppV25 | null;
   catalogFeatures: CatalogFeature[];
   isMockMode?: boolean;
   canEdit?: boolean;
+  canPublish?: boolean;
   canhBao?: string;
 }
 
@@ -62,16 +71,24 @@ function generateIdempotencyKey(): string {
 
 export default function AppDesignerV25({
   initialDraft,
+  initialDraftStatus = "draft",
   initialLockVersion,
   initialSnapshotChecksum,
+  initialLatestPublished = null,
   catalogFeatures,
   isMockMode = true,
   canEdit = true,
+  canPublish = false,
   canhBao,
 }: AppDesignerV25Props) {
   const router = useRouter();
 
   const [draft, setDraft] = useState<AppDraftDefinitionV25>(initialDraft);
+  const [draftStatus, setDraftStatus] = useState<AppVersionStatus | string>(
+    initialDraftStatus,
+  );
+  const [latestPublishedApp, setLatestPublishedApp] =
+    useState<PublishedAppV25 | null>(initialLatestPublished);
   const [savedSnapshot, setSavedSnapshot] = useState<string>(() =>
     JSON.stringify(initialDraft),
   );
@@ -84,14 +101,17 @@ export default function AppDesignerV25({
     canhBao === "chua-luu-chuc-nang",
   );
 
-  // Save / Reload / Validate states
+  // Save / Reload / Validate / New Draft states
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isReloading, setIsReloading] = useState<boolean>(false);
   const [isValidating, setIsValidating] = useState<boolean>(false);
+  const [isCreatingNewDraft, setIsCreatingNewDraft] = useState<boolean>(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isConflict, setIsConflict] = useState<boolean>(false);
   const [pendingIdempotencyKey, setPendingIdempotencyKey] = useState<string>("");
+
+  const effectiveCanEdit = canEdit && draftStatus === "draft";
 
   // Validation issues & active focus target
   const [issues, setIssues] = useState<ValidateDraftIssue[]>([]);
@@ -156,7 +176,7 @@ export default function AppDesignerV25({
   );
 
   const handleSave = useCallback(async (): Promise<boolean> => {
-    if (!canEdit || isSaving) return false;
+    if (!effectiveCanEdit || isSaving) return false;
     setIsSaving(true);
     setSaveMessage(null);
     setSaveError(null);
@@ -168,6 +188,7 @@ export default function AppDesignerV25({
 
     const res = await saveDraftV25Action({
       appId: draft.appId,
+      version: draft.version,
       lockVersion,
       definition: draft,
       idempotencyKey,
@@ -209,16 +230,19 @@ export default function AppDesignerV25({
     setHighlightedTarget(null);
     setSaveMessage("Đã lưu bản nháp thành công.");
     return true;
-  }, [canEdit, isSaving, pendingIdempotencyKey, draft, lockVersion]);
+  }, [effectiveCanEdit, isSaving, pendingIdempotencyKey, draft, lockVersion]);
 
   const handleReload = useCallback(async () => {
     setIsReloading(true);
     try {
-      const res = await getDraftV25Action(draft.appId);
+      const res = await getDraftV25Action(draft.appId, draft.version);
       if (res.ok && res.draft && res.lockVersion !== undefined) {
         setDraft(res.draft);
         setSavedSnapshot(JSON.stringify(res.draft));
         setLockVersion(res.lockVersion);
+        if (res.draftStatus) {
+          setDraftStatus(res.draftStatus);
+        }
         if (res.snapshotChecksum) {
           setSnapshotChecksum(res.snapshotChecksum);
         }
@@ -236,7 +260,7 @@ export default function AppDesignerV25({
     } finally {
       setIsReloading(false);
     }
-  }, [draft.appId, router]);
+  }, [draft.appId, draft.version, router]);
 
   const handleValidate = useCallback(async () => {
     if (isValidating) return;
@@ -249,9 +273,10 @@ export default function AppDesignerV25({
     setPendingIdempotencyKey(idempotencyKey);
 
     const res = await validateDraftAction(draft.appId, {
-      lockVersion,
-      definition: draft,
-      idempotencyKey,
+      version: draft.version,
+      ...(effectiveCanEdit
+        ? { lockVersion, definition: draft, idempotencyKey }
+        : {}),
     });
 
     setIsValidating(false);
@@ -283,7 +308,85 @@ export default function AppDesignerV25({
       setHighlightedTarget(null);
       setSaveMessage("Bản nháp hợp lệ.");
     }
-  }, [isValidating, pendingIdempotencyKey, draft, lockVersion]);
+  }, [effectiveCanEdit, isValidating, pendingIdempotencyKey, draft, lockVersion]);
+
+  const handlePublished = useCallback(
+    (published: PublishDraftResponse) => {
+      setDraftStatus("published");
+      setLockVersion(published.lockVersion);
+      if (published.checksum) {
+        setSnapshotChecksum(published.checksum);
+      }
+      setLatestPublishedApp({
+        ...structuredClone(draft),
+        version: published.version,
+      } as PublishedAppV25);
+      setIsConflict(false);
+      setSaveError(null);
+      setIssues([]);
+      setSaveMessage(`Đã xuất bản phiên bản ${published.version} thành công.`);
+    },
+    [draft],
+  );
+
+  const handleCreateNewDraft = useCallback(async () => {
+    if (!canEdit || isCreatingNewDraft) return;
+    setIsCreatingNewDraft(true);
+    setSaveError(null);
+    setSaveMessage(null);
+
+    try {
+      const res = await createDraftVersionAction({
+        appId: draft.appId,
+        baseVersion: draft.version,
+      });
+
+      if (res.ok && res.created) {
+        const nextVer = res.created.version;
+        const loaded = await getDraftV25Action(draft.appId, nextVer);
+        if (loaded.ok && loaded.draft && loaded.lockVersion !== undefined) {
+          setDraft(loaded.draft);
+          setSavedSnapshot(JSON.stringify(loaded.draft));
+          setDraftStatus(loaded.draftStatus ?? "draft");
+          setLockVersion(loaded.lockVersion);
+          setSnapshotChecksum(loaded.snapshotChecksum ?? res.created.snapshotChecksum ?? "");
+          setIssues([]);
+          setValidationValid(null);
+          setSaveMessage(`Đã tạo bản nháp phiên bản ${nextVer} để tiếp tục chỉnh sửa.`);
+          router.replace(`/builder/${draft.appId}?version=${nextVer}`);
+        } else {
+          router.push(`/builder/${draft.appId}?version=${nextVer}`);
+        }
+        return;
+      }
+
+      if (res.status === 409) {
+        // Đã có bản nháp đang mở -> mở bản nháp hiện có
+        const targetVer = res.existingVersion ?? draft.version + 1;
+        const loaded = await getDraftV25Action(draft.appId, targetVer);
+        if (loaded.ok && loaded.draft && loaded.lockVersion !== undefined) {
+          setDraft(loaded.draft);
+          setSavedSnapshot(JSON.stringify(loaded.draft));
+          setDraftStatus(loaded.draftStatus ?? "draft");
+          setLockVersion(loaded.lockVersion);
+          setSnapshotChecksum(loaded.snapshotChecksum ?? "");
+          setIssues([]);
+          setValidationValid(null);
+          setSaveMessage(
+            `Đã mở bản nháp phiên bản ${loaded.draft.version} đang có sẵn.`,
+          );
+          router.replace(`/builder/${draft.appId}?version=${loaded.draft.version}`);
+          return;
+        }
+      }
+
+      setSaveError(res.error || "Không thể tạo bản nháp mới.");
+    } catch {
+      setSaveError("Không thể tạo bản nháp mới. Vui lòng thử lại.");
+    } finally {
+      setIsCreatingNewDraft(false);
+    }
+  }, [canEdit, isCreatingNewDraft, draft.appId, draft.version, router]);
 
   const handleJumpToIssue = useCallback((issue: ValidateDraftIssue) => {
     const parsed = parseIssuePath(issue.path);
@@ -315,7 +418,17 @@ export default function AppDesignerV25({
     { id: "pages", label: "Trang & menu", count: draft.pages.length },
     { id: "roles", label: "Vai trò", count: draft.roles.length },
     { id: "preview", label: "Xem trước" },
+    { id: "publish", label: "Xuất bản" },
   ];
+
+  const versionStatusLabel =
+    draftStatus === "published"
+      ? `Phiên bản ${draft.version} đã xuất bản`
+      : draftStatus === "failed"
+        ? `Phiên bản ${draft.version} · Xuất bản lỗi`
+        : draftStatus === "reconciliation_required"
+          ? `Phiên bản ${draft.version} · Đang đối soát`
+          : `Phiên bản nháp ${draft.version}`;
 
   return (
     <div className="page app-designer-v25" data-testid="app-designer-v25">
@@ -364,7 +477,7 @@ export default function AppDesignerV25({
           <div className="eyebrow">TRÌNH THIẾT KẾ ỨNG DỤNG</div>
           <h1 style={{ margin: "4px 0" }}>{draft.name}</h1>
           <p style={{ color: "var(--ws-muted)", margin: 0, fontSize: 13 }}>
-            {startingPointLabel} · Phiên bản nháp {draft.version}
+            {startingPointLabel} · {versionStatusLabel}
             {isDirty && (
               <span
                 className="badge"
@@ -392,28 +505,90 @@ export default function AppDesignerV25({
           >
             ← Danh sách ứng dụng
           </button>
-          <button
-            type="button"
-            className="button secondary"
-            onClick={handleValidate}
-            disabled={isValidating || isSaving}
-            data-testid="btn-validate-draft"
-          >
-            {isValidating ? "Đang kiểm tra..." : "Kiểm tra"}
-          </button>
+          {draftStatus === "published" ? (
+            <>
+              <Link
+                href={`/app/${draft.appId}`}
+                className="button secondary"
+                data-testid="header-open-app-link"
+              >
+                Mở ứng dụng
+              </Link>
+              {canEdit && (
+                <button
+                  type="button"
+                  className="button primary"
+                  onClick={handleCreateNewDraft}
+                  disabled={isCreatingNewDraft}
+                  data-testid="btn-create-new-draft"
+                >
+                  {isCreatingNewDraft
+                    ? "Đang tạo bản nháp..."
+                    : "Tạo bản nháp mới để sửa"}
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={handleValidate}
+                disabled={isValidating || isSaving}
+                data-testid="btn-validate-draft"
+              >
+                {isValidating ? "Đang kiểm tra..." : "Kiểm tra"}
+              </button>
+              {effectiveCanEdit && (
+                <button
+                  type="button"
+                  className="button primary"
+                  onClick={handleSave}
+                  disabled={isSaving || isValidating}
+                  data-testid="btn-save-draft"
+                >
+                  {isSaving ? "Đang lưu..." : "Lưu"}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </header>
+
+      {/* Banner phiên bản đã xuất bản (chỉ đọc) */}
+      {draftStatus === "published" && (
+        <div
+          className="info-banner"
+          role="status"
+          style={{
+            marginBottom: 16,
+            borderColor: "var(--ws-success)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 10,
+          }}
+          data-testid="published-readonly-banner"
+        >
+          <span>
+            <strong>Phiên bản {draft.version} đã xuất bản.</strong> Chế độ chỉ xem để bảo toàn ứng dụng đang chạy.
+          </span>
           {canEdit && (
             <button
               type="button"
               className="button primary"
-              onClick={handleSave}
-              disabled={isSaving || isValidating}
-              data-testid="btn-save-draft"
+              onClick={handleCreateNewDraft}
+              disabled={isCreatingNewDraft}
+              data-testid="btn-create-new-draft-banner"
             >
-              {isSaving ? "Đang lưu..." : "Lưu"}
+              {isCreatingNewDraft
+                ? "Đang tạo bản nháp..."
+                : "Tạo bản nháp mới để sửa"}
             </button>
           )}
         </div>
-      </header>
+      )}
 
       {/* Banner Xung đột 409 */}
       {isConflict && (
@@ -575,7 +750,7 @@ export default function AppDesignerV25({
             catalogFeatures={catalogFeatures}
             pages={draft.pages}
             roles={draft.roles}
-            canEdit={canEdit}
+            canEdit={effectiveCanEdit}
             onChangeFeatures={handleChangeFeatures}
             onDisableFeatureWithCleanup={handleDisableFeatureWithCleanup}
             highlightedFeatureIndex={
@@ -592,7 +767,7 @@ export default function AppDesignerV25({
             enabledFeatures={draft.features}
             catalogFeatures={catalogFeatures}
             roles={draft.roles}
-            canEdit={canEdit}
+            canEdit={effectiveCanEdit}
             onChangePages={handleChangePages}
             highlightedPageIndex={
               highlightedTarget?.tab === "pages"
@@ -618,7 +793,7 @@ export default function AppDesignerV25({
             enabledFeatures={draft.features}
             catalogFeatures={catalogFeatures}
             pages={draft.pages}
-            canEdit={canEdit}
+            canEdit={effectiveCanEdit}
             onChangeRoles={handleChangeRoles}
             highlightedRoleIndex={
               highlightedTarget?.tab === "roles"
@@ -648,6 +823,37 @@ export default function AppDesignerV25({
               setIssues(previewIssues);
               setValidationValid(false);
             }}
+          />
+        )}
+
+        {activeTab === "publish" && (
+          <PublishTab
+            draft={draft}
+            draftStatus={draftStatus}
+            lockVersion={lockVersion}
+            snapshotChecksum={snapshotChecksum}
+            isDirty={isDirty}
+            isSaving={isSaving}
+            isValidating={isValidating}
+            issues={issues}
+            validationValid={validationValid}
+            latestPublishedApp={latestPublishedApp}
+            catalogFeatures={catalogFeatures}
+            canEdit={canEdit}
+            canPublish={canPublish}
+            isCreatingNewDraft={isCreatingNewDraft}
+            onRequestSave={handleSave}
+            onJumpToTab={(tab) => setActiveTab(tab)}
+            onPublished={handlePublished}
+            onConflict={(msg) => {
+              setIsConflict(true);
+              setSaveError(msg);
+            }}
+            onValidationIssues={(publishIssues) => {
+              setIssues(publishIssues);
+              setValidationValid(false);
+            }}
+            onCreateNewDraft={handleCreateNewDraft}
           />
         )}
       </div>
