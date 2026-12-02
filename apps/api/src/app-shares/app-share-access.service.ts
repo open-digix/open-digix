@@ -11,7 +11,7 @@ import { AuditService } from '../audit/audit.service';
 import { AppAuthorizationService } from '../identity/app-authorization.service';
 import { MaterialsService } from '../materials/materials.service';
 import { AppShareRepository } from './app-share.repository';
-import type { AppShare } from './app-share.types';
+import type { AppShare, IncomingAppShare } from './app-share.types';
 
 export interface SharedMaterialActor {
   readonly tenantId: string;
@@ -50,6 +50,30 @@ export class AppShareAccessService {
     private readonly materials: MaterialsService,
     private readonly audit: AuditService,
   ) {}
+
+  async listIncoming(
+    actor: SharedMaterialActor,
+    targetApplicationId: string,
+  ): Promise<IncomingAppShare[]> {
+    await this.authorization.requireAppAccess({
+      tenantId: actor.tenantId,
+      applicationId: targetApplicationId,
+      membershipId: actor.membershipId,
+    });
+    await this.authorization.requirePermission(
+      {
+        tenantId: actor.tenantId,
+        applicationId: targetApplicationId,
+        membershipId: actor.membershipId,
+      },
+      'erp.materials.materials.read',
+    );
+    return this.shares.listIncoming(
+      actor.tenantId,
+      targetApplicationId,
+      actor.membershipId,
+    );
+  }
 
   async readMaterial(actor: SharedMaterialActor, input: SharedMaterialInput) {
     const share = await this.authorize(

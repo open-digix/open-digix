@@ -42,3 +42,17 @@ export interface AppShareUpdateInput {
   readonly targetRoles: readonly string[];
   readonly expectedRevision: number;
 }
+
+export interface SharedMaterialSummary {
+  readonly id: string;
+  readonly sku: string;
+  readonly name: string;
+  readonly unit: string;
+  readonly note: string | null;
+  readonly version: number;
+}
+
+export interface IncomingAppShare extends AppShare {
+  readonly sourceApplicationName: string;
+  readonly recordSummaries: readonly SharedMaterialSummary[];
+}

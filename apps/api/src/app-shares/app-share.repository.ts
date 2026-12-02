@@ -11,6 +11,7 @@ import type {
   AppShareMutationInput,
   AppShareStatus,
   AppShareUpdateInput,
+  IncomingAppShare,
 } from './app-share.types';
 
 export type ShareWriter = Pick<PoolClient, 'query'>;
@@ -33,6 +34,11 @@ interface AppShareRow extends QueryResultRow {
   updated_at: Date;
   revoked_at: Date | null;
   record_ids: string[];
+}
+
+interface IncomingAppShareRow extends AppShareRow {
+  source_application_name: string;
+  record_summaries: IncomingAppShare['recordSummaries'];
 }
 
 const columns = `
@@ -93,6 +99,14 @@ function mapRow(row: AppShareRow): AppShare {
   };
 }
 
+function mapIncomingRow(row: IncomingAppShareRow): IncomingAppShare {
+  return {
+    ...mapRow(row),
+    sourceApplicationName: row.source_application_name,
+    recordSummaries: row.record_summaries ?? [],
+  };
+}
+
 @Injectable()
 export class AppShareRepository {
   constructor(@Inject(DATABASE_POOL) private readonly pool: Pool) {}
@@ -140,6 +154,57 @@ export class AppShareRepository {
       [tenantId, applicationId],
     );
     return result.rows.map(mapRow);
+  }
+
+  async listIncoming(
+    tenantId: string,
+    targetApplicationId: string,
+    membershipId: string,
+  ): Promise<IncomingAppShare[]> {
+    const result = await this.pool.query<IncomingAppShareRow>(
+      `SELECT ${columns},
+         source.name AS source_application_name,
+         COALESCE(
+           jsonb_agg(
+             DISTINCT jsonb_build_object(
+               'id', m.id,
+               'sku', m.sku,
+               'name', m.name,
+               'unit', m.unit,
+               'note', m.note,
+               'version', m.lock_version
+             )
+           ) FILTER (WHERE m.id IS NOT NULL),
+           '[]'::jsonb
+         ) AS record_summaries
+       FROM app_shares s
+       JOIN applications source
+         ON source.tenant_id = s.tenant_id
+        AND source.id = s.source_application_id
+       JOIN app_membership_roles amr
+         ON amr.tenant_id = s.tenant_id
+        AND amr.application_id = s.target_application_id
+        AND amr.membership_id = $3
+       JOIN application_roles ar
+         ON ar.tenant_id = amr.tenant_id
+        AND ar.application_id = amr.application_id
+        AND ar.id = amr.role_id
+        AND ar.code = ANY(s.target_roles)
+       LEFT JOIN app_share_record_ids r
+         ON r.tenant_id = s.tenant_id AND r.share_id = s.id
+       LEFT JOIN materials m
+         ON m.tenant_id = r.tenant_id
+        AND m.application_id = r.source_application_id
+        AND m.id = r.record_id
+       WHERE s.tenant_id = $1
+         AND s.target_application_id = $2
+         AND s.status = 'active'
+         AND s.resource_type = 'materials'
+       GROUP BY s.id, source.name
+       ORDER BY s.updated_at DESC, s.id DESC`,
+      [tenantId, targetApplicationId, membershipId],
+    );
+    return result.rows.map(mapIncomingRow);
   }
 
   async create(

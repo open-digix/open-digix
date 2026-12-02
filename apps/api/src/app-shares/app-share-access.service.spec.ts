@@ -8,7 +8,7 @@ import {
   AppShareAccessService,
   type SharedMaterialActor,
 } from './app-share-access.service';
-import type { AppShare } from './app-share.types';
+import type { AppShare, IncomingAppShare } from './app-share.types';
 
 const tenantId = '11111111-1111-4111-8111-111111111111';
 const membershipId = '22222222-2222-4222-8222-222222222222';
@@ -44,16 +44,23 @@ function share(overrides: Partial<AppShare> = {}): AppShare {
 }
 
 describe('AppShareAccessService', () => {
-  let shares: { findById: jest.Mock };
-  let authorization: { requirePermission: jest.Mock };
+  let shares: { findById: jest.Mock; listIncoming: jest.Mock };
+  let authorization: {
+    requirePermission: jest.Mock;
+    requireAppAccess: jest.Mock;
+  };
   let materials: { getShared: jest.Mock; updateSharedNote: jest.Mock };
   let audit: { record: jest.Mock };
   let service: AppShareAccessService;
 
   beforeEach(() => {
-    shares = { findById: jest.fn().mockResolvedValue(share()) };
+    shares = {
+      findById: jest.fn().mockResolvedValue(share()),
+      listIncoming: jest.fn().mockResolvedValue([]),
+    };
     authorization = {
       requirePermission: jest.fn().mockResolvedValue({ roleCodes: ['sales'] }),
+      requireAppAccess: jest.fn().mockResolvedValue({ roleCodes: ['sales'] }),
     };
     materials = {
       getShared: jest.fn().mockResolvedValue(material),
@@ -65,6 +72,46 @@ describe('AppShareAccessService', () => {
       authorization as unknown as AppAuthorizationService,
       materials as unknown as MaterialsService,
       audit as unknown as AuditService,
+    );
+  });
+
+  it('lists active incoming shares for the current target-app role', async () => {
+    const incoming: IncomingAppShare = {
+      ...share(),
+      sourceApplicationName: 'ERP',
+      recordSummaries: [
+        {
+          id: materialId,
+          sku: 'MAT-001',
+          name: 'Steel',
+          unit: 'kg',
+          note: 'Shared note',
+          version: 1,
+        },
+      ],
+    };
+    shares.listIncoming.mockResolvedValue([incoming]);
+
+    await expect(
+      service.listIncoming(actor, targetApplicationId),
+    ).resolves.toEqual([incoming]);
+    expect(authorization.requireAppAccess).toHaveBeenCalledWith({
+      tenantId,
+      applicationId: targetApplicationId,
+      membershipId,
+    });
+    expect(authorization.requirePermission).toHaveBeenCalledWith(
+      {
+        tenantId,
+        applicationId: targetApplicationId,
+        membershipId,
+      },
+      'erp.materials.materials.read',
+    );
+    expect(shares.listIncoming).toHaveBeenCalledWith(
+      tenantId,
+      targetApplicationId,
+      membershipId,
     );
   });
 
