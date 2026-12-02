@@ -55,6 +55,7 @@ export interface PublishTabProps {
   canPublish: boolean;
   isTenantAdmin?: boolean;
   initialMissingPublisherRole?: boolean;
+  onPublisherRoleGranted?: () => void;
   isCreatingNewDraft: boolean;
   onRequestSave: () => Promise<boolean>;
   onJumpToTab: (tab: BuilderTabId) => void;
@@ -116,6 +117,7 @@ export default function PublishTab({
   canPublish,
   isTenantAdmin = false,
   initialMissingPublisherRole = false,
+  onPublisherRoleGranted,
   isCreatingNewDraft,
   onRequestSave,
   onJumpToTab,
@@ -300,6 +302,7 @@ export default function PublishTab({
         return;
       }
       setMissingPublisherRole(false);
+      onPublisherRoleGranted?.();
       setPublishError(null);
       setGrantSuccessMessage(
         "Đã cấp vai trò Người xuất bản cho bạn ở ứng dụng này. Bạn có thể bấm Xuất bản ngay bây giờ.",

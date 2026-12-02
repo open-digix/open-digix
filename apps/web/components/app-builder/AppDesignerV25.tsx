@@ -91,6 +91,9 @@ export default function AppDesignerV25({
   const [draftStatus, setDraftStatus] = useState<AppVersionStatus | string>(
     initialDraftStatus,
   );
+  const [missingPublisherRole, setMissingPublisherRole] = useState<boolean>(
+    initialMissingPublisherRole,
+  );
   const [latestPublishedApp, setLatestPublishedApp] =
     useState<PublishedAppV25 | null>(initialLatestPublished);
   const [savedSnapshot, setSavedSnapshot] = useState<string>(() =>
@@ -846,7 +849,8 @@ export default function AppDesignerV25({
             canEdit={canEdit}
             canPublish={canPublish}
             isTenantAdmin={isTenantAdmin}
-            initialMissingPublisherRole={initialMissingPublisherRole}
+            initialMissingPublisherRole={missingPublisherRole}
+            onPublisherRoleGranted={() => setMissingPublisherRole(false)}
             isCreatingNewDraft={isCreatingNewDraft}
             onRequestSave={handleSave}
             onJumpToTab={(tab) => setActiveTab(tab)}
