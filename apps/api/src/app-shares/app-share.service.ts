@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   AuditAction,
@@ -10,6 +11,7 @@ import {
 } from '../audit/constants/audit-policy.constants';
 import { AuditService } from '../audit/audit.service';
 import { AppAuthorizationService } from '../identity/app-authorization.service';
+import type { AppAuthorizationResult } from '../identity/app-authorization.types';
 import { AppShareRepository } from './app-share.repository';
 import type {
   AppShare,
@@ -53,48 +55,54 @@ export class AppShareService {
     actor: AppShareActor,
     input: AppShareMutationInput,
   ): Promise<AppShare> {
-    this.requireApproval(actor);
     this.assertDifferentApplications(
       input.sourceApplicationId,
       input.targetApplicationId,
     );
-    await this.authorizeSource(actor, input.sourceApplicationId);
+    const sourceAccess = await this.authorizeSource(
+      actor,
+      input.sourceApplicationId,
+    );
+    this.requireApproval(actor, sourceAccess);
     await this.ensureTargetApplication(
       actor.tenantId,
       input.targetApplicationId,
     );
 
-    return this.repository.transaction(async (client) => {
-      const share = await this.repository.create(
-        client,
-        actor.tenantId,
-        actor.membershipId,
-        input,
-      );
-      await this.audit.record(
-        {
-          tenantId: actor.tenantId,
-          actorMembershipId: actor.membershipId,
-          action: AuditAction.SHARE_CREATED,
-          resourceType: 'app_share',
-          resourceId: share.id,
-          result: AuditResult.SUCCESS,
-          metadata: {
-            sourceAppId: share.sourceApplicationId,
-            targetAppId: share.targetApplicationId,
-            resourceType: share.resourceType,
-            revision: share.revision,
+    try {
+      return await this.repository.transaction(async (client) => {
+        const share = await this.repository.create(
+          client,
+          actor.tenantId,
+          actor.membershipId,
+          input,
+        );
+        await this.audit.record(
+          {
+            tenantId: actor.tenantId,
+            actorMembershipId: actor.membershipId,
+            action: AuditAction.SHARE_CREATED,
+            resourceType: 'app_share',
+            resourceId: share.id,
+            result: AuditResult.SUCCESS,
+            metadata: {
+              sourceAppId: share.sourceApplicationId,
+              targetAppId: share.targetApplicationId,
+              resourceType: share.resourceType,
+              revision: share.revision,
+            },
           },
-        },
-        client,
-      );
-      return share;
-    });
+          client,
+        );
+        return share;
+      });
+    } catch (error) {
+      throw normalizeAppShareError(error);
+    }
   }
 
   async list(actor: AppShareActor, applicationId: string): Promise<AppShare[]> {
     await this.authorizeSource(actor, applicationId);
-    await this.ensureTargetApplication(actor.tenantId, applicationId);
     return this.repository.list(actor.tenantId, applicationId);
   }
 
@@ -103,35 +111,42 @@ export class AppShareService {
     shareId: string,
     input: AppShareUpdateInput,
   ): Promise<AppShare> {
-    this.requireApproval(actor);
     const current = await this.requireShare(actor.tenantId, shareId);
-    await this.authorizeSource(actor, current.sourceApplicationId);
-    return this.repository.transaction(async (client) => {
-      const share = await this.repository.update(
-        client,
-        actor.tenantId,
-        shareId,
-        input,
-      );
-      await this.audit.record(
-        {
-          tenantId: actor.tenantId,
-          actorMembershipId: actor.membershipId,
-          action: AuditAction.SHARE_UPDATED,
-          resourceType: 'app_share',
-          resourceId: share.id,
-          result: AuditResult.SUCCESS,
-          metadata: {
-            sourceAppId: share.sourceApplicationId,
-            targetAppId: share.targetApplicationId,
-            resourceType: share.resourceType,
-            revision: share.revision,
+    const sourceAccess = await this.authorizeSource(
+      actor,
+      current.sourceApplicationId,
+    );
+    this.requireApproval(actor, sourceAccess);
+    try {
+      return await this.repository.transaction(async (client) => {
+        const share = await this.repository.update(
+          client,
+          actor.tenantId,
+          shareId,
+          input,
+        );
+        await this.audit.record(
+          {
+            tenantId: actor.tenantId,
+            actorMembershipId: actor.membershipId,
+            action: AuditAction.SHARE_UPDATED,
+            resourceType: 'app_share',
+            resourceId: share.id,
+            result: AuditResult.SUCCESS,
+            metadata: {
+              sourceAppId: share.sourceApplicationId,
+              targetAppId: share.targetApplicationId,
+              resourceType: share.resourceType,
+              revision: share.revision,
+            },
           },
-        },
-        client,
-      );
-      return share;
-    });
+          client,
+        );
+        return share;
+      });
+    } catch (error) {
+      throw normalizeAppShareError(error);
+    }
   }
 
   async revoke(
@@ -139,9 +154,12 @@ export class AppShareService {
     shareId: string,
     expectedRevision: number,
   ): Promise<AppShare> {
-    this.requireApproval(actor);
     const current = await this.requireShare(actor.tenantId, shareId);
-    await this.authorizeSource(actor, current.sourceApplicationId);
+    const sourceAccess = await this.authorizeSource(
+      actor,
+      current.sourceApplicationId,
+    );
+    this.requireApproval(actor, sourceAccess);
     return this.repository.transaction(async (client) => {
       const share = await this.repository.revoke(
         client,
@@ -173,8 +191,8 @@ export class AppShareService {
   private async authorizeSource(
     actor: AppShareActor,
     applicationId: string,
-  ): Promise<void> {
-    await this.authorization.requirePermission(
+  ): Promise<AppAuthorizationResult> {
+    return this.authorization.requirePermission(
       {
         tenantId: actor.tenantId,
         applicationId,
@@ -208,10 +226,13 @@ export class AppShareService {
     return share;
   }
 
-  private requireApproval(actor: AppShareActor): void {
+  private requireApproval(
+    actor: AppShareActor,
+    sourceAccess: AppAuthorizationResult,
+  ): void {
     if (
-      !actor.tenantRoles.includes('publisher') &&
-      !actor.tenantRoles.includes('tenant_admin')
+      !actor.tenantRoles.includes('tenant_admin') &&
+      !sourceAccess.roleCodes.includes('publisher')
     ) {
       approvalRequired();
     }
@@ -227,4 +248,20 @@ export class AppShareService {
       });
     }
   }
+}
+
+function normalizeAppShareError(error: unknown): unknown {
+  const databaseError = error as { code?: string; constraint?: string };
+  if (
+    databaseError.code === '23503' &&
+    databaseError.constraint === 'app_share_record_ids_record_fk'
+  ) {
+    return new UnprocessableEntityException({
+      error: {
+        code: 'APP_SHARE_RECORD_SCOPE_INVALID',
+        message: 'One or more records do not belong to the source application.',
+      },
+    });
+  }
+  return error;
 }

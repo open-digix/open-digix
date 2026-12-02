@@ -134,7 +134,7 @@ export class AppShareRepository {
        LEFT JOIN app_share_record_ids r
          ON r.tenant_id = s.tenant_id AND r.share_id = s.id
        WHERE s.tenant_id = $1
-         AND (s.source_application_id = $2 OR s.target_application_id = $2)
+         AND s.source_application_id = $2
        GROUP BY s.id
        ORDER BY s.updated_at DESC, s.id DESC`,
       [tenantId, applicationId],

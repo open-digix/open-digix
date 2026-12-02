@@ -58,6 +58,31 @@ describe('app share input', () => {
     ).toThrow(BadRequestException);
   });
 
+  it('rejects unsupported catalog resources and write actions', () => {
+    expect(() =>
+      appShareMutationInput({
+        sourceAppId,
+        targetAppId,
+        resourceType: 'inventory',
+        allowedActions: ['read'],
+        recordScope: { type: 'ids', ids: [recordId] },
+        targetRoles: ['sales'],
+      }),
+    ).toThrow(BadRequestException);
+
+    expect(() =>
+      appShareMutationInput({
+        sourceAppId,
+        targetAppId,
+        resourceType: 'materials',
+        allowedActions: ['read', 'write'],
+        writeActions: ['delete'],
+        recordScope: { type: 'ids', ids: [recordId] },
+        targetRoles: ['sales'],
+      }),
+    ).toThrow(BadRequestException);
+  });
+
   it('validates expectedRevision for updates and revokes', () => {
     const body = {
       resourceType: 'materials',

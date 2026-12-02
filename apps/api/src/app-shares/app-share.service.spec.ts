@@ -101,10 +101,18 @@ describe('AppShareService', () => {
   });
 
   it('requires publisher or tenant admin approval', async () => {
+    authorization.requirePermission.mockResolvedValue({ roleCodes: [] });
     await expect(
       service.create({ ...actor, tenantRoles: ['employee'] }, input),
     ).rejects.toBeInstanceOf(ForbiddenException);
-    expect(authorization.requirePermission).not.toHaveBeenCalled();
+    expect(authorization.requirePermission).toHaveBeenCalledWith(
+      {
+        tenantId,
+        applicationId: sourceApplicationId,
+        membershipId,
+      },
+      'share.manage',
+    );
   });
 
   it('authorizes the source app and verifies the target app before creating', async () => {

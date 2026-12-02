@@ -85,6 +85,8 @@ describe('AppShareAccessService', () => {
       sourceApplicationId,
       shareId,
       materialId,
+      actorMembershipId: membershipId,
+      shareRevision: 1,
     });
     expect(audit.record).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -143,6 +145,7 @@ describe('AppShareAccessService', () => {
       shareId,
       actorMembershipId: membershipId,
       materialId,
+      shareRevision: 1,
       idempotencyKey: 'shared-update-1',
       body: { note: 'updated from target app', expectedVersion: 1 },
     });

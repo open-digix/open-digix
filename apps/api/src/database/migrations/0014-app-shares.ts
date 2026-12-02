@@ -12,6 +12,21 @@ import type { Migration } from '../migrations';
 export const appSharesMigration: Migration = {
   id: '0014_app_shares',
   sql: String.raw`
+    INSERT INTO application_role_permissions (
+      tenant_id,
+      application_id,
+      role_id,
+      permission
+    )
+    SELECT
+      application_roles.tenant_id,
+      application_roles.application_id,
+      application_roles.id,
+      'share.manage'
+    FROM application_roles
+    WHERE application_roles.code = 'publisher'
+    ON CONFLICT (tenant_id, application_id, role_id, permission) DO NOTHING;
+
     CREATE TABLE app_shares (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
