@@ -42,6 +42,7 @@ import {
   type BuilderTabId,
   type ParsedIssueTarget,
 } from "../../lib/app-config/issue-messages";
+import { syncAutoPresetRolesForFeatures } from "../../lib/app-config/role-presets";
 import { useUnsavedChangesGuard } from "../../lib/tenant/useUnsavedChangesGuard";
 import FeaturesTab from "./FeaturesTab";
 import PagesTab from "./PagesTab";
@@ -117,6 +118,9 @@ export default function AppDesignerV25({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isConflict, setIsConflict] = useState<boolean>(false);
   const [pendingIdempotencyKey, setPendingIdempotencyKey] = useState<string>("");
+  const [unlockedPresetRoles, setUnlockedPresetRoles] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const effectiveCanEdit = canEdit && draftStatus === "draft";
 
@@ -146,26 +150,53 @@ export default function AppDesignerV25({
 
   const handleChangeFeatures = useCallback(
     (nextFeatures: AppDraftFeature[]) => {
-      markDraftEdited((prev) => ({ ...prev, features: nextFeatures }));
+      markDraftEdited((prev) => {
+        const prevEnabled = catalogFeatures.filter((cf) =>
+          prev.features.some((ef) => ef.id === cf.id),
+        );
+        const nextEnabled = catalogFeatures.filter((cf) =>
+          nextFeatures.some((ef) => ef.id === cf.id),
+        );
+        const nextRoles = syncAutoPresetRolesForFeatures({
+          roles: prev.roles,
+          prevEnabledFeatures: prevEnabled,
+          nextEnabledFeatures: nextEnabled,
+          manuallyUnlockedRoleIds: unlockedPresetRoles,
+        });
+        return { ...prev, features: nextFeatures, roles: nextRoles };
+      });
     },
-    [markDraftEdited],
+    [markDraftEdited, catalogFeatures, unlockedPresetRoles],
   );
 
   const handleDisableFeatureWithCleanup = useCallback(
     (featureId: string, permissionsToRemove: string[]) => {
-      const removeSet = new Set(permissionsToRemove);
-      markDraftEdited((prev) => ({
-        ...prev,
-        features: prev.features.filter((f) => f.id !== featureId),
-        roles: prev.roles.map((r) => ({
-          ...r,
-          permissions: r.permissions.filter(
-            (p) => !removeSet.has(p) && !p.startsWith(`${featureId}.`),
-          ),
-        })),
-      }));
+      markDraftEdited((prev) => {
+        const nextFeatures = prev.features.filter((f) => f.id !== featureId);
+        const prevEnabled = catalogFeatures.filter((cf) =>
+          prev.features.some((ef) => ef.id === cf.id),
+        );
+        const nextEnabled = catalogFeatures.filter((cf) =>
+          nextFeatures.some((ef) => ef.id === cf.id),
+        );
+        const nextRoles = syncAutoPresetRolesForFeatures({
+          roles: prev.roles,
+          prevEnabledFeatures: prevEnabled,
+          nextEnabledFeatures: nextEnabled,
+          manuallyUnlockedRoleIds: unlockedPresetRoles,
+          disabledFeatureCleanup: {
+            featureId,
+            permissionsToRemove,
+          },
+        });
+        return {
+          ...prev,
+          features: nextFeatures,
+          roles: nextRoles,
+        };
+      });
     },
-    [markDraftEdited],
+    [markDraftEdited, catalogFeatures, unlockedPresetRoles],
   );
 
   const handleChangePages = useCallback(
@@ -422,8 +453,8 @@ export default function AppDesignerV25({
 
   const tabs: Array<{ id: BuilderTabId; label: string; count?: number }> = [
     { id: "features", label: "Chức năng", count: draft.features.length },
-    { id: "pages", label: "Trang & menu", count: draft.pages.length },
     { id: "roles", label: "Vai trò", count: draft.roles.length },
+    { id: "pages", label: "Trang & menu", count: draft.pages.length },
     { id: "preview", label: "Xem trước" },
     { id: "publish", label: "Xuất bản" },
   ];
@@ -802,6 +833,10 @@ export default function AppDesignerV25({
             pages={draft.pages}
             canEdit={effectiveCanEdit}
             onChangeRoles={handleChangeRoles}
+            unlockedPresetRoles={unlockedPresetRoles}
+            onUnlockPresetRole={(roleId) =>
+              setUnlockedPresetRoles((prev) => new Set([...prev, roleId]))
+            }
             highlightedRoleIndex={
               highlightedTarget?.tab === "roles"
                 ? highlightedTarget.roleIndex

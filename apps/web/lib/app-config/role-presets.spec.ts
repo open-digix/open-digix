@@ -1,0 +1,153 @@
+/*
+ * Copyright 2026 DigiX Lab
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { describe, it, expect, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+
+import { MOCK_CATALOG_FEATURES } from "./catalog-mock";
+import {
+  isRoleAutoPreset,
+  presetPermissions,
+  syncAutoPresetRolesForFeatures,
+} from "./role-presets";
+import { getRoleLabel } from "../tenant/types";
+
+const erpFull = MOCK_CATALOG_FEATURES.filter((f) => f.domain === "erp");
+const erpNoInventory = MOCK_CATALOG_FEATURES.filter(
+  (f) => f.id === "erp.materials" || f.id === "erp.purchase_requests",
+);
+const crmFull = MOCK_CATALOG_FEATURES.filter((f) => f.domain === "crm");
+
+describe("presetPermissions (Issue #136)", () => {
+  it("điền đúng quyền cho 6 vai trò mẫu với ERP đủ 3 chức năng", () => {
+    expect(presetPermissions("buyer", erpFull)).toEqual([
+      "erp.materials.materials.read",
+      "erp.purchase_requests.requests.create",
+      "erp.purchase_requests.requests.read",
+      "erp.purchase_requests.requests.submit",
+      "erp.inventory.stock.read",
+    ]);
+
+    expect(presetPermissions("approver", erpFull)).toEqual([
+      "erp.materials.materials.read",
+      "erp.purchase_requests.requests.read",
+      "erp.purchase_requests.requests.approve",
+      "erp.purchase_requests.requests.reject",
+    ]);
+
+    expect(presetPermissions("warehouse", erpFull)).toEqual([
+      "erp.materials.materials.read",
+      "erp.purchase_requests.requests.read",
+      "erp.inventory.receipts.receive",
+      "erp.inventory.receipts.read",
+      "erp.inventory.stock.read",
+    ]);
+
+    expect(presetPermissions("sales", erpFull)).toEqual([
+      "erp.materials.materials.read",
+    ]);
+
+    expect(presetPermissions("manager", erpFull)).toEqual([
+      "erp.materials.materials.read",
+      "erp.purchase_requests.requests.read",
+      "erp.purchase_requests.requests.approve",
+      "erp.purchase_requests.requests.reject",
+      "erp.inventory.receipts.read",
+      "erp.inventory.stock.read",
+    ]);
+
+    expect(presetPermissions("viewer", erpFull)).toEqual([
+      "erp.materials.materials.read",
+      "erp.purchase_requests.requests.read",
+      "erp.inventory.receipts.read",
+      "erp.inventory.stock.read",
+    ]);
+  });
+
+  it("bỏ qua quyền không có khi ERP thiếu chức năng Quản lý kho", () => {
+    expect(presetPermissions("buyer", erpNoInventory)).toEqual([
+      "erp.materials.materials.read",
+      "erp.purchase_requests.requests.create",
+      "erp.purchase_requests.requests.read",
+      "erp.purchase_requests.requests.submit",
+    ]);
+
+    expect(presetPermissions("warehouse", erpNoInventory)).toEqual([
+      "erp.materials.materials.read",
+      "erp.purchase_requests.requests.read",
+    ]);
+  });
+
+  it("điền đúng quyền với CRM", () => {
+    expect(presetPermissions("sales", crmFull)).toEqual([
+      "crm.customers.customers.create",
+      "crm.customers.customers.read",
+      "crm.customers.contacts.create_contact",
+      "crm.customers.contacts.read",
+      "crm.opportunities.opportunities.create",
+      "crm.opportunities.opportunities.read",
+      "crm.opportunities.opportunities.advance",
+    ]);
+
+    expect(presetPermissions("manager", crmFull)).toEqual([
+      "crm.customers.customers.read",
+      "crm.customers.contacts.read",
+      "crm.opportunities.opportunities.read",
+      "crm.opportunities.opportunities.advance",
+    ]);
+
+    expect(presetPermissions("viewer", crmFull)).toEqual([
+      "crm.customers.customers.read",
+      "crm.customers.contacts.read",
+      "crm.opportunities.opportunities.read",
+    ]);
+
+    expect(presetPermissions("buyer", crmFull)).toEqual([]);
+  });
+
+  it("không tự ghi đè nháp cũ có quyền khác mẫu hoặc vai trò đã mở khóa tùy chỉnh", () => {
+    const legacyBuyer = {
+      id: "buyer",
+      permissions: ["erp.materials.materials.read"],
+    };
+    expect(isRoleAutoPreset(legacyBuyer, erpNoInventory)).toBe(false);
+
+    const autoBuyer = {
+      id: "buyer",
+      permissions: presetPermissions("buyer", erpNoInventory),
+    };
+    expect(isRoleAutoPreset(autoBuyer, erpNoInventory)).toBe(true);
+    expect(isRoleAutoPreset(autoBuyer, erpNoInventory, new Set(["buyer"]))).toBe(false);
+
+    // Khi bật thêm erp.inventory: autoBuyer tự thêm stock.read, legacyBuyer giữ nguyên
+    const synced = syncAutoPresetRolesForFeatures({
+      roles: [autoBuyer, legacyBuyer],
+      prevEnabledFeatures: erpNoInventory,
+      nextEnabledFeatures: erpFull,
+    });
+    expect(synced[0].permissions).toContain("erp.inventory.stock.read");
+    expect(synced[1].permissions).toEqual(["erp.materials.materials.read"]);
+  });
+
+  it("getRoleLabel trả nhãn tiếng Việt thống nhất cho đủ 6 vai trò mẫu", () => {
+    expect(getRoleLabel("buyer")).toBe("Người mua hàng");
+    expect(getRoleLabel("approver")).toBe("Người duyệt");
+    expect(getRoleLabel("warehouse")).toBe("Thủ kho");
+    expect(getRoleLabel("sales")).toBe("Nhân viên kinh doanh");
+    expect(getRoleLabel("manager")).toBe("Quản lý");
+    expect(getRoleLabel("viewer")).toBe("Người xem");
+  });
+});
