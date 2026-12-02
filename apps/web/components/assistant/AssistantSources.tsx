@@ -18,12 +18,12 @@
 
 import React, { useEffect } from "react";
 import Link from "next/link";
-import type { AiSource } from "../../lib/assistant/types";
+import type { MockAiSource } from "../../lib/assistant/types";
 
 export interface AssistantSourcesProps {
   isOpen: boolean;
   onClose: () => void;
-  sources: AiSource[];
+  sources: MockAiSource[];
   selectedSourceId: string | null;
   onSelectSource: (sourceId: string) => void;
   canManageSources?: boolean;
@@ -66,6 +66,7 @@ export default function AssistantSources({
         <div className="assistant-sources-header">
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span style={{ fontWeight: 600, fontSize: 14 }}>Nguồn đang dùng</span>
+            <span className="badge" style={{ fontSize: 10 }}>MẪU THỬ</span>
             <span style={{ fontSize: 12, color: "var(--ws-muted)" }}>
               {activeSources.length} nguồn
             </span>
