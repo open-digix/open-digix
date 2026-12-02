@@ -12,6 +12,7 @@ import { KnowledgeSourceReader } from './knowledge-source.reader';
 import { KnowledgeIndexService } from './knowledge-index.service';
 import { AiIndexWorker, indexPipeline } from './ai-index.worker';
 import { DenySharedSourceResolver, SHARED_SOURCE_RESOLVER } from './ai.types';
+import { requireDemoSafeSharedSourceResolver } from './stub-shared-source.resolver';
 
 export const AI_CONFIG = Symbol('AI_CONFIG');
 
@@ -91,7 +92,11 @@ export const AI_CONFIG = Symbol('AI_CONFIG');
         config: AiConfig,
       ) => new AiIndexWorker(repo, reader, adapter, config),
     },
-    { provide: SHARED_SOURCE_RESOLVER, useClass: DenySharedSourceResolver },
+    {
+      provide: SHARED_SOURCE_RESOLVER,
+      useFactory: () =>
+        requireDemoSafeSharedSourceResolver(new DenySharedSourceResolver()),
+    },
   ],
   exports: [
     AI_CONFIG,
