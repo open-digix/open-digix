@@ -64,6 +64,8 @@ export class AppShareAccessService {
       sourceApplicationId: share.sourceApplicationId,
       shareId: share.id,
       materialId: input.materialId,
+      actorMembershipId: actor.membershipId,
+      shareRevision: share.revision,
     });
     await this.auditAccess(actor, input, share, 'read');
     return material;
@@ -91,6 +93,7 @@ export class AppShareAccessService {
       shareId: share.id,
       actorMembershipId: actor.membershipId,
       materialId: input.materialId,
+      shareRevision: share.revision,
       idempotencyKey: input.idempotencyKey,
       body: {
         note: input.note,

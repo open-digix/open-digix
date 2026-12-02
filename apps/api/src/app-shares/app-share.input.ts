@@ -85,6 +85,17 @@ function mutation(value: unknown): AppShareMutationInput {
   const writeActions = body.writeActions
     ? stringArray(body.writeActions, 'writeActions', ACTION_PATTERN)
     : [];
+  const resourceType = requiredString(
+    body.resourceType,
+    'resourceType',
+    CODE_PATTERN,
+  );
+  if (resourceType !== 'materials') {
+    return invalid("Field 'resourceType' only supports 'materials'.");
+  }
+  if (writeActions.some((action) => action !== 'update_note')) {
+    return invalid("Field 'writeActions' only supports 'update_note'.");
+  }
   if (
     writeActions.length > 1 ||
     (writeActions.length > 0 && !allowedActions.includes('write')) ||
@@ -98,11 +109,7 @@ function mutation(value: unknown): AppShareMutationInput {
   return {
     sourceApplicationId: uuid(body.sourceAppId, 'sourceAppId'),
     targetApplicationId: uuid(body.targetAppId, 'targetAppId'),
-    resourceType: requiredString(
-      body.resourceType,
-      'resourceType',
-      CODE_PATTERN,
-    ),
+    resourceType,
     allowedActions,
     writeActions,
     recordIds: recordScope(body.recordScope),

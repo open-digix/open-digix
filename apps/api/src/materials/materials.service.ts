@@ -119,6 +119,8 @@ export class MaterialsService {
     sourceApplicationId: string;
     shareId: string;
     materialId: string;
+    actorMembershipId: string;
+    shareRevision: number;
   }): Promise<MaterialRecord> {
     await this.requireFeature(input.tenantId, input.sourceApplicationId);
 
@@ -194,6 +196,7 @@ export class MaterialsService {
     actorMembershipId: string;
     materialId: string;
     idempotencyKey: string;
+    shareRevision: number;
     body: UpdateMaterialNoteBody;
   }): Promise<MaterialRecord> {
     await this.requireFeature(input.tenantId, input.sourceApplicationId);
@@ -231,6 +234,8 @@ export class MaterialsService {
             materialId: input.materialId,
             note: input.body.note,
             expectedVersion,
+            actorMembershipId: input.actorMembershipId,
+            shareRevision: input.shareRevision,
           }),
         getCurrentVersion: () =>
           this.repository.currentSharedVersion({
@@ -239,6 +244,8 @@ export class MaterialsService {
             sourceApplicationId: input.sourceApplicationId,
             shareId: input.shareId,
             materialId: input.materialId,
+            actorMembershipId: input.actorMembershipId,
+            shareRevision: input.shareRevision,
           }),
       });
       await this.idempotency.complete(scope, payload, 200, material);

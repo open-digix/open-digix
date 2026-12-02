@@ -178,6 +178,8 @@ export class MaterialsRepository {
     sourceApplicationId: string;
     shareId: string;
     materialId: string;
+    actorMembershipId: string;
+    shareRevision: number;
   }): Promise<MaterialRecord | null> {
     const result = await this.pool.query<MaterialRow>(
       `
@@ -189,6 +191,7 @@ export class MaterialsRepository {
          AND s.target_application_id = $2
          AND s.id = $4
          AND s.status = 'active'
+         AND s.revision = $6
          AND 'read' = ANY(s.allowed_actions)
          AND s.resource_type = 'materials'
         JOIN app_share_record_ids sr
@@ -196,6 +199,23 @@ export class MaterialsRepository {
          AND sr.share_id = s.id
          AND sr.source_application_id = m.application_id
          AND sr.record_id = m.id
+         AND EXISTS (
+           SELECT 1
+           FROM app_membership_roles amr
+           JOIN application_roles ar
+             ON ar.tenant_id = amr.tenant_id
+            AND ar.application_id = amr.application_id
+            AND ar.id = amr.role_id
+           JOIN application_role_permissions arp
+             ON arp.tenant_id = ar.tenant_id
+            AND arp.application_id = ar.application_id
+            AND arp.role_id = ar.id
+            AND arp.permission = 'erp.materials.materials.read'
+           WHERE amr.tenant_id = s.tenant_id
+             AND amr.application_id = s.target_application_id
+             AND amr.membership_id = $7
+             AND ar.code = ANY(s.target_roles)
+         )
         WHERE m.tenant_id = $1
           AND m.application_id = $3
           AND m.id = $5
@@ -206,6 +226,8 @@ export class MaterialsRepository {
         input.sourceApplicationId,
         input.shareId,
         input.materialId,
+        input.shareRevision,
+        input.actorMembershipId,
       ],
     );
     return result.rows[0] ? toMaterial(result.rows[0]) : null;
@@ -249,6 +271,8 @@ export class MaterialsRepository {
     materialId: string;
     note: string;
     expectedVersion: number;
+    actorMembershipId: string;
+    shareRevision: number;
   }): Promise<MaterialRecord | null> {
     const result = await this.pool.query<MaterialRow>(
       `
@@ -270,10 +294,28 @@ export class MaterialsRepository {
           AND s.target_application_id = $2
           AND s.id = $4
           AND s.status = 'active'
+          AND s.revision = $8
           AND s.resource_type = 'materials'
           AND 'write' = ANY(s.allowed_actions)
           AND 'update_note' = ANY(s.write_actions)
           AND sr.record_id = m.id
+          AND EXISTS (
+            SELECT 1
+            FROM app_membership_roles amr
+            JOIN application_roles ar
+              ON ar.tenant_id = amr.tenant_id
+             AND ar.application_id = amr.application_id
+             AND ar.id = amr.role_id
+            JOIN application_role_permissions arp
+              ON arp.tenant_id = ar.tenant_id
+             AND arp.application_id = ar.application_id
+             AND arp.role_id = ar.id
+             AND arp.permission = 'erp.materials.materials.update_note'
+            WHERE amr.tenant_id = s.tenant_id
+              AND amr.application_id = s.target_application_id
+              AND amr.membership_id = $9
+              AND ar.code = ANY(s.target_roles)
+          )
         RETURNING ${MATERIAL_COLUMNS}
       `,
       [
@@ -284,6 +326,8 @@ export class MaterialsRepository {
         input.materialId,
         input.note,
         input.expectedVersion,
+        input.shareRevision,
+        input.actorMembershipId,
       ],
     );
     return result.rows[0] ? toMaterial(result.rows[0]) : null;
@@ -311,6 +355,8 @@ export class MaterialsRepository {
     sourceApplicationId: string;
     shareId: string;
     materialId: string;
+    actorMembershipId: string;
+    shareRevision: number;
   }): Promise<number | null> {
     const result = await this.pool.query<{ lock_version: number }>(
       `
@@ -322,6 +368,7 @@ export class MaterialsRepository {
          AND s.target_application_id = $2
          AND s.id = $4
          AND s.status = 'active'
+         AND s.revision = $6
          AND 'write' = ANY(s.allowed_actions)
          AND 'update_note' = ANY(s.write_actions)
          AND s.resource_type = 'materials'
@@ -330,6 +377,23 @@ export class MaterialsRepository {
          AND sr.share_id = s.id
          AND sr.source_application_id = m.application_id
          AND sr.record_id = m.id
+         AND EXISTS (
+           SELECT 1
+           FROM app_membership_roles amr
+           JOIN application_roles ar
+             ON ar.tenant_id = amr.tenant_id
+            AND ar.application_id = amr.application_id
+            AND ar.id = amr.role_id
+           JOIN application_role_permissions arp
+             ON arp.tenant_id = ar.tenant_id
+            AND arp.application_id = ar.application_id
+            AND arp.role_id = ar.id
+            AND arp.permission = 'erp.materials.materials.update_note'
+           WHERE amr.tenant_id = s.tenant_id
+             AND amr.application_id = s.target_application_id
+             AND amr.membership_id = $7
+             AND ar.code = ANY(s.target_roles)
+         )
         WHERE m.tenant_id = $1
           AND m.application_id = $3
           AND m.id = $5
@@ -340,6 +404,8 @@ export class MaterialsRepository {
         input.sourceApplicationId,
         input.shareId,
         input.materialId,
+        input.shareRevision,
+        input.actorMembershipId,
       ],
     );
     return result.rows[0]?.lock_version ?? null;
