@@ -30,6 +30,12 @@ import {
   getFeatureLabel,
 } from "../../lib/app-config/feature-labels";
 import { formatPermissionLabelVi } from "../../lib/app-config/issue-messages";
+import {
+  ROLE_PRESETS,
+  isPresetRoleId,
+  isRoleAutoPreset,
+  presetPermissions,
+} from "../../lib/app-config/role-presets";
 import { getRoleLabel } from "../../lib/tenant/types";
 import ConfirmDialog from "../common/ConfirmDialog";
 
@@ -40,19 +46,12 @@ export interface RolesTabProps {
   pages: AppDraftPage[];
   canEdit: boolean;
   onChangeRoles: (next: AppDraftRole[]) => void;
+  unlockedPresetRoles?: ReadonlySet<string>;
+  onUnlockPresetRole?: (roleId: string) => void;
   highlightedRoleIndex?: number;
   highlightedPermissionIndex?: number;
   highlightedField?: string;
 }
-
-const ROLE_PRESETS: Array<{ id: string; label: string }> = [
-  { id: "buyer", label: "Người mua hàng" },
-  { id: "approver", label: "Người duyệt" },
-  { id: "warehouse", label: "Thủ kho" },
-  { id: "sales", label: "Nhân viên kinh doanh" },
-  { id: "manager", label: "Quản lý" },
-  { id: "viewer", label: "Người xem" },
-];
 
 function slugifyRoleId(raw: string): string {
   return raw
@@ -73,6 +72,8 @@ export default function RolesTab({
   pages,
   canEdit,
   onChangeRoles,
+  unlockedPresetRoles,
+  onUnlockPresetRole,
   highlightedRoleIndex,
   highlightedPermissionIndex,
   highlightedField,
@@ -81,7 +82,19 @@ export default function RolesTab({
   const [newRoleInput, setNewRoleInput] = useState<string>("");
   const [newRoleError, setNewRoleError] = useState<string | null>(null);
   const [pendingDeleteIdx, setPendingDeleteIdx] = useState<number | null>(null);
+  const [localUnlockedRoles, setLocalUnlockedRoles] = useState<Set<string>>(
+    () => new Set(),
+  );
   const permContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const effectiveUnlockedRoles = unlockedPresetRoles ?? localUnlockedRoles;
+  const handleUnlockPresetRole = (roleId: string) => {
+    if (onUnlockPresetRole) {
+      onUnlockPresetRole(roleId);
+    } else {
+      setLocalUnlockedRoles((prev) => new Set([...prev, roleId]));
+    }
+  };
 
   const safeSelectedIdx =
     roles.length === 0 ? -1 : Math.min(selectedRoleIdx, roles.length - 1);
@@ -137,6 +150,12 @@ export default function RolesTab({
     onChangeRoles(next);
   };
 
+  const activeRoleIsAutoPreset = activeRole
+    ? isRoleAutoPreset(activeRole, enabledCatalogFeatures, effectiveUnlockedRoles)
+    : false;
+  const activeRoleIsPresetId = activeRole ? isPresetRoleId(activeRole.id) : false;
+  const canEditActivePermissions = canEdit && !activeRoleIsAutoPreset;
+
   const handleAddRole = (presetId?: string) => {
     if (!canEdit) return;
     const candidate = presetId ? presetId : slugifyRoleId(newRoleInput);
@@ -150,7 +169,10 @@ export default function RolesTab({
       setNewRoleError(`Vai trò "${getRoleLabel(candidate)}" đã tồn tại.`);
       return;
     }
-    const next = [...roles, { id: candidate, permissions: [] }];
+    const initialPermissions = presetId
+      ? presetPermissions(candidate, enabledCatalogFeatures)
+      : [];
+    const next = [...roles, { id: candidate, permissions: initialPermissions }];
     onChangeRoles(next);
     setSelectedRoleIdx(next.length - 1);
     setNewRoleInput("");
@@ -183,7 +205,7 @@ export default function RolesTab({
   };
 
   const handleTogglePermission = (permission: string) => {
-    if (!canEdit || safeSelectedIdx < 0 || !activeRole) return;
+    if (!canEditActivePermissions || safeSelectedIdx < 0 || !activeRole) return;
     const hasPerm = activeRole.permissions.includes(permission);
     const nextPerms = hasPerm
       ? activeRole.permissions.filter((p) => p !== permission)
@@ -195,7 +217,7 @@ export default function RolesTab({
   };
 
   const handleSelectAllFeaturePerms = (feat: CatalogFeature) => {
-    if (!canEdit || safeSelectedIdx < 0 || !activeRole) return;
+    if (!canEditActivePermissions || safeSelectedIdx < 0 || !activeRole) return;
     const featPerms = feat.actions.map((a) => a.permission);
     const allSelected = featPerms.every((p) => activeRole.permissions.includes(p));
     const nextPerms = allSelected
@@ -379,11 +401,54 @@ export default function RolesTab({
           ) : (
             <>
               <div style={{ marginBottom: 16 }}>
-                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
-                  Phân quyền cho: {getRoleLabel(activeRole.id)}
-                </h2>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
+                      Phân quyền cho: {getRoleLabel(activeRole.id)}
+                    </h2>
+                    {activeRoleIsAutoPreset && (
+                      <span
+                        className="badge"
+                        style={{ fontSize: 11, color: "var(--ws-accent)", borderColor: "var(--ws-accent)" }}
+                        data-testid="role-auto-preset-badge"
+                      >
+                        Tự động theo vai trò mẫu
+                      </span>
+                    )}
+                    {activeRoleIsPresetId && !activeRoleIsAutoPreset && (
+                      <span
+                        className="badge"
+                        style={{ fontSize: 11, color: "var(--ws-muted)" }}
+                        data-testid="role-custom-badge"
+                      >
+                        Tùy chỉnh
+                      </span>
+                    )}
+                  </div>
+                  {canEdit && activeRoleIsAutoPreset && (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      style={{ padding: "4px 10px", fontSize: 12, height: "auto" }}
+                      onClick={() => handleUnlockPresetRole(activeRole.id)}
+                      data-testid="btn-customize-role-perms"
+                    >
+                      Tùy chỉnh quyền
+                    </button>
+                  )}
+                </div>
                 <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--ws-muted)" }}>
-                  Chọn các hành động mà vai trò này được phép thực hiện trong từng chức năng đã bật.
+                  {activeRoleIsAutoPreset
+                    ? "Quyền được tự động điền và cập nhật theo các chức năng đang bật. Bấm \"Tùy chỉnh quyền\" nếu muốn tự chọn tay."
+                    : "Chọn các hành động mà vai trò này được phép thực hiện trong từng chức năng đã bật."}
                 </p>
               </div>
 
@@ -511,7 +576,7 @@ export default function RolesTab({
                           }}
                         >
                           <strong style={{ fontSize: 14 }}>{getFeatureLabel(feat.id)}</strong>
-                          {canEdit && (
+                          {canEditActivePermissions && (
                             <button
                               type="button"
                               className="button secondary"
@@ -551,14 +616,14 @@ export default function RolesTab({
                                     : checked
                                       ? "1px solid var(--ws-accent)"
                                       : "1px solid var(--ws-border)",
-                                  cursor: canEdit ? "pointer" : "default",
+                                  cursor: canEditActivePermissions ? "pointer" : "default",
                                   fontSize: 13,
                                 }}
                               >
                                 <input
                                   type="checkbox"
                                   checked={checked}
-                                  disabled={!canEdit}
+                                  disabled={!canEditActivePermissions}
                                   onChange={() => handleTogglePermission(act.permission)}
                                   data-perm-index={checked ? permIndexInRole : undefined}
                                   data-testid={`perm-${activeRole.id}-${act.permission}`}
