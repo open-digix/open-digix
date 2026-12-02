@@ -16,6 +16,7 @@ describe('database migrations', () => {
       '0011_builder_drafts_v25',
       '0012_erp_purchase_request_workflow',
       '0013_builder_publish_permission',
+      '0014_app_shares',
     ]);
   });
 
@@ -201,5 +202,18 @@ describe('database migrations', () => {
     expect(migrations[12].sql).toContain(
       'ON CONFLICT (tenant_id, application_id, role_id, permission) DO NOTHING',
     );
+  });
+
+  it('creates tenant and app scoped sharing tables', () => {
+    const sql = migrations[13].sql;
+    expect(sql).toContain('CREATE TABLE app_shares');
+    expect(sql).toContain('CREATE TABLE app_share_record_ids');
+    expect(sql).toContain('CONSTRAINT app_shares_tenant_source_fk');
+    expect(sql).toContain('CONSTRAINT app_shares_tenant_target_fk');
+    expect(sql).toContain('CONSTRAINT app_share_record_ids_record_fk');
+    expect(sql).toContain(
+      'REFERENCES materials (tenant_id, application_id, id)',
+    );
+    expect(sql).toContain('CONSTRAINT app_shares_different_apps');
   });
 });
