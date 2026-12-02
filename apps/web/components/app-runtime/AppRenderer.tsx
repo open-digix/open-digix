@@ -38,6 +38,7 @@ export interface AppRendererProps {
   recordId?: string;
   onPageChange?: (pageId: string) => void;
   showMockBanner?: boolean;
+  readOnlyPreview?: boolean;
   currentMembershipId?: string;
   userRoles?: string[];
 }
@@ -51,6 +52,7 @@ export default function AppRenderer({
   recordId,
   onPageChange,
   showMockBanner,
+  readOnlyPreview = false,
   currentMembershipId,
   userRoles,
 }: AppRendererProps) {
@@ -108,7 +110,11 @@ export default function AppRenderer({
   const handleSelectPage = (pageId: string) => {
     setInternalPageId(pageId);
     onPageChange?.(pageId);
-    router.push(`/app/${normalizedApp.appId}/${pageId}`);
+    if (!readOnlyPreview) {
+      const target = visiblePages.find((p) => p.id === pageId);
+      const slug = target?.path || pageId;
+      router.push(`/app/${normalizedApp.appId}/${slug}`);
+    }
   };
 
   const handleConfirmResetMock = () => {
@@ -150,8 +156,20 @@ export default function AppRenderer({
       data-testid="app-renderer-root"
       data-viewport={viewport}
     >
-      {/* Banner MẪU THỬ (PREVIEW) sử dụng info-banner */}
-      {isMock && (
+      {/* Banner XEM TRƯỚC hoặc MẪU THỬ */}
+      {readOnlyPreview ? (
+        <div
+          role="status"
+          aria-label="Thông báo chế độ xem trước"
+          className="info-banner"
+          style={{ marginBottom: 16, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}
+          data-testid="preview-readonly-banner"
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <strong>XEM TRƯỚC – dữ liệu thử, chỉ xem</strong>
+          </div>
+        </div>
+      ) : isMock && (
         <div
           role="status"
           aria-label="Thông báo chế độ mẫu thử"
@@ -311,7 +329,7 @@ export default function AppRenderer({
         id={activePage ? `panel-${activePage.id}` : undefined}
         role="tabpanel"
         aria-labelledby={activePage ? `tab-${activePage.id}` : undefined}
-        className="app-runtime-main ws-app-page-transition"
+        className={`app-runtime-main ws-app-page-transition${readOnlyPreview ? " preview-readonly-body" : ""}`}
         style={{ flex: 1, width: "100%" }}
       >
         {!activePage ? (
@@ -324,7 +342,7 @@ export default function AppRenderer({
           <RecordDetailView
             key={`${recordId}-${actionCompletedVersion}`}
             appId={normalizedApp.appId}
-            pageId={activePage.id}
+            pageId={activePage.path || activePage.id}
             recordId={recordId}
             resource={
               (searchParams?.get("resource") as string) ||
@@ -335,7 +353,9 @@ export default function AppRenderer({
             currentRole={currentRole}
             currentMembershipId={currentMembershipId}
             userRoles={userRoles}
-            onBack={() => router.push(`/app/${normalizedApp.appId}/${activePage.id}`)}
+            onBack={() =>
+              router.push(`/app/${normalizedApp.appId}/${activePage.path || activePage.id}`)
+            }
           />
         ) : activePage.layout === "two_columns" ? (
           <TwoColumnsLayout
@@ -344,7 +364,8 @@ export default function AppRenderer({
             dataSource={dataSource}
             onActionCompleted={handleActionCompleted}
             appId={normalizedApp.appId}
-            pageId={activePage.id}
+            pageId={activePage.path || activePage.id}
+            readOnlyPreview={readOnlyPreview}
             currentMembershipId={currentMembershipId}
             userRoles={userRoles}
           />
@@ -355,7 +376,8 @@ export default function AppRenderer({
             dataSource={dataSource}
             onActionCompleted={handleActionCompleted}
             appId={normalizedApp.appId}
-            pageId={activePage.id}
+            pageId={activePage.path || activePage.id}
+            readOnlyPreview={readOnlyPreview}
             currentMembershipId={currentMembershipId}
             userRoles={userRoles}
           />

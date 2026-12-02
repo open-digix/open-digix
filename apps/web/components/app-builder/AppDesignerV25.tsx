@@ -1,0 +1,718 @@
+/*
+ * Copyright 2026 DigiX Lab
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+"use client";
+
+import React, { useState, useMemo, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import type {
+  AppDraftDefinitionV25,
+  AppDraftFeature,
+  AppDraftPage,
+  AppDraftRole,
+  CatalogFeature,
+  ValidateDraftIssue,
+} from "../../lib/app-config/types";
+import {
+  getDraftV25Action,
+  saveDraftV25Action,
+  validateDraftAction,
+} from "../../lib/app-config/actions";
+import {
+  groupIssuesForDisplay,
+  parseIssuePath,
+  type BuilderTabId,
+  type ParsedIssueTarget,
+} from "../../lib/app-config/issue-messages";
+import { useUnsavedChangesGuard } from "../../lib/tenant/useUnsavedChangesGuard";
+import FeaturesTab from "./FeaturesTab";
+import PagesTab from "./PagesTab";
+import RolesTab from "./RolesTab";
+import PreviewTab from "./PreviewTab";
+
+export interface AppDesignerV25Props {
+  initialDraft: AppDraftDefinitionV25;
+  initialLockVersion: number;
+  initialSnapshotChecksum?: string;
+  catalogFeatures: CatalogFeature[];
+  isMockMode?: boolean;
+  canEdit?: boolean;
+  canhBao?: string;
+}
+
+function generateIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `draft-save-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export default function AppDesignerV25({
+  initialDraft,
+  initialLockVersion,
+  initialSnapshotChecksum,
+  catalogFeatures,
+  isMockMode = true,
+  canEdit = true,
+  canhBao,
+}: AppDesignerV25Props) {
+  const router = useRouter();
+
+  const [draft, setDraft] = useState<AppDraftDefinitionV25>(initialDraft);
+  const [savedSnapshot, setSavedSnapshot] = useState<string>(() =>
+    JSON.stringify(initialDraft),
+  );
+  const [lockVersion, setLockVersion] = useState<number>(initialLockVersion);
+  const [snapshotChecksum, setSnapshotChecksum] = useState<string>(
+    initialSnapshotChecksum || "",
+  );
+  const [activeTab, setActiveTab] = useState<BuilderTabId>("features");
+  const [showWarning, setShowWarning] = useState<boolean>(
+    canhBao === "chua-luu-chuc-nang",
+  );
+
+  // Save / Reload / Validate states
+  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [isReloading, setIsReloading] = useState<boolean>(false);
+  const [isValidating, setIsValidating] = useState<boolean>(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [isConflict, setIsConflict] = useState<boolean>(false);
+  const [pendingIdempotencyKey, setPendingIdempotencyKey] = useState<string>("");
+
+  // Validation issues & active focus target
+  const [issues, setIssues] = useState<ValidateDraftIssue[]>([]);
+  const [validationValid, setValidationValid] = useState<boolean | null>(null);
+  const [highlightedTarget, setHighlightedTarget] =
+    useState<ParsedIssueTarget | null>(null);
+
+  const isDirty = useMemo(
+    () => JSON.stringify(draft) !== savedSnapshot,
+    [draft, savedSnapshot],
+  );
+
+  const { confirmDiscard } = useUnsavedChangesGuard({
+    isDirty,
+    message: "Bản nháp có thay đổi chưa lưu. Bạn có chắc muốn rời khỏi trang?",
+  });
+
+  const markDraftEdited = useCallback((updater: (prev: AppDraftDefinitionV25) => AppDraftDefinitionV25) => {
+    setDraft((prev) => updater(prev));
+    setSaveMessage(null);
+    setSaveError(null);
+    setValidationValid(null);
+    setPendingIdempotencyKey("");
+  }, []);
+
+  const handleChangeFeatures = useCallback(
+    (nextFeatures: AppDraftFeature[]) => {
+      markDraftEdited((prev) => ({ ...prev, features: nextFeatures }));
+    },
+    [markDraftEdited],
+  );
+
+  const handleDisableFeatureWithCleanup = useCallback(
+    (featureId: string, permissionsToRemove: string[]) => {
+      const removeSet = new Set(permissionsToRemove);
+      markDraftEdited((prev) => ({
+        ...prev,
+        features: prev.features.filter((f) => f.id !== featureId),
+        roles: prev.roles.map((r) => ({
+          ...r,
+          permissions: r.permissions.filter(
+            (p) => !removeSet.has(p) && !p.startsWith(`${featureId}.`),
+          ),
+        })),
+      }));
+    },
+    [markDraftEdited],
+  );
+
+  const handleChangePages = useCallback(
+    (nextPages: AppDraftPage[]) => {
+      markDraftEdited((prev) => ({ ...prev, pages: nextPages }));
+    },
+    [markDraftEdited],
+  );
+
+  const handleChangeRoles = useCallback(
+    (nextRoles: AppDraftRole[]) => {
+      markDraftEdited((prev) => ({ ...prev, roles: nextRoles }));
+    },
+    [markDraftEdited],
+  );
+
+  const handleSave = useCallback(async (): Promise<boolean> => {
+    if (!canEdit || isSaving) return false;
+    setIsSaving(true);
+    setSaveMessage(null);
+    setSaveError(null);
+    setIsConflict(false);
+
+    // Dùng lại cùng một Idempotency-Key nếu người dùng bấm thử lại sau lỗi mạng
+    const idempotencyKey = pendingIdempotencyKey || generateIdempotencyKey();
+    setPendingIdempotencyKey(idempotencyKey);
+
+    const res = await saveDraftV25Action({
+      appId: draft.appId,
+      lockVersion,
+      definition: draft,
+      idempotencyKey,
+    });
+
+    setIsSaving(false);
+
+    if (!res.ok) {
+      if (res.status === 409 || res.kind === "conflict" || res.code === "VERSION_CONFLICT") {
+        setIsConflict(true);
+        setSaveError(
+          res.error || "Bản nháp đã bị sửa ở nơi khác. Vui lòng tải lại để tiếp tục.",
+        );
+        return false;
+      }
+
+      if (res.status === 422 && res.issues && res.issues.length > 0) {
+        setIssues(res.issues);
+        setValidationValid(false);
+        setSaveError(
+          res.error || "Bản nháp còn lỗi cấu hình, chưa thể lưu. Bấm vào từng lỗi bên dưới để sửa.",
+        );
+        return false;
+      }
+
+      setSaveError(res.error || "Không thể lưu bản nháp. Vui lòng thử lại.");
+      return false;
+    }
+
+    const savedDef = res.definition || draft;
+    setDraft(savedDef);
+    setSavedSnapshot(JSON.stringify(savedDef));
+    setLockVersion(res.newLockVersion ?? lockVersion + 1);
+    if (res.snapshotChecksum) {
+      setSnapshotChecksum(res.snapshotChecksum);
+    }
+    setPendingIdempotencyKey("");
+    setIssues([]);
+    setHighlightedTarget(null);
+    setSaveMessage("Đã lưu bản nháp thành công.");
+    return true;
+  }, [canEdit, isSaving, pendingIdempotencyKey, draft, lockVersion]);
+
+  const handleReload = useCallback(async () => {
+    setIsReloading(true);
+    try {
+      const res = await getDraftV25Action(draft.appId);
+      if (res.ok && res.draft && res.lockVersion !== undefined) {
+        setDraft(res.draft);
+        setSavedSnapshot(JSON.stringify(res.draft));
+        setLockVersion(res.lockVersion);
+        if (res.snapshotChecksum) {
+          setSnapshotChecksum(res.snapshotChecksum);
+        }
+        setIsConflict(false);
+        setSaveError(null);
+        setIssues([]);
+        setHighlightedTarget(null);
+        setPendingIdempotencyKey("");
+        setSaveMessage("Đã tải lại phiên bản mới nhất của bản nháp.");
+      } else {
+        router.refresh();
+      }
+    } catch {
+      router.refresh();
+    } finally {
+      setIsReloading(false);
+    }
+  }, [draft.appId, router]);
+
+  const handleValidate = useCallback(async () => {
+    if (isValidating) return;
+    setIsValidating(true);
+    setSaveError(null);
+    setSaveMessage(null);
+    setIsConflict(false);
+
+    const idempotencyKey = pendingIdempotencyKey || generateIdempotencyKey();
+    setPendingIdempotencyKey(idempotencyKey);
+
+    const res = await validateDraftAction(draft.appId, {
+      lockVersion,
+      definition: draft,
+      idempotencyKey,
+    });
+
+    setIsValidating(false);
+
+    if (res.newLockVersion !== undefined) {
+      setLockVersion(res.newLockVersion);
+      setSavedSnapshot(JSON.stringify(draft));
+      setPendingIdempotencyKey("");
+    }
+    if (res.snapshotChecksum) {
+      setSnapshotChecksum(res.snapshotChecksum);
+    }
+
+    if (!res.ok) {
+      if (res.status === 409 || res.kind === "conflict") {
+        setIsConflict(true);
+        setSaveError(
+          res.error || "Bản nháp đã bị sửa ở nơi khác. Vui lòng tải lại.",
+        );
+        return;
+      }
+      setSaveError(res.error || "Không thể kiểm tra bản nháp.");
+      return;
+    }
+
+    setIssues(res.issues || []);
+    setValidationValid(res.valid);
+    if (res.valid) {
+      setHighlightedTarget(null);
+      setSaveMessage("Bản nháp hợp lệ.");
+    }
+  }, [isValidating, pendingIdempotencyKey, draft, lockVersion]);
+
+  const handleJumpToIssue = useCallback((issue: ValidateDraftIssue) => {
+    const parsed = parseIssuePath(issue.path);
+    setActiveTab(parsed.tab);
+    setHighlightedTarget(parsed);
+  }, []);
+
+  const handleBackToList = () => {
+    if (!confirmDiscard()) return;
+    router.push("/builder");
+  };
+
+  const groupedIssues = useMemo(
+    () => groupIssuesForDisplay(issues, draft, catalogFeatures),
+    [issues, draft, catalogFeatures],
+  );
+
+  const startingPointLabel =
+    draft.startingPoint === "erp"
+      ? "Bắt đầu với ERP"
+      : draft.startingPoint === "crm"
+        ? "Bắt đầu với CRM"
+        : draft.startingPoint === "blank"
+          ? "Tạo từ trống"
+          : "Không ghi nhận lối vào";
+
+  const tabs: Array<{ id: BuilderTabId; label: string; count?: number }> = [
+    { id: "features", label: "Chức năng", count: draft.features.length },
+    { id: "pages", label: "Trang & menu", count: draft.pages.length },
+    { id: "roles", label: "Vai trò", count: draft.roles.length },
+    { id: "preview", label: "Xem trước" },
+  ];
+
+  return (
+    <div className="page app-designer-v25" data-testid="app-designer-v25">
+      {/* Banner MẪU THỬ */}
+      {isMockMode && (
+        <div className="info-banner" role="status" style={{ marginBottom: 16 }}>
+          <strong>MẪU THỬ</strong> – Dữ liệu mô phỏng đang chạy ở chế độ thử nghiệm.
+        </div>
+      )}
+
+      {/* Cảnh báo chưa lưu chức năng từ bước tạo mới */}
+      {showWarning && (
+        <div
+          className="info-banner"
+          role="alert"
+          style={{
+            marginBottom: 16,
+            borderColor: "var(--ws-warning)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+          }}
+        >
+          <span>
+            <strong>Đã tạo bản nháp nhưng chưa lưu được chức năng đã chọn.</strong>{" "}
+            Hãy chọn lại chức năng ở thẻ &quot;Chức năng&quot; rồi bấm Lưu.
+          </span>
+          <button
+            type="button"
+            className="button secondary"
+            style={{ padding: "2px 8px", height: "auto", fontSize: 12 }}
+            onClick={() => setShowWarning(false)}
+          >
+            Đóng
+          </button>
+        </div>
+      )}
+
+      {/* Header */}
+      <header
+        className="page-header"
+        style={{ marginBottom: 18, flexWrap: "wrap", gap: 12 }}
+      >
+        <div>
+          <div className="eyebrow">TRÌNH THIẾT KẾ ỨNG DỤNG</div>
+          <h1 style={{ margin: "4px 0" }}>{draft.name}</h1>
+          <p style={{ color: "var(--ws-muted)", margin: 0, fontSize: 13 }}>
+            {startingPointLabel} · Phiên bản nháp {draft.version}
+            {isDirty && (
+              <span
+                className="badge"
+                style={{
+                  marginLeft: 8,
+                  fontSize: 11,
+                  color: "var(--ws-warning)",
+                }}
+                data-testid="unsaved-badge"
+              >
+                Chưa lưu thay đổi
+              </span>
+            )}
+          </p>
+        </div>
+
+        <div
+          className="page-header-actions"
+          style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}
+        >
+          <button
+            type="button"
+            className="button secondary"
+            onClick={handleBackToList}
+          >
+            ← Danh sách ứng dụng
+          </button>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={handleValidate}
+            disabled={isValidating || isSaving}
+            data-testid="btn-validate-draft"
+          >
+            {isValidating ? "Đang kiểm tra..." : "Kiểm tra"}
+          </button>
+          {canEdit && (
+            <button
+              type="button"
+              className="button primary"
+              onClick={handleSave}
+              disabled={isSaving || isValidating}
+              data-testid="btn-save-draft"
+            >
+              {isSaving ? "Đang lưu..." : "Lưu"}
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Banner Xung đột 409 */}
+      {isConflict && (
+        <div
+          className="info-banner"
+          role="alert"
+          style={{
+            marginBottom: 16,
+            borderColor: "var(--ws-warning)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 10,
+          }}
+          data-testid="conflict-banner"
+        >
+          <span>
+            <strong>Bản nháp đã bị sửa ở nơi khác.</strong> Vui lòng tải lại để tránh ghi đè thay đổi.
+          </span>
+          <button
+            type="button"
+            className="button primary"
+            disabled={isReloading}
+            onClick={handleReload}
+            data-testid="btn-reload-draft"
+          >
+            {isReloading ? "Đang tải lại..." : "Tải lại"}
+          </button>
+        </div>
+      )}
+
+      {/* Banner Thành công */}
+      {saveMessage && !saveError && (
+        <div
+          className="info-banner"
+          role="status"
+          style={{ marginBottom: 16 }}
+          data-testid="designer-success-banner"
+        >
+          {saveMessage}
+        </div>
+      )}
+
+      {/* Banner Lỗi chung */}
+      {saveError && !isConflict && (
+        <div
+          className="info-banner"
+          role="alert"
+          style={{ marginBottom: 16, borderColor: "var(--ws-danger)" }}
+          data-testid="designer-error-banner"
+        >
+          <span style={{ color: "var(--ws-danger)" }}>{saveError}</span>
+        </div>
+      )}
+
+      {/* Bảng danh sách lỗi kiểm tra (422) – gom theo vai trò/mã lỗi, bấm nhảy đúng vị trí */}
+      {groupedIssues.length > 0 && (
+        <div
+          className="panel"
+          style={{
+            padding: 16,
+            marginBottom: 18,
+            border: "1px solid var(--ws-danger)",
+          }}
+          data-testid="validation-issues-panel"
+          role="region"
+          aria-label="Danh sách lỗi cấu hình"
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 10,
+            }}
+          >
+            <strong style={{ color: "var(--ws-danger)", fontSize: 14 }}>
+              Phát hiện {groupedIssues.length} nhóm lỗi cần sửa trước khi lưu / xem trước
+            </strong>
+          </div>
+          <ul
+            style={{
+              listStyle: "none",
+              padding: 0,
+              margin: 0,
+              display: "flex",
+              flexDirection: "column",
+              gap: 6,
+            }}
+          >
+            {groupedIssues.map((item, idx) => (
+              <li key={item.key}>
+                <button
+                  type="button"
+                  onClick={() => handleJumpToIssue(item.firstIssue)}
+                  className="designer-issue-item"
+                  style={{
+                    width: "100%",
+                    textAlign: "left",
+                    padding: "8px 12px",
+                    borderRadius: 8,
+                    border: "1px solid var(--ws-border)",
+                    background: "var(--ws-bg-surface-2)",
+                    cursor: "pointer",
+                    color: "var(--ws-text)",
+                    fontSize: 13,
+                  }}
+                  data-testid={`issue-item-${idx}`}
+                >
+                  <div style={{ fontWeight: 700, color: "var(--ws-danger)" }}>
+                    {item.location}
+                  </div>
+                  <div style={{ marginTop: 2 }}>{item.message}</div>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Thanh 4 thẻ: Chức năng · Trang & menu · Vai trò · Xem trước */}
+      <div
+        role="tablist"
+        aria-label="Các phần thiết kế ứng dụng"
+        className="tabs"
+        style={{ marginBottom: 18 }}
+      >
+        {tabs.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              id={`designer-tab-${tab.id}`}
+              aria-selected={isActive}
+              aria-controls={`designer-panel-${tab.id}`}
+              className={`tab ${isActive ? "active" : ""}`}
+              onClick={() => setActiveTab(tab.id)}
+              data-testid={`tab-${tab.id}`}
+            >
+              {tab.label}
+              {tab.count !== undefined ? ` (${tab.count})` : ""}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Nội dung thẻ đang chọn */}
+      <div
+        id={`designer-panel-${activeTab}`}
+        role="tabpanel"
+        aria-labelledby={`designer-tab-${activeTab}`}
+      >
+        {activeTab === "features" && (
+          <FeaturesTab
+            selectedFeatures={draft.features}
+            catalogFeatures={catalogFeatures}
+            pages={draft.pages}
+            roles={draft.roles}
+            canEdit={canEdit}
+            onChangeFeatures={handleChangeFeatures}
+            onDisableFeatureWithCleanup={handleDisableFeatureWithCleanup}
+            highlightedFeatureIndex={
+              highlightedTarget?.tab === "features"
+                ? highlightedTarget.featureIndex
+                : undefined
+            }
+          />
+        )}
+
+        {activeTab === "pages" && (
+          <PagesTab
+            pages={draft.pages}
+            enabledFeatures={draft.features}
+            catalogFeatures={catalogFeatures}
+            roles={draft.roles}
+            canEdit={canEdit}
+            onChangePages={handleChangePages}
+            highlightedPageIndex={
+              highlightedTarget?.tab === "pages"
+                ? highlightedTarget.pageIndex
+                : undefined
+            }
+            highlightedComponentIndex={
+              highlightedTarget?.tab === "pages"
+                ? highlightedTarget.componentIndex
+                : undefined
+            }
+            highlightedField={
+              highlightedTarget?.tab === "pages"
+                ? highlightedTarget.field
+                : undefined
+            }
+          />
+        )}
+
+        {activeTab === "roles" && (
+          <RolesTab
+            roles={draft.roles}
+            enabledFeatures={draft.features}
+            catalogFeatures={catalogFeatures}
+            pages={draft.pages}
+            canEdit={canEdit}
+            onChangeRoles={handleChangeRoles}
+            highlightedRoleIndex={
+              highlightedTarget?.tab === "roles"
+                ? highlightedTarget.roleIndex
+                : undefined
+            }
+            highlightedPermissionIndex={
+              highlightedTarget?.tab === "roles"
+                ? highlightedTarget.permissionIndex
+                : undefined
+            }
+            highlightedField={
+              highlightedTarget?.tab === "roles"
+                ? highlightedTarget.field
+                : undefined
+            }
+          />
+        )}
+
+        {activeTab === "preview" && (
+          <PreviewTab
+            draft={draft}
+            isDirty={isDirty}
+            isSaving={isSaving}
+            onRequestSave={handleSave}
+            onValidationIssues={(previewIssues) => {
+              setIssues(previewIssues);
+              setValidationValid(false);
+            }}
+          />
+        )}
+      </div>
+
+      {/* Chi tiết kỹ thuật (thu gọn mặc định – ẩn UUID, lockVersion, checksum, mã quyền thô khỏi giao diện chính) */}
+      <details
+        className="panel"
+        style={{ marginTop: 24, padding: "12px 16px" }}
+        data-testid="technical-details-disclosure"
+      >
+        <summary
+          style={{
+            cursor: "pointer",
+            fontSize: 13,
+            fontWeight: 600,
+            color: "var(--ws-muted)",
+          }}
+        >
+          Chi tiết kỹ thuật
+        </summary>
+        <div
+          style={{
+            marginTop: 12,
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+            gap: 10,
+            fontSize: 12,
+            color: "var(--ws-muted)",
+          }}
+        >
+          <div>
+            <strong>Mã ứng dụng:</strong> <code>{draft.appId}</code>
+          </div>
+          <div>
+            <strong>Phiên bản khóa:</strong> <code>v{lockVersion}</code>
+          </div>
+          <div>
+            <strong>Mã kiểm tra (checksum):</strong>{" "}
+            <code>{snapshotChecksum || "—"}</code>
+          </div>
+          <div>
+            <strong>Trạng thái kiểm tra:</strong>{" "}
+            <code>
+              {validationValid === true
+                ? "Hợp lệ"
+                : validationValid === false
+                  ? `${issues.length} lỗi`
+                  : "Chưa kiểm tra"}
+            </code>
+          </div>
+        </div>
+        {draft.roles.length > 0 && (
+          <div style={{ marginTop: 12, fontSize: 12, color: "var(--ws-muted)" }}>
+            <strong>Mã quyền theo vai trò:</strong>
+            <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+              {draft.roles.map((r) => (
+                <li key={r.id}>
+                  <code>{r.id}</code>:{" "}
+                  <code>{r.permissions.join(", ") || "(chưa có quyền)"}</code>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </details>
+    </div>
+  );
+}

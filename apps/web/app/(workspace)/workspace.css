@@ -3748,3 +3748,61 @@
   }
 }
 
+/* F05 App Designer v2.5 & Read-Only Preview */
+.ws-root .app-designer-v25 {
+  width: 100%;
+}
+
+.ws-root .designer-tab-panel {
+  width: 100%;
+}
+
+.ws-root .designer-split-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .ws-root .designer-split-grid {
+    grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+  }
+}
+
+.ws-root .designer-feature-card {
+  transition-property: border-color, background-color;
+  transition-duration: var(--ws-dur-fast);
+  transition-timing-function: var(--ws-ease);
+}
+
+.ws-root .designer-issue-item:hover {
+  border-color: var(--ws-danger);
+}
+
+.ws-root .preview-mobile-stage {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0;
+  overflow-x: auto;
+}
+
+.ws-root .preview-desktop-stage {
+  width: 100%;
+}
+
+.ws-root .preview-mobile-frame,
+.ws-root .preview-desktop-frame {
+  box-sizing: border-box;
+}
+
+.ws-root .preview-readonly-body form button,
+.ws-root .preview-readonly-body form input[type="submit"],
+.ws-root .preview-readonly-body .action-content button,
+.ws-root .preview-readonly-body a {
+  pointer-events: none;
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+

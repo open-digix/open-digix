@@ -26,6 +26,7 @@ export interface ActionComponentProps {
   onActionCompleted?: () => void;
   appId?: string;
   pageId?: string;
+  readOnlyPreview?: boolean;
   currentMembershipId?: string;
   userRoles?: string[];
 }
@@ -34,6 +35,7 @@ export default function ActionComponent({
   component,
   dataSource,
   onActionCompleted,
+  readOnlyPreview = false,
 }: ActionComponentProps) {
   const { resource, featureId, action = "execute", label } = component;
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -116,8 +118,11 @@ export default function ActionComponent({
         <div>
           <button
             type="button"
-            disabled={isProcessing}
-            onClick={() => setIsDialogOpen(true)}
+            disabled={isProcessing || readOnlyPreview}
+            aria-disabled={readOnlyPreview ? "true" : undefined}
+            onClick={() => {
+              if (!readOnlyPreview) setIsDialogOpen(true);
+            }}
             className="button primary"
           >
             {isProcessing

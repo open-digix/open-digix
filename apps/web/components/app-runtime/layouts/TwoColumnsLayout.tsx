@@ -26,6 +26,7 @@ export interface TwoColumnsLayoutProps {
   onActionCompleted?: () => void;
   appId?: string;
   pageId?: string;
+  readOnlyPreview?: boolean;
   currentMembershipId?: string;
   userRoles?: string[];
 }
@@ -36,6 +37,7 @@ export default function TwoColumnsLayout({
   onActionCompleted,
   appId,
   pageId,
+  readOnlyPreview,
   currentMembershipId,
   userRoles,
 }: TwoColumnsLayoutProps) {
@@ -79,6 +81,7 @@ export default function TwoColumnsLayout({
                 onActionCompleted={onActionCompleted}
                 appId={appId}
                 pageId={pageId}
+                readOnlyPreview={readOnlyPreview}
                 currentMembershipId={currentMembershipId}
                 userRoles={userRoles}
               />
@@ -104,6 +107,7 @@ export default function TwoColumnsLayout({
                 onActionCompleted={onActionCompleted}
                 appId={appId}
                 pageId={pageId}
+                readOnlyPreview={readOnlyPreview}
                 currentMembershipId={currentMembershipId}
                 userRoles={userRoles}
               />
