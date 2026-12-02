@@ -28,6 +28,9 @@ import { getRoleLabel } from "@/lib/tenant/types";
 import SingleLayout from "./layouts/SingleLayout";
 import TwoColumnsLayout from "./layouts/TwoColumnsLayout";
 import RecordDetailView from "./RecordDetailView";
+import SharedDataSection from "./SharedDataSection";
+
+const SHARED_DATA_TAB_ID = "__shared_data__";
 
 export interface AppRendererProps {
   app: PublishedAppV25;
@@ -85,7 +88,10 @@ export default function AppRenderer({
   const tabsNavRef = React.useRef<HTMLDivElement | null>(null);
   const [indicatorStyle, setIndicatorStyle] = useState({ left: 0, width: 0 });
 
+  const isSharedDataTab = !readOnlyPreview && internalPageId === SHARED_DATA_TAB_ID;
+
   const activePage = useMemo(() => {
+    if (isSharedDataTab) return undefined;
     if (internalPageId) {
       const match = visiblePages.find((p) => p.id === internalPageId);
       if (match) return match;
@@ -99,7 +105,7 @@ export default function AppRenderer({
       if (match) return match;
     }
     return visiblePages[0];
-  }, [visiblePages, internalPageId, urlTab, controlledPageId]);
+  }, [isSharedDataTab, visiblePages, internalPageId, urlTab, controlledPageId]);
 
   // Các component được phép hiển thị trên trang đang chọn
   const visibleComponents = useMemo(() => {
@@ -139,7 +145,7 @@ export default function AppRenderer({
         width: activeTab.offsetWidth,
       });
     }
-  }, [activePage?.id, visiblePages]);
+  }, [activePage?.id, isSharedDataTab, visiblePages]);
 
   const isMock = showMockBanner !== undefined ? showMockBanner : dataSource.isMock;
 
@@ -283,7 +289,7 @@ export default function AppRenderer({
         </div>
 
         {/* Thanh tab trang của hệ thống */}
-        {visiblePages.length > 0 && (
+        {(visiblePages.length > 0 || !readOnlyPreview) && (
           <div
             ref={tabsNavRef}
             role="tablist"
@@ -292,7 +298,7 @@ export default function AppRenderer({
             style={{ borderBottom: "none", margin: 0, position: "relative" }}
           >
             {visiblePages.map((page) => {
-              const isActive = activePage?.id === page.id;
+              const isActive = !isSharedDataTab && activePage?.id === page.id;
               return (
                 <button
                   key={page.id}
@@ -310,6 +316,22 @@ export default function AppRenderer({
                 </button>
               );
             })}
+            {!readOnlyPreview && (
+              <button
+                type="button"
+                role="tab"
+                id="tab-shared-data"
+                aria-selected={isSharedDataTab}
+                aria-current={isSharedDataTab ? "page" : undefined}
+                aria-controls="panel-shared-data"
+                tabIndex={isSharedDataTab ? 0 : -1}
+                onClick={() => setInternalPageId(SHARED_DATA_TAB_ID)}
+                className={`tab ${isSharedDataTab ? "active" : ""}`}
+                data-testid="tab-shared-data"
+              >
+                Dữ liệu được chia sẻ
+              </button>
+            )}
             <span
               className="tab-sliding-indicator"
               style={{
@@ -325,14 +347,36 @@ export default function AppRenderer({
 
       {/* Vùng nội dung trang */}
       <main
-        key={recordId ? `detail-${recordId}` : activePage ? `page-${activePage.id}` : "empty"}
-        id={activePage ? `panel-${activePage.id}` : undefined}
+        key={
+          isSharedDataTab
+            ? "shared-data"
+            : recordId
+              ? `detail-${recordId}`
+              : activePage
+                ? `page-${activePage.id}`
+                : "empty"
+        }
+        id={
+          isSharedDataTab
+            ? "panel-shared-data"
+            : activePage
+              ? `panel-${activePage.id}`
+              : undefined
+        }
         role="tabpanel"
-        aria-labelledby={activePage ? `tab-${activePage.id}` : undefined}
+        aria-labelledby={
+          isSharedDataTab
+            ? "tab-shared-data"
+            : activePage
+              ? `tab-${activePage.id}`
+              : undefined
+        }
         className={`app-runtime-main ws-app-page-transition${readOnlyPreview ? " preview-readonly-body" : ""}`}
         style={{ flex: 1, width: "100%" }}
       >
-        {!activePage ? (
+        {isSharedDataTab ? (
+          <SharedDataSection targetAppId={normalizedApp.appId} />
+        ) : !activePage ? (
           <div className="panel" style={{ padding: 48, textAlign: "center" }}>
             <p style={{ margin: 0, color: "var(--ws-muted)", fontSize: 14 }}>
               Không có trang nào phù hợp với vai trò hiện tại.
