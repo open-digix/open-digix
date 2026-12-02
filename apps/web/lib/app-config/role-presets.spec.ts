@@ -23,6 +23,7 @@ import {
   presetPermissions,
   syncAutoPresetRolesForFeatures,
 } from "./role-presets";
+import { getRoleLabel } from "../tenant/types";
 
 const erpFull = MOCK_CATALOG_FEATURES.filter((f) => f.domain === "erp");
 const erpNoInventory = MOCK_CATALOG_FEATURES.filter(
@@ -139,5 +140,14 @@ describe("presetPermissions (Issue #136)", () => {
     });
     expect(synced[0].permissions).toContain("erp.inventory.stock.read");
     expect(synced[1].permissions).toEqual(["erp.materials.materials.read"]);
+  });
+
+  it("getRoleLabel trả nhãn tiếng Việt thống nhất cho đủ 6 vai trò mẫu", () => {
+    expect(getRoleLabel("buyer")).toBe("Người mua hàng");
+    expect(getRoleLabel("approver")).toBe("Người duyệt");
+    expect(getRoleLabel("warehouse")).toBe("Thủ kho");
+    expect(getRoleLabel("sales")).toBe("Nhân viên kinh doanh");
+    expect(getRoleLabel("manager")).toBe("Quản lý");
+    expect(getRoleLabel("viewer")).toBe("Người xem");
   });
 });

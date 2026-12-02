@@ -31,20 +31,25 @@
  */
 
 import type { AppDraftRole, CatalogFeature, FeatureAction } from "./types";
+import { getRoleLabel } from "../tenant/types";
 
 export interface RolePresetOption {
   id: string;
   label: string;
 }
 
-export const ROLE_PRESETS: readonly RolePresetOption[] = [
-  { id: "buyer", label: "Người mua hàng" },
-  { id: "approver", label: "Người duyệt" },
-  { id: "warehouse", label: "Thủ kho" },
-  { id: "sales", label: "Nhân viên kinh doanh" },
-  { id: "manager", label: "Quản lý" },
-  { id: "viewer", label: "Người xem" },
-];
+export const ROLE_PRESET_IDS = [
+  "buyer",
+  "approver",
+  "warehouse",
+  "sales",
+  "manager",
+  "viewer",
+] as const;
+
+export const ROLE_PRESETS: readonly RolePresetOption[] = ROLE_PRESET_IDS.map(
+  (id) => ({ id, label: getRoleLabel(id) }),
+);
 
 const PRESET_ROLE_ID_SET = new Set(ROLE_PRESETS.map((r) => r.id));
 

@@ -162,5 +162,9 @@ describe("F05 Issue #136 – Thứ tự thẻ và vai trò tự động điền 
     expect(customRoleCheckbox.disabled).toBe(false);
     fireEvent.click(customRoleCheckbox);
     expect(customRoleCheckbox.checked).toBe(true);
+
+    // Thêm Thủ kho -> tiêu đề hiển thị đúng nhãn tiếng Việt "Phân quyền cho: Thủ kho"
+    fireEvent.click(screen.getByTestId("add-preset-role-warehouse"));
+    expect(screen.getByText("Phân quyền cho: Thủ kho")).toBeTruthy();
   });
 });

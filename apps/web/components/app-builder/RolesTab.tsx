@@ -344,7 +344,7 @@ export default function RolesTab({
                     onClick={() => handleAddRole(preset.id)}
                     data-testid={`add-preset-role-${preset.id}`}
                   >
-                    + {preset.label}
+                    + {getRoleLabel(preset.id)}
                   </button>
                 ))}
               </div>
