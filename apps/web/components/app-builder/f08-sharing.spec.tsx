@@ -26,6 +26,7 @@ const mockRevokeShareAction = vi.fn();
 const mockListIncomingSharesAction = vi.fn();
 const mockReadSharedMaterialAction = vi.fn();
 const mockUpdateSharedNoteAction = vi.fn();
+const mockInspectTargetAppAction = vi.fn();
 const mockListAppsAction = vi.fn();
 
 vi.mock("../../lib/app-sharing/actions", () => ({
@@ -41,6 +42,8 @@ vi.mock("../../lib/app-sharing/actions", () => ({
     mockReadSharedMaterialAction(...args),
   updateSharedNoteAction: (...args: unknown[]) =>
     mockUpdateSharedNoteAction(...args),
+  inspectTargetAppForSharingAction: (...args: unknown[]) =>
+    mockInspectTargetAppAction(...args),
 }));
 
 vi.mock("../../lib/app-config/actions", () => ({
@@ -56,7 +59,11 @@ vi.mock("next/navigation", () => ({
 import SharingTab from "./SharingTab";
 import SharedDataSection from "../app-runtime/SharedDataSection";
 import AppRenderer, { SHARED_DATA_TAB_ID } from "../app-runtime/AppRenderer";
-import type { AppShare, SharedMaterialRecord } from "../../lib/app-sharing/types";
+import type {
+  AppShare,
+  IncomingAppShare,
+  SharedMaterialRecord,
+} from "../../lib/app-sharing/types";
 import type { DataSource, PublishedAppV25 } from "../../lib/app-runtime/types";
 
 const SOURCE_ID = "a1000000-0000-4000-8000-000000000001";
@@ -90,6 +97,27 @@ const SAMPLE_SHARE: AppShare = {
   revokedAt: null,
 };
 
+const SAMPLE_INCOMING_SHARE: IncomingAppShare = {
+  shareId: SHARE_ID,
+  sourceApplicationId: SOURCE_ID,
+  sourceApplicationName: "ERP Quản lý vật tư mẫu",
+  resourceType: "materials",
+  allowedActions: ["read", "write"],
+  writeActions: ["update_note"],
+  recordScope: { type: "ids", ids: [MAT_1.id] },
+  revision: 1,
+  recordSummaries: [
+    {
+      id: MAT_1.id,
+      sku: MAT_1.sku,
+      name: MAT_1.name,
+      unit: MAT_1.unit,
+      note: MAT_1.note,
+      version: MAT_1.version,
+    },
+  ],
+};
+
 describe("SharingTab (F08)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -99,6 +127,28 @@ describe("SharingTab (F08)", () => {
     ]);
     mockListSourceMaterialsAction.mockResolvedValue({ ok: true, materials: [MAT_1] });
     mockListSharesAction.mockResolvedValue({ ok: true, shares: [SAMPLE_SHARE] });
+    mockInspectTargetAppAction.mockResolvedValue({
+      ok: true,
+      prerequisites: {
+        appId: TARGET_ID,
+        hasMaterialsFeature: true,
+        roles: [
+          {
+            id: "sales",
+            name: "Nhân viên kinh doanh",
+            permissions: [
+              "erp.materials.materials.read",
+              "erp.materials.materials.update_note",
+            ],
+          },
+          {
+            id: "crm_viewer",
+            name: "Xem khách hàng",
+            permissions: ["crm.customers.customers.read"],
+          },
+        ],
+      },
+    });
   });
 
   it("ẩn nút tạo / sửa / thu hồi khi không có quyền quản lý chia sẻ", async () => {
@@ -206,6 +256,62 @@ describe("SharingTab (F08)", () => {
     fireEvent.click(screen.getByTestId("btn-jump-to-publish-from-sharing"));
     expect(onJumpToPublishTab).toHaveBeenCalledTimes(1);
   });
+
+  it("gợi ý vai trò theo app đích (bỏ designer/publisher), hiện khung lưu ý và cảnh báo thiếu điều kiện không chặn lưu", async () => {
+    mockInspectTargetAppAction.mockResolvedValue({
+      ok: true,
+      prerequisites: {
+        appId: TARGET_ID,
+        hasMaterialsFeature: false,
+        roles: [
+          {
+            id: "sales",
+            name: "Nhân viên kinh doanh",
+            permissions: ["crm.customers.customers.read"],
+          },
+        ],
+      },
+    });
+    mockCreateShareAction.mockResolvedValueOnce({ ok: true, share: SAMPLE_SHARE });
+
+    render(
+      <SharingTab
+        sourceAppId={SOURCE_ID}
+        sourceAppName="ERP Quản lý vật tư mẫu"
+        canManageSharing={true}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("shares-table")).toBeTruthy());
+
+    fireEvent.click(screen.getByTestId("btn-create-share"));
+
+    // Khung lưu ý cố định luôn hiện
+    expect(screen.getByTestId("share-target-prereq-notice").textContent).toContain(
+      "App đích phải bật chức năng Quản lý vật tư",
+    );
+
+    // Gợi ý vai trò lấy từ app đích, không có designer / publisher
+    await waitFor(() => {
+      expect(screen.getByTestId("suggest-role-sales")).toBeTruthy();
+      expect(screen.queryByTestId("suggest-role-designer")).toBeNull();
+      expect(screen.queryByTestId("suggest-role-publisher")).toBeNull();
+    });
+
+    // Hiện cảnh báo cụ thể thiếu chức năng + thiếu quyền đọc (và sửa ghi chú khi bật write)
+    fireEvent.click(screen.getByTestId("radio-perm-write"));
+    await waitFor(() => {
+      const warning = screen.getByTestId("share-target-prereq-warning").textContent || "";
+      expect(warning).toContain("chưa bật chức năng Quản lý vật tư");
+      expect(warning).toContain("erp.materials.materials.read");
+      expect(warning).toContain("erp.materials.materials.update_note");
+    });
+
+    // Cảnh báo KHÔNG chặn lưu
+    fireEvent.click(screen.getByTestId("checkbox-material-THEP-H150"));
+    fireEvent.click(screen.getByTestId("btn-submit-share"));
+    await waitFor(() => expect(mockCreateShareAction).toHaveBeenCalledTimes(1));
+  });
 });
 
 describe("AppRenderer tab Dữ liệu được chia sẻ (F08 review fix)", () => {
@@ -248,13 +354,13 @@ describe("AppRenderer tab Dữ liệu được chia sẻ (F08 review fix)", () =
     vi.clearAllMocks();
   });
 
-  it("không hiện tab khi app không có chia sẻ hoặc backend API chưa hỗ trợ", () => {
+  it("không hiện tab khi app không có chia sẻ đang hoạt động", () => {
     const { rerender } = render(
       <AppRenderer
         app={sampleApp}
         roleId="sales"
         dataSource={dummyDataSource}
-        initialIncomingShares={{ supported: true, isMock: true, shares: [] }}
+        initialIncomingShares={{ isMock: true, items: [] }}
       />,
     );
     expect(screen.queryByTestId("tab-shared-data")).toBeNull();
@@ -264,12 +370,7 @@ describe("AppRenderer tab Dữ liệu được chia sẻ (F08 review fix)", () =
         app={sampleApp}
         roleId="sales"
         dataSource={dummyDataSource}
-        initialIncomingShares={{
-          supported: false,
-          isMock: false,
-          shares: [],
-          message: "Chưa hỗ trợ",
-        }}
+        initialIncomingShares={undefined}
       />,
     );
     expect(screen.queryByTestId("tab-shared-data")).toBeNull();
@@ -279,14 +380,9 @@ describe("AppRenderer tab Dữ liệu được chia sẻ (F08 review fix)", () =
     mockListIncomingSharesAction.mockResolvedValue({
       ok: true,
       result: {
-        supported: true,
         isMock: true,
-        shares: [{ share: SAMPLE_SHARE, sourceAppName: "ERP Quản lý vật tư mẫu" }],
+        items: [SAMPLE_INCOMING_SHARE],
       },
-    });
-    mockReadSharedMaterialAction.mockResolvedValue({
-      ok: true,
-      material: MAT_1,
     });
 
     const { rerender } = render(
@@ -296,9 +392,8 @@ describe("AppRenderer tab Dữ liệu được chia sẻ (F08 review fix)", () =
         dataSource={dummyDataSource}
         activePageId="customers"
         initialIncomingShares={{
-          supported: true,
           isMock: true,
-          shares: [{ share: SAMPLE_SHARE, sourceAppName: "ERP Quản lý vật tư mẫu" }],
+          items: [SAMPLE_INCOMING_SHARE],
         }}
       />,
     );
@@ -317,9 +412,8 @@ describe("AppRenderer tab Dữ liệu được chia sẻ (F08 review fix)", () =
         dataSource={dummyDataSource}
         activePageId={SHARED_DATA_TAB_ID}
         initialIncomingShares={{
-          supported: true,
           isMock: true,
-          shares: [{ share: SAMPLE_SHARE, sourceAppName: "ERP Quản lý vật tư mẫu" }],
+          items: [SAMPLE_INCOMING_SHARE],
         }}
       />,
     );
@@ -336,29 +430,30 @@ describe("SharedDataSection (F08 runtime app đích)", () => {
     vi.clearAllMocks();
   });
 
-  it("hiển thị vật tư theo nhóm nguồn, sửa ghi chú, xử lý 409 và ẩn bản ghi khi 404", async () => {
+  it("hiển thị bảng ngay từ recordSummaries (không gọi N lần read), xử lý 409 tải lại version và ẩn bản ghi khi 404 SHARED_RESOURCE_NOT_FOUND", async () => {
     mockListIncomingSharesAction.mockResolvedValueOnce({
       ok: true,
       result: {
-        supported: true,
-        isMock: true,
-        shares: [{ share: SAMPLE_SHARE, sourceAppName: "ERP Quản lý vật tư mẫu" }],
+        isMock: false,
+        items: [SAMPLE_INCOMING_SHARE],
       },
     });
     mockReadSharedMaterialAction.mockResolvedValueOnce({
       ok: true,
-      material: MAT_1,
+      material: { ...MAT_1, note: "Ghi chú mới từ nơi khác", version: 2 },
     });
     mockUpdateSharedNoteAction
       .mockResolvedValueOnce({
         ok: false,
         status: 409,
+        code: "VERSION_CONFLICT",
         error: "Ghi chú đã bị sửa ở nơi khác.",
       })
       .mockResolvedValueOnce({
         ok: false,
         status: 404,
-        error: "Dữ liệu không còn được chia sẻ.",
+        code: "SHARED_RESOURCE_NOT_FOUND",
+        error: "Dữ liệu không còn được chia sẻ",
       });
 
     render(<SharedDataSection targetAppId={TARGET_ID} />);
@@ -366,11 +461,13 @@ describe("SharedDataSection (F08 runtime app đích)", () => {
     await waitFor(() => {
       expect(screen.getByTestId("shared-material-row-THEP-H150")).toBeTruthy();
     });
+    // Không gọi readSharedMaterialAction khi mới tải bảng (dùng thẳng recordSummaries)
+    expect(mockReadSharedMaterialAction).not.toHaveBeenCalled();
     expect(screen.getByTestId("shared-source-badge").textContent).toContain(
       "Chia sẻ từ ERP Quản lý vật tư mẫu · Có thể sửa ghi chú",
     );
 
-    // Sửa ghi chú -> 409 -> báo xung đột + nút Tải lại
+    // Sửa ghi chú -> 409 -> báo xung đột + nút Tải lại phiên bản mới gọi readSharedMaterialAction
     fireEvent.click(screen.getByTestId("btn-edit-shared-note-THEP-H150"));
     fireEvent.change(screen.getByTestId("textarea-shared-note"), {
       target: { value: "Ghi chú mới" },
@@ -383,32 +480,21 @@ describe("SharedDataSection (F08 runtime app đích)", () => {
       expect(screen.getByTestId("btn-reload-after-note-conflict")).toBeTruthy();
     });
 
-    // Bấm lưu tiếp gặp 404 (đã thu hồi) -> ẩn ngay bản ghi, hiện thông báo
+    fireEvent.click(screen.getByTestId("btn-reload-after-note-conflict"));
+    await waitFor(() => {
+      expect(mockReadSharedMaterialAction).toHaveBeenCalledWith(
+        TARGET_ID,
+        SHARE_ID,
+        MAT_1.id,
+      );
+    });
+
+    // Bấm lưu tiếp gặp 404 SHARED_RESOURCE_NOT_FOUND -> ẩn ngay bản ghi, hiện thông báo
     fireEvent.click(screen.getByTestId("btn-save-shared-note"));
     await waitFor(() => {
       expect(screen.queryByTestId("shared-material-row-THEP-H150")).toBeNull();
       expect(screen.getByTestId("shared-data-revoked-notice").textContent).toContain(
         "Dữ liệu không còn được chia sẻ",
-      );
-    });
-  });
-
-  it("hiện thông báo trung thực khi backend chưa hỗ trợ listIncomingShares (chế độ API)", async () => {
-    mockListIncomingSharesAction.mockResolvedValueOnce({
-      ok: true,
-      result: {
-        supported: false,
-        isMock: false,
-        shares: [],
-        message: "Backend chưa hỗ trợ liệt kê danh sách dữ liệu được chia sẻ.",
-      },
-    });
-
-    render(<SharedDataSection targetAppId={TARGET_ID} />);
-
-    await waitFor(() => {
-      expect(screen.getByTestId("shared-data-unsupported").textContent).toContain(
-        "Backend chưa hỗ trợ",
       );
     });
   });

@@ -152,14 +152,81 @@ describe("lib/app-sharing/client (API mode)", () => {
     );
   });
 
-  it("chặn UUID không hợp lệ và trả chưa hỗ trợ cho listIncomingShares ở chế độ API", async () => {
+  it("chặn UUID không hợp lệ và gọi đúng route GET /v1/apps/:targetAppId/incoming-shares (#137)", async () => {
     await expect(listShares("not-a-uuid")).rejects.toThrow(/UUID/i);
+    await expect(listIncomingShares("not-a-uuid")).rejects.toThrow(/UUID/i);
 
-    const incoming = await listIncomingShares(TARGET_APP_ID);
-    expect(incoming.supported).toBe(false);
-    expect(incoming.isMock).toBe(false);
-    expect(incoming.shares).toEqual([]);
-    expect(incoming.message).toContain("PR #132");
+    // Trường hợp backend trả dạng { items: [{ shareId, ... }] }
+    mockApiCall.mockResolvedValueOnce({
+      items: [
+        {
+          shareId: SHARE_ID,
+          sourceApplicationId: SOURCE_APP_ID,
+          sourceApplicationName: "ERP Vật tư",
+          resourceType: "materials",
+          allowedActions: ["read", "write"],
+          writeActions: ["update_note"],
+          recordScope: { type: "ids", ids: [MAT_1] },
+          revision: 2,
+          recordSummaries: [
+            {
+              id: MAT_1,
+              sku: "THEP-H150",
+              name: "Thép hình H150",
+              unit: "Cây",
+              note: "Ghi chú từ ERP",
+              version: 3,
+            },
+          ],
+        },
+      ],
+    });
+
+    const incomingWrapped = await listIncomingShares(TARGET_APP_ID);
+    expect(mockApiCall).toHaveBeenLastCalledWith(
+      `/v1/apps/${encodeURIComponent(TARGET_APP_ID)}/incoming-shares`,
+    );
+    expect(incomingWrapped.isMock).toBe(false);
+    expect(incomingWrapped.items).toHaveLength(1);
+    expect(incomingWrapped.items[0].shareId).toBe(SHARE_ID);
+    expect(incomingWrapped.items[0].sourceApplicationName).toBe("ERP Vật tư");
+    expect(incomingWrapped.items[0].recordSummaries[0]).toEqual({
+      id: MAT_1,
+      sku: "THEP-H150",
+      name: "Thép hình H150",
+      unit: "Cây",
+      note: "Ghi chú từ ERP",
+      version: 3,
+    });
+
+    // Trường hợp backend trả mảng trực tiếp với trường `id`
+    mockApiCall.mockResolvedValueOnce([
+      {
+        id: SHARE_ID,
+        sourceApplicationId: SOURCE_APP_ID,
+        sourceApplicationName: "ERP Nguồn",
+        resourceType: "materials",
+        allowedActions: ["read"],
+        writeActions: [],
+        recordScope: { type: "ids", ids: [MAT_1] },
+        revision: 1,
+        recordSummaries: [
+          {
+            id: MAT_1,
+            sku: "THEP-H150",
+            name: "Thép hình H150",
+            unit: "Cây",
+            note: null,
+            version: 1,
+          },
+        ],
+      },
+    ]);
+
+    const incomingArray = await listIncomingShares(TARGET_APP_ID);
+    expect(incomingArray.items).toHaveLength(1);
+    expect(incomingArray.items[0].shareId).toBe(SHARE_ID);
+    expect(incomingArray.items[0].recordSummaries[0].note).toBeNull();
   });
 
   it("mapAppShareErrorVi ánh xạ đúng 400 / 403 / 404 / 409 / 422 / 500 sang tiếng Việt", () => {
@@ -167,8 +234,8 @@ describe("lib/app-sharing/client (API mode)", () => {
     expect(mapAppShareErrorVi(new ApiError(403, "SHARE_APPROVAL_REQUIRED", "no")).message).toContain(
       "Bạn không có quyền quản lý chia sẻ",
     );
-    expect(mapAppShareErrorVi(new ApiError(404, "SHARED_RESOURCE_NOT_FOUND", "gone")).message).toContain(
-      "không còn được chia sẻ",
+    expect(mapAppShareErrorVi(new ApiError(404, "SHARED_RESOURCE_NOT_FOUND", "gone")).message).toBe(
+      "Dữ liệu không còn được chia sẻ",
     );
     expect(mapAppShareErrorVi(new ApiError(409, "VERSION_CONFLICT", "old")).message).toContain(
       "Ghi chú đã bị sửa ở nơi khác",
@@ -284,6 +351,14 @@ describe("lib/app-sharing/client (Mock mode lifecycle)", () => {
         expectedRevision: 1,
       }),
     ).rejects.toThrow(/sửa ở nơi khác/i);
+
+    // Kiểm tra listIncomingShares ở chế độ mẫu trả đúng hợp đồng #137 (recordSummaries)
+    const incomingMock = await listIncomingShares(TARGET_APP_ID);
+    expect(incomingMock.isMock).toBe(true);
+    expect(incomingMock.items.some((s) => s.shareId === created.id)).toBe(true);
+    const matchedIncoming = incomingMock.items.find((s) => s.shareId === created.id);
+    expect(matchedIncoming?.recordSummaries).toHaveLength(1);
+    expect(matchedIncoming?.recordSummaries[0].sku).toBe("THEP-H150");
 
     // Đọc & sửa ghi chú ở app đích
     const mat = await readSharedMaterial(TARGET_APP_ID, created.id, MAT_1);
