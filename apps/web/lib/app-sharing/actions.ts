@@ -38,10 +38,6 @@ import type {
   UpdateSharedNoteInput,
 } from "./types";
 
-function hasShareManageRole(roles: readonly string[]): boolean {
-  return roles.some((r) => ["publisher", "tenant_admin"].includes(r));
-}
-
 export async function listSharesAction(sourceAppId: string): Promise<{
   ok: boolean;
   shares?: AppShare[];
@@ -96,14 +92,7 @@ export async function createShareAction(input: CreateAppShareInput): Promise<{
     if (!ctx) {
       return { ok: false, status: 401, code: "UNAUTHENTICATED", error: "Yêu cầu đăng nhập." };
     }
-    if (!hasShareManageRole(ctx.roles)) {
-      return {
-        ok: false,
-        status: 403,
-        code: "FORBIDDEN",
-        error: "Bạn không có quyền quản lý chia sẻ của ứng dụng này.",
-      };
-    }
+    // Không tự chặn theo vai trò doanh nghiệp; để API (hoặc mock theo app-role) quyết định
     const share = await createShare(input);
     return { ok: true, share };
   } catch (err: unknown) {
@@ -127,14 +116,6 @@ export async function updateShareAction(
     if (!ctx) {
       return { ok: false, status: 401, code: "UNAUTHENTICATED", error: "Yêu cầu đăng nhập." };
     }
-    if (!hasShareManageRole(ctx.roles)) {
-      return {
-        ok: false,
-        status: 403,
-        code: "FORBIDDEN",
-        error: "Bạn không có quyền quản lý chia sẻ của ứng dụng này.",
-      };
-    }
     const share = await updateShare(shareId, input);
     return { ok: true, share };
   } catch (err: unknown) {
@@ -157,14 +138,6 @@ export async function revokeShareAction(
     const ctx = await getTenantContext();
     if (!ctx) {
       return { ok: false, status: 401, code: "UNAUTHENTICATED", error: "Yêu cầu đăng nhập." };
-    }
-    if (!hasShareManageRole(ctx.roles)) {
-      return {
-        ok: false,
-        status: 403,
-        code: "FORBIDDEN",
-        error: "Bạn không có quyền quản lý chia sẻ của ứng dụng này.",
-      };
     }
     const share = await revokeShare(shareId, expectedRevision);
     return { ok: true, share };

@@ -18,6 +18,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { apiCall, ApiError, getTenantContext } from "../api/server";
 import { getAppConfigApiMode, listApps } from "../app-config/client";
+import { hasMockAppRole } from "../app-config/mock-store";
 import type {
   AppShare,
   CreateAppShareInput,
@@ -29,6 +30,7 @@ import type {
 import { APP_SHARE_UUID_REGEX } from "./types";
 import {
   createMockShare,
+  getMockShareById,
   listMockIncomingShares,
   listMockMaterialsForSharing,
   listMockShares,
@@ -56,6 +58,7 @@ export function assertValidShareUuid(value: string, label = "Mã định danh"):
 async function getRequiredTenantAndMembership(): Promise<{
   tenantId: string;
   membershipId: string;
+  roles: readonly string[];
 }> {
   const ctx = await getTenantContext();
   if (!ctx?.currentTenant?.id) {
@@ -63,6 +66,7 @@ async function getRequiredTenantAndMembership(): Promise<{
       return {
         tenantId: "mock-tenant-default",
         membershipId: "mock-membership-default",
+        roles: [],
       };
     }
     throw new ApiError(401, "UNAUTHENTICATED", "Yêu cầu đăng nhập và chọn doanh nghiệp.");
@@ -70,7 +74,25 @@ async function getRequiredTenantAndMembership(): Promise<{
   return {
     tenantId: ctx.currentTenant.id,
     membershipId: ctx.currentMembership?.id || "mock-membership-default",
+    roles: ctx.roles ?? [],
   };
+}
+
+function assertMockShareManagePermission(
+  tenantId: string,
+  sourceAppId: string,
+  membershipId: string,
+  tenantRoles: readonly string[],
+): void {
+  const hasAppPublisher = hasMockAppRole(tenantId, sourceAppId, membershipId, "publisher");
+  const hasTenantPublisher = tenantRoles.includes("publisher");
+  if (!hasAppPublisher && !hasTenantPublisher) {
+    throw new ApiError(
+      403,
+      "SHARE_APPROVAL_REQUIRED",
+      "Bạn không có quyền quản lý chia sẻ của ứng dụng này.",
+    );
+  }
 }
 
 /**
@@ -174,7 +196,7 @@ export async function listShares(sourceAppId: string): Promise<AppShare[]> {
  * POST /v1/app-shares
  */
 export async function createShare(input: CreateAppShareInput): Promise<AppShare> {
-  const { tenantId, membershipId } = await getRequiredTenantAndMembership();
+  const { tenantId, membershipId, roles } = await getRequiredTenantAndMembership();
   const validSourceId = assertValidShareUuid(input.sourceAppId, "Mã ứng dụng nguồn");
   const validTargetId = assertValidShareUuid(input.targetAppId, "Mã ứng dụng đích");
   const recordIds = input.recordIds.map((id) =>
@@ -207,6 +229,7 @@ export async function createShare(input: CreateAppShareInput): Promise<AppShare>
     });
   }
 
+  assertMockShareManagePermission(tenantId, validSourceId, membershipId, roles);
   return createMockShare(tenantId, membershipId, {
     ...input,
     sourceAppId: validSourceId,
@@ -222,7 +245,7 @@ export async function updateShare(
   shareId: string,
   input: UpdateAppShareInput,
 ): Promise<AppShare> {
-  const { tenantId } = await getRequiredTenantAndMembership();
+  const { tenantId, membershipId, roles } = await getRequiredTenantAndMembership();
   const validShareId = assertValidShareUuid(shareId, "Mã chia sẻ");
   const recordIds = input.recordIds.map((id) =>
     assertValidShareUuid(id, "Mã vật tư"),
@@ -252,6 +275,15 @@ export async function updateShare(
     });
   }
 
+  const existing = getMockShareById(tenantId, validShareId);
+  if (existing) {
+    assertMockShareManagePermission(
+      tenantId,
+      existing.sourceApplicationId,
+      membershipId,
+      roles,
+    );
+  }
   return updateMockShare(tenantId, validShareId, {
     ...input,
     recordIds,
@@ -265,7 +297,7 @@ export async function revokeShare(
   shareId: string,
   expectedRevision: number,
 ): Promise<AppShare> {
-  const { tenantId } = await getRequiredTenantAndMembership();
+  const { tenantId, membershipId, roles } = await getRequiredTenantAndMembership();
   const validShareId = assertValidShareUuid(shareId, "Mã chia sẻ");
 
   if (getAppConfigApiMode() === "api") {
@@ -278,6 +310,15 @@ export async function revokeShare(
     );
   }
 
+  const existing = getMockShareById(tenantId, validShareId);
+  if (existing) {
+    assertMockShareManagePermission(
+      tenantId,
+      existing.sourceApplicationId,
+      membershipId,
+      roles,
+    );
+  }
   return revokeMockShare(tenantId, validShareId, expectedRevision);
 }
 

@@ -129,6 +129,15 @@ export function listMockMaterialsForSharing(tenantId: string): SharedMaterialRec
   return [...store.materials.values()].map((m) => ({ ...m }));
 }
 
+export function getMockShareById(
+  tenantId: string,
+  shareId: string,
+): AppShare | null {
+  const store = initTenantShareStore(tenantId);
+  const found = store.shares.get(shareId);
+  return found ? structuredClone(found) : null;
+}
+
 export function listMockShares(tenantId: string, sourceAppId: string): AppShare[] {
   const store = initTenantShareStore(tenantId);
   return [...store.shares.values()]

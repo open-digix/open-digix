@@ -39,6 +39,8 @@ import {
   updateShare,
   updateSharedNote,
 } from "./client";
+import { createShareAction } from "./actions";
+import { assignMockAppRole } from "../app-config/mock-store";
 import { ApiError } from "../api/server";
 
 const TENANT_ID = "11111111-1111-4111-8111-111111111110";
@@ -181,16 +183,51 @@ describe("lib/app-sharing/client (API mode)", () => {
       "secret sql",
     );
   });
+
+  it("createShareAction không chặn theo vai trò doanh nghiệp, luôn gọi API và map 403 đúng", async () => {
+    // Tài khoản chỉ có tenant role designer (nhưng có thể có app-role publisher ở backend)
+    mockGetTenantContext.mockResolvedValue({
+      currentTenant: { id: TENANT_ID, name: "T1", slug: "t1", status: "active" },
+      currentMembership: { id: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d", roles: ["designer"] },
+      roles: ["designer"],
+    });
+    mockApiCall
+      .mockResolvedValueOnce({ id: SHARE_ID, status: "active", revision: 1 })
+      .mockRejectedValueOnce(new ApiError(403, "SHARE_APPROVAL_REQUIRED", "denied"));
+
+    const okRes = await createShareAction({
+      sourceAppId: SOURCE_APP_ID,
+      targetAppId: TARGET_APP_ID,
+      allowedActions: ["read"],
+      recordIds: [MAT_1],
+      targetRoles: ["sales"],
+    });
+    expect(okRes.ok).toBe(true);
+    expect(mockApiCall).toHaveBeenCalledTimes(1);
+
+    const forbiddenRes = await createShareAction({
+      sourceAppId: SOURCE_APP_ID,
+      targetAppId: TARGET_APP_ID,
+      allowedActions: ["read"],
+      recordIds: [MAT_1],
+      targetRoles: ["sales"],
+    });
+    expect(forbiddenRes.ok).toBe(false);
+    expect(forbiddenRes.status).toBe(403);
+    expect(forbiddenRes.error).toContain("Bạn không có quyền quản lý chia sẻ của ứng dụng này");
+  });
 });
 
 describe("lib/app-sharing/client (Mock mode lifecycle)", () => {
   const origMode = process.env.APP_CONFIG_API_MODE;
+  let mockTenantId = "";
 
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.APP_CONFIG_API_MODE = "mock";
+    mockTenantId = `mock-tenant-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     mockGetTenantContext.mockResolvedValue({
-      currentTenant: { id: `mock-tenant-${Date.now()}`, name: "Mock", slug: "mock", status: "active" },
+      currentTenant: { id: mockTenantId, name: "Mock", slug: "mock", status: "active" },
       currentMembership: { id: "mock-mem-1", roles: ["tenant_admin"] },
       roles: ["tenant_admin"],
     });
@@ -201,7 +238,21 @@ describe("lib/app-sharing/client (Mock mode lifecycle)", () => {
     else process.env.APP_CONFIG_API_MODE = origMode;
   });
 
-  it("tạo -> sửa -> 409 lệch revision -> đọc/sửa ghi chú -> thu hồi -> đọc 404", async () => {
+  it("chặn theo app-role trong mock: chưa có publisher ở app nguồn -> 403, tự cấp xong -> tạo/sửa/thu hồi đạt", async () => {
+    // Chưa cấp app-role publisher -> 403
+    await expect(
+      createShare({
+        sourceAppId: SOURCE_APP_ID,
+        targetAppId: TARGET_APP_ID,
+        allowedActions: ["read"],
+        recordIds: [MAT_1],
+        targetRoles: ["sales"],
+      }),
+    ).rejects.toThrow(/không có quyền quản lý chia sẻ/i);
+
+    // Tự cấp app-role publisher như ở thẻ Xuất bản F06
+    assignMockAppRole(mockTenantId, SOURCE_APP_ID, "mock-mem-1", "publisher");
+
     const created = await createShare({
       sourceAppId: SOURCE_APP_ID,
       targetAppId: TARGET_APP_ID,

@@ -879,6 +879,9 @@ export default function AppDesignerV25({
             sourceAppId={draft.appId}
             sourceAppName={draft.name}
             canManageSharing={canPublish}
+            isTenantAdmin={isTenantAdmin}
+            missingPublisherRole={missingPublisherRole}
+            onJumpToPublishTab={() => setActiveTab("publish")}
             isMockMode={isMockMode}
           />
         )}

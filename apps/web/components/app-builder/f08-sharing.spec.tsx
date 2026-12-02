@@ -47,9 +47,17 @@ vi.mock("../../lib/app-config/actions", () => ({
   listAppsAction: (...args: unknown[]) => mockListAppsAction(...args),
 }));
 
+const mockPush = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mockPush, replace: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 import SharingTab from "./SharingTab";
 import SharedDataSection from "../app-runtime/SharedDataSection";
+import AppRenderer, { SHARED_DATA_TAB_ID } from "../app-runtime/AppRenderer";
 import type { AppShare, SharedMaterialRecord } from "../../lib/app-sharing/types";
+import type { DataSource, PublishedAppV25 } from "../../lib/app-runtime/types";
 
 const SOURCE_ID = "a1000000-0000-4000-8000-000000000001";
 const TARGET_ID = "a1000000-0000-4000-8000-000000000002";
@@ -161,6 +169,165 @@ describe("SharingTab (F08)", () => {
     expect(document.body.textContent).toContain("hiệu lực ngay");
     fireEvent.click(screen.getByTestId("btn-confirm-revoke-share"));
     await waitFor(() => expect(mockRevokeShareAction).toHaveBeenCalledWith(SHARE_ID, 1));
+  });
+
+  it("hiện gợi ý chuyển sang thẻ Xuất bản cho tenant_admin khi nhận 403", async () => {
+    const onJumpToPublishTab = vi.fn();
+    mockCreateShareAction.mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      code: "SHARE_APPROVAL_REQUIRED",
+      error: "Bạn không có quyền quản lý chia sẻ của ứng dụng này.",
+    });
+
+    render(
+      <SharingTab
+        sourceAppId={SOURCE_ID}
+        sourceAppName="ERP Quản lý vật tư mẫu"
+        canManageSharing={true}
+        isTenantAdmin={true}
+        onJumpToPublishTab={onJumpToPublishTab}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("shares-table")).toBeTruthy());
+
+    fireEvent.click(screen.getByTestId("btn-create-share"));
+    fireEvent.click(screen.getByTestId("checkbox-material-THEP-H150"));
+    fireEvent.click(screen.getByTestId("btn-submit-share"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("sharing-tenant-admin-hint")).toBeTruthy();
+      expect(screen.getByTestId("sharing-error-banner").textContent).toContain(
+        "Bạn không có quyền quản lý chia sẻ của ứng dụng này",
+      );
+    });
+
+    fireEvent.click(screen.getByTestId("btn-jump-to-publish-from-sharing"));
+    expect(onJumpToPublishTab).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("AppRenderer tab Dữ liệu được chia sẻ (F08 review fix)", () => {
+  const sampleApp: PublishedAppV25 = {
+    schemaVersion: "2.5",
+    tenantId: "t1",
+    appId: TARGET_ID,
+    version: 1,
+    name: "CRM Bán hàng",
+    features: [{ id: "crm.customers", version: 1 }],
+    roles: [{ id: "sales", permissions: ["crm.customers.customers.read"] }],
+    pages: [
+      {
+        id: "customers",
+        label: "Khách hàng",
+        path: "khach_hang",
+        layout: "single",
+        components: [
+          {
+            id: "tbl_cust",
+            type: "table",
+            featureId: "crm.customers",
+            resource: "customers",
+            zone: "main",
+          },
+        ],
+      },
+    ],
+  };
+
+  const dummyDataSource: DataSource = {
+    isMock: true,
+    list: vi.fn(async () => ({ items: [] })),
+    get: vi.fn(async () => null),
+    submit: vi.fn(async () => ({ success: true })),
+    runAction: vi.fn(async () => ({ success: true })),
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("không hiện tab khi app không có chia sẻ hoặc backend API chưa hỗ trợ", () => {
+    const { rerender } = render(
+      <AppRenderer
+        app={sampleApp}
+        roleId="sales"
+        dataSource={dummyDataSource}
+        initialIncomingShares={{ supported: true, isMock: true, shares: [] }}
+      />,
+    );
+    expect(screen.queryByTestId("tab-shared-data")).toBeNull();
+
+    rerender(
+      <AppRenderer
+        app={sampleApp}
+        roleId="sales"
+        dataSource={dummyDataSource}
+        initialIncomingShares={{
+          supported: false,
+          isMock: false,
+          shares: [],
+          message: "Chưa hỗ trợ",
+        }}
+      />,
+    );
+    expect(screen.queryByTestId("tab-shared-data")).toBeNull();
+  });
+
+  it("hiện tab khi có share hoạt động, đồng bộ URL khi bấm và giữ đúng tab khi F5", async () => {
+    mockListIncomingSharesAction.mockResolvedValue({
+      ok: true,
+      result: {
+        supported: true,
+        isMock: true,
+        shares: [{ share: SAMPLE_SHARE, sourceAppName: "ERP Quản lý vật tư mẫu" }],
+      },
+    });
+    mockReadSharedMaterialAction.mockResolvedValue({
+      ok: true,
+      material: MAT_1,
+    });
+
+    const { rerender } = render(
+      <AppRenderer
+        app={sampleApp}
+        roleId="sales"
+        dataSource={dummyDataSource}
+        activePageId="customers"
+        initialIncomingShares={{
+          supported: true,
+          isMock: true,
+          shares: [{ share: SAMPLE_SHARE, sourceAppName: "ERP Quản lý vật tư mẫu" }],
+        }}
+      />,
+    );
+
+    const sharedTab = screen.getByTestId("tab-shared-data");
+    expect(sharedTab).toBeTruthy();
+
+    fireEvent.click(sharedTab);
+    expect(mockPush).toHaveBeenCalledWith(`/app/${TARGET_ID}/${SHARED_DATA_TAB_ID}`);
+
+    // Mô phỏng F5 tại /app/<targetId>/du-lieu-chia-se (server truyền activePageId="du-lieu-chia-se")
+    rerender(
+      <AppRenderer
+        app={sampleApp}
+        roleId="sales"
+        dataSource={dummyDataSource}
+        activePageId={SHARED_DATA_TAB_ID}
+        initialIncomingShares={{
+          supported: true,
+          isMock: true,
+          shares: [{ share: SAMPLE_SHARE, sourceAppName: "ERP Quản lý vật tư mẫu" }],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("tab-shared-data").getAttribute("aria-selected")).toBe("true");
+    await waitFor(() => {
+      expect(screen.getByTestId("shared-data-section")).toBeTruthy();
+    });
   });
 });
 

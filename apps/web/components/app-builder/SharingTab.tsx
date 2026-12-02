@@ -38,6 +38,9 @@ export interface SharingTabProps {
   sourceAppId: string;
   sourceAppName: string;
   canManageSharing: boolean;
+  isTenantAdmin?: boolean;
+  missingPublisherRole?: boolean;
+  onJumpToPublishTab?: () => void;
   isMockMode?: boolean;
 }
 
@@ -67,6 +70,9 @@ export default function SharingTab({
   sourceAppId,
   sourceAppName,
   canManageSharing,
+  isTenantAdmin = false,
+  missingPublisherRole = false,
+  onJumpToPublishTab,
   isMockMode = true,
 }: SharingTabProps) {
   const [shares, setShares] = useState<AppShare[]>([]);
@@ -76,6 +82,7 @@ export default function SharingTab({
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [isConflict, setIsConflict] = useState(false);
+  const [apiForbidden403, setApiForbidden403] = useState(false);
 
   // Form modal (tạo / sửa dùng chung một hộp)
   const [editorOpen, setEditorOpen] = useState(false);
@@ -289,6 +296,14 @@ export default function SharingTab({
           });
 
       if (!res.ok) {
+        if (res.status === 403) {
+          setApiForbidden403(true);
+          setEditorOpen(false);
+          setError(
+            res.error || "Bạn không có quyền quản lý chia sẻ của ứng dụng này.",
+          );
+          return;
+        }
         if (res.status === 409) {
           setIsConflict(true);
           setEditorOpen(false);
@@ -330,6 +345,9 @@ export default function SharingTab({
       );
       setRevokingShare(null);
       if (!res.ok) {
+        if (res.status === 403) {
+          setApiForbidden403(true);
+        }
         if (res.status === 409) {
           setIsConflict(true);
         }
@@ -395,6 +413,39 @@ export default function SharingTab({
           )}
         </div>
       </div>
+
+      {/* Gợi ý cho tenant_admin chưa có vai trò Người xuất bản ở ứng dụng này */}
+      {isTenantAdmin && (missingPublisherRole || apiForbidden403) && (
+        <div
+          className="panel"
+          style={{
+            padding: 16,
+            border: "1px solid var(--ws-warning)",
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+          }}
+          role="status"
+          data-testid="sharing-tenant-admin-hint"
+        >
+          <span style={{ fontSize: 13 }}>
+            <strong>Bạn là quản trị doanh nghiệp nhưng chưa có vai trò Người xuất bản ở ứng dụng này.</strong>{" "}
+            Hãy sang thẻ <strong>Xuất bản</strong> và bấm &quot;Cấp vai trò Người xuất bản cho tôi&quot; để quản lý chia sẻ.
+          </span>
+          {onJumpToPublishTab && (
+            <button
+              type="button"
+              className="button primary"
+              onClick={onJumpToPublishTab}
+              data-testid="btn-jump-to-publish-from-sharing"
+            >
+              Đi tới thẻ Xuất bản
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Thông báo không có quyền quản lý */}
       {!canManageSharing && (
