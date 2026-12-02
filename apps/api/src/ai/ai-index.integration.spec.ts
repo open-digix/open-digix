@@ -246,6 +246,7 @@ integration('B13a PostgreSQL/pgvector integration', () => {
     await worker().runOnce();
     const ownResults = await repo.search(scope, 'Chính sách', model);
     expect(ownResults.map((row) => row.source_id)).toEqual([own.sourceId]);
+    expect(await repo.isCurrentOwnChunk(scope, ownResults[0])).toBe(true);
     expect(await repo.search(sibling.scope, 'Chính sách', model)).toHaveLength(
       1,
     );
@@ -258,14 +259,17 @@ integration('B13a PostgreSQL/pgvector integration', () => {
       { ...scope, membershipId: other.scope.membershipId },
     ]) {
       expect(await repo.search(wrong, 'Chính sách', model, [1, 0])).toEqual([]);
+      expect(await repo.isCurrentOwnChunk(wrong, ownResults[0])).toBe(false);
     }
   });
 
   it('checks explicit source roles, not just app membership, on each query', async () => {
     await service.selectPublishedConfig(scope, [roleId]);
     await worker().runOnce();
+    const [chunk] = await repo.search(scope, 'Chính sách', model);
     await pool.query('DELETE FROM knowledge_source_roles');
     expect(await repo.search(scope, 'Chính sách', model)).toEqual([]);
+    expect(await repo.isCurrentOwnChunk(scope, chunk)).toBe(false);
   });
 
   it('rechecks active app membership even if the caller reuses its context', async () => {
