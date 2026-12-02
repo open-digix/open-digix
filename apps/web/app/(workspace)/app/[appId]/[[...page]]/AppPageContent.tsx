@@ -20,6 +20,11 @@ import { getTenantContext } from "@/lib/api/server";
 import { getRuntime, getAppConfigApiMode, listApps } from "@/lib/app-config/client";
 import { normalizeApp } from "@/lib/app-runtime/normalize";
 import { isPageVisible } from "@/lib/app-runtime/visibility";
+import {
+  isCrmSeedSlug as checkCrmSeedSlug,
+  isErpSeedSlug as checkErpSeedSlug,
+  resolveRuntimeTargetAppId,
+} from "@/lib/app-runtime/target-app-id";
 import AppPageClient from "./AppPageClient";
 
 interface AppPageContentProps {
@@ -32,17 +37,8 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
   const crmAppId = process.env.RUNTIME_CRM_APP_ID?.trim();
   const erpAppId = process.env.RUNTIME_ERP_APP_ID?.trim();
 
-  const isErpSeedSlug =
-    appId === "11111111-1111-4111-8111-111111111111" ||
-    appId === "erp-a" ||
-    appId === "erp";
-
-  const isErpApp = isErpSeedSlug || Boolean(erpAppId && appId === erpAppId);
-
-  const isCrmSeedSlug =
-    appId === "22222222-2222-4222-8222-222222222222" ||
-    appId === "crm-a" ||
-    appId === "crm";
+  const isErpSeedSlug = checkErpSeedSlug(appId);
+  const isCrmSeedSlug = checkCrmSeedSlug(appId);
 
   // If in API mode and a sample seed slug is requested without env config
   if (isApiMode) {
@@ -266,11 +262,13 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
 
   const currentMembershipId = context?.currentMembership?.id;
 
-  const targetAppId = isApiMode
-    ? isErpApp
-      ? erpAppId || appId
-      : crmAppId || appId
-    : app.appId;
+  const targetAppId = resolveRuntimeTargetAppId({
+    appId,
+    runtimeAppId: app.appId,
+    isApiMode,
+    erpAppId,
+    crmAppId,
+  });
 
   return (
     <AppPageClient
