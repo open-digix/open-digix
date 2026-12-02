@@ -18,6 +18,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getTenantContext } from "@/lib/api/server";
 import { getRuntime, getAppConfigApiMode, listApps } from "@/lib/app-config/client";
+import { listIncomingShares } from "@/lib/app-sharing/client";
+import type { ListIncomingSharesResult } from "@/lib/app-sharing/types";
 import { normalizeApp } from "@/lib/app-runtime/normalize";
 import { isPageVisible } from "@/lib/app-runtime/visibility";
 import {
@@ -247,19 +249,6 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
     isPageVisible(p, normalized, activeRoleId)
   );
 
-  const requestedPageSlug = page?.[0];
-  const recordId = page?.[1];
-  const matchedPage = requestedPageSlug
-    ? visiblePages.find((p) => p.path === requestedPageSlug || p.id === requestedPageSlug)
-    : undefined;
-
-  // Nếu người dùng nhập trực tiếp URL trang không có quyền xem, chuyển hướng về trang hợp lệ đầu tiên
-  if (requestedPageSlug && !matchedPage && visiblePages.length > 0) {
-    redirect(`/app/${appId}/${visiblePages[0].path || visiblePages[0].id}`);
-  }
-
-  const activePageId = matchedPage ? matchedPage.id : visiblePages[0]?.id;
-
   const currentMembershipId = context?.currentMembership?.id;
 
   const targetAppId = resolveRuntimeTargetAppId({
@@ -269,6 +258,36 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
     erpAppId,
     crmAppId,
   });
+
+  // Tải danh sách chia sẻ đến app này một lần khi vào runtime
+  let initialIncomingShares: ListIncomingSharesResult | undefined;
+  try {
+    initialIncomingShares = await listIncomingShares(targetAppId);
+  } catch {
+    initialIncomingShares = undefined;
+  }
+  const hasIncomingShares = Boolean(
+    initialIncomingShares?.supported && initialIncomingShares.shares.length > 0,
+  );
+
+  const requestedPageSlug = page?.[0];
+  const recordId = page?.[1];
+  const isRequestedSharedTab =
+    requestedPageSlug === "du-lieu-chia-se" && hasIncomingShares;
+  const matchedPage = requestedPageSlug
+    ? visiblePages.find((p) => p.path === requestedPageSlug || p.id === requestedPageSlug)
+    : undefined;
+
+  // Nếu người dùng nhập trực tiếp URL trang không có quyền xem (và không phải tab chia sẻ hợp lệ), chuyển hướng về trang hợp lệ đầu tiên
+  if (requestedPageSlug && !matchedPage && !isRequestedSharedTab && visiblePages.length > 0) {
+    redirect(`/app/${appId}/${visiblePages[0].path || visiblePages[0].id}`);
+  }
+
+  const activePageId = isRequestedSharedTab
+    ? "du-lieu-chia-se"
+    : matchedPage
+      ? matchedPage.id
+      : visiblePages[0]?.id;
 
   return (
     <AppPageClient
@@ -280,6 +299,7 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
       recordId={recordId}
       roleId={activeRoleId}
       isApiMode={isApiMode}
+      initialIncomingShares={initialIncomingShares}
     />
   );
 }

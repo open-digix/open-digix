@@ -18,6 +18,7 @@
 
 import { useMemo, useEffect } from "react";
 import type { PublishedAppV25 } from "@/lib/app-runtime/types";
+import type { ListIncomingSharesResult } from "@/lib/app-sharing/types";
 import { getSessionMockDataSource } from "@/lib/app-runtime/data-source";
 import { ApiDataSource } from "@/lib/app-runtime/api-data-source";
 import AppRenderer from "@/components/app-runtime/AppRenderer";
@@ -31,6 +32,7 @@ interface AppPageClientProps {
   recordId?: string;
   roleId?: string;
   isApiMode?: boolean;
+  initialIncomingShares?: ListIncomingSharesResult;
 }
 
 export default function AppPageClient({
@@ -42,6 +44,7 @@ export default function AppPageClient({
   recordId,
   roleId,
   isApiMode,
+  initialIncomingShares,
 }: AppPageClientProps) {
   useEffect(() => {
     if (app?.name) {
@@ -74,6 +77,7 @@ export default function AppPageClient({
         activePageId={activePageId}
         recordId={recordId}
         roleId={roleId}
+        initialIncomingShares={initialIncomingShares}
       />
     </div>
   );

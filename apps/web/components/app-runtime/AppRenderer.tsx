@@ -22,6 +22,7 @@ import type {
   PublishedAppV25,
   DataSource,
 } from "@/lib/app-runtime/types";
+import type { ListIncomingSharesResult } from "@/lib/app-sharing/types";
 import { normalizeApp } from "@/lib/app-runtime/normalize";
 import { isPageVisible, resolveVisibleComponents } from "@/lib/app-runtime/visibility";
 import { getRoleLabel } from "@/lib/tenant/types";
@@ -30,7 +31,7 @@ import TwoColumnsLayout from "./layouts/TwoColumnsLayout";
 import RecordDetailView from "./RecordDetailView";
 import SharedDataSection from "./SharedDataSection";
 
-const SHARED_DATA_TAB_ID = "__shared_data__";
+export const SHARED_DATA_TAB_ID = "du-lieu-chia-se";
 
 export interface AppRendererProps {
   app: PublishedAppV25;
@@ -44,6 +45,7 @@ export interface AppRendererProps {
   readOnlyPreview?: boolean;
   currentMembershipId?: string;
   userRoles?: string[];
+  initialIncomingShares?: ListIncomingSharesResult;
 }
 
 export default function AppRenderer({
@@ -58,6 +60,7 @@ export default function AppRenderer({
   readOnlyPreview = false,
   currentMembershipId,
   userRoles,
+  initialIncomingShares,
 }: AppRendererProps) {
   const normalizedApp = useMemo(() => normalizeApp(app), [app]);
 
@@ -78,8 +81,13 @@ export default function AppRenderer({
   const router = useRouter();
   const urlTab = searchParams?.get("tab") || searchParams?.get("page");
 
-  // Trang đang được chọn (internal state)
-  const [internalPageId, setInternalPageId] = useState<string>("");
+  // Trang đang được chọn (tự động đồng bộ lại khi controlledPageId đổi do Back/Forward)
+  const [pageSelection, setPageSelection] = useState<{
+    sourceControlled?: string;
+    pageId: string;
+  }>({ sourceControlled: controlledPageId, pageId: "" });
+  const internalPageId =
+    pageSelection.sourceControlled === controlledPageId ? pageSelection.pageId : "";
   const [actionCompletedVersion, setActionCompletedVersion] = useState(0);
   const [showResetModal, setShowResetModal] = useState(false);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
@@ -88,7 +96,19 @@ export default function AppRenderer({
   const tabsNavRef = React.useRef<HTMLDivElement | null>(null);
   const [indicatorStyle, setIndicatorStyle] = useState({ left: 0, width: 0 });
 
-  const isSharedDataTab = !readOnlyPreview && internalPageId === SHARED_DATA_TAB_ID;
+  const showSharedDataTab = Boolean(
+    !readOnlyPreview &&
+      initialIncomingShares?.supported &&
+      initialIncomingShares.shares.length > 0,
+  );
+
+  const isSharedDataTab = Boolean(
+    showSharedDataTab &&
+      (internalPageId === SHARED_DATA_TAB_ID ||
+        (!internalPageId &&
+          (urlTab === SHARED_DATA_TAB_ID ||
+            controlledPageId === SHARED_DATA_TAB_ID))),
+  );
 
   const activePage = useMemo(() => {
     if (isSharedDataTab) return undefined;
@@ -114,9 +134,13 @@ export default function AppRenderer({
   }, [activePage, normalizedApp, currentRole, roleId]);
 
   const handleSelectPage = (pageId: string) => {
-    setInternalPageId(pageId);
+    setPageSelection({ sourceControlled: controlledPageId, pageId });
     onPageChange?.(pageId);
     if (!readOnlyPreview) {
+      if (pageId === SHARED_DATA_TAB_ID) {
+        router.push(`/app/${normalizedApp.appId}/${SHARED_DATA_TAB_ID}`);
+        return;
+      }
       const target = visiblePages.find((p) => p.id === pageId);
       const slug = target?.path || pageId;
       router.push(`/app/${normalizedApp.appId}/${slug}`);
@@ -289,7 +313,7 @@ export default function AppRenderer({
         </div>
 
         {/* Thanh tab trang của hệ thống */}
-        {(visiblePages.length > 0 || !readOnlyPreview) && (
+        {(visiblePages.length > 0 || showSharedDataTab) && (
           <div
             ref={tabsNavRef}
             role="tablist"
@@ -316,7 +340,7 @@ export default function AppRenderer({
                 </button>
               );
             })}
-            {!readOnlyPreview && (
+            {showSharedDataTab && (
               <button
                 type="button"
                 role="tab"
@@ -325,7 +349,7 @@ export default function AppRenderer({
                 aria-current={isSharedDataTab ? "page" : undefined}
                 aria-controls="panel-shared-data"
                 tabIndex={isSharedDataTab ? 0 : -1}
-                onClick={() => setInternalPageId(SHARED_DATA_TAB_ID)}
+                onClick={() => handleSelectPage(SHARED_DATA_TAB_ID)}
                 className={`tab ${isSharedDataTab ? "active" : ""}`}
                 data-testid="tab-shared-data"
               >
