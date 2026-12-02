@@ -98,8 +98,8 @@ export default function AppRenderer({
 
   const showSharedDataTab = Boolean(
     !readOnlyPreview &&
-      initialIncomingShares?.supported &&
-      initialIncomingShares.shares.length > 0,
+      initialIncomingShares &&
+      initialIncomingShares.items.length > 0,
   );
 
   const isSharedDataTab = Boolean(

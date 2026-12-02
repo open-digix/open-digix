@@ -60,12 +60,21 @@ export interface UpdateAppShareInput {
   expectedRevision: number;
 }
 
+export interface SharedMaterialSummary {
+  id: string;
+  sku: string;
+  name: string;
+  unit: string;
+  note: string | null;
+  version: number;
+}
+
 export interface SharedMaterialRecord {
   id: string;
   sku: string;
   name: string;
   unit: string;
-  note: string;
+  note: string | null;
   version: number;
   updatedAt?: string;
 }
@@ -77,16 +86,35 @@ export interface UpdateSharedNoteInput {
 }
 
 export interface IncomingAppShare {
-  share: AppShare;
-  sourceAppName: string;
+  shareId: string;
+  sourceApplicationId: string;
+  sourceApplicationName: string;
+  resourceType: "materials" | string;
+  allowedActions: AppShareAllowedAction[];
+  writeActions: string[];
+  recordScope: AppShareRecordScope;
+  revision: number;
+  recordSummaries: SharedMaterialSummary[];
 }
 
 export interface ListIncomingSharesResult {
-  supported: boolean;
   isMock: boolean;
-  shares: IncomingAppShare[];
-  message?: string;
+  items: IncomingAppShare[];
 }
+
+export interface TargetAppRoleInfo {
+  id: string;
+  name?: string;
+  permissions: string[];
+}
+
+export interface TargetAppSharingPrerequisites {
+  appId: string;
+  hasMaterialsFeature: boolean;
+  roles: TargetAppRoleInfo[];
+}
+
+export const EXCLUDED_TARGET_SHARE_ROLES = new Set(["designer", "publisher"]);
 
 export const APP_SHARE_UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

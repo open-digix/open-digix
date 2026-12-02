@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import { getTenantContext } from "../api/server";
 import {
   createShare,
+  inspectTargetAppForSharing,
   listIncomingShares,
   listShares,
   listSourceMaterialsForSharing,
@@ -34,6 +35,7 @@ import type {
   CreateAppShareInput,
   ListIncomingSharesResult,
   SharedMaterialRecord,
+  TargetAppSharingPrerequisites,
   UpdateAppShareInput,
   UpdateSharedNoteInput,
 } from "./types";
@@ -218,5 +220,23 @@ export async function updateSharedNoteAction(
   } catch (err: unknown) {
     const mapped = mapAppShareErrorVi(err, "Không thể cập nhật ghi chú vật tư được chia sẻ.");
     return { ok: false, status: mapped.status, code: mapped.code, error: mapped.message };
+  }
+}
+
+export async function inspectTargetAppForSharingAction(
+  targetAppId: string,
+): Promise<{
+  ok: boolean;
+  prerequisites?: TargetAppSharingPrerequisites | null;
+}> {
+  try {
+    const ctx = await getTenantContext();
+    if (!ctx) {
+      return { ok: false, prerequisites: null };
+    }
+    const prerequisites = await inspectTargetAppForSharing(targetAppId);
+    return { ok: true, prerequisites };
+  } catch {
+    return { ok: false, prerequisites: null };
   }
 }

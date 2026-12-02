@@ -267,7 +267,7 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
     initialIncomingShares = undefined;
   }
   const hasIncomingShares = Boolean(
-    initialIncomingShares?.supported && initialIncomingShares.shares.length > 0,
+    initialIncomingShares && initialIncomingShares.items.length > 0,
   );
 
   const requestedPageSlug = page?.[0];

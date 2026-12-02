@@ -43,11 +43,7 @@ export default function SharedDataSection({
   targetAppId,
 }: SharedDataSectionProps) {
   const [loading, setLoading] = useState(true);
-  const [supported, setSupported] = useState(true);
   const [isMock, setIsMock] = useState(false);
-  const [unsupportedMessage, setUnsupportedMessage] = useState<string | null>(
-    null,
-  );
   const [groups, setGroups] = useState<LoadedShareGroup[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [revokedNotice, setRevokedNotice] = useState<string | null>(null);
@@ -60,6 +56,7 @@ export default function SharedDataSection({
   } | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
   const [isSavingNote, setIsSavingNote] = useState(false);
+  const [isRefreshingNote, setIsRefreshingNote] = useState(false);
   const [noteConflict, setNoteConflict] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
 
@@ -68,72 +65,45 @@ export default function SharedDataSection({
     if (!listRes.ok || !listRes.result) {
       return {
         error: listRes.error || "Không thể tải danh sách dữ liệu được chia sẻ.",
-        supported: true,
         isMock: false,
-        unsupportedMessage: null as string | null,
         groups: [] as LoadedShareGroup[],
-        totalRevoked: 0,
       };
     }
 
     const { result } = listRes;
-    if (!result.supported) {
-      return {
-        error: null as string | null,
-        supported: false,
-        isMock: result.isMock,
-        unsupportedMessage:
-          result.message ||
-          "Backend chưa hỗ trợ liệt kê dữ liệu được chia sẻ đến ứng dụng đích.",
-        groups: [] as LoadedShareGroup[],
-        totalRevoked: 0,
-      };
-    }
-
     const loadedGroups: LoadedShareGroup[] = [];
-    let totalRevoked = 0;
 
-    for (const incoming of result.shares) {
-      const { share } = incoming;
+    for (const incoming of result.items) {
       const canWriteNote =
-        share.allowedActions.includes("write") &&
-        share.writeActions.includes("update_note");
+        incoming.allowedActions.includes("write") &&
+        incoming.writeActions.includes("update_note");
 
-      const records: SharedMaterialRecord[] = [];
-      let revokedCount = 0;
-
-      const results = await Promise.all(
-        share.recordScope.ids.map((recordId) =>
-          readSharedMaterialAction(targetAppId, share.id, recordId),
-        ),
+      // Dùng ngay recordSummaries trả về từ /incoming-shares (không gọi N lần đọc từng bản ghi)
+      const records: SharedMaterialRecord[] = incoming.recordSummaries.map(
+        (summary) => ({
+          id: summary.id,
+          sku: summary.sku,
+          name: summary.name,
+          unit: summary.unit,
+          note: summary.note ?? null,
+          version: summary.version,
+        }),
       );
-
-      for (const itemRes of results) {
-        if (itemRes.ok && itemRes.material) {
-          records.push(itemRes.material);
-        } else if (itemRes.status === 404) {
-          revokedCount += 1;
-          totalRevoked += 1;
-        }
-      }
 
       if (records.length > 0) {
         loadedGroups.push({
           incoming,
           canWriteNote,
           records,
-          revokedCount,
+          revokedCount: 0,
         });
       }
     }
 
     return {
       error: null as string | null,
-      supported: true,
       isMock: result.isMock,
-      unsupportedMessage: null as string | null,
       groups: loadedGroups,
-      totalRevoked,
     };
   }, [targetAppId]);
 
@@ -143,16 +113,9 @@ export default function SharedDataSection({
     setRevokedNotice(null);
     try {
       const res = await fetchSharedData();
-      setSupported(res.supported);
       setIsMock(res.isMock);
-      setUnsupportedMessage(res.unsupportedMessage);
       setError(res.error);
       setGroups(res.groups);
-      if (res.totalRevoked > 0) {
-        setRevokedNotice(
-          "Một số dữ liệu không còn được chia sẻ và đã được ẩn khỏi danh sách.",
-        );
-      }
     } catch {
       setError("Không thể kết nối máy chủ để tải dữ liệu được chia sẻ.");
       setGroups([]);
@@ -166,16 +129,9 @@ export default function SharedDataSection({
     fetchSharedData()
       .then((res) => {
         if (!active) return;
-        setSupported(res.supported);
         setIsMock(res.isMock);
-        setUnsupportedMessage(res.unsupportedMessage);
         setError(res.error);
         setGroups(res.groups);
-        if (res.totalRevoked > 0) {
-          setRevokedNotice(
-            "Một số dữ liệu không còn được chia sẻ và đã được ẩn khỏi danh sách.",
-          );
-        }
       })
       .catch(() => {
         if (!active) return;
@@ -190,12 +146,69 @@ export default function SharedDataSection({
     };
   }, [fetchSharedData]);
 
+  const removeRecordFromGroups = (shareId: string, recordId: string) => {
+    setGroups((prev) =>
+      prev
+        .map((g) =>
+          g.incoming.shareId === shareId
+            ? {
+                ...g,
+                records: g.records.filter((r) => r.id !== recordId),
+              }
+            : g,
+        )
+        .filter((g) => g.records.length > 0),
+    );
+  };
+
   const openNoteEditor = (shareId: string, record: SharedMaterialRecord) => {
     setEditing({ shareId, record });
     setNoteDraft(record.note || "");
     setNoteConflict(false);
     setNoteError(null);
     setSuccessMsg(null);
+  };
+
+  const handleRefreshEditingRecord = async () => {
+    if (!editing || isRefreshingNote) return;
+    setIsRefreshingNote(true);
+    setNoteError(null);
+    try {
+      const res = await readSharedMaterialAction(
+        targetAppId,
+        editing.shareId,
+        editing.record.id,
+      );
+      if (!res.ok || !res.material) {
+        if (res.status === 404 || res.code === "SHARED_RESOURCE_NOT_FOUND") {
+          const { shareId, record } = editing;
+          setEditing(null);
+          removeRecordFromGroups(shareId, record.id);
+          setRevokedNotice("Dữ liệu không còn được chia sẻ");
+          return;
+        }
+        setNoteError(res.error || "Không thể tải lại bản ghi mới nhất.");
+        return;
+      }
+      const fresh = res.material;
+      setEditing({ shareId: editing.shareId, record: fresh });
+      setNoteDraft(fresh.note || "");
+      setNoteConflict(false);
+      setGroups((prev) =>
+        prev.map((g) =>
+          g.incoming.shareId === editing.shareId
+            ? {
+                ...g,
+                records: g.records.map((r) => (r.id === fresh.id ? fresh : r)),
+              }
+            : g,
+        ),
+      );
+    } catch {
+      setNoteError("Không thể kết nối máy chủ để tải lại bản ghi.");
+    } finally {
+      setIsRefreshingNote(false);
+    }
   };
 
   const handleSaveNote = async () => {
@@ -223,24 +236,13 @@ export default function SharedDataSection({
           );
           return;
         }
-        if (res.status === 404) {
+        if (res.status === 404 || res.code === "SHARED_RESOURCE_NOT_FOUND") {
           // Ẩn ngay bản ghi không còn được chia sẻ, không hiển thị dữ liệu cũ
           const removedId = editing.record.id;
           const removedShareId = editing.shareId;
           setEditing(null);
-          setGroups((prev) =>
-            prev
-              .map((g) =>
-                g.incoming.share.id === removedShareId
-                  ? {
-                      ...g,
-                      records: g.records.filter((r) => r.id !== removedId),
-                    }
-                  : g,
-              )
-              .filter((g) => g.records.length > 0),
-          );
-          setRevokedNotice("Dữ liệu không còn được chia sẻ.");
+          removeRecordFromGroups(removedShareId, removedId);
+          setRevokedNotice("Dữ liệu không còn được chia sẻ");
           return;
         }
         setNoteError(res.error || "Không thể cập nhật ghi chú.");
@@ -252,7 +254,7 @@ export default function SharedDataSection({
         const shareId = editing.shareId;
         setGroups((prev) =>
           prev.map((g) =>
-            g.incoming.share.id === shareId
+            g.incoming.shareId === shareId
               ? {
                   ...g,
                   records: g.records.map((r) =>
@@ -309,17 +311,6 @@ export default function SharedDataSection({
         </button>
       </div>
 
-      {/* Thông báo chưa hỗ trợ ở chế độ API */}
-      {!supported && unsupportedMessage && (
-        <div
-          className="info-banner"
-          role="status"
-          data-testid="shared-data-unsupported"
-        >
-          {unsupportedMessage}
-        </div>
-      )}
-
       {/* Thông báo dữ liệu không còn được chia sẻ (404) */}
       {revokedNotice && (
         <div
@@ -361,7 +352,7 @@ export default function SharedDataSection({
             Đang tải dữ liệu được chia sẻ...
           </p>
         </div>
-      ) : supported && groups.length === 0 ? (
+      ) : groups.length === 0 ? (
         <div
           className="panel"
           style={{ padding: 32, textAlign: "center" }}
@@ -378,10 +369,10 @@ export default function SharedDataSection({
 
           return (
             <section
-              key={incoming.share.id}
+              key={incoming.shareId}
               className="panel"
               style={{ padding: 18 }}
-              data-testid={`shared-group-${incoming.share.id}`}
+              data-testid={`shared-group-${incoming.shareId}`}
             >
               <div
                 style={{
@@ -394,7 +385,7 @@ export default function SharedDataSection({
                 }}
               >
                 <h4 style={{ margin: 0, fontSize: 15 }}>
-                  Vật tư được chia sẻ từ {incoming.sourceAppName}
+                  Vật tư được chia sẻ từ {incoming.sourceApplicationName}
                 </h4>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   <span
@@ -402,7 +393,7 @@ export default function SharedDataSection({
                     style={{ fontSize: 11 }}
                     data-testid="shared-source-badge"
                   >
-                    Chia sẻ từ {incoming.sourceAppName} · {permLabel}
+                    Chia sẻ từ {incoming.sourceApplicationName} · {permLabel}
                   </span>
                   {isMock && (
                     <span className="badge" style={{ fontSize: 11 }}>
@@ -440,7 +431,7 @@ export default function SharedDataSection({
                               type="button"
                               className="button secondary"
                               style={{ padding: "4px 10px", height: "auto", fontSize: 12 }}
-                              onClick={() => openNoteEditor(incoming.share.id, rec)}
+                              onClick={() => openNoteEditor(incoming.shareId, rec)}
                               data-testid={`btn-edit-shared-note-${rec.sku}`}
                             >
                               Sửa ghi chú
@@ -510,13 +501,11 @@ export default function SharedDataSection({
               <button
                 type="button"
                 className="button secondary"
-                onClick={() => {
-                  setEditing(null);
-                  void loadSharedData();
-                }}
+                onClick={() => void handleRefreshEditingRecord()}
+                disabled={isRefreshingNote}
                 data-testid="btn-reload-after-note-conflict"
               >
-                Tải lại
+                {isRefreshingNote ? "Đang tải lại..." : "Tải lại phiên bản mới"}
               </button>
             )}
             <button

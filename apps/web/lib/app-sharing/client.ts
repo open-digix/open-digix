@@ -17,17 +17,30 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { apiCall, ApiError, getTenantContext } from "../api/server";
-import { getAppConfigApiMode, listApps } from "../app-config/client";
+import {
+  getAppConfigApiMode,
+  getDraft,
+  getPublishedVersion,
+  getRuntime,
+  listApps,
+} from "../app-config/client";
 import { hasMockAppRole } from "../app-config/mock-store";
 import type {
   AppShare,
   CreateAppShareInput,
+  IncomingAppShare,
   ListIncomingSharesResult,
   SharedMaterialRecord,
+  SharedMaterialSummary,
+  TargetAppRoleInfo,
+  TargetAppSharingPrerequisites,
   UpdateAppShareInput,
   UpdateSharedNoteInput,
 } from "./types";
-import { APP_SHARE_UUID_REGEX } from "./types";
+import {
+  APP_SHARE_UUID_REGEX,
+  EXCLUDED_TARGET_SHARE_ROLES,
+} from "./types";
 import {
   createMockShare,
   getMockShareById,
@@ -141,7 +154,7 @@ export function mapAppShareErrorVi(
       message:
         code === "APP_SHARE_TARGET_NOT_FOUND"
           ? "Không tìm thấy ứng dụng đích trong doanh nghiệp."
-          : "Dữ liệu không còn được chia sẻ hoặc liên kết chia sẻ đã bị thu hồi.",
+          : "Dữ liệu không còn được chia sẻ",
     };
   }
   if (
@@ -184,9 +197,11 @@ export async function listShares(sourceAppId: string): Promise<AppShare[]> {
   const validSourceId = assertValidShareUuid(sourceAppId, "Mã ứng dụng nguồn");
 
   if (getAppConfigApiMode() === "api") {
-    return apiCall<AppShare[]>(
+    const res = await apiCall<AppShare[] | { items?: AppShare[] }>(
       `/v1/app-shares?appId=${encodeURIComponent(validSourceId)}`,
     );
+    if (Array.isArray(res)) return res;
+    return Array.isArray(res?.items) ? res.items : [];
   }
 
   return listMockShares(tenantId, validSourceId);
@@ -381,10 +396,50 @@ export async function updateSharedNote(
   });
 }
 
+interface RawIncomingShareItem {
+  shareId?: string;
+  id?: string;
+  sourceApplicationId?: string;
+  sourceApplicationName?: string;
+  resourceType?: string;
+  allowedActions?: ("read" | "write")[];
+  writeActions?: string[];
+  recordScope?: { type?: "ids"; ids?: string[] };
+  revision?: number;
+  recordSummaries?: SharedMaterialSummary[];
+}
+
+function normalizeIncomingShare(raw: RawIncomingShareItem): IncomingAppShare {
+  const shareId = raw.shareId || raw.id || "";
+  const ids = Array.isArray(raw.recordScope?.ids) ? raw.recordScope.ids : [];
+  const recordSummaries: SharedMaterialSummary[] = Array.isArray(raw.recordSummaries)
+    ? raw.recordSummaries.map((item) => ({
+        id: item.id,
+        sku: item.sku,
+        name: item.name,
+        unit: item.unit,
+        note: item.note ?? null,
+        version: typeof item.version === "number" ? item.version : 1,
+      }))
+    : [];
+
+  return {
+    shareId,
+    sourceApplicationId: raw.sourceApplicationId || "",
+    sourceApplicationName: raw.sourceApplicationName || "Ứng dụng nguồn",
+    resourceType: raw.resourceType || "materials",
+    allowedActions: Array.isArray(raw.allowedActions) ? raw.allowedActions : ["read"],
+    writeActions: Array.isArray(raw.writeActions) ? raw.writeActions : [],
+    recordScope: { type: "ids", ids },
+    revision: typeof raw.revision === "number" ? raw.revision : 1,
+    recordSummaries,
+  };
+}
+
 /**
- * Liệt kê các liên kết chia sẻ gửi tới ứng dụng đích.
- * Chế độ API: chưa có route ở backend PR #132 -> trả thông báo trung thực.
- * Chế độ mẫu: đọc từ mock store kèm tên ứng dụng nguồn.
+ * GET /v1/apps/:targetAppId/incoming-shares
+ * Chế độ API: gọi route thật của B12 (#137), chuẩn hóa cả mảng trực tiếp hoặc `{ items }`.
+ * Chế độ mẫu: đọc từ mock store cùng cấu trúc #137.
  */
 export async function listIncomingShares(
   targetAppId: string,
@@ -393,16 +448,23 @@ export async function listIncomingShares(
   const validTargetId = assertValidShareUuid(targetAppId, "Mã ứng dụng đích");
 
   if (getAppConfigApiMode() === "api") {
+    const res = await apiCall<
+      RawIncomingShareItem[] | { items?: RawIncomingShareItem[] }
+    >(`/v1/apps/${encodeURIComponent(validTargetId)}/incoming-shares`);
+    const rawItems = Array.isArray(res)
+      ? res
+      : Array.isArray(res?.items)
+        ? res.items
+        : [];
+
     return {
-      supported: false,
       isMock: false,
-      shares: [],
-      message:
-        "Backend chưa hỗ trợ liệt kê danh sách dữ liệu được chia sẻ đến ứng dụng đích (đang chờ chốt route ở PR #132).",
+      items: rawItems
+        .map(normalizeIncomingShare)
+        .filter((item) => Boolean(item.shareId)),
     };
   }
 
-  const incoming = listMockIncomingShares(tenantId, validTargetId);
   let appNameById = new Map<string, string>();
   try {
     const apps = await listApps();
@@ -411,15 +473,89 @@ export async function listIncomingShares(
     // Fallback to generic label
   }
 
+  const items = listMockIncomingShares(tenantId, validTargetId, (id) =>
+    appNameById.get(id),
+  );
+
   return {
-    supported: true,
     isMock: true,
-    shares: incoming.map((share) => ({
-      share,
-      sourceAppName:
-        appNameById.get(share.sourceApplicationId) || "Ứng dụng nguồn",
-    })),
+    items,
   };
+}
+
+function extractTargetPrerequisites(
+  appId: string,
+  def: {
+    features?: Array<string | { id: string }>;
+    roles?: Array<{ id?: string; name?: string; permissions?: string[] }>;
+  },
+): TargetAppSharingPrerequisites {
+  const hasMaterialsFeature = Array.isArray(def.features)
+    ? def.features.some((f) =>
+        typeof f === "string" ? f === "erp.materials" : f?.id === "erp.materials",
+      )
+    : false;
+
+  const seen = new Set<string>();
+  const roles: TargetAppRoleInfo[] = [];
+  if (Array.isArray(def.roles)) {
+    for (const r of def.roles) {
+      const id = (r?.id || "").trim().toLowerCase();
+      if (!id || EXCLUDED_TARGET_SHARE_ROLES.has(id) || seen.has(id)) continue;
+      seen.add(id);
+      roles.push({
+        id,
+        name: r.name,
+        permissions: Array.isArray(r.permissions) ? [...r.permissions] : [],
+      });
+    }
+  }
+
+  return { appId, hasMaterialsFeature, roles };
+}
+
+/**
+ * Đọc định nghĩa bản nháp hoặc bản xuất bản của ứng dụng đích để gợi ý vai trò đích
+ * (loại bỏ designer/publisher) và kiểm tra điều kiện bật `erp.materials` + quyền vai trò.
+ */
+export async function inspectTargetAppForSharing(
+  targetAppId: string,
+): Promise<TargetAppSharingPrerequisites | null> {
+  const validTargetId = assertValidShareUuid(targetAppId, "Mã ứng dụng đích");
+
+  // Ưu tiên bản nháp mới nhất (nếu có quyền builder)
+  try {
+    const draft = await getDraft(validTargetId);
+    if (draft?.definition) {
+      return extractTargetPrerequisites(validTargetId, draft.definition);
+    }
+  } catch {
+    // Thử bản đã xuất bản
+  }
+
+  try {
+    const published = await getPublishedVersion(validTargetId, 1);
+    const def =
+      (published as unknown as { definition?: { features?: Array<string | { id: string }>; roles?: Array<{ id?: string; name?: string; permissions?: string[] }> } })
+        ?.definition ??
+      (published as unknown as { features?: Array<string | { id: string }>; roles?: Array<{ id?: string; name?: string; permissions?: string[] }> });
+    if (def && (Array.isArray(def.features) || Array.isArray(def.roles))) {
+      return extractTargetPrerequisites(validTargetId, def);
+    }
+  } catch {
+    // Thử runtime
+  }
+
+  try {
+    const runtime = await getRuntime(validTargetId);
+    if (runtime) {
+      return extractTargetPrerequisites(validTargetId, runtime);
+    }
+  } catch {
+    // Không đọc được định nghĩa app đích
+  }
+
+  return null;
 }
 
 /**

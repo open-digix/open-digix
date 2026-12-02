@@ -21,6 +21,7 @@ import { listAppsAction } from "../../lib/app-config/actions";
 import type { AppSummary } from "../../lib/app-config/types";
 import {
   createShareAction,
+  inspectTargetAppForSharingAction,
   listSharesAction,
   listSourceMaterialsForSharingAction,
   revokeShareAction,
@@ -29,8 +30,12 @@ import {
 import type {
   AppShare,
   SharedMaterialRecord,
+  TargetAppSharingPrerequisites,
 } from "../../lib/app-sharing/types";
-import { APP_SHARE_ROLE_REGEX } from "../../lib/app-sharing/types";
+import {
+  APP_SHARE_ROLE_REGEX,
+  EXCLUDED_TARGET_SHARE_ROLES,
+} from "../../lib/app-sharing/types";
 import { getRoleLabel } from "../../lib/tenant/types";
 import ConfirmDialog from "../common/ConfirmDialog";
 
@@ -44,8 +49,8 @@ export interface SharingTabProps {
   isMockMode?: boolean;
 }
 
-const SUGGESTED_TARGET_ROLES = [
-  { code: "sales", label: "Kinh doanh (sales)" },
+const FALLBACK_SUGGESTED_TARGET_ROLES = [
+  { code: "sales", label: "Nhân viên kinh doanh (sales)" },
   { code: "manager", label: "Quản lý (manager)" },
   { code: "buyer", label: "Người mua hàng (buyer)" },
   { code: "viewer", label: "Người xem (viewer)" },
@@ -95,6 +100,8 @@ export default function SharingTab({
   const [allowWriteNote, setAllowWriteNote] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [targetPrereqs, setTargetPrereqs] =
+    useState<TargetAppSharingPrerequisites | null>(null);
 
   // Hộp xác nhận thu hồi
   const [revokingShare, setRevokingShare] = useState<AppShare | null>(null);
@@ -167,6 +174,89 @@ export default function SharingTab({
     () => apps.filter((a) => a.appId !== sourceAppId),
     [apps, sourceAppId],
   );
+
+  // Tải định nghĩa app đích khi mở hộp tạo/sửa để gợi ý vai trò đích & kiểm tra điều kiện
+  useEffect(() => {
+    if (!editorOpen || !targetAppId) return;
+    let active = true;
+    inspectTargetAppForSharingAction(targetAppId)
+      .then((res) => {
+        if (!active) return;
+        setTargetPrereqs(res.ok ? (res.prerequisites ?? null) : null);
+      })
+      .catch(() => {
+        if (active) setTargetPrereqs(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [editorOpen, targetAppId]);
+
+  const activeTargetPrereqs =
+    editorOpen && targetAppId && targetPrereqs?.appId === targetAppId
+      ? targetPrereqs
+      : null;
+
+  const suggestedTargetRoles = useMemo(() => {
+    if (activeTargetPrereqs && activeTargetPrereqs.roles.length > 0) {
+      const fromTarget = activeTargetPrereqs.roles
+        .filter((r) => !EXCLUDED_TARGET_SHARE_ROLES.has(r.id))
+        .map((r) => ({
+          code: r.id,
+          label: `${r.name || getRoleLabel(r.id)} (${r.id})`,
+        }));
+      if (fromTarget.length > 0) return fromTarget;
+    }
+    return FALLBACK_SUGGESTED_TARGET_ROLES;
+  }, [activeTargetPrereqs]);
+
+  const targetPrereqWarnings = useMemo(() => {
+    if (!activeTargetPrereqs) return [] as string[];
+    const warnings: string[] = [];
+
+    if (!activeTargetPrereqs.hasMaterialsFeature) {
+      warnings.push(
+        "Ứng dụng đích hiện chưa bật chức năng Quản lý vật tư (erp.materials).",
+      );
+    }
+
+    const roleMap = new Map(activeTargetPrereqs.roles.map((r) => [r.id, r]));
+    for (const code of targetRoles) {
+      if (EXCLUDED_TARGET_SHARE_ROLES.has(code)) {
+        warnings.push(
+          `Vai trò "${code}" là vai trò thiết kế/xuất bản, không phải vai trò nghiệp vụ trong ứng dụng đích.`,
+        );
+        continue;
+      }
+      const roleInfo = roleMap.get(code);
+      if (!roleInfo) {
+        warnings.push(
+          `Vai trò "${getRoleLabel(code)}" (${code}) chưa có trong danh sách vai trò của ứng dụng đích.`,
+        );
+        continue;
+      }
+      const perms = roleInfo.permissions || [];
+      const hasRead =
+        perms.includes("*") || perms.includes("erp.materials.materials.read");
+      const hasUpdateNote =
+        perms.includes("*") ||
+        perms.includes("erp.materials.materials.update_note");
+      const roleLabel = roleInfo.name || getRoleLabel(code);
+
+      if (!hasRead) {
+        warnings.push(
+          `Vai trò "${roleLabel}" thiếu quyền Vật tư: xem (erp.materials.materials.read).`,
+        );
+      }
+      if (allowWriteNote && !hasUpdateNote) {
+        warnings.push(
+          `Vai trò "${roleLabel}" thiếu quyền Vật tư: sửa ghi chú (erp.materials.materials.update_note).`,
+        );
+      }
+    }
+
+    return warnings;
+  }, [activeTargetPrereqs, targetRoles, allowWriteNote]);
 
   const filteredMaterials = useMemo(() => {
     const q = materialSearch.trim().toLowerCase();
@@ -800,9 +890,9 @@ export default function SharingTab({
                 Thêm
               </button>
             </div>
-            {/* Gợi ý nhanh */}
+            {/* Gợi ý nhanh (lấy từ vai trò của ứng dụng đích, bỏ designer/publisher) */}
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-              {SUGGESTED_TARGET_ROLES.map((r) => (
+              {suggestedTargetRoles.map((r) => (
                 <button
                   key={r.code}
                   type="button"
@@ -878,6 +968,39 @@ export default function SharingTab({
               </label>
             </div>
           </div>
+
+          {/* Khung lưu ý cố định về điều kiện ứng dụng đích */}
+          <div
+            className="info-banner"
+            role="note"
+            style={{ margin: 0, fontSize: 12 }}
+            data-testid="share-target-prereq-notice"
+          >
+            App đích phải bật chức năng Quản lý vật tư và vai trò đích phải có quyền Vật tư: xem (và Vật tư: sửa ghi chú nếu cho sửa ghi chú). Hệ thống không tự cấp quyền.
+          </div>
+
+          {/* Cảnh báo cụ thể khi đọc được định nghĩa app đích nhưng thiếu điều kiện (không chặn lưu) */}
+          {targetPrereqWarnings.length > 0 && (
+            <div
+              className="info-banner"
+              role="status"
+              style={{
+                margin: 0,
+                fontSize: 12,
+                borderColor: "var(--ws-warning)",
+              }}
+              data-testid="share-target-prereq-warning"
+            >
+              <strong style={{ display: "block", marginBottom: 4 }}>
+                Cảnh báo điều kiện ở ứng dụng đích (vẫn có thể lưu):
+              </strong>
+              <ul style={{ margin: 0, paddingLeft: 18 }}>
+                {targetPrereqWarnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {/* Nút hành động */}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 6 }}>

@@ -19,7 +19,9 @@ import { randomUUID } from "node:crypto";
 import type {
   AppShare,
   CreateAppShareInput,
+  IncomingAppShare,
   SharedMaterialRecord,
+  SharedMaterialSummary,
   UpdateAppShareInput,
   UpdateSharedNoteInput,
 } from "./types";
@@ -149,7 +151,8 @@ export function listMockShares(tenantId: string, sourceAppId: string): AppShare[
 export function listMockIncomingShares(
   tenantId: string,
   targetAppId: string,
-): AppShare[] {
+  resolveSourceAppName?: (sourceApplicationId: string) => string | undefined,
+): IncomingAppShare[] {
   const store = initTenantShareStore(tenantId);
   return [...store.shares.values()]
     .filter(
@@ -158,7 +161,37 @@ export function listMockIncomingShares(
         s.status === "active",
     )
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .map((s) => structuredClone(s));
+    .map((s) => {
+      const recordSummaries: SharedMaterialSummary[] = [];
+      for (const recordId of s.recordScope.ids) {
+        const mat = store.materials.get(recordId);
+        if (mat) {
+          recordSummaries.push({
+            id: mat.id,
+            sku: mat.sku,
+            name: mat.name,
+            unit: mat.unit,
+            note: mat.note ?? null,
+            version: mat.version,
+          });
+        }
+      }
+      return {
+        shareId: s.id,
+        sourceApplicationId: s.sourceApplicationId,
+        sourceApplicationName:
+          resolveSourceAppName?.(s.sourceApplicationId) || "Ứng dụng nguồn",
+        resourceType: s.resourceType,
+        allowedActions: [...s.allowedActions],
+        writeActions: [...s.writeActions],
+        recordScope: {
+          type: "ids",
+          ids: [...s.recordScope.ids],
+        },
+        revision: s.revision,
+        recordSummaries,
+      };
+    });
 }
 
 function validateMutationFields(
