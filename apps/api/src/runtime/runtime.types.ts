@@ -39,6 +39,15 @@ export interface PublishedRuntimeSnapshot {
   readonly pages: readonly RuntimePage[];
 }
 
+export interface RuntimeApplicationSummary {
+  readonly appId: string;
+  readonly version: number;
+  readonly schemaVersion: string;
+  readonly name: string;
+  readonly pinnedCatalogVersion: string | null;
+  readonly snapshotChecksum: string;
+}
+
 export interface RuntimeMetric {
   readonly id: string;
   readonly featureId: string;

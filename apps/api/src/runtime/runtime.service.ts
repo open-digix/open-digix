@@ -1,8 +1,16 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { CatalogService } from '../catalog/catalog.service';
 import type { CatalogFeature } from '../catalog/catalog.types';
 import { AppAuthorizationService } from '../identity/app-authorization.service';
-import { RuntimeRepository } from './runtime.repository';
+import type { AppAuthorizationResult } from '../identity/app-authorization.types';
+import {
+  RuntimeRepository,
+  type PublishedRuntimeRecord,
+} from './runtime.repository';
 import { RuntimeDashboardRepository } from './runtime-dashboard.repository';
 import type {
   PublishedRuntimeSnapshot,
@@ -11,6 +19,7 @@ import type {
   RuntimeComponent,
   RuntimeFeature,
   RuntimePage,
+  RuntimeApplicationSummary,
 } from './runtime.types';
 
 interface RuntimeDefinition {
@@ -110,6 +119,56 @@ export class RuntimeService {
     private readonly catalog: CatalogService,
   ) {}
 
+  async listRuntimeApplications(
+    tenantId: string,
+    membershipId: string,
+  ): Promise<readonly RuntimeApplicationSummary[]> {
+    const records = await this.repository.listAccessiblePublished(
+      tenantId,
+      membershipId,
+    );
+    const items: RuntimeApplicationSummary[] = [];
+
+    for (const record of records) {
+      try {
+        const access = await this.authorization.requireAppAccess({
+          tenantId,
+          applicationId: record.applicationId,
+          membershipId,
+        });
+        // Use the same snapshot and permission checks as the runtime route.
+        const runtime = this.buildPublishedRuntime(record, access);
+        if (runtime.pages.length === 0) {
+          continue;
+        }
+        items.push({
+          appId: runtime.appId,
+          version: runtime.version,
+          schemaVersion: runtime.schemaVersion,
+          name: runtime.name,
+          pinnedCatalogVersion: runtime.pinnedCatalogVersion,
+          snapshotChecksum: runtime.snapshotChecksum,
+        });
+      } catch (error) {
+        // A role or published snapshot may disappear between listing and
+        // authorization. Keep other accessible applications visible.
+        if (
+          error instanceof NotFoundException ||
+          error instanceof ForbiddenException
+        ) {
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    return items.sort(
+      (left, right) =>
+        left.name.localeCompare(right.name) ||
+        left.appId.localeCompare(right.appId),
+    );
+  }
+
   async getPublishedRuntime(
     tenantId: string,
     membershipId: string,
@@ -131,14 +190,22 @@ export class RuntimeService {
       throw runtimeNotFound();
     }
 
+    return this.buildPublishedRuntime(record, access);
+  }
+
+  private buildPublishedRuntime(
+    record: PublishedRuntimeRecord,
+    access: AppAuthorizationResult,
+  ): PublishedRuntimeSnapshot {
     const definition = record.definition as RuntimeDefinition;
     if (
       !isRecord(definition) ||
       definition.schemaVersion !== record.schemaVersion ||
       definition.schemaVersion !== '2.5' ||
-      definition.appId !== applicationId ||
+      definition.appId !== record.applicationId ||
       definition.version !== record.version ||
       typeof definition.name !== 'string' ||
+      definition.name.trim().length === 0 ||
       !Array.isArray(definition.features) ||
       !Array.isArray(definition.pages)
     ) {
