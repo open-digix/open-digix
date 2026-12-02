@@ -2,6 +2,12 @@ import { Pool } from 'pg';
 import { getDatabaseConfig } from '../database/database.config';
 import { applyMigrations } from '../database/migration-runner';
 import { aiIndexMigration } from './ai.migration';
+import { aiSourceGrantsMigration } from './ai-source-grants.migration';
+
+export const aiMigrations = [
+  aiIndexMigration,
+  aiSourceGrantsMigration,
+] as const;
 
 export async function migrateAi(pool: Pool): Promise<void> {
   const client = await pool.connect();
@@ -9,7 +15,7 @@ export async function migrateAi(pool: Pool): Promise<void> {
     await client.query('BEGIN');
     // Same lock as the core runner: do not race shared schema_migrations.
     await client.query('SELECT pg_advisory_xact_lock($1)', [20261107]);
-    await applyMigrations(client, [aiIndexMigration]);
+    await applyMigrations(client, aiMigrations);
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
@@ -22,7 +28,9 @@ export async function migrateAi(pool: Pool): Promise<void> {
 if (require.main === module) {
   const pool = new Pool(getDatabaseConfig());
   void migrateAi(pool)
-    .then(() => console.log('AI schema verified: 0200_ai_index'))
+    .then(() =>
+      console.log('AI schema verified: 0200_ai_index, 0201_ai_source_grants'),
+    )
     .catch(() => {
       console.error('AI migration failed; verify core migrations and pgvector');
       process.exitCode = 1;
