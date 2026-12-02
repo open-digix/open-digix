@@ -27,9 +27,10 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const mockListAppsAction = vi.fn();
+const mockListRuntimeAppsAction = vi.fn();
 vi.mock("../../lib/app-config/actions", () => ({
-  listAppsAction: (...args: unknown[]) => mockListAppsAction(...args),
+  listRuntimeAppsAction: (...args: unknown[]) =>
+    mockListRuntimeAppsAction(...args),
 }));
 
 const mockClearAppScopedState = vi.fn();
@@ -54,40 +55,26 @@ describe("F07 AppSelect & Deep Link UI", () => {
     mockPathname = "/app/erp-a/purchase";
   });
 
-  it("AppSelect gộp bản published v1 + nháp v2 thành 1 mục 'Tên · v1', xóa trạng thái khi đổi app và ẩn khi rỗng", async () => {
-    mockListAppsAction.mockResolvedValueOnce([
+  it("AppSelect hiện 'Tên · vN' từ /v1/runtime/apps, xóa trạng thái khi đổi app và ẩn khi rỗng", async () => {
+    // GET /v1/runtime/apps: mỗi app một dòng, đã là bản xuất bản mới nhất
+    mockListRuntimeAppsAction.mockResolvedValueOnce([
       {
         appId: "11111111-1111-4111-8111-111111111111",
-        appKey: "erp_materials",
-        name: "Vật tư và mua hàng",
-        schemaVersion: "2.5",
-        startingPoint: "erp",
-        version: 2,
-        status: "draft",
-        versionStatus: "draft",
-      },
-      {
-        appId: "11111111-1111-4111-8111-111111111111",
-        appKey: "erp_materials",
-        name: "Vật tư và mua hàng",
-        schemaVersion: "2.5",
-        startingPoint: "erp",
         version: 1,
-        status: "published",
-        versionStatus: "published",
+        schemaVersion: "2.5",
+        name: "Vật tư và mua hàng",
+        pinnedCatalogVersion: "2.5.0",
+        snapshotChecksum: "sha256:erp",
       },
       {
         appId: "22222222-2222-4222-8222-222222222222",
-        appKey: "crm_customers",
-        name: "Khách hàng",
-        schemaVersion: "2.5",
-        startingPoint: "crm",
         version: 1,
-        status: "published",
-        versionStatus: "published",
+        schemaVersion: "2.5",
+        name: "Khách hàng",
+        pinnedCatalogVersion: "2.5.0",
+        snapshotChecksum: "sha256:crm",
       },
     ]);
-
     render(<AppSelect currentTenantId="t1" />);
 
     const select = (await screen.findByLabelText("Chọn ứng dụng")) as HTMLSelectElement;
@@ -111,11 +98,33 @@ describe("F07 AppSelect & Deep Link UI", () => {
     );
   });
 
-  it("AppSelect ẩn im lặng khi danh sách rỗng (người dùng không có app.draft.read)", async () => {
-    mockListAppsAction.mockResolvedValueOnce([]);
+  it("người dùng nghiệp vụ (buyer, không có app.draft.read) vẫn thấy app trong bộ chọn nhờ /v1/runtime/apps", async () => {
+    mockPathname = "/app/5e843f69-13b6-4905-a36c-58361a4d8c63";
+    mockListRuntimeAppsAction.mockResolvedValueOnce([
+      {
+        appId: "5e843f69-13b6-4905-a36c-58361a4d8c63",
+        version: 2,
+        schemaVersion: "2.5",
+        name: "CRM Kinh doanh",
+        pinnedCatalogVersion: null,
+        snapshotChecksum: "sha256:crm",
+      },
+    ]);
+
+    render(<AppSelect currentTenantId="t1" />);
+
+    const select = (await screen.findByLabelText("Chọn ứng dụng")) as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.text)).toEqual([
+      "CRM Kinh doanh · v2",
+    ]);
+    expect(select.value).toBe("5e843f69-13b6-4905-a36c-58361a4d8c63");
+  });
+
+  it("AppSelect ẩn im lặng khi danh sách rỗng", async () => {
+    mockListRuntimeAppsAction.mockResolvedValueOnce([]);
     const { container } = render(<AppSelect currentTenantId="t1" />);
     await waitFor(() => {
-      expect(mockListAppsAction).toHaveBeenCalledTimes(1);
+      expect(mockListRuntimeAppsAction).toHaveBeenCalledTimes(1);
     });
     expect(container.querySelector('[data-testid="app-select"]')).toBeNull();
   });

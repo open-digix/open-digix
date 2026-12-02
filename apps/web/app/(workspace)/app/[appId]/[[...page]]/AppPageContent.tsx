@@ -22,6 +22,8 @@ import {
   listApps,
 } from "@/lib/app-config/client";
 import { groupAppVersions } from "@/lib/app-config/app-list";
+import { listIncomingShares } from "@/lib/app-sharing/client";
+import type { ListIncomingSharesResult } from "@/lib/app-sharing/types";
 import { normalizeApp } from "@/lib/app-runtime/normalize";
 import { isPageVisible } from "@/lib/app-runtime/visibility";
 import {
@@ -253,14 +255,39 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
         isPageVisible(p, normalized, activeRoleId),
       );
 
+
+  const currentMembershipId = context?.currentMembership?.id;
+
+  const targetAppId = resolveRuntimeTargetAppId({
+    appId,
+    runtimeAppId: app.appId,
+    isApiMode,
+    erpAppId,
+    crmAppId,
+  });
+
+  // Tải danh sách chia sẻ đến app này một lần khi vào runtime
+  let initialIncomingShares: ListIncomingSharesResult | undefined;
+  try {
+    initialIncomingShares = await listIncomingShares(targetAppId);
+  } catch {
+    initialIncomingShares = undefined;
+  }
+  const hasIncomingShares = Boolean(
+    initialIncomingShares && initialIncomingShares.items.length > 0,
+  );
+
   const requestedPageSlug = page?.[0];
   const recordId = page?.[1];
+  const isRequestedSharedTab =
+    requestedPageSlug === "du-lieu-chia-se" && hasIncomingShares;
   const matchedPage = requestedPageSlug
     ? visiblePages.find((p) => p.path === requestedPageSlug || p.id === requestedPageSlug)
     : undefined;
 
-  // Chặn deep link tới trang không có trong runtime (bị ẩn / không có quyền / sai đường dẫn) — không render dữ liệu
-  if (requestedPageSlug && !matchedPage) {
+  // Chặn deep link tới trang không có trong runtime (bị ẩn / không có quyền / sai đường dẫn) — không render dữ liệu.
+  // Riêng `du-lieu-chia-se` hợp lệ khi app có share đến (F08).
+  if (requestedPageSlug && !matchedPage && !isRequestedSharedTab) {
     const firstPage = visiblePages[0];
     const firstPageHref = firstPage
       ? `/app/${appId}/${firstPage.path || firstPage.id}`
@@ -308,17 +335,11 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
     );
   }
 
-  const activePageId = matchedPage ? matchedPage.id : visiblePages[0]?.id;
-
-  const currentMembershipId = context?.currentMembership?.id;
-
-  const targetAppId = resolveRuntimeTargetAppId({
-    appId,
-    runtimeAppId: app.appId,
-    isApiMode,
-    erpAppId,
-    crmAppId,
-  });
+  const activePageId = isRequestedSharedTab
+    ? "du-lieu-chia-se"
+    : matchedPage
+      ? matchedPage.id
+      : visiblePages[0]?.id;
 
   return (
     <AppPageClient
@@ -330,6 +351,7 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
       recordId={recordId}
       roleId={activeRoleId}
       isApiMode={isApiMode}
+      initialIncomingShares={initialIncomingShares}
     />
   );
 }

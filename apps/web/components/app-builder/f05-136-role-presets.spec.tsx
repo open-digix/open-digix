@@ -79,6 +79,7 @@ describe("F05 Issue #136 – Thứ tự thẻ và vai trò tự động điền 
       "tab-pages",
       "tab-preview",
       "tab-publish",
+      "tab-sharing",
     ]);
   });
 

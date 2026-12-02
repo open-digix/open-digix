@@ -421,7 +421,7 @@ export default function PublishTab({
       )}
 
       {/* Hộp thông tin tự cấp vai trò Người xuất bản cho tenant_admin */}
-      {!isAlreadyPublished && isTenantAdmin && missingPublisherRole && (
+      {isTenantAdmin && missingPublisherRole && (
         <div
           className="panel"
           style={{

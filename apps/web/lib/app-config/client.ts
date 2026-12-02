@@ -20,6 +20,7 @@ import { getTenantContext, apiCall, ApiError } from "../api/server";
 import type {
   AppDraftDefinitionV25,
   AppSummary,
+  RuntimeAppSummary,
   CatalogResponse,
   CreateAppRequest,
   CreateAppResponse,
@@ -54,6 +55,7 @@ import {
   validateMockDraft,
 } from "./mock-store";
 import { sanitizeDraftDefinitionV25 } from "./issue-messages";
+import { groupAppVersions } from "./app-list";
 import { getRuntimeSync } from "../app-runtime/fixtures";
 import { resolveRuntimeTargetAppId } from "../app-runtime/target-app-id";
 import type { PublishedAppV25 } from "../app-runtime/types";
@@ -184,6 +186,40 @@ export async function listApps(): Promise<AppSummary[]> {
   }
 
   return listMockApps(tenantId);
+}
+
+/**
+ * GET /v1/runtime/apps (B11, #142): app đã xuất bản mới nhất mà người dùng chạy được,
+ * kể cả người dùng nghiệp vụ không có `app.draft.read`.
+ * Chế độ mẫu: các app mẫu đã xuất bản.
+ */
+export async function listRuntimeApps(): Promise<RuntimeAppSummary[]> {
+  const tenantId = await getRequiredTenantId();
+
+  if (getAppConfigApiMode() === "api") {
+    const res = await apiCall<
+      RuntimeAppSummary[] | { items?: RuntimeAppSummary[] }
+    >("/v1/runtime/apps");
+    const items = Array.isArray(res)
+      ? res
+      : Array.isArray(res?.items)
+        ? res.items
+        : [];
+    return items.filter((item) => Boolean(item?.appId));
+  }
+
+  const grouped = groupAppVersions(listMockApps(tenantId));
+  return grouped
+    .filter((a) => Boolean(a.published))
+    .map((a) => ({
+      appId: a.appId,
+      version: a.published!.version,
+      schemaVersion: a.schemaVersion,
+      name: a.name,
+      pinnedCatalogVersion: null,
+      appKey: a.appKey,
+      startingPoint: a.startingPoint,
+    }));
 }
 
 export type RuntimeLoadResult =

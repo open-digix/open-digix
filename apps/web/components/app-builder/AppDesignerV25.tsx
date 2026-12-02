@@ -49,6 +49,7 @@ import PagesTab from "./PagesTab";
 import RolesTab from "./RolesTab";
 import PreviewTab from "./PreviewTab";
 import PublishTab from "./PublishTab";
+import SharingTab from "./SharingTab";
 
 export interface AppDesignerV25Props {
   initialDraft: AppDraftDefinitionV25;
@@ -451,12 +452,18 @@ export default function AppDesignerV25({
           ? "Tạo từ trống"
           : "Không ghi nhận lối vào";
 
+  const hasMaterialsFeature = useMemo(
+    () => draft.features.some((f) => f.id === "erp.materials"),
+    [draft.features],
+  );
+
   const tabs: Array<{ id: BuilderTabId; label: string; count?: number }> = [
     { id: "features", label: "Chức năng", count: draft.features.length },
     { id: "roles", label: "Vai trò", count: draft.roles.length },
     { id: "pages", label: "Trang & menu", count: draft.pages.length },
     { id: "preview", label: "Xem trước" },
     { id: "publish", label: "Xuất bản" },
+    ...(hasMaterialsFeature ? [{ id: "sharing" as const, label: "Chia sẻ" }] : []),
   ];
 
   const versionStatusLabel =
@@ -899,6 +906,18 @@ export default function AppDesignerV25({
               setValidationValid(false);
             }}
             onCreateNewDraft={handleCreateNewDraft}
+          />
+        )}
+
+        {activeTab === "sharing" && hasMaterialsFeature && (
+          <SharingTab
+            sourceAppId={draft.appId}
+            sourceAppName={draft.name}
+            canManageSharing={canPublish}
+            isTenantAdmin={isTenantAdmin}
+            missingPublisherRole={missingPublisherRole}
+            onJumpToPublishTab={() => setActiveTab("publish")}
+            isMockMode={isMockMode}
           />
         )}
       </div>

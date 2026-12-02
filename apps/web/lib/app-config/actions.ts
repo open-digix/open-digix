@@ -34,6 +34,7 @@ import {
   reconcilePublish,
   validateDraft,
   listApps,
+  listRuntimeApps,
   getRuntime,
 } from "./client";
 import type { PublishedAppV25 } from "../app-runtime/types";
@@ -48,6 +49,7 @@ import type {
   PreviewDraftResponse,
   PreviewViewport,
   PublishDraftResponse,
+  RuntimeAppSummary,
   StartingPoint,
   ValidateDraftIssue,
 } from "./types";
@@ -940,6 +942,10 @@ export async function fetchCatalogAction(): Promise<{
 
 export async function listAppsAction(): Promise<AppSummary[]> {
   return listApps();
+}
+
+export async function listRuntimeAppsAction(): Promise<RuntimeAppSummary[]> {
+  return listRuntimeApps();
 }
 
 export async function getRuntimeAction(
