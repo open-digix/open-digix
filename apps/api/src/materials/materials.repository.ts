@@ -172,6 +172,45 @@ export class MaterialsRepository {
     return result.rows[0] ? toMaterial(result.rows[0]) : null;
   }
 
+  async findBySharedId(input: {
+    tenantId: string;
+    targetApplicationId: string;
+    sourceApplicationId: string;
+    shareId: string;
+    materialId: string;
+  }): Promise<MaterialRecord | null> {
+    const result = await this.pool.query<MaterialRow>(
+      `
+        SELECT ${MATERIAL_COLUMNS}
+        FROM materials m
+        JOIN app_shares s
+          ON s.tenant_id = m.tenant_id
+         AND s.source_application_id = m.application_id
+         AND s.target_application_id = $2
+         AND s.id = $4
+         AND s.status = 'active'
+         AND 'read' = ANY(s.allowed_actions)
+         AND s.resource_type = 'materials'
+        JOIN app_share_record_ids sr
+          ON sr.tenant_id = s.tenant_id
+         AND sr.share_id = s.id
+         AND sr.source_application_id = m.application_id
+         AND sr.record_id = m.id
+        WHERE m.tenant_id = $1
+          AND m.application_id = $3
+          AND m.id = $5
+      `,
+      [
+        input.tenantId,
+        input.targetApplicationId,
+        input.sourceApplicationId,
+        input.shareId,
+        input.materialId,
+      ],
+    );
+    return result.rows[0] ? toMaterial(result.rows[0]) : null;
+  }
+
   async updateNoteIfVersionMatches(input: {
     tenantId: string;
     applicationId: string;
@@ -202,6 +241,54 @@ export class MaterialsRepository {
     return result.rows[0] ? toMaterial(result.rows[0]) : null;
   }
 
+  async updateSharedNoteIfVersionMatches(input: {
+    tenantId: string;
+    targetApplicationId: string;
+    sourceApplicationId: string;
+    shareId: string;
+    materialId: string;
+    note: string;
+    expectedVersion: number;
+  }): Promise<MaterialRecord | null> {
+    const result = await this.pool.query<MaterialRow>(
+      `
+        UPDATE materials m
+        SET note = $6,
+            lock_version = m.lock_version + 1,
+            updated_at = now()
+        FROM app_shares s
+        JOIN app_share_record_ids sr
+          ON sr.tenant_id = s.tenant_id
+         AND sr.share_id = s.id
+         AND sr.source_application_id = s.source_application_id
+        WHERE m.tenant_id = $1
+          AND m.application_id = $3
+          AND m.id = $5
+          AND m.lock_version = $7
+          AND s.tenant_id = m.tenant_id
+          AND s.source_application_id = m.application_id
+          AND s.target_application_id = $2
+          AND s.id = $4
+          AND s.status = 'active'
+          AND s.resource_type = 'materials'
+          AND 'write' = ANY(s.allowed_actions)
+          AND 'update_note' = ANY(s.write_actions)
+          AND sr.record_id = m.id
+        RETURNING ${MATERIAL_COLUMNS}
+      `,
+      [
+        input.tenantId,
+        input.targetApplicationId,
+        input.sourceApplicationId,
+        input.shareId,
+        input.materialId,
+        input.note,
+        input.expectedVersion,
+      ],
+    );
+    return result.rows[0] ? toMaterial(result.rows[0]) : null;
+  }
+
   async currentVersion(
     tenantId: string,
     applicationId: string,
@@ -214,6 +301,46 @@ export class MaterialsRepository {
         WHERE tenant_id = $1 AND application_id = $2 AND id = $3
       `,
       [tenantId, applicationId, materialId],
+    );
+    return result.rows[0]?.lock_version ?? null;
+  }
+
+  async currentSharedVersion(input: {
+    tenantId: string;
+    targetApplicationId: string;
+    sourceApplicationId: string;
+    shareId: string;
+    materialId: string;
+  }): Promise<number | null> {
+    const result = await this.pool.query<{ lock_version: number }>(
+      `
+        SELECT m.lock_version
+        FROM materials m
+        JOIN app_shares s
+          ON s.tenant_id = m.tenant_id
+         AND s.source_application_id = m.application_id
+         AND s.target_application_id = $2
+         AND s.id = $4
+         AND s.status = 'active'
+         AND 'write' = ANY(s.allowed_actions)
+         AND 'update_note' = ANY(s.write_actions)
+         AND s.resource_type = 'materials'
+        JOIN app_share_record_ids sr
+          ON sr.tenant_id = s.tenant_id
+         AND sr.share_id = s.id
+         AND sr.source_application_id = m.application_id
+         AND sr.record_id = m.id
+        WHERE m.tenant_id = $1
+          AND m.application_id = $3
+          AND m.id = $5
+      `,
+      [
+        input.tenantId,
+        input.targetApplicationId,
+        input.sourceApplicationId,
+        input.shareId,
+        input.materialId,
+      ],
     );
     return result.rows[0]?.lock_version ?? null;
   }
