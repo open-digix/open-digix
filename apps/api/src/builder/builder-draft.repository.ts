@@ -288,13 +288,15 @@ const FIND_SOURCE_REVISION_BY_ID_QUERY = `
 const LOCK_VERSION_QUERY = `
   WITH advisory AS (
     SELECT pg_advisory_xact_lock(
-      hashtextextended($1 || ':' || $2, 0)
+      hashtextextended($1::text || ':' || $2::text, 0)
     )
   )
   SELECT av.lock_version
   FROM application_versions av
   CROSS JOIN advisory
-  WHERE av.tenant_id = $1 AND av.application_id = $2 AND av.id = $3
+  WHERE av.tenant_id = $1::uuid
+    AND av.application_id = $2::uuid
+    AND av.id = $3::uuid
   FOR UPDATE
 `;
 

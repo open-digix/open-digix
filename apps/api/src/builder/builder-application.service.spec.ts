@@ -1,4 +1,10 @@
-import { BuilderApplicationRepository } from './builder-application.repository';
+import {
+  BuilderApplicationNotFoundError,
+  BuilderApplicationRepository,
+  BuilderBaseVersionNotFoundError,
+  BuilderBaseVersionNotPublishedError,
+  BuilderDraftVersionExistsError,
+} from './builder-application.repository';
 import { BuilderApplicationService } from './builder-application.service';
 import { builderJsonChecksum } from './builder-checksum';
 
@@ -25,11 +31,15 @@ describe('BuilderApplicationService', () => {
   let createDraft: jest.MockedFunction<
     BuilderApplicationRepository['createDraft']
   >;
+  let createDraftVersion: jest.MockedFunction<
+    BuilderApplicationRepository['createDraftVersion']
+  >;
   let service: BuilderApplicationService;
 
   beforeEach(() => {
     createDraft = jest.fn().mockResolvedValue(created);
-    const repository = { createDraft };
+    createDraftVersion = jest.fn();
+    const repository = { createDraft, createDraftVersion };
     service = new BuilderApplicationService(
       repository as unknown as BuilderApplicationRepository,
       {
@@ -128,5 +138,69 @@ describe('BuilderApplicationService', () => {
       { id: 'crm.customers', version: 1 },
       { id: 'crm.opportunities', version: 1 },
     ]);
+  });
+
+  it('maps missing application and base version errors to the public contract', async () => {
+    createDraftVersion.mockRejectedValueOnce(
+      new BuilderApplicationNotFoundError(),
+    );
+    await expect(
+      service.createDraftVersion({
+        tenantId: command.tenantId,
+        applicationId: '33333333-3333-4333-8333-333333333333',
+        baseVersion: 1,
+        createdByMembershipId: command.createdByMembershipId,
+      }),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: { error: { code: 'APPLICATION_NOT_FOUND' } },
+    });
+
+    createDraftVersion.mockRejectedValueOnce(
+      new BuilderBaseVersionNotFoundError(),
+    );
+    await expect(
+      service.createDraftVersion({
+        tenantId: command.tenantId,
+        applicationId: '33333333-3333-4333-8333-333333333333',
+        baseVersion: 1,
+        createdByMembershipId: command.createdByMembershipId,
+      }),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: { error: { code: 'BASE_VERSION_NOT_FOUND' } },
+    });
+  });
+
+  it('maps unpublished and duplicate versions to the public contract', async () => {
+    createDraftVersion.mockRejectedValueOnce(
+      new BuilderBaseVersionNotPublishedError(),
+    );
+    await expect(
+      service.createDraftVersion({
+        tenantId: command.tenantId,
+        applicationId: '33333333-3333-4333-8333-333333333333',
+        baseVersion: 1,
+        createdByMembershipId: command.createdByMembershipId,
+      }),
+    ).rejects.toMatchObject({
+      status: 422,
+      response: { error: { code: 'BASE_VERSION_NOT_PUBLISHED' } },
+    });
+
+    createDraftVersion.mockRejectedValueOnce(
+      new BuilderDraftVersionExistsError(),
+    );
+    await expect(
+      service.createDraftVersion({
+        tenantId: command.tenantId,
+        applicationId: '33333333-3333-4333-8333-333333333333',
+        baseVersion: 1,
+        createdByMembershipId: command.createdByMembershipId,
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { error: { code: 'VERSION_ALREADY_EXISTS' } },
+    });
   });
 });

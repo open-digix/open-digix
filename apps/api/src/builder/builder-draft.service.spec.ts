@@ -1215,5 +1215,54 @@ describe('BuilderDraftService', () => {
       expect(res.valid).toBe(false);
       expect(res.issues[0]?.code).toBe('UNKNOWN_TASK_ROLE');
     });
+
+    it('uses the v2.5 validator for v2.5 drafts', async () => {
+      repository.findDraftDetails.mockResolvedValueOnce({
+        ...repository.findDraftDetails.mock.results[0]?.value,
+        schemaVersion: '2.5',
+        definition: {
+          schemaVersion: '2.5',
+          tenantId,
+          appId: applicationId,
+          version: 1,
+          name: 'Builder v2.5 app',
+          features: [],
+          roles: [],
+          pages: [],
+        },
+        snapshotChecksum: 'b'.repeat(64),
+      });
+      appV2Validator.validate.mockReturnValueOnce({
+        valid: false,
+        issues: [
+          {
+            code: 'INVALID_BINDING',
+            path: '/pages/0',
+            message: 'Binding is invalid',
+          },
+        ],
+      });
+
+      const res = await service.validateDraft(tenantId, applicationId, 1);
+
+      expect(res).toEqual({
+        valid: false,
+        snapshotChecksum: 'b'.repeat(64),
+        issues: [
+          {
+            severity: 'error',
+            code: 'INVALID_BINDING',
+            path: '/pages/0',
+            message: 'Binding is invalid',
+          },
+        ],
+      });
+      expect(appV2Validator.validate).toHaveBeenCalledWith(
+        expect.objectContaining({ schemaVersion: '2.5' }),
+        expect.objectContaining({ target: 'draft' }),
+      );
+      expect(schemaValidator.validate).not.toHaveBeenCalled();
+      expect(semanticValidator.validate).not.toHaveBeenCalled();
+    });
   });
 });
