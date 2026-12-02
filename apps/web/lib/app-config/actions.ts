@@ -948,3 +948,12 @@ export async function getRuntimeAction(
 ): Promise<PublishedAppV25 | null> {
   return getRuntime(appId, options);
 }
+
+export async function getRuntimeMetaAction(
+  appId: string,
+  options?: { userRoles?: string[] },
+): Promise<{ app: PublishedAppV25 | null; isApiMode: boolean }> {
+  const isApiMode = getAppConfigApiMode() === "api";
+  const app = await getRuntime(appId, options);
+  return { app, isApiMode };
+}

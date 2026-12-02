@@ -15,9 +15,13 @@
  */
 
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { getTenantContext } from "@/lib/api/server";
-import { getRuntime, getAppConfigApiMode, listApps } from "@/lib/app-config/client";
+import {
+  getRuntimeDetailed,
+  getAppConfigApiMode,
+  listApps,
+} from "@/lib/app-config/client";
+import { groupAppVersions } from "@/lib/app-config/app-list";
 import { normalizeApp } from "@/lib/app-runtime/normalize";
 import { isPageVisible } from "@/lib/app-runtime/visibility";
 import {
@@ -123,21 +127,20 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
     ["designer", "publisher", "tenant_admin"].includes(r),
   );
 
-  const app = await getRuntime(appId, { userRoles: roles });
+  const runtimeRes = await getRuntimeDetailed(appId, { userRoles: roles });
 
-  if (!app) {
-    let isUnpublishedDraft = false;
-    try {
-      const apps = await listApps();
-      const matched = apps.find((a) => a.appId === appId);
-      if (matched) {
-        const status = (matched.versionStatus || matched.status || "").toLowerCase();
-        if (status !== "published") {
+  if (!runtimeRes.ok) {
+    let isUnpublishedDraft = runtimeRes.reason === "unpublished";
+    if (!isUnpublishedDraft && runtimeRes.reason === "not_found") {
+      try {
+        const grouped = groupAppVersions(await listApps());
+        const matched = grouped.find((a) => a.appId === appId);
+        if (matched && !matched.published) {
           isUnpublishedDraft = true;
         }
+      } catch {
+        // Ignore lookup failures and show generic not-found/forbidden state
       }
-    } catch {
-      // Ignore lookup failures and show generic not-found/unpublished state
     }
 
     if (isUnpublishedDraft) {
@@ -231,9 +234,10 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
     );
   }
 
+  const app = runtimeRes.app;
   const normalized = normalizeApp(app);
 
-  // Chọn vai trò phù hợp nhất với quyền của người dùng trong app
+  // Chọn vai trò phù hợp nhất với quyền của người dùng trong app (dùng cho chế độ mẫu)
   const matchingRole = (normalized.roles || []).find((r) =>
     roles.includes(r.id) ||
     (roles.includes("employee") && (r.id === "buyer" || r.id === "sales")) ||
@@ -242,10 +246,12 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
   );
   const activeRoleId = matchingRole?.id || normalized.roles?.[0]?.id;
 
-  // Lọc các trang được phép hiển thị theo vai trò
-  const visiblePages = normalized.pages.filter((p) =>
-    isPageVisible(p, normalized, activeRoleId)
-  );
+  // Chế độ API thật: server B11 đã lọc sẵn trang/thành phần theo vai trò -> không lọc lại ở client
+  const visiblePages = isApiMode
+    ? normalized.pages
+    : normalized.pages.filter((p) =>
+        isPageVisible(p, normalized, activeRoleId),
+      );
 
   const requestedPageSlug = page?.[0];
   const recordId = page?.[1];
@@ -253,9 +259,53 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
     ? visiblePages.find((p) => p.path === requestedPageSlug || p.id === requestedPageSlug)
     : undefined;
 
-  // Nếu người dùng nhập trực tiếp URL trang không có quyền xem, chuyển hướng về trang hợp lệ đầu tiên
-  if (requestedPageSlug && !matchedPage && visiblePages.length > 0) {
-    redirect(`/app/${appId}/${visiblePages[0].path || visiblePages[0].id}`);
+  // Chặn deep link tới trang không có trong runtime (bị ẩn / không có quyền / sai đường dẫn) — không render dữ liệu
+  if (requestedPageSlug && !matchedPage) {
+    const firstPage = visiblePages[0];
+    const firstPageHref = firstPage
+      ? `/app/${appId}/${firstPage.path || firstPage.id}`
+      : "/apps";
+
+    return (
+      <div className="page" data-testid="app-page-forbidden-screen">
+        <div
+          className="card"
+          style={{
+            maxWidth: 520,
+            margin: "40px auto",
+            textAlign: "center",
+            padding: 32,
+          }}
+        >
+          <div
+            className="info-banner"
+            style={{ marginBottom: 16 }}
+            role="alert"
+          >
+            <b>Bạn không có quyền xem trang này hoặc trang không tồn tại</b>
+          </div>
+          <p
+            style={{
+              color: "var(--ws-muted)",
+              marginBottom: 24,
+              fontSize: 13,
+              lineHeight: 1.6,
+            }}
+          >
+            Đường dẫn trang bạn yêu cầu không nằm trong phạm vi hiển thị của ứng dụng hoặc tài khoản hiện tại chưa được cấp quyền truy cập.
+          </p>
+          <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+            <Link
+              href={firstPageHref}
+              className="button primary"
+              data-testid="btn-back-to-first-page"
+            >
+              {firstPage ? "Về trang đầu tiên" : "Quay lại danh mục ứng dụng"}
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const activePageId = matchedPage ? matchedPage.id : visiblePages[0]?.id;

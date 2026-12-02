@@ -20,8 +20,7 @@ import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { getRuntimeSync } from "../../lib/app-runtime/fixtures";
-import { getRuntimeAction } from "../../lib/app-config/actions";
+import { getRuntimeMetaAction } from "../../lib/app-config/actions";
 import type { PublishedAppV25 } from "../../lib/app-runtime/types";
 import { normalizeApp } from "../../lib/app-runtime/normalize";
 import { isPageVisible } from "../../lib/app-runtime/visibility";
@@ -70,25 +69,39 @@ export default function Sidebar({
     ["designer", "publisher", "tenant_admin", "admin", "owner"].includes(r),
   );
 
-  const syncApp = currentAppId ? getRuntimeSync(currentAppId) : null;
-  const [asyncApp, setAsyncApp] = useState<PublishedAppV25 | null>(null);
+  const [runtimeState, setRuntimeState] = useState<{
+    appId: string | null;
+    app: PublishedAppV25 | null;
+    isApiMode: boolean;
+  }>({ appId: null, app: null, isApiMode: false });
 
   useEffect(() => {
     if (!currentAppId) return;
     let isMounted = true;
-    getRuntimeAction(currentAppId, { userRoles: roles })
-      .then((data) => {
-        if (isMounted) setAsyncApp(data);
+    getRuntimeMetaAction(currentAppId, { userRoles: roles })
+      .then((res) => {
+        if (isMounted) {
+          setRuntimeState({
+            appId: currentAppId,
+            app: res.app,
+            isApiMode: res.isApiMode,
+          });
+        }
       })
       .catch(() => {
-        if (isMounted) setAsyncApp(null);
+        if (isMounted) {
+          setRuntimeState({ appId: currentAppId, app: null, isApiMode: false });
+        }
       });
     return () => {
       isMounted = false;
     };
   }, [currentAppId, roles]);
 
-  const currentApp = currentAppId ? (asyncApp ?? syncApp) : null;
+  const currentApp =
+    currentAppId && runtimeState.appId === currentAppId ? runtimeState.app : null;
+  const isRuntimeApiMode =
+    currentAppId && runtimeState.appId === currentAppId ? runtimeState.isApiMode : false;
 
   const [isSpinning, setIsSpinning] = useState(false);
   const markRef = useRef<SVGSVGElement | null>(null);
@@ -182,14 +195,20 @@ export default function Sidebar({
                 roles.some((userRole) => ["admin", "owner", "tenant_admin", "designer"].includes(userRole))
               );
               const activeRoleId = matchingRole?.id || roles[0];
-              return normalized.pages
-                .filter((page) => isPageVisible(page, normalized, activeRoleId))
-                .map((page, index) => {
-                  const pageHref = `/app/${currentAppId}/${page.id}`;
-                  const pageTitle = page.label || page.id;
-                  const isPageActive =
-                    pathname === pageHref ||
-                    (pathname === `/app/${currentAppId}` && index === 0);
+              // Ở chế độ API thật, server B11 đã lọc sẵn trang theo vai trò nên không lọc lại ở client
+              const menuPages = isRuntimeApiMode
+                ? normalized.pages
+                : normalized.pages.filter((page) =>
+                    isPageVisible(page, normalized, activeRoleId),
+                  );
+              return menuPages.map((page, index) => {
+                const pageSlug = page.path || page.id;
+                const pageHref = `/app/${currentAppId}/${pageSlug}`;
+                const pageTitle = page.label || page.id;
+                const isPageActive =
+                  pathname === pageHref ||
+                  pathname === `/app/${currentAppId}/${page.id}` ||
+                  (pathname === `/app/${currentAppId}` && index === 0);
 
                   return (
                     <Link

@@ -74,6 +74,7 @@ export default function AppPageClient({
         activePageId={activePageId}
         recordId={recordId}
         roleId={roleId}
+        skipClientRoleFilter={Boolean(isApiMode)}
       />
     </div>
   );

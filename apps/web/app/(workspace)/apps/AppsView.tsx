@@ -20,7 +20,10 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { listAppsAction } from "@/lib/app-config/actions";
-import type { AppSummary } from "@/lib/app-config/types";
+import {
+  groupAppVersions,
+  type GroupedAppSummary,
+} from "@/lib/app-config/app-list";
 import { useMockToast } from "@/components/workspace/MockToast";
 import { getAppInitials } from "@/lib/app-runtime/initials";
 
@@ -36,7 +39,7 @@ export default function AppsView() {
     }
   }, [tabParam, router]);
 
-  const [apps, setApps] = useState<AppSummary[]>([]);
+  const [apps, setApps] = useState<GroupedAppSummary[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const { ToastContainer } = useMockToast();
@@ -50,8 +53,8 @@ export default function AppsView() {
     listAppsAction()
       .then((data) => {
         if (!isMounted) return;
-        // Only published applications belong in /apps
-        setApps(data.filter((a) => a.status === "published"));
+        // Gộp theo appId và chỉ hiển thị ứng dụng có bản đã xuất bản
+        setApps(groupAppVersions(data).filter((a) => Boolean(a.published)));
       })
       .catch((err) => {
         console.error("Lỗi tải ứng dụng:", err);
@@ -119,7 +122,7 @@ export default function AppsView() {
               <h3>{app.name}</h3>
               <p>{`Ứng dụng quy trình ${app.name}`}</p>
               <div className="app-card-foot">
-                <span>v{app.version}</span>
+                <span>v{app.published?.version ?? app.latestVersion}</span>
                 <Link href={`/app/${app.appId}`} className="button secondary">
                   <span>Mở ứng dụng</span>
                   <svg
