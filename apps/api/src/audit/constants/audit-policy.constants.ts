@@ -24,6 +24,10 @@ export const AuditAction = {
   PURCHASE_REQUEST_CREATED: 'purchase_request.created',
   // Trạng thái yêu cầu mua được thay đổi.
   PURCHASE_REQUEST_STATUS_CHANGED: 'purchase_request.status_changed',
+  SHARE_CREATED: 'app_share.created',
+  SHARE_UPDATED: 'app_share.updated',
+  SHARE_REVOKED: 'app_share.revoked',
+  SHARE_ACCESSED: 'app_share.accessed',
 } as const;
 
 export type AuditActionType = (typeof AuditAction)[keyof typeof AuditAction];
@@ -115,5 +119,30 @@ export const METADATA_ALLOWLIST: Record<string, readonly string[]> = {
     'fromStatus',
     'toStatus',
     'reasonCode',
+  ],
+  [AuditAction.SHARE_CREATED]: [
+    'sourceAppId',
+    'targetAppId',
+    'resourceType',
+    'revision',
+  ],
+  [AuditAction.SHARE_UPDATED]: [
+    'sourceAppId',
+    'targetAppId',
+    'resourceType',
+    'revision',
+  ],
+  [AuditAction.SHARE_REVOKED]: [
+    'sourceAppId',
+    'targetAppId',
+    'resourceType',
+    'revision',
+  ],
+  [AuditAction.SHARE_ACCESSED]: [
+    'sourceAppId',
+    'targetAppId',
+    'resourceType',
+    'action',
+    'revision',
   ],
 };
