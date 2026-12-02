@@ -154,6 +154,18 @@ export interface AppSummary {
   features?: AppDraftFeature[];
 }
 
+/** GET /v1/runtime/apps: app đã xuất bản mới nhất mà người dùng chạy được (B11, #142) */
+export interface RuntimeAppSummary {
+  appId: string;
+  version: number;
+  schemaVersion: string;
+  name: string;
+  pinnedCatalogVersion?: string | null;
+  snapshotChecksum?: string;
+  /** Chỉ có ở chế độ mẫu (backend không trả) – dùng nhận diện slug mẫu */
+  appKey?: string;
+  startingPoint?: StartingPoint;
+}
 export interface CreateAppRequest {
   schemaVersion?: "2.5";
   name: string;

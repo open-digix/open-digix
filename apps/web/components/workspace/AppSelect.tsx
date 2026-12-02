@@ -18,11 +18,8 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { listAppsAction } from "../../lib/app-config/actions";
-import {
-  groupAppVersions,
-  type GroupedAppSummary,
-} from "../../lib/app-config/app-list";
+import { listRuntimeAppsAction } from "../../lib/app-config/actions";
+import type { RuntimeAppSummary } from "../../lib/app-config/types";
 import {
   isCrmSeedSlug,
   isErpSeedSlug,
@@ -34,14 +31,14 @@ interface AppSelectProps {
   currentTenantId?: string | null;
 }
 
-function matchesAppSlug(app: GroupedAppSummary, slug: string | null): boolean {
+function matchesAppSlug(app: RuntimeAppSummary, slug: string | null): boolean {
   if (!slug) return false;
   if (app.appId === slug || app.appKey === slug) return true;
   if (
     isErpSeedSlug(slug) &&
     (app.appId === "11111111-1111-4111-8111-111111111111" ||
       app.startingPoint === "erp" ||
-      app.appKey.startsWith("erp"))
+      Boolean(app.appKey?.startsWith("erp")))
   ) {
     return true;
   }
@@ -49,7 +46,7 @@ function matchesAppSlug(app: GroupedAppSummary, slug: string | null): boolean {
     isCrmSeedSlug(slug) &&
     (app.appId === "22222222-2222-4222-8222-222222222222" ||
       app.startingPoint === "crm" ||
-      app.appKey.startsWith("crm"))
+      Boolean(app.appKey?.startsWith("crm")))
   ) {
     return true;
   }
@@ -59,20 +56,19 @@ function matchesAppSlug(app: GroupedAppSummary, slug: string | null): boolean {
 export default function AppSelect({ currentTenantId }: AppSelectProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const [apps, setApps] = useState<GroupedAppSummary[]>([]);
+  const [apps, setApps] = useState<RuntimeAppSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let isMounted = true;
-    listAppsAction()
+    // GET /v1/runtime/apps: chỉ app đã xuất bản mà người dùng chạy được (kể cả người dùng nghiệp vụ)
+    listRuntimeAppsAction()
       .then((data) => {
         if (!isMounted) return;
-        // Gộp theo appId và chỉ lấy các app có bản đã xuất bản
-        const grouped = groupAppVersions(data).filter((a) => Boolean(a.published));
-        setApps(grouped);
+        setApps(data);
       })
       .catch(() => {
-        // Ẩn bộ chọn một cách an toàn khi người dùng không có quyền app.draft.read
+        // Ẩn bộ chọn một cách an toàn khi không tải được danh sách
         if (isMounted) setApps([]);
       })
       .finally(() => {
@@ -97,7 +93,7 @@ export default function AppSelect({ currentTenantId }: AppSelectProps) {
   }
 
   const currentApp = apps.find((a) => matchesAppSlug(a, currentAppId));
-  const currentPublishedVersion = currentApp?.published?.version;
+  const currentPublishedVersion = currentApp?.version;
 
   return (
     <label
@@ -132,7 +128,7 @@ export default function AppSelect({ currentTenantId }: AppSelectProps) {
         {!currentApp && <option value="">Chọn ứng dụng...</option>}
         {apps.map((a) => (
           <option key={a.appId} value={a.appId}>
-            {a.name} · v{a.published?.version ?? a.latestVersion}
+            {a.name} · v{a.version}
           </option>
         ))}
       </select>
