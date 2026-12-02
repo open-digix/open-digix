@@ -10,5 +10,6 @@ import { MaterialsService } from './materials.service';
   imports: [IdentityModule, IdempotencyModule, OptimisticVersionModule],
   controllers: [MaterialsController],
   providers: [MaterialsRepository, MaterialsService],
+  exports: [MaterialsService],
 })
 export class MaterialsModule {}
