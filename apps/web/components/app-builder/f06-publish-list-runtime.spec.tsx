@@ -20,17 +20,22 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 const mockPublishDraftAction = vi.fn();
 const mockReconcilePublishAction = vi.fn();
+const mockAssignSelfPublisherRoleAction = vi.fn();
 const mockListAppsAction = vi.fn();
 
 vi.mock("../../lib/app-config/actions", () => ({
   publishDraftAction: (...args: unknown[]) => mockPublishDraftAction(...args),
   reconcilePublishAction: (...args: unknown[]) => mockReconcilePublishAction(...args),
+  assignSelfPublisherRoleAction: (...args: unknown[]) =>
+    mockAssignSelfPublisherRoleAction(...args),
   listAppsAction: (...args: unknown[]) => mockListAppsAction(...args),
 }));
 
 vi.mock("@/lib/app-config/actions", () => ({
   publishDraftAction: (...args: unknown[]) => mockPublishDraftAction(...args),
   reconcilePublishAction: (...args: unknown[]) => mockReconcilePublishAction(...args),
+  assignSelfPublisherRoleAction: (...args: unknown[]) =>
+    mockAssignSelfPublisherRoleAction(...args),
   listAppsAction: (...args: unknown[]) => mockListAppsAction(...args),
 }));
 
@@ -283,6 +288,66 @@ describe("PublishTab (F06)", () => {
     fireEvent.click(screen.getByTestId("btn-publish-draft"));
     fireEvent.click(screen.getByTestId("btn-confirm-publish"));
     await waitFor(() => expect(onValidationIssues).toHaveBeenCalledTimes(1));
+  });
+
+  it("hiện hộp tự cấp vai trò Người xuất bản cho tenant_admin khi gặp 403 và ẩn với người thường", async () => {
+    mockPublishDraftAction.mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      kind: "forbidden",
+      code: "FORBIDDEN",
+      error: "Bạn không có quyền xuất bản ứng dụng này.",
+    });
+    mockAssignSelfPublisherRoleAction.mockResolvedValueOnce({ ok: true });
+
+    render(
+      <PublishTab
+        draft={makeDraft()}
+        draftStatus="draft"
+        lockVersion={2}
+        snapshotChecksum="chk-123"
+        isDirty={false}
+        isSaving={false}
+        isValidating={false}
+        issues={[]}
+        validationValid={true}
+        latestPublishedApp={null}
+        catalogFeatures={MOCK_CATALOG_FEATURES}
+        canEdit={true}
+        canPublish={true}
+        isTenantAdmin={true}
+        isCreatingNewDraft={false}
+        onRequestSave={vi.fn(async () => true)}
+        onJumpToTab={vi.fn()}
+        onPublished={vi.fn()}
+        onConflict={vi.fn()}
+        onValidationIssues={vi.fn()}
+        onCreateNewDraft={vi.fn(async () => {})}
+      />,
+    );
+
+    // Xuất bản gặp 403 -> hiện hộp tự cấp vai trò cho tenant_admin
+    fireEvent.click(screen.getByTestId("btn-publish-draft"));
+    fireEvent.click(screen.getByTestId("btn-confirm-publish"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("tenant-admin-grant-publisher-box")).toBeTruthy();
+    });
+    expect(screen.getByTestId("tenant-admin-grant-publisher-box").textContent).toContain(
+      "Bạn là quản trị doanh nghiệp nhưng chưa có vai trò Người xuất bản ở ứng dụng này",
+    );
+
+    // Bấm Cấp vai trò -> mở hộp xác nhận -> xác nhận -> gọi action
+    fireEvent.click(screen.getByTestId("btn-grant-self-publisher"));
+    fireEvent.click(screen.getByTestId("btn-confirm-grant-publisher"));
+
+    await waitFor(() => {
+      expect(mockAssignSelfPublisherRoleAction).toHaveBeenCalledWith(
+        "a1000000-0000-4000-8000-000000000099",
+      );
+      expect(screen.getByTestId("grant-publisher-success-banner")).toBeTruthy();
+    });
+    expect(screen.queryByTestId("tenant-admin-grant-publisher-box")).toBeNull();
   });
 });
 

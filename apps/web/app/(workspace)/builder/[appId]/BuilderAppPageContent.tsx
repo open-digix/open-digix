@@ -26,6 +26,7 @@ import {
   getCatalogFeatures,
   getAppConfigApiMode,
   getPublishedVersion,
+  hasMockAppPublisherRole,
   listApps,
 } from "../../../../lib/app-config/client";
 import type { PublishedAppV25 } from "../../../../lib/app-runtime/types";
@@ -74,7 +75,7 @@ export default async function BuilderAppPageContent({
     );
   }
 
-  const { roles, currentTenant } = context;
+  const { roles, currentTenant, currentMembership } = context;
   const canAccess = roles.some((r) =>
     ["designer", "publisher", "tenant_admin"].includes(r),
   );
@@ -82,6 +83,7 @@ export default async function BuilderAppPageContent({
   const canPublish = roles.some((r) =>
     ["publisher", "tenant_admin"].includes(r),
   );
+  const isTenantAdmin = roles.includes("tenant_admin");
 
   if (!canAccess) {
     return (
@@ -154,6 +156,13 @@ export default async function BuilderAppPageContent({
   }
 
   if (v25Draft?.definition?.schemaVersion === "2.5") {
+    let initialMissingPublisherRole = false;
+    if (isMockMode && isTenantAdmin && !roles.includes("publisher")) {
+      const membershipId = currentMembership?.id || "mock-membership-default";
+      const hasPublisher = await hasMockAppPublisherRole(appId, membershipId);
+      initialMissingPublisherRole = !hasPublisher;
+    }
+
     return (
       <AppDesignerV25
         initialDraft={v25Draft.definition}
@@ -165,6 +174,8 @@ export default async function BuilderAppPageContent({
         isMockMode={isMockMode}
         canEdit={canEdit}
         canPublish={canPublish}
+        isTenantAdmin={isTenantAdmin}
+        initialMissingPublisherRole={initialMissingPublisherRole}
         canhBao={canhBao}
       />
     );

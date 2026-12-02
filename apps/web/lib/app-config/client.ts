@@ -25,6 +25,7 @@ import type {
   CreateAppResponse,
   CreateDraftVersionResponse,
   DraftResponseV25,
+  ManagedAppRoleResponse,
   PatchDraftRequest,
   PresetsResponse,
   PreviewDraftRequest,
@@ -39,11 +40,13 @@ import {
   MOCK_CATALOG_VERSION,
 } from "./catalog-mock";
 import {
+  assignMockAppRole,
   createMockApp,
   createMockDraftVersion,
   getMockDraft,
   getMockPublishedVersion,
   getMockRuntime,
+  hasMockAppRole,
   listMockApps,
   patchMockDraft,
   previewMockDraft,
@@ -68,6 +71,21 @@ function assertValidApiAppId(appId: string): string {
       400,
       "INVALID_APP_ID",
       "Mã ứng dụng không đúng định dạng UUID.",
+      undefined,
+      undefined,
+      "unprocessable",
+    );
+  }
+  return trimmed;
+}
+
+function assertValidApiMembershipId(membershipId: string): string {
+  const trimmed = (membershipId || "").trim();
+  if (!isValidAppUuid(trimmed)) {
+    throw new ApiError(
+      400,
+      "INVALID_MEMBERSHIP_ID",
+      "Mã thành viên không đúng định dạng UUID.",
       undefined,
       undefined,
       "unprocessable",
@@ -551,4 +569,60 @@ export async function getPublishedVersion(
   }
 
   return getMockPublishedVersion(tenantId, appId, version);
+}
+
+/**
+ * PUT /v1/apps/:appId/memberships/:membershipId/roles
+ * Cấp vai trò cấp ứng dụng (ví dụ "publisher"). 409 APP_ROLE_ALREADY_ASSIGNED coi như thành công.
+ */
+export async function assignAppRole(
+  appId: string,
+  membershipId: string,
+  roleCode: string,
+): Promise<ManagedAppRoleResponse> {
+  const tenantId = await getRequiredTenantId();
+  const normalizedRole = roleCode.trim();
+
+  if (getAppConfigApiMode() === "api") {
+    const validAppId = assertValidApiAppId(appId);
+    const validMembershipId = assertValidApiMembershipId(membershipId);
+    const safeAppId = encodeURIComponent(validAppId);
+    const safeMembershipId = encodeURIComponent(validMembershipId);
+    try {
+      return await apiCall<ManagedAppRoleResponse>(
+        `/v1/apps/${safeAppId}/memberships/${safeMembershipId}/roles`,
+        {
+          method: "PUT",
+          body: { roleCode: normalizedRole },
+        },
+      );
+    } catch (err: unknown) {
+      if (
+        err instanceof ApiError &&
+        (err.status === 409 || err.code === "APP_ROLE_ALREADY_ASSIGNED")
+      ) {
+        return {
+          appId: validAppId,
+          membershipId: validMembershipId,
+          roleCode: normalizedRole,
+          status: "assigned",
+        };
+      }
+      throw err;
+    }
+  }
+
+  return assignMockAppRole(tenantId, appId, membershipId, normalizedRole);
+}
+
+/**
+ * Kiểm tra quyền cấp ứng dụng trong chế độ mock.
+ */
+export async function hasMockAppPublisherRole(
+  appId: string,
+  membershipId: string,
+): Promise<boolean> {
+  if (getAppConfigApiMode() !== "mock") return false;
+  const tenantId = await getRequiredTenantId();
+  return hasMockAppRole(tenantId, appId, membershipId, "publisher");
 }

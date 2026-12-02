@@ -32,6 +32,7 @@ import {
   type DiffChangeKind,
 } from "../../lib/app-config/diff-v25";
 import {
+  assignSelfPublisherRoleAction,
   publishDraftAction,
   reconcilePublishAction,
 } from "../../lib/app-config/actions";
@@ -52,6 +53,8 @@ export interface PublishTabProps {
   catalogFeatures: CatalogFeature[];
   canEdit: boolean;
   canPublish: boolean;
+  isTenantAdmin?: boolean;
+  initialMissingPublisherRole?: boolean;
   isCreatingNewDraft: boolean;
   onRequestSave: () => Promise<boolean>;
   onJumpToTab: (tab: BuilderTabId) => void;
@@ -111,6 +114,8 @@ export default function PublishTab({
   catalogFeatures,
   canEdit,
   canPublish,
+  isTenantAdmin = false,
+  initialMissingPublisherRole = false,
   isCreatingNewDraft,
   onRequestSave,
   onJumpToTab,
@@ -120,8 +125,17 @@ export default function PublishTab({
   onCreateNewDraft,
 }: PublishTabProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [grantConfirmOpen, setGrantConfirmOpen] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [isReconciling, setIsReconciling] = useState(false);
+  const [isGrantingPublisher, setIsGrantingPublisher] = useState(false);
+  const [missingPublisherRole, setMissingPublisherRole] = useState<boolean>(
+    initialMissingPublisherRole,
+  );
+  const [grantSuccessMessage, setGrantSuccessMessage] = useState<string | null>(
+    null,
+  );
+  const [grantError, setGrantError] = useState<string | null>(null);
   const [publishResult, setPublishResult] = useState<PublishDraftResponse | null>(
     null,
   );
@@ -186,6 +200,11 @@ export default function PublishTab({
 
       if (!res.ok) {
         if (res.status === 403 || res.kind === "forbidden") {
+          if (isTenantAdmin) {
+            setMissingPublisherRole(true);
+            setGrantError(null);
+            setGrantSuccessMessage(null);
+          }
           setPublishError(res.error || "Bạn không có quyền xuất bản ứng dụng này.");
           return;
         }
@@ -262,6 +281,33 @@ export default function PublishTab({
       setPublishError("Không thể kết nối máy chủ để đối soát xuất bản.");
     } finally {
       setIsReconciling(false);
+    }
+  };
+
+  const handleConfirmGrantPublisher = async () => {
+    if (!isTenantAdmin || isGrantingPublisher) return;
+    setGrantConfirmOpen(false);
+    setIsGrantingPublisher(true);
+    setGrantError(null);
+    setGrantSuccessMessage(null);
+
+    try {
+      const res = await assignSelfPublisherRoleAction(draft.appId);
+      if (!res.ok) {
+        setGrantError(
+          res.error || "Không thể cấp vai trò Người xuất bản. Vui lòng thử lại sau.",
+        );
+        return;
+      }
+      setMissingPublisherRole(false);
+      setPublishError(null);
+      setGrantSuccessMessage(
+        "Đã cấp vai trò Người xuất bản cho bạn ở ứng dụng này. Bạn có thể bấm Xuất bản ngay bây giờ.",
+      );
+    } catch {
+      setGrantError("Không thể cấp vai trò Người xuất bản. Vui lòng thử lại sau.");
+    } finally {
+      setIsGrantingPublisher(false);
     }
   };
 
@@ -371,8 +417,74 @@ export default function PublishTab({
         </div>
       )}
 
+      {/* Hộp thông tin tự cấp vai trò Người xuất bản cho tenant_admin */}
+      {!isAlreadyPublished && isTenantAdmin && missingPublisherRole && (
+        <div
+          className="panel"
+          style={{
+            padding: 18,
+            border: "1px solid var(--ws-warning)",
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+          }}
+          role="status"
+          data-testid="tenant-admin-grant-publisher-box"
+        >
+          <div>
+            <strong style={{ fontSize: 14 }}>
+              Bạn là quản trị doanh nghiệp nhưng chưa có vai trò Người xuất bản ở ứng dụng này
+            </strong>
+            <p
+              style={{
+                margin: "4px 0 0",
+                fontSize: 13,
+                color: "var(--ws-muted)",
+              }}
+            >
+              Hệ thống tách riêng quyền thiết kế và quyền xuất bản theo từng ứng dụng. Bạn có thể tự cấp vai trò Người xuất bản để tiếp tục phát hành.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="button primary"
+            onClick={() => setGrantConfirmOpen(true)}
+            disabled={isGrantingPublisher}
+            data-testid="btn-grant-self-publisher"
+          >
+            {isGrantingPublisher
+              ? "Đang cấp vai trò..."
+              : "Cấp vai trò Người xuất bản cho tôi"}
+          </button>
+        </div>
+      )}
+
+      {/* Thông báo cấp vai trò thành công / lỗi */}
+      {grantSuccessMessage && (
+        <div
+          className="info-banner"
+          role="status"
+          style={{ borderColor: "var(--ws-success)" }}
+          data-testid="grant-publisher-success-banner"
+        >
+          <span style={{ color: "var(--ws-success)" }}>{grantSuccessMessage}</span>
+        </div>
+      )}
+      {grantError && (
+        <div
+          className="info-banner"
+          role="alert"
+          style={{ borderColor: "var(--ws-danger)" }}
+          data-testid="grant-publisher-error-banner"
+        >
+          <span style={{ color: "var(--ws-danger)" }}>{grantError}</span>
+        </div>
+      )}
+
       {/* Lỗi xuất bản */}
-      {publishError && (
+      {publishError && !(isTenantAdmin && missingPublisherRole) && (
         <div
           className="info-banner"
           role="alert"
@@ -608,7 +720,7 @@ export default function PublishTab({
               role="status"
               data-testid="publish-forbidden-notice"
             >
-              Bạn không có quyền xuất bản ứng dụng này. Chỉ vai trò Xuất bản hoặc Quản trị doanh nghiệp mới có thể thực hiện.
+              Bạn không có quyền xuất bản ứng dụng này. Vui lòng nhờ quản trị doanh nghiệp cấp vai trò Người xuất bản cho bạn ở ứng dụng này.
             </div>
           ) : (
             <div>
@@ -701,6 +813,33 @@ export default function PublishTab({
             data-testid="btn-confirm-publish"
           >
             {isPublishing ? "Đang xuất bản..." : "Xác nhận xuất bản"}
+          </button>
+        </div>
+      </ConfirmDialog>
+
+      {/* Hộp thoại xác nhận tự cấp vai trò Người xuất bản */}
+      <ConfirmDialog
+        isOpen={grantConfirmOpen}
+        onClose={() => setGrantConfirmOpen(false)}
+        title="Xác nhận cấp vai trò Người xuất bản"
+        description={`Hệ thống sẽ gán vai trò Người xuất bản cho tài khoản của bạn trên ứng dụng "${draft.name}" để bạn có thể thực hiện xuất bản.`}
+      >
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => setGrantConfirmOpen(false)}
+          >
+            Hủy
+          </button>
+          <button
+            type="button"
+            className="button primary"
+            onClick={handleConfirmGrantPublisher}
+            disabled={isGrantingPublisher}
+            data-testid="btn-confirm-grant-publisher"
+          >
+            {isGrantingPublisher ? "Đang cấp vai trò..." : "Xác nhận cấp vai trò"}
           </button>
         </div>
       </ConfirmDialog>

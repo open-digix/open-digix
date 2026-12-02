@@ -59,6 +59,8 @@ export interface AppDesignerV25Props {
   isMockMode?: boolean;
   canEdit?: boolean;
   canPublish?: boolean;
+  isTenantAdmin?: boolean;
+  initialMissingPublisherRole?: boolean;
   canhBao?: string;
 }
 
@@ -79,6 +81,8 @@ export default function AppDesignerV25({
   isMockMode = true,
   canEdit = true,
   canPublish = false,
+  isTenantAdmin = false,
+  initialMissingPublisherRole = false,
   canhBao,
 }: AppDesignerV25Props) {
   const router = useRouter();
@@ -841,6 +845,8 @@ export default function AppDesignerV25({
             catalogFeatures={catalogFeatures}
             canEdit={canEdit}
             canPublish={canPublish}
+            isTenantAdmin={isTenantAdmin}
+            initialMissingPublisherRole={initialMissingPublisherRole}
             isCreatingNewDraft={isCreatingNewDraft}
             onRequestSave={handleSave}
             onJumpToTab={(tab) => setActiveTab(tab)}

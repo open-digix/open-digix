@@ -26,6 +26,7 @@ import type {
   CreateAppResponse,
   CreateDraftVersionResponse,
   DraftResponseV25,
+  ManagedAppRoleResponse,
   PatchDraftRequest,
   PreviewDraftRequest,
   PreviewDraftResponse,
@@ -59,6 +60,8 @@ export interface TenantAppData {
   publishedVersions: Map<string, PublishedAppV25>;
   /** Latest published version number per appId */
   latestPublishedVersions: Map<string, number>;
+  /** App-level assigned roles keyed by `${appId}:${membershipId}` -> Set<roleCode> */
+  appRoles: Map<string, Set<string>>;
 }
 
 function versionKey(appId: string, version: number): string {
@@ -170,6 +173,7 @@ function initTenantStore(tenantId: string): TenantAppData {
       latestVersions: new Map(),
       publishedVersions: new Map(),
       latestPublishedVersions: new Map(),
+      appRoles: new Map(),
     };
 
     // Seed published ERP & CRM apps so they can also be inspected in Builder and compared in diff
@@ -269,6 +273,7 @@ function initTenantStore(tenantId: string): TenantAppData {
     if (!data.latestVersions) data.latestVersions = new Map();
     if (!data.publishedVersions) data.publishedVersions = new Map();
     if (!data.latestPublishedVersions) data.latestPublishedVersions = new Map();
+    if (!data.appRoles) data.appRoles = new Map();
   }
   return data;
 }
@@ -1088,4 +1093,37 @@ export function getMockRuntime(
   const snapshot = data.publishedVersions.get(versionKey(appId, latestPublished));
   if (!snapshot) return null;
   return structuredClone(snapshot);
+}
+
+export function assignMockAppRole(
+  tenantId: string,
+  appId: string,
+  membershipId: string,
+  roleCode: string,
+): ManagedAppRoleResponse {
+  const data = initTenantStore(tenantId);
+  const key = `${appId}:${membershipId}`;
+  let roleSet = data.appRoles.get(key);
+  if (!roleSet) {
+    roleSet = new Set<string>();
+    data.appRoles.set(key, roleSet);
+  }
+  roleSet.add(roleCode);
+  return {
+    appId,
+    membershipId,
+    roleCode,
+    status: "assigned",
+  };
+}
+
+export function hasMockAppRole(
+  tenantId: string,
+  appId: string,
+  membershipId: string,
+  roleCode: string,
+): boolean {
+  const data = initTenantStore(tenantId);
+  const roleSet = data.appRoles.get(`${appId}:${membershipId}`);
+  return Boolean(roleSet?.has(roleCode));
 }

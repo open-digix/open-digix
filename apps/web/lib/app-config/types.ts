@@ -264,4 +264,11 @@ export interface PublishDraftResponse {
   status?: AppVersionStatus | string;
 }
 
+export interface ManagedAppRoleResponse {
+  appId: string;
+  membershipId: string;
+  roleCode: string;
+  status: "assigned" | "revoked";
+}
+
 export const APP_KEY_REGEX = /^[a-z][a-z0-9_-]{1,63}$/;

@@ -19,6 +19,7 @@
 import { randomUUID } from "node:crypto";
 import { getTenantContext, ApiError, formatApiErrorVi } from "../api/server";
 import {
+  assignAppRole,
   createApp,
   createDraftVersion,
   getAppConfigApiMode,
@@ -26,6 +27,7 @@ import {
   getDraft,
   getPresets,
   getPublishedVersion,
+  hasMockAppPublisherRole,
   patchDraft,
   previewDraft,
   publishDraft,
@@ -674,6 +676,26 @@ export async function publishDraftAction(input: {
       };
     }
 
+    // Chế độ mock: mô phỏng phân tách quyền như backend (tenant_admin tạo app chỉ có designer, cần tự cấp publisher)
+    if (
+      getAppConfigApiMode() === "mock" &&
+      !context.roles.includes("publisher") &&
+      context.roles.includes("tenant_admin")
+    ) {
+      const membershipId = context.currentMembership?.id || "mock-membership-default";
+      const hasPublisher = await hasMockAppPublisherRole(input.appId, membershipId);
+      if (!hasPublisher) {
+        return {
+          ok: false,
+          status: 403,
+          kind: "forbidden",
+          code: "APP_PUBLISHER_ROLE_REQUIRED",
+          error:
+            "Bạn là quản trị doanh nghiệp nhưng chưa có vai trò Người xuất bản ở ứng dụng này.",
+        };
+      }
+    }
+
     const published = await publishDraft(
       input.appId,
       {
@@ -823,6 +845,62 @@ export async function reconcilePublishAction(input: {
       kind: errorObj.kind,
       code: errorObj.code ?? "RECONCILE_FAILED",
       error: sanitizeServerErrorMessage(err, "Không thể đối soát trạng thái xuất bản."),
+    };
+  }
+}
+
+export async function assignSelfPublisherRoleAction(appId: string): Promise<{
+  ok: boolean;
+  alreadyAssigned?: boolean;
+  status?: number;
+  code?: string;
+  error?: string;
+}> {
+  try {
+    const context = await getTenantContext();
+    if (!context) {
+      return {
+        ok: false,
+        status: 401,
+        code: "UNAUTHENTICATED",
+        error: "Yêu cầu đăng nhập.",
+      };
+    }
+
+    if (!context.roles.includes("tenant_admin")) {
+      return {
+        ok: false,
+        status: 403,
+        code: "FORBIDDEN",
+        error: "Chỉ quản trị doanh nghiệp mới có quyền tự cấp vai trò Người xuất bản.",
+      };
+    }
+
+    const membershipId =
+      context.currentMembership?.id ||
+      (getAppConfigApiMode() === "mock" ? "mock-membership-default" : "");
+
+    if (!membershipId) {
+      return {
+        ok: false,
+        status: 400,
+        code: "MISSING_MEMBERSHIP",
+        error: "Không xác định được thành viên hiện tại trong doanh nghiệp.",
+      };
+    }
+
+    await assignAppRole(appId, membershipId, "publisher");
+    return { ok: true };
+  } catch (err: unknown) {
+    const errorObj = err as { status?: number; code?: string };
+    if (errorObj.status === 409 || errorObj.code === "APP_ROLE_ALREADY_ASSIGNED") {
+      return { ok: true, alreadyAssigned: true };
+    }
+    return {
+      ok: false,
+      status: errorObj.status,
+      code: errorObj.code ?? "ASSIGN_ROLE_FAILED",
+      error: "Không thể cấp vai trò Người xuất bản. Vui lòng thử lại sau.",
     };
   }
 }
