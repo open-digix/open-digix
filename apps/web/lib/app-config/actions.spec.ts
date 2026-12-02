@@ -18,6 +18,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   createAppWithFeaturesAction,
   patchDraftFeaturesAction,
+  validateDraftAction,
 } from "./actions";
 import * as serverApi from "../api/server";
 import * as client from "./client";
@@ -33,6 +34,8 @@ vi.mock("./client", () => ({
   patchDraft: vi.fn(),
   getDraft: vi.fn(),
   validateDraft: vi.fn(),
+  previewDraft: vi.fn(),
+  getAppConfigApiMode: vi.fn().mockReturnValue("mock"),
   getCatalogFeatures: vi.fn(),
   getPresets: vi.fn(),
 }));
@@ -164,6 +167,52 @@ describe("app-config Server Actions role enforcement", () => {
 
       expect(res.ok).toBe(true);
       expect(res.newLockVersion).toBe(3);
+    });
+  });
+
+  describe("validateDraftAction", () => {
+    it("che do API goi thang POST .../validate (khong vong PATCH -> preview) va tra ve issues", async () => {
+      vi.mocked(client.getAppConfigApiMode).mockReturnValueOnce("api");
+      vi.mocked(client.validateDraft).mockResolvedValueOnce({
+        valid: false,
+        snapshotChecksum: "chk-api-1",
+        issues: [
+          {
+            code: "COMPONENT_FEATURE_DISABLED",
+            path: "/pages/0/components/0/featureId",
+            message: "Component feature is not enabled.",
+          },
+        ],
+      });
+
+      const res = await validateDraftAction("app-123", {
+        lockVersion: 2,
+        definition: mockDraftDef,
+      });
+
+      expect(client.validateDraft).toHaveBeenCalledWith("app-123");
+      expect(client.patchDraft).not.toHaveBeenCalled();
+      expect(client.previewDraft).not.toHaveBeenCalled();
+      expect(res.ok).toBe(true);
+      expect(res.valid).toBe(false);
+      expect(res.snapshotChecksum).toBe("chk-api-1");
+      expect(res.issues).toHaveLength(1);
+      expect(res.issues[0].code).toBe("COMPONENT_FEATURE_DISABLED");
+    });
+
+    it("che do API tra valid=true khi POST .../validate khong co loi", async () => {
+      vi.mocked(client.getAppConfigApiMode).mockReturnValueOnce("api");
+      vi.mocked(client.validateDraft).mockResolvedValueOnce({
+        valid: true,
+        snapshotChecksum: "chk-api-ok",
+        issues: [],
+      });
+
+      const res = await validateDraftAction("app-123");
+      expect(client.validateDraft).toHaveBeenCalledWith("app-123");
+      expect(res.ok).toBe(true);
+      expect(res.valid).toBe(true);
+      expect(res.issues).toEqual([]);
     });
   });
 });

@@ -420,86 +420,18 @@ export async function validateDraftAction(
   try {
     const mode = getAppConfigApiMode();
 
-    // Với nháp v2.5 ở chế độ API: backend POST .../validate hiện dùng validator v1 nên kết quả sai.
-    // Luồng đúng: lưu (PATCH) -> nếu 422 trả issues; nếu lưu được gọi preview với vai trò đầu -> nếu 422 trả issues.
+    // Chế độ API: backend PR #127 đã hỗ trợ AppV2Validator cho nháp v2.5 -> gọi thẳng POST .../validate
     if (mode === "api") {
-      let currentDef = options?.definition;
-      let newLockVersion: number | undefined;
-      let snapshotChecksum: string | undefined;
-
-      if (options?.definition && options?.lockVersion !== undefined) {
-        const saved = await saveDraftV25Action({
-          appId,
-          lockVersion: options.lockVersion,
-          definition: options.definition,
-          idempotencyKey: options.idempotencyKey,
-        });
-        if (!saved.ok) {
-          if (saved.status === 422 && saved.issues && saved.issues.length > 0) {
-            return {
-              ok: true,
-              valid: false,
-              issues: saved.issues,
-              status: 422,
-            };
-          }
-          return {
-            ok: false,
-            valid: false,
-            issues: [],
-            status: saved.status,
-            kind: saved.kind,
-            error: saved.error || "Không thể kiểm tra bản nháp.",
-          };
-        }
-        currentDef = saved.definition || options.definition;
-        newLockVersion = saved.newLockVersion;
-        snapshotChecksum = saved.snapshotChecksum;
-      } else {
-        const fetched = await getDraft(appId);
-        currentDef = fetched.definition;
-        snapshotChecksum = fetched.snapshotChecksum;
-      }
-
-      if (currentDef && currentDef.roles.length > 0) {
-        try {
-          await previewDraft(appId, {
-            roleId: currentDef.roles[0].id,
-            viewport: "desktop",
-          });
-        } catch (previewErr: unknown) {
-          const previewIssues = extractIssues(previewErr);
-          if (previewIssues.length > 0) {
-            return {
-              ok: true,
-              valid: false,
-              issues: previewIssues,
-              newLockVersion,
-              snapshotChecksum,
-              status: 422,
-            };
-          }
-          return {
-            ok: false,
-            valid: false,
-            issues: [],
-            newLockVersion,
-            snapshotChecksum,
-            error: sanitizeServerErrorMessage(previewErr, "Không thể kiểm tra bản nháp."),
-          };
-        }
-      }
-
+      const res = await validateDraft(appId);
       return {
         ok: true,
-        valid: true,
-        issues: [],
-        newLockVersion,
-        snapshotChecksum,
+        valid: res.valid,
+        issues: res.issues || [],
+        snapshotChecksum: res.snapshotChecksum,
       };
     }
 
-    // Chế độ mock: nếu có thay đổi truyền lên thì lưu trước để lấy lỗi 422 nếu có
+    // Chế độ mock: giữ nguyên hành vi (nếu có thay đổi truyền lên thì lưu trước để lấy lỗi 422 nếu có)
     let newLockVersion: number | undefined;
     let snapshotChecksum: string | undefined;
     if (options?.definition && options?.lockVersion !== undefined) {
