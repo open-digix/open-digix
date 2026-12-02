@@ -1,0 +1,452 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import {
+  AuditAction,
+  AuditResult,
+} from '../audit/constants/audit-policy.constants';
+import { AuditService } from '../audit/audit.service';
+import { AppShareRepository } from '../app-shares/app-share.repository';
+import { AppAuthorizationService } from '../identity/app-authorization.service';
+import {
+  IdempotencyService,
+  replayIdempotencyClaim,
+} from '../idempotency/idempotency.service';
+import type { IdempotencyScope } from '../idempotency/idempotency.types';
+import { AiIndexRepository } from './ai-index.repository';
+import { AiSourceGrantRepository } from './ai-source-grant.repository';
+import type { AiScope } from './ai.types';
+import { AiUnavailableError } from './ai.types';
+import type { AiGrantInput, AiSourceSelectionInput } from './ai-source.input';
+import type { AiSourceGrant, AiSourceMutationResult } from './ai-source.types';
+import { KnowledgeIndexService } from './knowledge-index.service';
+
+export interface AiSourceActor {
+  readonly tenantId: string;
+  readonly membershipId: string;
+}
+
+@Injectable()
+export class AiSourceService {
+  constructor(
+    private readonly index: AiIndexRepository,
+    private readonly sources: KnowledgeIndexService,
+    private readonly grants: AiSourceGrantRepository,
+    private readonly shares: AppShareRepository,
+    private readonly authorization: AppAuthorizationService,
+    private readonly idempotency: IdempotencyService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async select(
+    actor: AiSourceActor,
+    applicationId: string,
+    input: AiSourceSelectionInput,
+    idempotencyKey: string,
+  ): Promise<AiSourceMutationResult> {
+    await this.authorization.requirePermission(
+      {
+        tenantId: actor.tenantId,
+        applicationId,
+        membershipId: actor.membershipId,
+      },
+      'ai.sources.manage',
+    );
+    const applicationVersionId = await this.requirePublishedVersion(
+      actor.tenantId,
+      applicationId,
+    );
+    const scope = this.scope(actor, applicationId, applicationVersionId);
+    const payload = { ...input, applicationVersionId };
+    return this.runIdempotent(
+      this.idempotencyScope(scope, 'ai.source.select', idempotencyKey),
+      payload,
+      async () => {
+        const selected =
+          input.kind === 'published_config'
+            ? await this.sources.selectPublishedConfig(
+                scope,
+                input.readerRoleIds,
+              )
+            : await this.sources.selectCleanTextFile(
+                scope,
+                input.fileId,
+                input.readerRoleIds,
+              );
+        return { ...selected, applicationVersionId };
+      },
+    );
+  }
+
+  async revokeSource(
+    actor: AiSourceActor,
+    applicationId: string,
+    sourceId: string,
+    idempotencyKey: string,
+  ): Promise<{ sourceId: string; status: 'revoked' }> {
+    await this.authorization.requirePermission(
+      {
+        tenantId: actor.tenantId,
+        applicationId,
+        membershipId: actor.membershipId,
+      },
+      'ai.sources.manage',
+    );
+    const scope: AiScope = {
+      tenantId: actor.tenantId,
+      applicationId,
+      applicationVersionId: '',
+      membershipId: actor.membershipId,
+    };
+    const payload = { sourceId };
+    return this.runIdempotent(
+      this.idempotencyScope(scope, 'ai.source.revoke', idempotencyKey),
+      payload,
+      async () => {
+        await this.sources.revokeSource(scope, sourceId);
+        return { sourceId, status: 'revoked' as const };
+      },
+    );
+  }
+
+  async createGrant(
+    actor: AiSourceActor,
+    sourceApplicationId: string,
+    sourceId: string,
+    input: AiGrantInput,
+    idempotencyKey: string,
+  ): Promise<AiSourceGrant> {
+    await this.authorization.requirePermission(
+      {
+        tenantId: actor.tenantId,
+        applicationId: sourceApplicationId,
+        membershipId: actor.membershipId,
+      },
+      'ai.sources.manage',
+    );
+    const targetVersionId = await this.requirePublishedVersion(
+      actor.tenantId,
+      input.targetApplicationId,
+    );
+    const scope = this.scope(actor, sourceApplicationId, targetVersionId);
+    const payload = {
+      sourceId,
+      targetApplicationId: input.targetApplicationId,
+      shareId: input.shareId,
+      targetVersionId,
+    };
+    return this.runIdempotent(
+      this.idempotencyScope(scope, 'ai.source.grant', idempotencyKey),
+      payload,
+      async () =>
+        this.grants.transaction(async (client) => {
+          const share = await this.shares.findByIdForUpdate(
+            client,
+            actor.tenantId,
+            input.shareId,
+          );
+          if (
+            !share ||
+            share.status !== 'active' ||
+            share.sourceApplicationId !== sourceApplicationId ||
+            share.targetApplicationId !== input.targetApplicationId ||
+            share.resourceType !== 'materials' ||
+            !share.allowedActions.includes('read')
+          ) {
+            throw new UnprocessableEntityException({
+              error: {
+                code: 'AI_SHARE_NOT_ELIGIBLE',
+                message: 'The active materials share is not eligible for AI.',
+              },
+            });
+          }
+
+          const source = await client.query<{
+            application_version_id: string;
+            selected_by_membership_id: string;
+            stored_file_id: string | null;
+            status: string;
+          }>(
+            `SELECT s.application_version_id, s.selected_by_membership_id,
+                    s.stored_file_id, s.status
+             FROM knowledge_sources s
+             WHERE s.tenant_id = $1 AND s.application_id = $2 AND s.id = $3
+             FOR SHARE`,
+            [actor.tenantId, sourceApplicationId, sourceId],
+          );
+          const sourceRow = source.rows[0];
+          if (!sourceRow || sourceRow.status !== 'active') {
+            throw new NotFoundException({
+              error: {
+                code: 'AI_SOURCE_NOT_FOUND',
+                message: 'AI source not found.',
+              },
+            });
+          }
+          if (!sourceRow.stored_file_id) {
+            throw new UnprocessableEntityException({
+              error: {
+                code: 'AI_SHARED_SOURCE_UNSUPPORTED',
+                message: 'Only clean file sources can use a materials share.',
+              },
+            });
+          }
+
+          const eligible = await client.query(
+            `SELECT 1
+             FROM stored_files f
+             JOIN business_records r
+               ON r.tenant_id = f.tenant_id AND r.id = f.record_id
+             JOIN app_share_record_ids sr
+               ON sr.tenant_id = r.tenant_id
+              AND sr.share_id = $4
+              AND sr.source_application_id = $2
+              AND sr.record_id = r.id
+             JOIN tenant_memberships owner_tm
+               ON owner_tm.tenant_id = $1 AND owner_tm.id = $5
+             JOIN app_membership_roles owner_amr
+               ON owner_amr.tenant_id = owner_tm.tenant_id
+              AND owner_amr.membership_id = owner_tm.id
+              AND owner_amr.application_id = $2
+             JOIN application_role_permissions owner_permission
+               ON owner_permission.tenant_id = owner_amr.tenant_id
+              AND owner_permission.application_id = owner_amr.application_id
+              AND owner_permission.role_id = owner_amr.role_id
+             WHERE f.tenant_id = $1 AND f.id = $3
+               AND f.scan_status = 'clean'
+               AND r.application_id = $2
+               AND r.application_version_id = $6
+               AND owner_tm.status = 'active'
+               AND owner_permission.permission = 'ai.sources.manage'
+             LIMIT 1`,
+            [
+              actor.tenantId,
+              sourceApplicationId,
+              sourceRow.stored_file_id,
+              input.shareId,
+              sourceRow.selected_by_membership_id,
+              sourceRow.application_version_id,
+            ],
+          );
+          if (!eligible.rows[0]) {
+            throw new UnprocessableEntityException({
+              error: {
+                code: 'AI_SHARE_SOURCE_SCOPE_INVALID',
+                message:
+                  'The source is not a clean record in the shared scope.',
+              },
+            });
+          }
+
+          const targetRole = await client.query(
+            `SELECT 1
+             FROM application_roles role
+             JOIN application_role_permissions permission
+               ON permission.tenant_id = role.tenant_id
+              AND permission.application_id = role.application_id
+              AND permission.role_id = role.id
+             WHERE role.tenant_id = $1 AND role.application_id = $2
+               AND role.code = ANY($3::text[])
+               AND permission.permission = 'ai.ask'
+             LIMIT 1`,
+            [actor.tenantId, input.targetApplicationId, share.targetRoles],
+          );
+          if (!targetRole.rows[0]) {
+            throw new ForbiddenException({
+              error: {
+                code: 'AI_TARGET_ROLE_REQUIRED',
+                message:
+                  'A target app role with ai.ask permission is required.',
+              },
+            });
+          }
+
+          const grant = await this.grants.create(client, {
+            tenantId: actor.tenantId,
+            sourceApplicationId,
+            sourceId,
+            targetApplicationId: input.targetApplicationId,
+            targetApplicationVersionId: targetVersionId,
+            appShareId: input.shareId,
+            membershipId: actor.membershipId,
+          });
+          await this.audit.record(
+            {
+              tenantId: actor.tenantId,
+              actorMembershipId: actor.membershipId,
+              action: AuditAction.AI_SOURCE_GRANT_CREATED,
+              resourceType: 'knowledge_source_grant',
+              resourceId: grant.id,
+              result: AuditResult.SUCCESS,
+              metadata: {
+                sourceId,
+                sourceAppId: sourceApplicationId,
+                targetAppId: input.targetApplicationId,
+                targetVersionId,
+                shareId: input.shareId,
+                revision: grant.revision,
+              },
+            },
+            client,
+          );
+          return grant;
+        }),
+    );
+  }
+
+  async revokeGrant(
+    actor: AiSourceActor,
+    sourceApplicationId: string,
+    sourceId: string,
+    grantId: string,
+    idempotencyKey: string,
+  ): Promise<AiSourceGrant> {
+    await this.authorization.requirePermission(
+      {
+        tenantId: actor.tenantId,
+        applicationId: sourceApplicationId,
+        membershipId: actor.membershipId,
+      },
+      'ai.sources.manage',
+    );
+    const scope = this.scope(
+      actor,
+      sourceApplicationId,
+      '00000000-0000-0000-0000-000000000000',
+    );
+    return this.runIdempotent(
+      this.idempotencyScope(scope, 'ai.source.grant.revoke', idempotencyKey),
+      { sourceId, grantId },
+      async () =>
+        this.grants.transaction(async (client) => {
+          const grant = await this.grants.revoke(
+            client,
+            actor.tenantId,
+            sourceApplicationId,
+            sourceId,
+            grantId,
+          );
+          await this.audit.record(
+            {
+              tenantId: actor.tenantId,
+              actorMembershipId: actor.membershipId,
+              action: AuditAction.AI_SOURCE_GRANT_REVOKED,
+              resourceType: 'knowledge_source_grant',
+              resourceId: grant.id,
+              result: AuditResult.SUCCESS,
+              metadata: {
+                sourceId,
+                sourceAppId: sourceApplicationId,
+                targetAppId: grant.targetApplicationId,
+                shareId: grant.appShareId,
+                revision: grant.revision,
+              },
+            },
+            client,
+          );
+          return grant;
+        }),
+    );
+  }
+
+  private async requirePublishedVersion(
+    tenantId: string,
+    applicationId: string,
+  ): Promise<string> {
+    const version = await this.index.publishedVersion(tenantId, applicationId);
+    if (!version) {
+      throw new NotFoundException({
+        error: {
+          code: 'PUBLISHED_VERSION_NOT_FOUND',
+          message: 'The application has no published version.',
+        },
+      });
+    }
+    return version;
+  }
+
+  private scope(
+    actor: AiSourceActor,
+    applicationId: string,
+    applicationVersionId: string,
+  ): AiScope {
+    return {
+      tenantId: actor.tenantId,
+      applicationId,
+      applicationVersionId,
+      membershipId: actor.membershipId,
+    };
+  }
+
+  private idempotencyScope(
+    scope: AiScope,
+    action: string,
+    idempotencyKey: string,
+  ): IdempotencyScope {
+    return {
+      tenantId: scope.tenantId,
+      applicationId: scope.applicationId,
+      actorMembershipId: scope.membershipId,
+      action,
+      idempotencyKey,
+    };
+  }
+
+  private async runIdempotent<T>(
+    scope: IdempotencyScope,
+    payload: unknown,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    const claim = await this.idempotency.claim(scope, payload);
+    if (claim.kind === 'replay') return replayIdempotencyClaim<T>(claim);
+    try {
+      const result = await operation();
+      await this.idempotency.complete(scope, payload, 200, result);
+      return result;
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() < 500) {
+        try {
+          await this.idempotency.fail(
+            scope,
+            payload,
+            error.getStatus(),
+            error.getResponse(),
+          );
+        } catch {
+          // Preserve the original API error if the idempotency store is down.
+        }
+      }
+      throw normalizeAiSourceError(error);
+    }
+  }
+}
+
+function normalizeAiSourceError(error: unknown): unknown {
+  if (error instanceof AiUnavailableError) {
+    return new UnprocessableEntityException({
+      error: { code: error.code, message: 'The source is not available.' },
+    });
+  }
+  if (error instanceof Error && error.message === 'AI_SOURCE_GRANT_NOT_FOUND') {
+    return new NotFoundException({
+      error: {
+        code: 'AI_SOURCE_GRANT_NOT_FOUND',
+        message: 'The AI source grant was not found.',
+      },
+    });
+  }
+  if (error instanceof Error && error.message === 'AI_SOURCE_GRANT_REVOKED') {
+    return new ConflictException({
+      error: {
+        code: 'AI_SOURCE_GRANT_REVOKED',
+        message: 'The AI source grant has already been revoked.',
+      },
+    });
+  }
+  return error;
+}

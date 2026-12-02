@@ -11,7 +11,7 @@ import { AiIndexRepository } from './ai-index.repository';
 import { KnowledgeSourceReader } from './knowledge-source.reader';
 import { KnowledgeIndexService } from './knowledge-index.service';
 import { AiIndexWorker, indexPipeline } from './ai-index.worker';
-import { DenySharedSourceResolver, SHARED_SOURCE_RESOLVER } from './ai.types';
+import { SHARED_SOURCE_RESOLVER, type SharedSourceResolver } from './ai.types';
 import { requireDemoSafeSharedSourceResolver } from './stub-shared-source.resolver';
 import { StoredFileRepository } from '../storage/stored-file.repository';
 import { AuditService } from '../audit/audit.service';
@@ -26,6 +26,12 @@ import { CatalogModule } from '../catalog/catalog.module';
 import { CatalogService } from '../catalog/catalog.service';
 import { ValidatorModule } from '../validator/validator.module';
 import { AppV2Validator } from '../validator/app-v2.validator';
+import { AiSourceGrantRepository } from './ai-source-grant.repository';
+import { SharedSourceResolverService } from './shared-source.resolver';
+import { IdempotencyModule } from '../idempotency/idempotency.module';
+import { AppShareModule } from '../app-shares/app-share.module';
+import { AiSourceController } from './ai-source.controller';
+import { AiSourceService } from './ai-source.service';
 
 export { AI_CONFIG } from './ai.config';
 
@@ -39,8 +45,10 @@ export { AI_CONFIG } from './ai.config';
     BuilderModule,
     CatalogModule,
     ValidatorModule,
+    IdempotencyModule,
+    AppShareModule,
   ],
-  controllers: [AiController],
+  controllers: [AiController, AiSourceController],
   providers: [
     { provide: AI_CONFIG, useFactory: loadAiConfig },
     {
@@ -52,6 +60,11 @@ export { AI_CONFIG } from './ai.config';
       provide: AiIndexRepository,
       inject: [DATABASE_POOL],
       useFactory: (pool: Pool) => new AiIndexRepository(pool),
+    },
+    {
+      provide: AiSourceGrantRepository,
+      inject: [DATABASE_POOL],
+      useFactory: (pool: Pool) => new AiSourceGrantRepository(pool),
     },
     {
       provide: KnowledgeSourceReader,
@@ -75,6 +88,7 @@ export { AI_CONFIG } from './ai.config';
           config.timeoutMs,
         ),
     },
+    AiSourceService,
     {
       provide: KnowledgeIndexService,
       inject: [
@@ -114,8 +128,11 @@ export { AI_CONFIG } from './ai.config';
     },
     {
       provide: SHARED_SOURCE_RESOLVER,
-      useFactory: () =>
-        requireDemoSafeSharedSourceResolver(new DenySharedSourceResolver()),
+      inject: [AiSourceGrantRepository],
+      useFactory: (repository: AiSourceGrantRepository) =>
+        requireDemoSafeSharedSourceResolver(
+          new SharedSourceResolverService(repository),
+        ),
     },
     {
       provide: OwnSourceAccess,
@@ -146,7 +163,7 @@ export { AI_CONFIG } from './ai.config';
         index: AiIndexRepository,
         access: OwnSourceAccess,
         model: LocalAiAdapter,
-        shared: DenySharedSourceResolver,
+        shared: SharedSourceResolver,
         audit: AuditService,
         config: AiConfig,
       ) => new AiAskService(auth, index, access, model, shared, audit, config),
@@ -197,6 +214,7 @@ export { AI_CONFIG } from './ai.config';
     AiIndexRepository,
     KnowledgeIndexService,
     SHARED_SOURCE_RESOLVER,
+    AiSourceService,
   ],
 })
 export class AiModule {}
