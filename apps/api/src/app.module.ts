@@ -26,6 +26,7 @@ import { AiModule } from './ai/ai.module';
 import { MaterialsModule } from './materials/materials.module';
 import { PurchaseRequestsModule } from './purchase-requests/purchase-requests.module';
 import { RuntimeModule } from './runtime/runtime.module';
+import { AppShareModule } from './app-shares/app-share.module';
 
 @Module({
   imports: [
@@ -47,6 +48,7 @@ import { RuntimeModule } from './runtime/runtime.module';
     MaterialsModule,
     PurchaseRequestsModule,
     RuntimeModule,
+    AppShareModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

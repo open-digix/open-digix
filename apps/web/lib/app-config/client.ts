@@ -55,6 +55,7 @@ import {
 } from "./mock-store";
 import { sanitizeDraftDefinitionV25 } from "./issue-messages";
 import { getRuntimeSync } from "../app-runtime/fixtures";
+import { resolveRuntimeTargetAppId } from "../app-runtime/target-app-id";
 import type { PublishedAppV25 } from "../app-runtime/types";
 
 const UUID_REGEX =
@@ -185,38 +186,52 @@ export async function listApps(): Promise<AppSummary[]> {
   return listMockApps(tenantId);
 }
 
-/**
- * GET /v1/apps/:appId/runtime
- */
-export async function getRuntime(
-  appId: string,
-  options?: { userRoles?: string[] }
-): Promise<PublishedAppV25 | null> {
-  const tenantId = await getRequiredTenantId();
+export type RuntimeLoadResult =
+  | { ok: true; app: PublishedAppV25; isApiMode: boolean }
+  | {
+      ok: false;
+      reason: "not_found" | "forbidden" | "unpublished";
+      isApiMode: boolean;
+    };
 
-  if (getAppConfigApiMode() === "api") {
-    const crmAppId = process.env.RUNTIME_CRM_APP_ID?.trim();
-    if (
-      crmAppId &&
-      (appId === crmAppId ||
-        appId === "crm" ||
-        appId === "crm-a" ||
-        appId === "22222222-2222-4222-8222-222222222222")
-    ) {
-      const fixture = getRuntimeSync("crm-a");
-      if (fixture) {
-        return {
-          ...fixture,
-          appId: crmAppId,
-        };
-      }
+/**
+ * GET /v1/apps/:appId/runtime (chi tiết mã lỗi 403/404/409 cho AppPageContent)
+ */
+export async function getRuntimeDetailed(
+  appId: string,
+  options?: { userRoles?: string[] },
+): Promise<RuntimeLoadResult> {
+  const tenantId = await getRequiredTenantId();
+  const isApiMode = getAppConfigApiMode() === "api";
+
+  if (isApiMode) {
+    const targetAppId = resolveRuntimeTargetAppId({
+      appId,
+      runtimeAppId: appId,
+      isApiMode: true,
+      erpAppId: process.env.RUNTIME_ERP_APP_ID?.trim(),
+      crmAppId: process.env.RUNTIME_CRM_APP_ID?.trim(),
+    });
+
+    if (!isValidAppUuid(targetAppId)) {
+      return { ok: false, reason: "not_found", isApiMode: true };
     }
+
     try {
-      return await apiCall<PublishedAppV25>(
-        `/v1/apps/${encodeURIComponent(appId)}/runtime`
+      const app = await apiCall<PublishedAppV25>(
+        `/v1/apps/${encodeURIComponent(targetAppId)}/runtime`,
       );
-    } catch {
-      return null;
+      return { ok: true, app, isApiMode: true };
+    } catch (err: unknown) {
+      if (err instanceof ApiError) {
+        if (err.status === 403) {
+          return { ok: false, reason: "forbidden", isApiMode: true };
+        }
+        if (err.status === 409) {
+          return { ok: false, reason: "unpublished", isApiMode: true };
+        }
+      }
+      return { ok: false, reason: "not_found", isApiMode: true };
     }
   }
 
@@ -245,12 +260,14 @@ export async function getRuntime(
         ].includes(r)
       )
     ) {
-      return null;
+      return { ok: false, reason: "forbidden", isApiMode: false };
     }
-    return (
+    const found =
       getMockRuntime(tenantId, "11111111-1111-4111-8111-111111111111") ??
-      getRuntimeSync("erp-a")
-    );
+      getRuntimeSync("erp-a");
+    return found
+      ? { ok: true, app: found, isApiMode: false }
+      : { ok: false, reason: "not_found", isApiMode: false };
   }
 
   // CRM A
@@ -275,21 +292,37 @@ export async function getRuntime(
         ].includes(r)
       )
     ) {
-      return null;
+      return { ok: false, reason: "forbidden", isApiMode: false };
     }
-    return (
+    const found =
       getMockRuntime(tenantId, "22222222-2222-4222-8222-222222222222") ??
-      getRuntimeSync("crm-a")
-    );
+      getRuntimeSync("crm-a");
+    return found
+      ? { ok: true, app: found, isApiMode: false }
+      : { ok: false, reason: "not_found", isApiMode: false };
   }
 
   // Dynamic published apps in mock store (NEVER returns an unpublished draft)
   const published = getMockRuntime(tenantId, appId);
   if (published) {
-    return published;
+    return { ok: true, app: published, isApiMode: false };
   }
 
-  return getRuntimeSync(appId);
+  const syncFound = getRuntimeSync(appId);
+  return syncFound
+    ? { ok: true, app: syncFound, isApiMode: false }
+    : { ok: false, reason: "not_found", isApiMode: false };
+}
+
+/**
+ * GET /v1/apps/:appId/runtime
+ */
+export async function getRuntime(
+  appId: string,
+  options?: { userRoles?: string[] },
+): Promise<PublishedAppV25 | null> {
+  const res = await getRuntimeDetailed(appId, options);
+  return res.ok ? res.app : null;
 }
 
 /**

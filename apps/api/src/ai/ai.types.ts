@@ -41,26 +41,39 @@ export interface ResolvedSharedSource extends SourceReference {
 
 /** B13c implements this against live source grants AND live app_shares.
  * Returning no sources is the fail-closed B13a implementation, not sharing.
- * B13b must re-resolve immediately before model input and before response.
+ * Resolve before model input, then recheck immediately before response.
  */
 export interface SharedSourceResolver {
   resolve(
     scope: AiScope,
     requestedSourceIds: readonly string[],
   ): Promise<readonly ResolvedSharedSource[]>;
+  /** Return only references still readable under live role/source/grant/share policy.
+   * Never return a source absent from the supplied references.
+   */
   recheck(
     scope: AiScope,
     references: readonly ResolvedSharedSource[],
-  ): Promise<boolean>;
+  ): Promise<readonly ResolvedSharedSource[]>;
 }
 
 export class DenySharedSourceResolver implements SharedSourceResolver {
-  resolve(): Promise<readonly ResolvedSharedSource[]> {
+  resolve(
+    _scope: AiScope,
+    _requestedSourceIds: readonly string[],
+  ): Promise<readonly ResolvedSharedSource[]> {
+    void _scope;
+    void _requestedSourceIds;
     return Promise.resolve([]);
   }
 
-  recheck(): Promise<boolean> {
-    return Promise.resolve(false);
+  recheck(
+    _scope: AiScope,
+    _references: readonly ResolvedSharedSource[],
+  ): Promise<readonly ResolvedSharedSource[]> {
+    void _scope;
+    void _references;
+    return Promise.resolve([]);
   }
 }
 

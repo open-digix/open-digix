@@ -1,5 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
-import { RuntimeController } from './runtime.controller';
+import {
+  RuntimeApplicationsController,
+  RuntimeController,
+} from './runtime.controller';
 import type { RuntimeService } from './runtime.service';
 
 describe('RuntimeController', () => {
@@ -66,5 +69,36 @@ describe('RuntimeController', () => {
       'membership-a',
       applicationId,
     ]);
+  });
+
+  it('lists runtime applications using the verified tenant membership', async () => {
+    const listRuntimeApplications = jest.fn().mockResolvedValue([
+      {
+        appId: applicationId,
+        version: 1,
+        schemaVersion: '2.5',
+        name: 'ERP app',
+        pinnedCatalogVersion: 'catalog-v1',
+        snapshotChecksum: 'a'.repeat(64),
+      },
+    ]);
+    const runtime = {
+      listRuntimeApplications,
+    } as unknown as jest.Mocked<RuntimeService>;
+    const controller = new RuntimeApplicationsController(runtime);
+
+    await expect(controller.listRuntimeApplications(context)).resolves.toEqual({
+      items: [
+        expect.objectContaining({
+          appId: applicationId,
+          version: 1,
+          name: 'ERP app',
+        }),
+      ],
+    });
+    expect(listRuntimeApplications).toHaveBeenCalledWith(
+      'tenant-a',
+      'membership-a',
+    );
   });
 });

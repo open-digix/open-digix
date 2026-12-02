@@ -113,6 +113,29 @@ export class MaterialsService {
     return material;
   }
 
+  async getShared(input: {
+    tenantId: string;
+    targetApplicationId: string;
+    sourceApplicationId: string;
+    shareId: string;
+    materialId: string;
+    actorMembershipId: string;
+    shareRevision: number;
+  }): Promise<MaterialRecord> {
+    await this.requireFeature(input.tenantId, input.sourceApplicationId);
+
+    const material = await this.repository.findBySharedId(input);
+    if (!material) {
+      throw new NotFoundException({
+        error: {
+          code: 'MATERIAL_NOT_FOUND',
+          message: 'The shared material was not found.',
+        },
+      });
+    }
+    return material;
+  }
+
   async updateNote(input: {
     tenantId: string;
     applicationId: string;
@@ -155,6 +178,75 @@ export class MaterialsService {
             input.applicationId,
             input.materialId,
           ),
+      });
+      await this.idempotency.complete(scope, payload, 200, material);
+      return material;
+    } catch (error) {
+      const normalizedError = normalizeMaterialError(error);
+      await this.completeFailure(scope, payload, normalizedError);
+      throw normalizedError;
+    }
+  }
+
+  async updateSharedNote(input: {
+    tenantId: string;
+    targetApplicationId: string;
+    sourceApplicationId: string;
+    shareId: string;
+    actorMembershipId: string;
+    materialId: string;
+    idempotencyKey: string;
+    shareRevision: number;
+    body: UpdateMaterialNoteBody;
+  }): Promise<MaterialRecord> {
+    await this.requireFeature(input.tenantId, input.sourceApplicationId);
+
+    const scope = this.scope(
+      {
+        tenantId: input.tenantId,
+        applicationId: input.sourceApplicationId,
+        actorMembershipId: input.actorMembershipId,
+      },
+      'erp.materials.materials.update_note',
+      input.idempotencyKey,
+    );
+    const payload = {
+      targetApplicationId: input.targetApplicationId,
+      sourceApplicationId: input.sourceApplicationId,
+      shareId: input.shareId,
+      materialId: input.materialId,
+      ...input.body,
+    };
+    const claim = await this.idempotency.claim(scope, payload);
+    if (claim.kind === 'replay') {
+      return replayIdempotencyClaim<MaterialRecord>(claim);
+    }
+
+    try {
+      const material = await this.optimisticVersion.update({
+        expectedVersion: input.body.expectedVersion,
+        updateIfVersionMatches: (expectedVersion) =>
+          this.repository.updateSharedNoteIfVersionMatches({
+            tenantId: input.tenantId,
+            targetApplicationId: input.targetApplicationId,
+            sourceApplicationId: input.sourceApplicationId,
+            shareId: input.shareId,
+            materialId: input.materialId,
+            note: input.body.note,
+            expectedVersion,
+            actorMembershipId: input.actorMembershipId,
+            shareRevision: input.shareRevision,
+          }),
+        getCurrentVersion: () =>
+          this.repository.currentSharedVersion({
+            tenantId: input.tenantId,
+            targetApplicationId: input.targetApplicationId,
+            sourceApplicationId: input.sourceApplicationId,
+            shareId: input.shareId,
+            materialId: input.materialId,
+            actorMembershipId: input.actorMembershipId,
+            shareRevision: input.shareRevision,
+          }),
       });
       await this.idempotency.complete(scope, payload, 200, material);
       return material;

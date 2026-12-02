@@ -33,7 +33,7 @@ vi.mock("next/navigation", () => ({
 
 describe("Kiem tra sua giao dien 30/11", () => {
   describe("1. Sidebar theme Toi: chi 1 muc duoc to active khi trong app", () => {
-    it("khi o trang /app/[appId]/purchase, chi muc trang con co class active, muc Ung dung co class in-app", () => {
+    it("khi o trang /app/[appId]/purchase, chi muc trang con co class active, muc Ung dung co class in-app", async () => {
       render(
         <Sidebar
           roles={["employee", "buyer"]}
@@ -43,7 +43,7 @@ describe("Kiem tra sua giao dien 30/11", () => {
       );
 
       // Muc trang con "Yeu cau mua" phai co class active va aria-current="page"
-      const pageLinks = screen.getAllByRole("link", { name: /Yêu cầu mua/i });
+      const pageLinks = await screen.findAllByRole("link", { name: /Yêu cầu mua/i });
       expect(pageLinks.length).toBeGreaterThan(0);
       const appNavLink = pageLinks[0];
       expect(appNavLink.className).toContain("active");

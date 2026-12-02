@@ -11,6 +11,8 @@ export interface PublishedRuntimeRecord {
   readonly definition: unknown;
 }
 
+export type AccessiblePublishedRuntimeRecord = PublishedRuntimeRecord;
+
 interface PublishedRuntimeRow {
   application_id: string;
   version: number;
@@ -20,9 +22,57 @@ interface PublishedRuntimeRow {
   definition: unknown;
 }
 
+const LIST_ACCESSIBLE_PUBLISHED_QUERY = `
+  SELECT DISTINCT ON (v.application_id)
+    v.application_id,
+    v.version,
+    v.schema_version,
+    v.pinned_catalog_version,
+    v.definition_checksum,
+    v.definition
+  FROM application_versions v
+  INNER JOIN applications a
+    ON a.tenant_id = v.tenant_id
+   AND a.id = v.application_id
+  WHERE v.tenant_id = $1::uuid
+    AND v.status = 'published'
+    AND a.status <> 'retired'
+    AND EXISTS (
+      SELECT 1
+      FROM tenant_memberships tm
+      INNER JOIN app_membership_roles amr
+        ON amr.tenant_id = tm.tenant_id
+       AND amr.membership_id = tm.id
+       AND amr.application_id = v.application_id
+      WHERE tm.tenant_id = v.tenant_id
+        AND tm.id = $2::uuid
+        AND tm.status = 'active'
+    )
+  ORDER BY v.application_id, v.version DESC
+`;
+
 @Injectable()
 export class RuntimeRepository {
   constructor(@Inject(DATABASE_POOL) private readonly pool: Pool) {}
+
+  async listAccessiblePublished(
+    tenantId: string,
+    membershipId: string,
+  ): Promise<readonly AccessiblePublishedRuntimeRecord[]> {
+    const result = await this.pool.query<PublishedRuntimeRow>(
+      LIST_ACCESSIBLE_PUBLISHED_QUERY,
+      [tenantId, membershipId],
+    );
+
+    return result.rows.map((row) => ({
+      applicationId: row.application_id,
+      version: row.version,
+      schemaVersion: row.schema_version,
+      pinnedCatalogVersion: row.pinned_catalog_version,
+      snapshotChecksum: row.definition_checksum,
+      definition: row.definition,
+    }));
+  }
 
   async findPublished(
     tenantId: string,

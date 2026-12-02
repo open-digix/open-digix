@@ -78,6 +78,7 @@ export default function AppPageClient({
         recordId={recordId}
         roleId={roleId}
         initialIncomingShares={initialIncomingShares}
+        skipClientRoleFilter={Boolean(isApiMode)}
       />
     </div>
   );

@@ -19,17 +19,47 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { listAppsAction } from "../../lib/app-config/actions";
-import type { AppSummary } from "../../lib/app-config/types";
+import {
+  groupAppVersions,
+  type GroupedAppSummary,
+} from "../../lib/app-config/app-list";
+import {
+  isCrmSeedSlug,
+  isErpSeedSlug,
+} from "../../lib/app-runtime/target-app-id";
+import { clearAppScopedState } from "../../lib/app-runtime/app-switch";
 import { confirmDiscardChanges } from "../../lib/tenant/useUnsavedChangesGuard";
 
 interface AppSelectProps {
   currentTenantId?: string | null;
 }
 
+function matchesAppSlug(app: GroupedAppSummary, slug: string | null): boolean {
+  if (!slug) return false;
+  if (app.appId === slug || app.appKey === slug) return true;
+  if (
+    isErpSeedSlug(slug) &&
+    (app.appId === "11111111-1111-4111-8111-111111111111" ||
+      app.startingPoint === "erp" ||
+      app.appKey.startsWith("erp"))
+  ) {
+    return true;
+  }
+  if (
+    isCrmSeedSlug(slug) &&
+    (app.appId === "22222222-2222-4222-8222-222222222222" ||
+      app.startingPoint === "crm" ||
+      app.appKey.startsWith("crm"))
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export default function AppSelect({ currentTenantId }: AppSelectProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const [apps, setApps] = useState<AppSummary[]>([]);
+  const [apps, setApps] = useState<GroupedAppSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -37,11 +67,13 @@ export default function AppSelect({ currentTenantId }: AppSelectProps) {
     listAppsAction()
       .then((data) => {
         if (!isMounted) return;
-        // Chỉ lấy các app đã phát hành
-        setApps(data.filter((a) => a.status === "published"));
+        // Gộp theo appId và chỉ lấy các app có bản đã xuất bản
+        const grouped = groupAppVersions(data).filter((a) => Boolean(a.published));
+        setApps(grouped);
       })
-      .catch((err) => {
-        console.error("Lỗi tải danh sách app:", err);
+      .catch(() => {
+        // Ẩn bộ chọn một cách an toàn khi người dùng không có quyền app.draft.read
+        if (isMounted) setApps([]);
       })
       .finally(() => {
         if (isMounted) setLoading(false);
@@ -64,14 +96,13 @@ export default function AppSelect({ currentTenantId }: AppSelectProps) {
     return null;
   }
 
-  const currentApp = apps.find(
-    (a) => a.appId === currentAppId || a.appKey === currentAppId
-  );
+  const currentApp = apps.find((a) => matchesAppSlug(a, currentAppId));
+  const currentPublishedVersion = currentApp?.published?.version;
 
   return (
     <label
       className="app-select"
-      title={`Ứng dụng: ${currentApp ? `${currentApp.name} v${currentApp.version}` : "Chọn ứng dụng"}`}
+      title={`Ứng dụng: ${currentApp && currentPublishedVersion ? `${currentApp.name} · v${currentPublishedVersion}` : "Chọn ứng dụng"}`}
       data-testid="app-select"
     >
       <span className="tenant-label">Ứng dụng</span>
@@ -82,7 +113,9 @@ export default function AppSelect({ currentTenantId }: AppSelectProps) {
         value={currentApp?.appId ?? ""}
         onChange={(e) => {
           const nextId = e.target.value;
-          if (!nextId || nextId === currentAppId) return;
+          if (!nextId || nextId === currentApp?.appId || nextId === currentAppId) {
+            return;
+          }
 
           const canProceed = confirmDiscardChanges(
             "Bạn có thay đổi chưa lưu. Bạn có chắc chắn muốn chuyển ứng dụng?"
@@ -92,13 +125,14 @@ export default function AppSelect({ currentTenantId }: AppSelectProps) {
             return;
           }
 
+          clearAppScopedState(currentApp?.appId ?? currentAppId);
           router.push(`/app/${nextId}`);
         }}
       >
         {!currentApp && <option value="">Chọn ứng dụng...</option>}
         {apps.map((a) => (
           <option key={a.appId} value={a.appId}>
-            {a.name} v{a.version}
+            {a.name} · v{a.published?.version ?? a.latestVersion}
           </option>
         ))}
       </select>

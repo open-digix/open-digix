@@ -46,6 +46,8 @@ export interface AppRendererProps {
   currentMembershipId?: string;
   userRoles?: string[];
   initialIncomingShares?: ListIncomingSharesResult;
+  /** Khi chạy API thật, server B11 đã lọc trang & thành phần -> bỏ lọc lại ở client */
+  skipClientRoleFilter?: boolean;
 }
 
 export default function AppRenderer({
@@ -61,6 +63,7 @@ export default function AppRenderer({
   currentMembershipId,
   userRoles,
   initialIncomingShares,
+  skipClientRoleFilter = false,
 }: AppRendererProps) {
   const normalizedApp = useMemo(() => normalizeApp(app), [app]);
 
@@ -70,12 +73,13 @@ export default function AppRenderer({
     return (normalizedApp.roles || []).find((r) => r.id === roleId);
   }, [normalizedApp.roles, roleId]);
 
-  // Các trang được phép hiển thị trên menu theo vai trò
+  // Các trang được phép hiển thị trên menu (API B11 đã lọc sẵn)
   const visiblePages = useMemo(() => {
+    if (skipClientRoleFilter) return normalizedApp.pages;
     return normalizedApp.pages.filter((p) =>
       isPageVisible(p, normalizedApp, roleId)
     );
-  }, [normalizedApp, roleId]);
+  }, [normalizedApp, roleId, skipClientRoleFilter]);
 
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -130,8 +134,9 @@ export default function AppRenderer({
   // Các component được phép hiển thị trên trang đang chọn
   const visibleComponents = useMemo(() => {
     if (!activePage) return [];
+    if (skipClientRoleFilter) return activePage.components;
     return resolveVisibleComponents(activePage, normalizedApp, currentRole, roleId);
-  }, [activePage, normalizedApp, currentRole, roleId]);
+  }, [activePage, normalizedApp, currentRole, roleId, skipClientRoleFilter]);
 
   const handleSelectPage = (pageId: string) => {
     setPageSelection({ sourceControlled: controlledPageId, pageId });
