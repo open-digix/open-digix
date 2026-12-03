@@ -55,6 +55,7 @@ import RolesTab from "./RolesTab";
 import PreviewTab from "./PreviewTab";
 import PublishTab from "./PublishTab";
 import SharingTab from "./SharingTab";
+import MembersTab from "./MembersTab";
 
 export interface AppDesignerV25Props {
   initialDraft: AppDraftDefinitionV25;
@@ -67,6 +68,7 @@ export interface AppDesignerV25Props {
   canEdit?: boolean;
   canPublish?: boolean;
   isTenantAdmin?: boolean;
+  currentMembershipId?: string;
   initialMissingPublisherRole?: boolean;
   canhBao?: string;
 }
@@ -89,6 +91,7 @@ export default function AppDesignerV25({
   canEdit = true,
   canPublish = false,
   isTenantAdmin = false,
+  currentMembershipId,
   initialMissingPublisherRole = false,
   canhBao,
 }: AppDesignerV25Props) {
@@ -602,6 +605,7 @@ export default function AppDesignerV25({
     { id: "preview", label: "Xem trước" },
     { id: "publish", label: "Xuất bản" },
     ...(hasMaterialsFeature ? [{ id: "sharing" as const, label: "Chia sẻ" }] : []),
+    ...(isTenantAdmin ? [{ id: "members" as const, label: "Thành viên" }] : []),
   ];
 
   const versionStatusLabel =
@@ -1065,6 +1069,16 @@ export default function AppDesignerV25({
             canManageSharing={canPublish}
             isTenantAdmin={isTenantAdmin}
             missingPublisherRole={missingPublisherRole}
+            onJumpToPublishTab={() => setActiveTab("publish")}
+            isMockMode={isMockMode}
+          />
+        )}
+
+        {activeTab === "members" && isTenantAdmin && (
+          <MembersTab
+            appId={draft.appId}
+            appName={draft.name}
+            currentMembershipId={currentMembershipId}
             onJumpToPublishTab={() => setActiveTab("publish")}
             isMockMode={isMockMode}
           />

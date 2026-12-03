@@ -18,6 +18,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { listAppsAction } from "../../lib/app-config/actions";
+import { groupAppVersions } from "../../lib/app-config/app-list";
 import type { AppSummary } from "../../lib/app-config/types";
 import {
   createShareAction,
@@ -165,14 +166,16 @@ export default function SharingTab({
     };
   }, [fetchAllData]);
 
+  const groupedApps = useMemo(() => groupAppVersions(apps), [apps]);
+
   const appNameMap = useMemo(
-    () => new Map(apps.map((a) => [a.appId, a.name])),
-    [apps],
+    () => new Map(groupedApps.map((a) => [a.appId, a.name])),
+    [groupedApps],
   );
 
   const targetAppOptions = useMemo(
-    () => apps.filter((a) => a.appId !== sourceAppId),
-    [apps, sourceAppId],
+    () => groupedApps.filter((a) => a.appId !== sourceAppId),
+    [groupedApps, sourceAppId],
   );
 
   // Tải định nghĩa app đích khi mở hộp tạo/sửa để gợi ý vai trò đích & kiểm tra điều kiện

@@ -176,6 +176,7 @@ export default async function BuilderAppPageContent({
         canEdit={canEdit}
         canPublish={canPublish}
         isTenantAdmin={isTenantAdmin}
+        currentMembershipId={currentMembership?.id}
         initialMissingPublisherRole={initialMissingPublisherRole}
         canhBao={canhBao}
       />

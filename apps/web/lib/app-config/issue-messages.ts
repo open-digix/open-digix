@@ -81,7 +81,8 @@ export type BuilderTabId =
   | "roles"
   | "preview"
   | "publish"
-  | "sharing";
+  | "sharing"
+  | "members";
 
 export interface ParsedIssueTarget {
   tab: BuilderTabId;
