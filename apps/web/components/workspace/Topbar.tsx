@@ -33,6 +33,7 @@ interface TopbarProps {
   activeMemberships: MeMembership[];
   currentTenantId: string | null;
   roles: string[];
+  isApiMode?: boolean;
   isSidebarOpen: boolean;
   onToggleSidebar: () => void;
 }
@@ -51,6 +52,7 @@ export default function Topbar({
   activeMemberships,
   currentTenantId,
   roles,
+  isApiMode = false,
   isSidebarOpen,
   onToggleSidebar,
 }: TopbarProps) {
@@ -168,8 +170,9 @@ export default function Topbar({
   const currentTenant = activeMemberships.find((m) => m.tenant.id === currentTenantId)?.tenant;
   const tenantName = currentTenant?.name || "Doanh nghiệp";
 
-  // Determine if this is a sample data screen (ẩn pill DỮ LIỆU MẪU khi runtime đang chạy API thật)
+  // Determine if this is a sample data screen (ẩn pill DỮ LIỆU MẪU khi đang chạy API thật)
   const isSampleDataPage =
+    !isApiMode &&
     !(currentAppId && runtimeState.isApiMode) &&
     [
       "/apps",

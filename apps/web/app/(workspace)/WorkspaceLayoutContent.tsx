@@ -23,6 +23,7 @@ import {
   getMeCached,
   getTenantContext,
 } from "../../lib/api/server";
+import { getAppConfigApiMode } from "../../lib/app-config/client";
 import AppShell from "../../components/workspace/AppShell";
 import ReloginButton from "../../components/common/ReloginButton";
 
@@ -244,6 +245,8 @@ export default async function WorkspaceLayoutContent({
   const themeCookie = cookieStore.get("digix_theme")?.value;
   const initialTheme = parseTheme(themeCookie);
 
+  const isApiMode = getAppConfigApiMode() === "api";
+
   return (
     <AppShell
       user={me.user}
@@ -251,6 +254,7 @@ export default async function WorkspaceLayoutContent({
       currentTenantId={currentTenant?.id ?? null}
       roles={roles}
       initialTheme={initialTheme}
+      isApiMode={isApiMode}
     >
       {needsTenantSelection ? (
         <div className="page">
