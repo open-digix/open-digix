@@ -13,8 +13,9 @@ DC = docker compose -f compose.yaml $(if $(filter dev,$(ENV)),-f compose.dev.yam
 INFRA = db keycloak workflow-engine object-storage
 
 .PHONY: help setup up down down-v purge restart ps build rebuild pull logs sh exec \
-	infra-up infra-stop test test-api test-web migrate seed lint lint-api lint-web \
-	typecheck typecheck-api typecheck-web clean prune guard-dev guard-svc
+	infra-up infra-stop test test-api test-web migrate seed \
+	demo-users-seed demo-users-assign demo-users-verify \
+	lint lint-api lint-web typecheck typecheck-api typecheck-web clean prune guard-dev guard-svc
 
 help: ## Show available commands
 	@printf '%s\n' \
@@ -25,6 +26,7 @@ help: ## Show available commands
 		'Build:     build rebuild pull                  (SVC optional; NO_CACHE=1 for build/rebuild)' \
 		'Debug:     logs sh exec                      (SVC optional for logs; required for sh/exec)' \
 		'App/DB:    test test-api test-web migrate seed lint lint-api lint-web' \
+		'           demo-users-seed demo-users-assign demo-users-verify' \
 		'           typecheck typecheck-api typecheck-web' \
 		'Cleanup:   clean purge prune                 (purge/prune require CONFIRM=...)' \
 		'' \
@@ -100,6 +102,15 @@ endif
 
 seed: ## Seed demo auth data; set DEMO_USER_PASSWORD in .env first
 	$(DC) --profile demo run --rm auth-demo-seed
+
+demo-users-seed: ## Phase A: provision synthetic F10 demo users (requires DEMO_USERS_ENABLED=true)
+	$(DC) --profile demo run --rm demo-users sh -c "node dist/database/migrate.js && exec node dist/dev/demo-users/seed-cli.js $(ARGS)"
+
+demo-users-assign: ## Phase B: assign app roles to F10 demo users via API (requires DEMO_USERS_ENABLED=true)
+	$(DC) --profile demo run --rm demo-users node dist/dev/demo-users/assign-cli.js $(ARGS)
+
+demo-users-verify: ## Verify F10 demo users DB mappings, roles, and Gateway /v1/me smoke
+	$(DC) --profile demo run --rm demo-users node dist/dev/demo-users/verify-cli.js $(ARGS)
 
 lint: lint-api lint-web ## Lint both apps without auto-fixing files
 
