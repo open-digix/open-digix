@@ -7,7 +7,7 @@ export interface PurchaseRequestLineInput {
 }
 
 export interface CreatePurchaseRequestBody {
-  readonly businessRecordId: string;
+  readonly businessRecordId?: string;
   readonly lines: readonly PurchaseRequestLineInput[];
 }
 

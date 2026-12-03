@@ -101,6 +101,77 @@ export class PurchaseRequestsRepository {
 
     try {
       await client.query('BEGIN');
+      const versionResult = await client.query<{ id: string }>(
+        `
+          SELECT id
+          FROM application_versions
+          WHERE tenant_id = $1
+            AND application_id = $2
+            AND status = 'published'
+          ORDER BY version DESC
+          LIMIT 1
+          FOR SHARE
+        `,
+        [input.tenantId, input.applicationId],
+      );
+      const versionRow = versionResult.rows[0];
+      if (!versionRow) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+
+      let businessRecordId: string;
+      if (input.body.businessRecordId) {
+        const recordResult = await client.query<{ id: string }>(
+          `
+            SELECT id
+            FROM business_records
+            WHERE tenant_id = $1
+              AND application_id = $2
+              AND application_version_id = $3
+              AND id = $4
+          `,
+          [
+            input.tenantId,
+            input.applicationId,
+            versionRow.id,
+            input.body.businessRecordId,
+          ],
+        );
+        const recordRow = recordResult.rows[0];
+        if (!recordRow) {
+          await client.query('ROLLBACK');
+          return null;
+        }
+        businessRecordId = recordRow.id;
+      } else {
+        const recordResult = await client.query<{ id: string }>(
+          `
+            INSERT INTO business_records (
+              tenant_id,
+              application_id,
+              application_version_id,
+              requester_membership_id,
+              data
+            )
+            VALUES ($1, $2, $3, $4, $5::jsonb)
+            RETURNING id
+          `,
+          [
+            input.tenantId,
+            input.applicationId,
+            versionRow.id,
+            input.requesterMembershipId,
+            JSON.stringify({ type: 'purchase_request' }),
+          ],
+        );
+        const recordRow = recordResult.rows[0];
+        if (!recordRow) {
+          throw new Error('Database did not return a business record.');
+        }
+        businessRecordId = recordRow.id;
+      }
+
       const requestResult = await client.query<PurchaseRequestRow>(
         `
           INSERT INTO purchase_requests (
@@ -110,25 +181,15 @@ export class PurchaseRequestsRepository {
             business_record_id,
             requester_membership_id
           )
-          SELECT $1, $2, v.id, br.id, $3
-          FROM application_versions v
-          JOIN business_records br
-            ON br.tenant_id = v.tenant_id
-           AND br.application_id = v.application_id
-           AND br.application_version_id = v.id
-           AND br.id = $4
-          WHERE v.tenant_id = $1
-            AND v.application_id = $2
-            AND v.status = 'published'
-          ORDER BY v.version DESC
-          LIMIT 1
+          VALUES ($1, $2, $3, $4, $5)
           RETURNING ${REQUEST_COLUMNS}
         `,
         [
           input.tenantId,
           input.applicationId,
+          versionRow.id,
+          businessRecordId,
           input.requesterMembershipId,
-          input.body.businessRecordId,
         ],
       );
 

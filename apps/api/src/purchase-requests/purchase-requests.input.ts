@@ -104,15 +104,17 @@ export function parseCreatePurchaseRequestBody(
     issues,
   );
 
-  const businessRecordId = parseUuidValue(
-    value.businessRecordId,
-    'businessRecordId',
-    issues,
-  );
+  const businessRecordId =
+    value.businessRecordId === undefined || value.businessRecordId === null
+      ? undefined
+      : parseUuidValue(value.businessRecordId, 'businessRecordId', issues);
   const lines = parseLines(value.lines, issues);
 
   if (issues.length > 0) throw invalidInput(issues);
-  return { businessRecordId: businessRecordId!, lines: lines! };
+  return {
+    ...(businessRecordId ? { businessRecordId } : {}),
+    lines: lines!,
+  };
 }
 
 export function parsePurchaseRequestActionBody(

@@ -26,6 +26,16 @@ describe('purchase requests input', () => {
     });
   });
 
+  it('allows the backend to create the business record', () => {
+    expect(
+      parseCreatePurchaseRequestBody({
+        lines: [{ materialId, quantity: 3 }],
+      }),
+    ).toEqual({
+      lines: [{ materialId, quantity: 3 }],
+    });
+  });
+
   it('rejects duplicate materials and non-positive quantities', () => {
     expect(() =>
       parseCreatePurchaseRequestBody({

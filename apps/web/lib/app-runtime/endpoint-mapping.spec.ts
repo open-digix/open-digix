@@ -484,6 +484,24 @@ describe("Endpoint Mapping for CRM (B08 Contract)", () => {
         });
       });
 
+      it("maps request create without a technical business record id", () => {
+        const res = resolveEndpoint({
+          appId,
+          resource: "requests",
+          operation: "create",
+          actionName: "create",
+          payload: {
+            lines: [{ materialId, quantity: 5 }],
+          },
+          idempotencyKey: "idem-req-create-generated-record",
+        });
+        expect(res.path).toBe(`/v1/apps/${appId}/purchase-requests`);
+        expect(res.method).toBe("POST");
+        expect(res.body).toEqual({
+          lines: [{ materialId, quantity: 5 }],
+        });
+      });
+
       it("maps request submit action", () => {
         const res = resolveEndpoint({
           appId,
