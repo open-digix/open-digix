@@ -47,7 +47,7 @@ describe('ThirdPartyAiAdapter (test-double HTTP, not a real provider)', () => {
         headers: expect.objectContaining({
           Authorization: 'Bearer synthetic-key',
         }),
-      }),
+      }) as unknown,
     );
   });
 
@@ -74,7 +74,7 @@ describe('ThirdPartyAiAdapter (test-double HTTP, not a real provider)', () => {
       expect.objectContaining({
         headers: expect.objectContaining({
           Authorization: 'Bearer synthetic-token',
-        }),
+        }) as unknown,
         redirect: 'error',
       }),
     );
