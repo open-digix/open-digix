@@ -1,5 +1,7 @@
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
 
-export default function TasksPage() {
+export default async function TasksPage() {
+  await connection();
   redirect("/apps");
 }
