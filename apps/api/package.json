@@ -6,7 +6,7 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
-    "build": "nest build",
+    "build": "nest build && node -e \"const fs=require('fs');fs.mkdirSync('dist/dev/demo-users',{recursive:true});fs.copyFileSync('src/dev/demo-users/manifest.v1.json','dist/dev/demo-users/manifest.v1.json');\"",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",
