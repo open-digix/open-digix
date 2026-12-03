@@ -17,15 +17,41 @@ phê duyệt chuyển dữ liệu tenant cho nhà cung cấp; giữ `AI_ENABLED=
 - Chọn `AI_PROVIDER=gemini` hoặc `cloudflare`; đặt `AI_API_KEY` bằng secret
   được cấp qua môi trường triển khai, **không** ghi vào Git/Compose/evidence.
   Cloudflare cần thêm `AI_CLOUDFLARE_ACCOUNT_ID` (32 ký tự hex).
-- Chỉ sau khi owner duyệt nhà cung cấp, điều khoản, danh mục dữ liệu được gửi,
-  region/retention và quyền truy cập mới đặt `AI_PROVIDER_APPROVED=true`.
-  Điền `AI_EMBEDDING_MODEL`, `AI_INFERENCE_MODEL`, `AI_EMBEDDING_DIMENSIONS`
-  đúng hợp đồng response; rồi mới bật `AI_ENABLED=true` trên **stack riêng**.
-  Cờ duyệt không tự chứng minh pháp lý.
+- `AI_PROVIDER_APPROVED=true` **chỉ áp dụng cho một bộ cấu hình đã được owner
+  duyệt**: `AI_PROVIDER`, `AI_CLOUDFLARE_ACCOUNT_ID` (nếu dùng Cloudflare),
+  `AI_EMBEDDING_MODEL`, `AI_INFERENCE_MODEL` và
+  `AI_EMBEDDING_DIMENSIONS`. Biên bản/ticket duyệt phải ghi **giá trị cụ thể**
+  của từng trường, tài khoản/tier, danh mục dữ liệu tenant được gửi, mục đích
+  sử dụng, điều khoản xử lý, region/retention, owner và ngày duyệt; không ghi
+  key. Hiện chưa có bộ nào được duyệt. Thay provider, account, model hoặc
+  dimensions phải duyệt lại, đặt cờ về `false` trước khi đổi và rebuild index
+  khi đổi embedding. Cờ trong code là **gate vận hành**, không tự đối chiếu
+  với ticket/pháp chế; người triển khai chịu trách nhiệm kiểm đúng bộ đã duyệt.
+  Chỉ sau đó mới bật `AI_ENABLED=true` trên **stack riêng**.
+- Các biến cũ **đã bỏ**: `AI_MODEL_APPROVED`, `AI_EMBEDDING_URL`,
+  `AI_INFERENCE_URL`. Chúng không còn trong `.env.example`/`compose.ai.yaml`;
+  `loadAiConfig` từ chối nếu biến cũ còn tồn tại (kể cả chuỗi rỗng/`false`).
+  Không thay URL provider bằng URL tùy ý; lấy đúng endpoint cố định trong code.
 - Chỉ cho phép hai endpoint cố định; chặn redirect, không hỗ trợ URL tùy ý.
-  Egress của API **và worker** phải giới hạn DNS/IP theo chính sách mạng tới
-  provider được chọn và các dịch vụ cần thiết, không chỉ rely vào code.
-  Bài thử cũ cho thấy API container đi được `example.com` HTTP 200.
+  Trước khi bật AI, áp **deny-by-default outbound** cho cả `api` và
+  `ai-index-worker`: chỉ cho phép kết nối nội bộ cần thiết và TCP 443 tới
+  `generativelanguage.googleapis.com` (Gemini) **hoặc** `api.cloudflare.com`
+  (Cloudflare), qua egress proxy/firewall có kiểm soát DNS và TLS; không mở
+  cả hai provider nếu chỉ duyệt một. Với Cloudflare, host dùng chung nhiều API
+  nên nếu cần giới hạn đường dẫn `/client/v4/accounts/{id}/ai/v1`, đặt proxy
+  kiểm soát path. DNS/IP có thể đổi, không pin IP tĩnh mù quáng. Test âm từ
+  **cả API và worker** tới `example.com` phải bị từ chối; kiểm kết nối provider
+  đã duyệt qua proxy. Bài thử cũ cho thấy API container đi được `example.com`
+  HTTP 200; **chưa** có bằng chứng network policy đạt.
+- `compose.ai.yaml` truyền `AI_API_KEY` vào **cả** API và worker qua cùng
+  environment anchor; ở môi trường triển khai, secret manager/CI cấp biến
+  môi trường cho tiến trình Compose lúc deploy, không đặt key trong file
+  `.env`, lệnh shell lưu history, log CI hay PR. Compose interpolation có thể
+  in key khi chạy `docker compose config`; Docker daemon/`inspect` cũng có
+  thể đọc environment container. Hạn chế quyền truy cập host/daemon/CI,
+  **không công bố output config/inspect**, xoay và thu hồi key khi lộ; nếu
+  chính sách không cho phép secret dạng environment, cần bổ sung cơ chế
+  secret-file/orchestrator trước khi bật AI.
 - Dữ liệu gửi ra gồm chunks tài liệu đã chọn để index, câu hỏi và trích đoạn
   bằng chứng để trả lời/gợi ý; không chỉ metadata. Rà soát phân loại/PII,
   hợp đồng DPA, retention, quota/chi phí, rotation/revoke key và audit **không

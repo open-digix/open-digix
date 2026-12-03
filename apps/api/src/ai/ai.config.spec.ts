@@ -16,16 +16,13 @@ describe('third-party AI config', () => {
     ).toThrow('credentials');
   });
 
-  it.each([
-    'https://api.openai.com',
-    'http://ai-embedding.evil.invalid',
-    'http://user:secret@ai-embedding:8080',
-    'http://ai-embedding:8080/redirect',
-    'http://ai-embedding:8080?key=secret',
-    'file:///tmp/model',
-  ])('rejects custom endpoint URL %s', (url) => {
-    expect(() => loadAiConfig({ AI_EMBEDDING_URL: url })).toThrow();
-  });
+  it.each(['AI_MODEL_APPROVED', 'AI_EMBEDDING_URL', 'AI_INFERENCE_URL'])(
+    'rejects removed %s even when empty or false',
+    (name) => {
+      expect(() => loadAiConfig({ [name]: '' })).toThrow('Legacy');
+      expect(() => loadAiConfig({ [name]: 'false' })).toThrow('Legacy');
+    },
+  );
 
   it('constructs only fixed Gemini or account-scoped Cloudflare endpoints', () => {
     const gemini = loadAiConfig({

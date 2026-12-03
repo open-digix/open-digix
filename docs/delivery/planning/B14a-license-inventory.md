@@ -14,7 +14,7 @@
 
 ## Cổng cấu hình/egress
 
-- `loadAiConfig` mặc định `AI_ENABLED=false` và provider `none`; khi bật yêu cầu `AI_PROVIDER_APPROVED=true`, key, model embedding/inference và dimensions. Cờ triển khai **không** thay chứng cứ về điều khoản và quyền chuyển dữ liệu tenant.
+- `loadAiConfig` mặc định `AI_ENABLED=false` và provider `none`; khi bật yêu cầu `AI_PROVIDER_APPROVED=true`, key, model embedding/inference và dimensions. Phạm vi duyệt là đúng provider/account/model embedding/model inference/dimensions ghi trong [biên bản đề xuất](B14a-model-candidates.md); đổi giá trị phải duyệt lại. Cờ triển khai **không** tự đối chiếu biên bản hay thay chứng cứ về điều khoản và quyền chuyển dữ liệu tenant. Biến cũ `AI_MODEL_APPROVED`, `AI_EMBEDDING_URL`, `AI_INFERENCE_URL` đã bỏ và bị từ chối khi còn tồn tại.
 - Adapter chỉ cho phép hai endpoint HTTPS cố định, fetch từ chối redirect. Kiểm URL **không thay thế** network egress: chỉ mở outbound cần thiết tới provider đã duyệt và đo bài thử kết nối ngoài bị từ chối.
 - `compose.ai.yaml` không khai báo runtime/weights; key phải do secret của môi trường cung cấp. Chưa có bằng chứng API AI live, thỏa thuận xử lý dữ liệu, network policy hoặc benchmark. Giữ `AI_ENABLED=false`, `TC-AI` **Chưa thử**, không ký R04/R05.
 - Không lưu token, mật khẩu, prompt/chunk/answer vào manifest hoặc log smoke. `infra/smoke/b14a-prepare-db.sh` xuất version, checksum migration và image ID; Gateway runner chỉ ghi nhãn ca, HTTP status, duration và error code.

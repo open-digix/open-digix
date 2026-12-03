@@ -43,8 +43,14 @@ export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
   const provider = env.AI_PROVIDER ?? 'none';
   if (!['none', 'gemini', 'cloudflare'].includes(provider))
     throw new Error('Invalid AI_PROVIDER');
-  if (env.AI_EMBEDDING_URL || env.AI_INFERENCE_URL)
-    throw new Error('Custom AI endpoint URLs are not supported');
+  // Fail closed even for empty legacy values: they must not be mistaken for
+  // provider approval or a supported override of the fixed endpoints.
+  if (
+    env.AI_MODEL_APPROVED !== undefined ||
+    env.AI_EMBEDDING_URL !== undefined ||
+    env.AI_INFERENCE_URL !== undefined
+  )
+    throw new Error('Legacy AI configuration is not supported');
   const apiKey = env.AI_API_KEY ?? '';
   if (apiKey && (!/^[\x21-\x7e]+$/.test(apiKey) || apiKey.length > 4096))
     throw new Error('Invalid AI_API_KEY');
