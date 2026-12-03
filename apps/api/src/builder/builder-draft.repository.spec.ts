@@ -439,6 +439,69 @@ describe('BuilderDraftRepository', () => {
   });
 
   describe('publishDraft', () => {
+    it('syncs v2.5 business roles and permissions in the publish transaction', async () => {
+      clientQuery
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              status: 'draft',
+              lock_version: 1,
+              definition_checksum: 'a'.repeat(64),
+              definition: {
+                schemaVersion: '2.5',
+                roles: [
+                  {
+                    id: 'sales',
+                    permissions: ['erp.materials.materials.read'],
+                  },
+                ],
+              },
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              lock_version: 2,
+              definition_checksum: 'a'.repeat(64),
+              published_at: createdAt,
+            },
+          ],
+        })
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce({ rows: [{ id: 'role-sales' }] })
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce(undefined);
+
+      await repository.publishDraft({
+        tenantId,
+        applicationId,
+        applicationVersionId: versionId,
+        version: 1,
+        lockVersion: 1,
+        expectedChecksum: 'a'.repeat(64),
+        publishedByMembershipId: createdByMembershipId,
+      });
+
+      expect(clientQuery).toHaveBeenCalledWith(
+        expect.stringContaining('INSERT INTO application_roles'),
+        [tenantId, applicationId, 'sales', 'sales'],
+      );
+      expect(clientQuery).toHaveBeenCalledWith(
+        expect.stringContaining('INSERT INTO application_role_permissions'),
+        [
+          tenantId,
+          applicationId,
+          'role-sales',
+          ['erp.materials.materials.read'],
+        ],
+      );
+      expect(clientQuery).toHaveBeenLastCalledWith('COMMIT');
+    });
+
     it('publishes and audits the locked snapshot in one transaction', async () => {
       clientQuery
         .mockResolvedValueOnce(undefined)

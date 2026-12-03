@@ -19,6 +19,19 @@ interface RoleRow extends QueryResultRow {
   code: string;
 }
 
+export interface ApplicationRoleListRow extends QueryResultRow {
+  code: string;
+  name: string;
+  is_system: boolean;
+}
+
+export interface ApplicationMembershipListRow extends QueryResultRow {
+  membership_id: string;
+  display_name: string | null;
+  email: string | null;
+  roles: string[];
+}
+
 const FIND_ACTIVE_MEMBERSHIP_QUERY = `
   SELECT 1
   FROM tenant_memberships
@@ -56,6 +69,49 @@ export class AppRoleManagementRepository {
     @Inject(DATABASE_POOL) private readonly pool: Pool,
     private readonly audit: AuditService,
   ) {}
+
+  async listApplicationRoles(
+    tenantId: string,
+    applicationId: string,
+  ): Promise<ApplicationRoleListRow[]> {
+    const result = await this.pool.query<ApplicationRoleListRow>(
+      `SELECT code, name, is_system
+       FROM application_roles
+       WHERE tenant_id = $1 AND application_id = $2
+       ORDER BY is_system DESC, name, code`,
+      [tenantId, applicationId],
+    );
+    return result.rows;
+  }
+
+  async listApplicationMemberships(
+    tenantId: string,
+    applicationId: string,
+  ): Promise<ApplicationMembershipListRow[]> {
+    const result = await this.pool.query<ApplicationMembershipListRow>(
+      `SELECT tm.id AS membership_id, iu.display_name, iu.email,
+              COALESCE(
+                array_agg(ar.code ORDER BY ar.code)
+                  FILTER (WHERE ar.code IS NOT NULL),
+                ARRAY[]::text[]
+              ) AS roles
+       FROM tenant_memberships tm
+       JOIN identity_users iu ON iu.id = tm.user_id
+       LEFT JOIN app_membership_roles amr
+         ON amr.tenant_id = tm.tenant_id
+        AND amr.membership_id = tm.id
+        AND amr.application_id = $2
+       LEFT JOIN application_roles ar
+         ON ar.tenant_id = amr.tenant_id
+        AND ar.application_id = amr.application_id
+        AND ar.id = amr.role_id
+       WHERE tm.tenant_id = $1 AND tm.status = 'active'
+       GROUP BY tm.id, iu.display_name, iu.email
+       ORDER BY iu.display_name NULLS LAST, iu.email NULLS LAST, tm.id`,
+      [tenantId, applicationId],
+    );
+    return result.rows;
+  }
 
   async hasActiveMembership(
     tenantId: string,

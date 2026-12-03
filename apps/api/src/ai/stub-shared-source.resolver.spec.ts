@@ -106,6 +106,7 @@ describe('temporary shared source providers', () => {
       ).toBe(resolver);
     }
     const real: SharedSourceResolver = {
+      discover: () => Promise.resolve([]),
       resolve: () => Promise.resolve([]),
       recheck: () => Promise.resolve([]),
     };
@@ -117,7 +118,7 @@ describe('temporary shared source providers', () => {
   it('wires the demo gate to the default AI module provider', () => {
     const providers = Reflect.getMetadata('providers', AiModule) as {
       provide?: symbol;
-      useFactory?: () => SharedSourceResolver;
+      useFactory?: (repository: unknown) => SharedSourceResolver;
     }[];
     const factory = providers.find(
       (provider) => provider.provide === SHARED_SOURCE_RESOLVER,
@@ -126,7 +127,9 @@ describe('temporary shared source providers', () => {
     const previous = process.env.APP_ENV;
     try {
       process.env.APP_ENV = 'demo';
-      expect(() => factory!()).toThrow('STUB – chờ B13c');
+      const resolver = factory!({ findEligible: jest.fn() });
+      expect(resolver).toBeDefined();
+      expect(isTemporarySharedSourceResolver(resolver)).toBe(false);
     } finally {
       process.env.APP_ENV = previous;
     }

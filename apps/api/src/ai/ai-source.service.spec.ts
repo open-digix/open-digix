@@ -1,0 +1,179 @@
+import { AiSourceService } from './ai-source.service';
+import { AiUnavailableError } from './ai.types';
+
+const actor = {
+  tenantId: 'tenant-a',
+  membershipId: 'membership-a',
+};
+
+function makeService() {
+  const index = {
+    publishedVersion: jest.fn().mockResolvedValue('version-a'),
+  };
+  const sources = {
+    selectPublishedConfig: jest
+      .fn()
+      .mockResolvedValue({ sourceId: 'source-a', jobId: 'job-a' }),
+    selectCleanTextFile: jest
+      .fn()
+      .mockResolvedValue({ sourceId: 'source-a', jobId: 'job-a' }),
+    revokeSource: jest.fn().mockResolvedValue(undefined),
+  };
+  const grants = {
+    transaction: jest.fn((operation: (client: unknown) => Promise<unknown>) =>
+      operation({ query: jest.fn() }),
+    ),
+    create: jest.fn(),
+    revoke: jest.fn(),
+  };
+  const shares = { findByIdForUpdate: jest.fn() };
+  const authorization = {
+    requirePermission: jest.fn().mockResolvedValue(undefined),
+  };
+  const idempotency = {
+    claim: jest
+      .fn()
+      .mockResolvedValue({ kind: 'claimed', requestHash: 'hash' }),
+    complete: jest.fn().mockResolvedValue(undefined),
+    fail: jest.fn().mockResolvedValue(undefined),
+  };
+  const audit = { record: jest.fn().mockResolvedValue(undefined) };
+
+  const service = new AiSourceService(
+    index as never,
+    sources as never,
+    grants as never,
+    shares as never,
+    authorization as never,
+    idempotency as never,
+    audit as never,
+  );
+  return { service, index, sources, grants, authorization, idempotency };
+}
+
+describe('AiSourceService', () => {
+  it('rejects shared file grants until the material to file mapping is verified', async () => {
+    const { service, grants, authorization } = makeService();
+    await expect(
+      service.createGrant(
+        actor,
+        'source-app',
+        '550e8400-e29b-41d4-a716-446655440000',
+        {
+          targetApplicationId: 'target-app',
+          shareId: '550e8400-e29b-41d4-a716-446655440001',
+        },
+        'grant-key',
+      ),
+    ).rejects.toMatchObject({
+      status: 422,
+      response: {
+        error: { code: 'AI_SHARE_SOURCE_MAPPING_UNAVAILABLE' },
+      },
+    });
+    expect(authorization.requirePermission).toHaveBeenCalled();
+    expect(grants.transaction).not.toHaveBeenCalled();
+  });
+
+  it('selects only through the source-management permission and pins the published version', async () => {
+    const { service, sources, authorization } = makeService();
+    await expect(
+      service.select(
+        actor,
+        'app-a',
+        {
+          kind: 'published_config',
+          readerRoleIds: ['role-a'],
+        },
+        'select-key',
+      ),
+    ).resolves.toEqual({
+      sourceId: 'source-a',
+      jobId: 'job-a',
+      applicationVersionId: 'version-a',
+    });
+    expect(authorization.requirePermission).toHaveBeenCalledWith(
+      {
+        tenantId: actor.tenantId,
+        applicationId: 'app-a',
+        membershipId: actor.membershipId,
+      },
+      'ai.sources.manage',
+    );
+    expect(sources.selectPublishedConfig).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: actor.tenantId,
+        applicationId: 'app-a',
+        applicationVersionId: 'version-a',
+      }),
+      ['role-a'],
+    );
+  });
+
+  it('revokes by source owner app without requiring a current published version', async () => {
+    const { service, sources, index } = makeService();
+    await expect(
+      service.revokeSource(
+        actor,
+        'app-a',
+        '550e8400-e29b-41d4-a716-446655440000',
+        'revoke-key',
+      ),
+    ).resolves.toEqual({
+      sourceId: '550e8400-e29b-41d4-a716-446655440000',
+      status: 'revoked',
+    });
+    expect(index.publishedVersion).not.toHaveBeenCalled();
+    expect(sources.revokeSource).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: actor.tenantId,
+        applicationId: 'app-a',
+        applicationVersionId: '',
+      }),
+      '550e8400-e29b-41d4-a716-446655440000',
+    );
+  });
+
+  it('stores the normalized 422 response for a failed source selection', async () => {
+    const { service, sources, idempotency } = makeService();
+    sources.selectCleanTextFile.mockRejectedValueOnce(
+      new AiUnavailableError('SOURCE_UNAVAILABLE'),
+    );
+    const input = {
+      kind: 'file' as const,
+      fileId: 'file-a',
+      readerRoleIds: ['role-a'],
+    };
+    await expect(
+      service.select(actor, 'app-a', input, 'key-a'),
+    ).rejects.toMatchObject({ status: 422 });
+    const [[scope, , status, body]] = idempotency.fail.mock
+      .calls as unknown as [
+      { action: string },
+      unknown,
+      number,
+      { error: { code: string } },
+    ][];
+    expect(scope.action).toBe('ai.source.select');
+    expect(status).toBe(422);
+    expect(body.error.code).toBe('SOURCE_UNAVAILABLE');
+  });
+
+  it('stores a normalized 404 when a grant is missing', async () => {
+    const { service, grants, idempotency } = makeService();
+    grants.revoke.mockRejectedValueOnce(new Error('AI_SOURCE_GRANT_NOT_FOUND'));
+    await expect(
+      service.revokeGrant(actor, 'app-a', 'source-a', 'grant-a', 'key-a'),
+    ).rejects.toMatchObject({ status: 404 });
+    const [[scope, , status, body]] = idempotency.fail.mock
+      .calls as unknown as [
+      { action: string },
+      unknown,
+      number,
+      { error: { code: string } },
+    ][];
+    expect(scope.action).toBe('ai.source.grant.revoke');
+    expect(status).toBe(404);
+    expect(body.error.code).toBe('AI_SOURCE_GRANT_NOT_FOUND');
+  });
+});
