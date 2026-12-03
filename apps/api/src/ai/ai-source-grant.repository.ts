@@ -4,14 +4,6 @@ import { DATABASE_POOL } from '../database/database.module';
 import type { AiScope, ResolvedSharedSource } from './ai.types';
 import type { AiSourceGrant } from './ai-source.types';
 
-/** B12 scopes material IDs; AI files are attached to business record IDs.
- * There is no verified relation between them yet. Keep all shared reads
- * disabled until an enforced mapping is agreed and migrated.
- */
-export function hasVerifiedMaterialFileLink(): boolean {
-  return false;
-}
-
 interface SharedSourceRow extends QueryResultRow {
   source_id: string;
   source_version: number;
@@ -57,8 +49,7 @@ function mapGrant(row: AiSourceGrantRow): AiSourceGrant {
 }
 
 const SHARED_SOURCE_ELIGIBILITY = `
-  FALSE /* No material-to-business-record FK exists yet; replace this predicate with a verified join. */
-  AND s.status = 'active'
+  s.status = 'active'
   AND g.status = 'active'
   AND share.status = 'active'
   AND share.resource_type = 'materials'
@@ -75,17 +66,33 @@ const SHARED_SOURCE_ELIGIBILITY = `
     JOIN business_records r
       ON r.tenant_id = f.tenant_id
      AND r.id = f.record_id
-    JOIN app_share_record_ids shared_record
-      ON shared_record.tenant_id = r.tenant_id
-     AND shared_record.share_id = share.id
-     AND shared_record.source_application_id = share.source_application_id
-     AND shared_record.record_id = r.id
+     JOIN ai_material_source_links link
+       ON link.tenant_id = s.tenant_id
+      AND link.application_id = s.application_id
+      AND link.application_version_id = s.application_version_id
+      AND link.source_id = s.id
+     JOIN app_share_record_ids shared_record
+       ON shared_record.tenant_id = link.tenant_id
+      AND shared_record.share_id = share.id
+      AND shared_record.source_application_id = link.application_id
+      AND shared_record.record_id = link.material_id
     WHERE f.tenant_id = s.tenant_id
       AND f.id = s.stored_file_id
       AND f.scan_status = 'clean'
-      AND r.application_id = s.application_id
-      AND r.application_version_id = s.application_version_id
-      AND r.requester_membership_id = s.selected_by_membership_id
+       AND r.application_id = s.application_id
+       AND r.application_version_id = s.application_version_id
+       AND r.requester_membership_id = s.selected_by_membership_id
+       AND EXISTS (
+         SELECT 1 FROM application_role_permissions material_permission
+         JOIN app_membership_roles material_role
+           ON material_role.tenant_id = material_permission.tenant_id
+          AND material_role.application_id = material_permission.application_id
+          AND material_role.role_id = material_permission.role_id
+         WHERE material_role.tenant_id = s.tenant_id
+           AND material_role.application_id = s.application_id
+           AND material_role.membership_id = s.selected_by_membership_id
+           AND material_permission.permission = 'erp.materials.materials.read'
+       )
   )`;
 
 /** Reads the live policy used by SharedSourceResolver.
@@ -98,11 +105,79 @@ const SHARED_SOURCE_ELIGIBILITY = `
 export class AiSourceGrantRepository {
   constructor(@Inject(DATABASE_POOL) private readonly pool: Pool) {}
 
+  async linkMaterial(
+    writer: PoolClient,
+    input: {
+      tenantId: string;
+      applicationId: string;
+      sourceId: string;
+      materialId: string;
+      membershipId: string;
+    },
+  ): Promise<string | null> {
+    const result = await writer.query<{ id: string }>(
+      `INSERT INTO ai_material_source_links (
+         tenant_id, application_id, application_version_id,
+         material_id, source_id, created_by_membership_id
+       )
+       SELECT s.tenant_id, s.application_id, s.application_version_id,
+              m.id, s.id, $5
+       FROM knowledge_sources s
+       JOIN stored_files f
+         ON f.tenant_id = s.tenant_id AND f.id = s.stored_file_id
+       JOIN business_records r
+         ON r.tenant_id = f.tenant_id AND r.id = f.record_id
+       JOIN materials m
+         ON m.tenant_id = s.tenant_id AND m.application_id = s.application_id
+        AND m.application_version_id = s.application_version_id AND m.id = $4
+       JOIN application_versions v
+         ON v.tenant_id = s.tenant_id AND v.application_id = s.application_id
+        AND v.id = s.application_version_id
+       WHERE s.tenant_id = $1 AND s.application_id = $2 AND s.id = $3
+         AND s.kind = 'file' AND s.status = 'active'
+         AND s.selected_by_membership_id = $5
+         AND r.requester_membership_id = $5
+         AND r.application_id = s.application_id
+         AND r.application_version_id = s.application_version_id
+         AND f.scan_status = 'clean' AND v.status = 'published'
+       ON CONFLICT (tenant_id, application_id, source_id, material_id)
+       DO UPDATE SET material_id = EXCLUDED.material_id
+       RETURNING id`,
+      [
+        input.tenantId,
+        input.applicationId,
+        input.sourceId,
+        input.materialId,
+        input.membershipId,
+      ],
+    );
+    return result.rows[0]?.id ?? null;
+  }
+
+  async unlinkMaterial(
+    writer: PoolClient,
+    tenantId: string,
+    applicationId: string,
+    sourceId: string,
+    materialId: string,
+    membershipId: string,
+  ): Promise<void> {
+    await writer.query(
+      `DELETE FROM ai_material_source_links link
+       USING knowledge_sources s
+       WHERE link.tenant_id = $1 AND link.application_id = $2
+         AND link.source_id = $3 AND link.material_id = $4
+         AND s.tenant_id = link.tenant_id
+         AND s.application_id = link.application_id AND s.id = link.source_id
+         AND s.selected_by_membership_id = $5`,
+      [tenantId, applicationId, sourceId, materialId, membershipId],
+    );
+  }
+
   async findEligible(
     scope: AiScope,
     sourceIds: readonly string[] | null,
   ): Promise<ResolvedSharedSource[]> {
-    if (!hasVerifiedMaterialFileLink()) return [];
     if (sourceIds?.length === 0) return [];
 
     const result = await this.pool.query<SharedSourceRow>(
@@ -118,8 +193,19 @@ export class AiSourceGrantRepository {
            g.revision,
            share.id,
            share.revision,
-           scope_version.id
-         ) AS policy_stamp
+            scope_version.id,
+            (SELECT string_agg(link.id::text, ',' ORDER BY link.id)
+             FROM ai_material_source_links link
+             JOIN app_share_record_ids sr
+               ON sr.tenant_id = link.tenant_id
+              AND sr.source_application_id = link.application_id
+              AND sr.record_id = link.material_id
+              AND sr.share_id = share.id
+             WHERE link.tenant_id = s.tenant_id
+               AND link.application_id = s.application_id
+               AND link.application_version_id = s.application_version_id
+               AND link.source_id = s.id)
+          ) AS policy_stamp
        FROM knowledge_sources s
        JOIN knowledge_source_grants g
          ON g.tenant_id = s.tenant_id

@@ -3,22 +3,30 @@
 This document records the B13c resolver contract. The resolver is an internal
 service used by the AI ask flow; it is not a public HTTP API.
 
-## Current release gate
+## Explicit material-to-file association (pending review and rollout)
 
 B12 scopes a materials share with `app_share_record_ids.record_id`, which
 references `materials.id`. AI file sources refer to `stored_files.record_id`,
-which references `business_records.id`. There is currently no database-enforced
-relationship between these two IDs. Comparing them directly would be unsafe:
-equal UUIDs would not prove that a file belongs to the shared material.
+which references `business_records.id`. These IDs must never be compared.
+Migration `0202_ai_material_links` adds `ai_material_source_links` with
+composite tenant/app/version foreign keys to materials and an owner-app source
+FK. No association is inferred or backfilled; existing grants remain invisible
+until an explicit link is added.
 
-Until An confirms the material-to-file relationship and an enforced mapping is
-implemented, `createGrant` returns `422 AI_SHARE_SOURCE_MAPPING_UNAVAILABLE`
-and `SharedSourceResolver` returns no shared sources. This also applies to old
-grants already present in the database. Own-app AI sources remain available.
-Do not enable shared-source retrieval by changing the gate alone; replace the
-material-record join with the verified mapping and test cross-record access,
-revoke and version boundaries in PostgreSQL first. B13c shared-file access is
-not yet ready for acceptance.
+The source owner calls `POST /v1/apps/:appId/ai/sources/:sourceId/material-links`
+with `{ "materialId": "<uuid>" }` and an `Idempotency-Key` (8–200 characters).
+The actor must have `ai.sources.manage` and `erp.materials.materials.read`;
+the file must be clean, attached to a record requested by that actor, and in
+the same published app version as the material and source. An invalid link
+returns `422 AI_MATERIAL_LINK_INVALID`. Unlink with
+`DELETE /v1/apps/:appId/ai/sources/:sourceId/material-links/:materialId`
+and an `Idempotency-Key`. Removal blocks new retrieval and invalidates
+in-flight answers; re-linking creates a new policy stamp.
+
+The grant endpoint requires both the explicit link and an active B12 share
+containing that material; otherwise it returns `422 AI_SHARE_SOURCE_SCOPE_INVALID`.
+Source owner and independent reviewer must still verify the actual business
+association before enabling a real model or signing `TC-AI`.
 
 ## Resolution rules
 
@@ -38,7 +46,7 @@ application version scope, active membership and app role, the current
 source status and `auth_revision`, and a clean file whose record belongs to the
 same tenant, application and application version.
 
-Once the release gate is resolved, a shared source must additionally pass an active
+An eligible shared source must additionally pass an active
 `knowledge_source_grant`, active B12 share, source/target application scope,
 the share revision, record scope, target role, current `ai.ask` permission on
 the target application, and the current `ai.sources.manage` permission of the
@@ -58,7 +66,8 @@ denied source and does not throw HTTP-specific errors.
 
 ## Database and rollout
 
-B13c uses the AI-only migration runner. `0200_ai_index` and
-`0201_ai_source_grants` are not added to the core migration array. Apply them
+B13c uses the AI-only migration runner. `0200_ai_index`,
+`0201_ai_source_grants` and `0202_ai_material_links` are not added to the core
+migration array. Apply them
 with `ai:migrate` or `ai:migrate:prod` only after a disposable PostgreSQL plus
 pgvector verification and backup/restore check for the target environment.

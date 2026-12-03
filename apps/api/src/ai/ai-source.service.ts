@@ -19,10 +19,7 @@ import {
 } from '../idempotency/idempotency.service';
 import type { IdempotencyScope } from '../idempotency/idempotency.types';
 import { AiIndexRepository } from './ai-index.repository';
-import {
-  AiSourceGrantRepository,
-  hasVerifiedMaterialFileLink,
-} from './ai-source-grant.repository';
+import { AiSourceGrantRepository } from './ai-source-grant.repository';
 import type { AiScope } from './ai.types';
 import { AiUnavailableError } from './ai.types';
 import type { AiGrantInput, AiSourceSelectionInput } from './ai-source.input';
@@ -132,15 +129,6 @@ export class AiSourceService {
       },
       'ai.sources.manage',
     );
-    if (!hasVerifiedMaterialFileLink()) {
-      throw new UnprocessableEntityException({
-        error: {
-          code: 'AI_SHARE_SOURCE_MAPPING_UNAVAILABLE',
-          message:
-            'Shared AI file sources require a verified material-to-file record mapping.',
-        },
-      });
-    }
     const targetVersionId = await this.requirePublishedVersion(
       actor.tenantId,
       input.targetApplicationId,
@@ -218,11 +206,16 @@ export class AiSourceService {
                ON source_version.tenant_id = r.tenant_id
               AND source_version.application_id = r.application_id
               AND source_version.id = r.application_version_id
-             JOIN app_share_record_ids sr
-               ON sr.tenant_id = r.tenant_id
-              AND sr.share_id = $4
-              AND sr.source_application_id = $2
-              AND sr.record_id = r.id
+              JOIN ai_material_source_links link
+                ON link.tenant_id = r.tenant_id
+               AND link.application_id = r.application_id
+               AND link.application_version_id = r.application_version_id
+               AND link.source_id = $7
+              JOIN app_share_record_ids sr
+                ON sr.tenant_id = link.tenant_id
+                AND sr.share_id = $4
+                AND sr.source_application_id = $2
+               AND sr.record_id = link.material_id
              JOIN tenant_memberships owner_tm
                ON owner_tm.tenant_id = $1 AND owner_tm.id = $5
              JOIN app_membership_roles owner_amr
@@ -238,10 +231,19 @@ export class AiSourceService {
                AND r.application_id = $2
                AND r.application_version_id = $6
                AND r.requester_membership_id = $5
-               AND FALSE /* A material ID must be mapped to this business record before grants are enabled. */
-               AND source_version.status = 'published'
+                AND source_version.status = 'published'
                AND owner_tm.status = 'active'
-               AND owner_permission.permission = 'ai.sources.manage'
+                AND owner_permission.permission = 'ai.sources.manage'
+                AND EXISTS (
+                  SELECT 1 FROM app_membership_roles mr
+                  JOIN application_role_permissions permission
+                    ON permission.tenant_id = mr.tenant_id
+                   AND permission.application_id = mr.application_id
+                   AND permission.role_id = mr.role_id
+                  WHERE mr.tenant_id = $1 AND mr.application_id = $2
+                    AND mr.membership_id = $5
+                    AND permission.permission = 'erp.materials.materials.read'
+                )
              LIMIT 1`,
             [
               actor.tenantId,
@@ -250,6 +252,7 @@ export class AiSourceService {
               input.shareId,
               sourceRow.selected_by_membership_id,
               sourceRow.application_version_id,
+              sourceId,
             ],
           );
           if (!eligible.rows[0]) {
@@ -315,6 +318,108 @@ export class AiSourceService {
           );
           return grant;
         }),
+    );
+  }
+
+  async linkMaterial(
+    actor: AiSourceActor,
+    applicationId: string,
+    sourceId: string,
+    materialId: string,
+    idempotencyKey: string,
+  ): Promise<{ sourceId: string; materialId: string; status: 'linked' }> {
+    await this.requireMaterialLinkPermission(actor, applicationId);
+    const scope = this.scope(actor, applicationId, '');
+    return this.runIdempotent(
+      this.idempotencyScope(scope, 'ai.source.material.link', idempotencyKey),
+      { sourceId, materialId },
+      async () =>
+        this.grants.transaction(async (client) => {
+          const linkId = await this.grants.linkMaterial(client, {
+            tenantId: actor.tenantId,
+            applicationId,
+            sourceId,
+            materialId,
+            membershipId: actor.membershipId,
+          });
+          if (!linkId) {
+            throw new UnprocessableEntityException({
+              error: {
+                code: 'AI_MATERIAL_LINK_INVALID',
+                message:
+                  'Source and material must be readable in the same published app version.',
+              },
+            });
+          }
+          await this.audit.record(
+            {
+              tenantId: actor.tenantId,
+              actorMembershipId: actor.membershipId,
+              action: AuditAction.AI_MATERIAL_LINK_CREATED,
+              resourceType: 'ai_material_source_link',
+              resourceId: linkId,
+              result: AuditResult.SUCCESS,
+              metadata: { sourceId, materialId, applicationId },
+            },
+            client,
+          );
+          return { sourceId, materialId, status: 'linked' as const };
+        }),
+    );
+  }
+
+  async unlinkMaterial(
+    actor: AiSourceActor,
+    applicationId: string,
+    sourceId: string,
+    materialId: string,
+    idempotencyKey: string,
+  ): Promise<{ sourceId: string; materialId: string; status: 'unlinked' }> {
+    await this.requireMaterialLinkPermission(actor, applicationId);
+    const scope = this.scope(actor, applicationId, '');
+    return this.runIdempotent(
+      this.idempotencyScope(scope, 'ai.source.material.unlink', idempotencyKey),
+      { sourceId, materialId },
+      async () =>
+        this.grants.transaction(async (client) => {
+          await this.grants.unlinkMaterial(
+            client,
+            actor.tenantId,
+            applicationId,
+            sourceId,
+            materialId,
+            actor.membershipId,
+          );
+          await this.audit.record(
+            {
+              tenantId: actor.tenantId,
+              actorMembershipId: actor.membershipId,
+              action: AuditAction.AI_MATERIAL_LINK_REVOKED,
+              resourceType: 'ai_material_source_link',
+              resourceId: sourceId,
+              result: AuditResult.SUCCESS,
+              metadata: { sourceId, materialId, applicationId },
+            },
+            client,
+          );
+          return { sourceId, materialId, status: 'unlinked' as const };
+        }),
+    );
+  }
+
+  private async requireMaterialLinkPermission(
+    actor: AiSourceActor,
+    applicationId: string,
+  ): Promise<void> {
+    const scope = {
+      tenantId: actor.tenantId,
+      applicationId,
+      membershipId: actor.membershipId,
+    };
+    await this.authorization.requirePermission(scope, 'ai.sources.manage');
+    await this.authorization.requirePermission(
+      scope,
+      'erp.materials.materials.read',
     );
   }
 
