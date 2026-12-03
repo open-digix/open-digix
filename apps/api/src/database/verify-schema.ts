@@ -224,6 +224,11 @@ export async function verifySchema(
   const sourceRevisionAlphaId = randomUUID();
   const draftRevisionAlphaId = randomUUID();
   const recordAlphaId = randomUUID();
+  const recordSecondaryAlphaId = randomUUID();
+  const purchaseRequestApplicationVersionMismatchRecordId = randomUUID();
+  const purchaseRequestVersionMismatchRecordId = randomUUID();
+  const invalidPurchaseRequestStatusRecordId = randomUUID();
+  const rejectedPurchaseRequestRecordId = randomUUID();
   const workflowAlphaId = randomUUID();
   const materialAlphaId = randomUUID();
   const purchaseRequestAlphaId = randomUUID();
@@ -509,6 +514,54 @@ export async function verifySchema(
         applicationVersionAlphaId,
         membershipAlphaId,
         JSON.stringify({ verification: true }),
+      ],
+    );
+    await client.query(
+      `INSERT INTO business_records (
+        id,
+        tenant_id,
+        application_id,
+        application_version_id,
+        requester_membership_id,
+        data
+      ) VALUES
+        ($1, $2, $3, $4, $5, $6::jsonb),
+        ($7, $2, $3, $4, $5, $8::jsonb),
+        ($9, $2, $3, $4, $5, $10::jsonb),
+        ($11, $2, $3, $4, $5, $12::jsonb)`,
+      [
+        purchaseRequestApplicationVersionMismatchRecordId,
+        tenantAlphaId,
+        applicationAlphaId,
+        applicationVersionAlphaId,
+        membershipAlphaId,
+        JSON.stringify({
+          verification: 'purchase-request-application-version',
+        }),
+        purchaseRequestVersionMismatchRecordId,
+        JSON.stringify({ verification: 'purchase-request-version' }),
+        invalidPurchaseRequestStatusRecordId,
+        JSON.stringify({ verification: 'purchase-request-status' }),
+        rejectedPurchaseRequestRecordId,
+        JSON.stringify({ verification: 'purchase-request-rejected' }),
+      ],
+    );
+    await client.query(
+      `INSERT INTO business_records (
+        id,
+        tenant_id,
+        application_id,
+        application_version_id,
+        requester_membership_id,
+        data
+      ) VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+      [
+        recordSecondaryAlphaId,
+        tenantAlphaId,
+        applicationSecondaryAlphaId,
+        applicationVersionSecondaryAlphaId,
+        membershipAlphaId,
+        JSON.stringify({ verification: 'secondary-application' }),
       ],
     );
     await client.query(
@@ -982,7 +1035,7 @@ export async function verifySchema(
         expectedConstraint: 'inventory_receipts_request_fk',
       },
       {
-        name: 'purchase request cannot mix applications in the same tenant',
+        name: 'purchase request cannot use a version from another application',
         sql: `INSERT INTO purchase_requests (
                 id,
                 tenant_id,
@@ -996,10 +1049,30 @@ export async function verifySchema(
           tenantAlphaId,
           applicationAlphaId,
           applicationVersionSecondaryAlphaId,
-          recordAlphaId,
+          purchaseRequestApplicationVersionMismatchRecordId,
           membershipAlphaId,
         ],
         expectedConstraint: 'purchase_requests_application_version_fk',
+      },
+      {
+        name: 'purchase request cannot use a record from another application',
+        sql: `INSERT INTO purchase_requests (
+                id,
+                tenant_id,
+                application_id,
+                application_version_id,
+                business_record_id,
+                requester_membership_id
+              ) VALUES ($1, $2, $3, $4, $5, $6)`,
+        values: [
+          randomUUID(),
+          tenantAlphaId,
+          applicationAlphaId,
+          applicationVersionAlphaId,
+          recordSecondaryAlphaId,
+          membershipAlphaId,
+        ],
+        expectedConstraint: 'purchase_requests_business_record_fk',
       },
       {
         name: 'purchase request cannot use a record from another app version',
@@ -1016,7 +1089,7 @@ export async function verifySchema(
           tenantAlphaId,
           applicationAlphaId,
           applicationVersionAlphaV2Id,
-          recordAlphaId,
+          purchaseRequestVersionMismatchRecordId,
           membershipAlphaId,
         ],
         expectedConstraint: 'purchase_requests_business_record_fk',
@@ -1293,7 +1366,7 @@ export async function verifySchema(
           tenantAlphaId,
           applicationAlphaId,
           applicationVersionAlphaId,
-          recordAlphaId,
+          invalidPurchaseRequestStatusRecordId,
           membershipAlphaId,
         ],
       },
@@ -1313,7 +1386,7 @@ export async function verifySchema(
           tenantAlphaId,
           applicationAlphaId,
           applicationVersionAlphaId,
-          recordAlphaId,
+          rejectedPurchaseRequestRecordId,
           membershipAlphaId,
         ],
       },
