@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "tenants": [
+    {
+      "slug": "demo_a",
+      "name": "Doanh nghiep Demo A"
+    },
+    {
+      "slug": "demo_b",
+      "name": "Doanh nghiep Demo B"
+    }
+  ],
+  "users": [
+    {
+      "tenantSlug": "demo_a",
+      "username": "admin.a",
+      "email": "admin.a@example.test",
+      "displayName": "Quan tri Demo A",
+      "tenantRoles": ["tenant_admin"],
+      "appRoles": []
+    },
+    {
+      "tenantSlug": "demo_a",
+      "username": "buyer.a",
+      "email": "buyer.a@example.test",
+      "displayName": "Nguoi mua Demo A",
+      "tenantRoles": [],
+      "appRoles": [
+        {
+          "appKey": "erp-a",
+          "roleCode": "buyer"
+        }
+      ]
+    },
+    {
+      "tenantSlug": "demo_a",
+      "username": "approver.a",
+      "email": "approver.a@example.test",
+      "displayName": "Nguoi duyet Demo A",
+      "tenantRoles": [],
+      "appRoles": [
+        {
+          "appKey": "erp-a",
+          "roleCode": "approver"
+        }
+      ]
+    },
+    {
+      "tenantSlug": "demo_a",
+      "username": "warehouse.a",
+      "email": "warehouse.a@example.test",
+      "displayName": "Thu kho Demo A",
+      "tenantRoles": [],
+      "appRoles": [
+        {
+          "appKey": "erp-a",
+          "roleCode": "warehouse"
+        }
+      ]
+    },
+    {
+      "tenantSlug": "demo_a",
+      "username": "sales.a",
+      "email": "sales.a@example.test",
+      "displayName": "Kinh doanh Demo A",
+      "tenantRoles": [],
+      "appRoles": [
+        {
+          "appKey": "crm-a",
+          "roleCode": "sales"
+        }
+      ]
+    },
+    {
+      "tenantSlug": "demo_a",
+      "username": "viewer.a",
+      "email": "viewer.a@example.test",
+      "displayName": "Nguoi xem Demo A",
+      "tenantRoles": [],
+      "appRoles": []
+    },
+    {
+      "tenantSlug": "demo_b",
+      "username": "admin.b",
+      "email": "admin.b@example.test",
+      "displayName": "Quan tri Demo B",
+      "tenantRoles": ["tenant_admin"],
+      "appRoles": []
+    },
+    {
+      "tenantSlug": "demo_b",
+      "username": "sales.b",
+      "email": "sales.b@example.test",
+      "displayName": "Kinh doanh Demo B",
+      "tenantRoles": [],
+      "appRoles": [
+        {
+          "appKey": "crm-b",
+          "roleCode": "sales"
+        }
+      ]
+    }
+  ]
+}
