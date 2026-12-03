@@ -17,6 +17,7 @@
 "use client";
 
 import React, { useEffect, useRef, useId } from "react";
+import { createPortal } from "react-dom";
 
 export interface ConfirmDialogProps {
   isOpen: boolean;
@@ -156,7 +157,7 @@ export default function ConfirmDialog({
 
   if (!isOpen) return null;
 
-  return (
+  const overlay = (
     <div
       style={{
         position: "fixed",
@@ -247,4 +248,11 @@ export default function ConfirmDialog({
       </div>
     </div>
   );
+
+  // Đưa hộp thoại ra ngoài cây DOM của trang: nếu nằm trong khối có
+  // backdrop-filter/transform (ví dụ .panel), position: fixed sẽ bám theo khối đó
+  // thay vì màn hình và hộp bị lệch. Gắn vào .ws-root để giữ style workspace.
+  if (typeof document === "undefined") return overlay;
+  const host = document.querySelector(".ws-root") ?? document.body;
+  return createPortal(overlay, host);
 }
