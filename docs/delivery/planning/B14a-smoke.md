@@ -24,16 +24,18 @@ Runner `node infra/smoke/b14a-gateway.mjs`, Node >=20, có hai chế độ:
 Ví dụ (token/ID lấy từ fixture của stack riêng; **không** lưu vào file hoặc lịch sử shell):
 
 ```sh
-GATEWAY_URL=http://127.0.0.1:<test-port> \
+GATEWAY_URL=http://127.0.0.1:<test-port> TENANT_ID="$SOURCE_TENANT" \
 ACCESS_TOKEN="$OWNER_TOKEN" SOURCE_APP_ID="$ERP_APP" \
-OTHER_TENANT_TOKEN="$OTHER_TOKEN" CRM_APP_ID="$CRM_APP" CRM_TOKEN="$READER_TOKEN" \
+OTHER_TENANT_TOKEN="$OTHER_TOKEN" OTHER_TENANT_ID="$OTHER_TENANT" \
+CRM_APP_ID="$CRM_APP" CRM_TOKEN="$READER_TOKEN" \
 SOURCE_COMMIT=<sha-của-build> \
 node infra/smoke/b14a-gateway.mjs
 
-GATEWAY_URL=http://127.0.0.1:<test-port> \
+GATEWAY_URL=http://127.0.0.1:<test-port> TENANT_ID="$SOURCE_TENANT" \
 ACCESS_TOKEN="$OWNER_TOKEN" SOURCE_APP_ID="$ERP_APP" \
 TARGET_TOKEN="$READER_TOKEN" TARGET_APP_ID="$CRM_APP" \
-OTHER_TENANT_TOKEN="$OTHER_TOKEN" CRM_APP_ID="$CRM_APP" CRM_TOKEN="$READER_TOKEN" \
+OTHER_TENANT_TOKEN="$OTHER_TOKEN" OTHER_TENANT_ID="$OTHER_TENANT" \
+CRM_APP_ID="$CRM_APP" CRM_TOKEN="$READER_TOKEN" \
 TARGET_ROLE_CODE=<role-trong-share> FILE_RECORD_ID="$OWNED_RECORD" \
 SMOKE_MODE=disposable SMOKE_DISPOSABLE=yes SMOKE_PROJECT=b14a-<project> \
 node infra/smoke/b14a-gateway.mjs

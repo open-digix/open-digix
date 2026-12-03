@@ -12,6 +12,8 @@ const material = "550e8400-e29b-41d4-a716-446655440003";
 const share = "550e8400-e29b-41d4-a716-446655440004";
 const clean = "550e8400-e29b-41d4-a716-446655440005";
 const infected = "550e8400-e29b-41d4-a716-446655440006";
+const tenant = "550e8400-e29b-41d4-a716-446655440007";
+const otherTenant = "550e8400-e29b-41d4-a716-446655440008";
 
 function reply(status, body = {}, headers = {}) {
   return new Response(JSON.stringify(body), { status, headers });
@@ -21,7 +23,7 @@ test("read-only Gateway smoke records statuses without tokens or response bodies
   const evidence = await mkdtemp(join(tmpdir(), "b14a-core-"));
   const calls = [];
   const request = (url, options) => {
-    calls.push([url.pathname, options.method]);
+    calls.push([url.pathname, options.method, options.headers["x-tenant-id"]]);
     if (url.pathname === "/health") return Promise.resolve(reply(200));
     if (url.pathname === "/v1/me" && !options.headers.authorization)
       return Promise.resolve(
@@ -39,12 +41,17 @@ test("read-only Gateway smoke records statuses without tokens or response bodies
       GATEWAY_URL: "http://127.0.0.1:3001",
       ACCESS_TOKEN: "secret-token",
       SOURCE_APP_ID: source,
+      TENANT_ID: tenant,
       EVIDENCE_DIR: evidence,
     },
     request,
   );
   assert.equal(result.results.length, 7);
   assert.ok(calls.every(([, method]) => method === "GET"));
+  assert.ok(
+    calls.every(([, , scope]) => scope === undefined || scope === tenant),
+  );
+  assert.ok(calls.some(([, , scope]) => scope === tenant));
   const output = await readFile(join(evidence, "gateway.json"), "utf8");
   assert.ok(!output.includes("secret-token"));
   assert.match(output, /"status": "PASS"/);
@@ -54,7 +61,7 @@ test("disposable Gateway smoke revokes share and checks both ClamAV outcomes", a
   const evidence = await mkdtemp(join(tmpdir(), "b14a-disposable-"));
   const calls = [];
   const request = async (url, options) => {
-    calls.push([url.pathname, options.method]);
+    calls.push([url.pathname, options.method, options.headers["x-tenant-id"]]);
     const path = url.pathname;
     if (path === "/health") return reply(200);
     if (path === "/v1/me" && !options.headers.authorization)
@@ -113,11 +120,13 @@ test("disposable Gateway smoke revokes share and checks both ClamAV outcomes", a
       GATEWAY_URL: "http://127.0.0.1:3101",
       ACCESS_TOKEN: "secret-token",
       SOURCE_APP_ID: source,
+      TENANT_ID: tenant,
       TARGET_APP_ID: target,
       TARGET_TOKEN: "target-secret",
       TARGET_ROLE_CODE: "reader",
       FILE_RECORD_ID: record,
       OTHER_TENANT_TOKEN: "other-secret",
+      OTHER_TENANT_ID: otherTenant,
       SMOKE_MODE: "disposable",
       SMOKE_DISPOSABLE: "yes",
       SMOKE_PROJECT: "b14a-unit-test",
@@ -131,6 +140,12 @@ test("disposable Gateway smoke revokes share and checks both ClamAV outcomes", a
     ),
   );
   assert.ok(calls.some(([path]) => path === `/v1/app-shares/${share}/revoke`));
+  assert.ok(
+    calls.some(
+      ([path, , scope]) =>
+        path === `/v1/apps/${source}/runtime` && scope === otherTenant,
+    ),
+  );
   const output = await readFile(join(evidence, "gateway.json"), "utf8");
   assert.ok(!output.includes("secret-token"));
   assert.ok(!output.includes("target-secret"));
@@ -143,6 +158,7 @@ test("writes require explicit disposable mode and a loopback Gateway", async () 
     GATEWAY_URL: "https://gateway.example.test",
     ACCESS_TOKEN: "secret-token",
     SOURCE_APP_ID: source,
+    TENANT_ID: tenant,
     TARGET_APP_ID: target,
     TARGET_TOKEN: "target-secret",
     TARGET_ROLE_CODE: "reader",
@@ -200,11 +216,13 @@ test("revokes an issued share even if the subsequent read fails", async () => {
         GATEWAY_URL: "http://127.0.0.1:3101",
         ACCESS_TOKEN: "secret-token",
         SOURCE_APP_ID: source,
+        TENANT_ID: tenant,
         TARGET_APP_ID: target,
         TARGET_TOKEN: "target-secret",
         TARGET_ROLE_CODE: "reader",
         FILE_RECORD_ID: record,
         OTHER_TENANT_TOKEN: "other-secret",
+        OTHER_TENANT_ID: otherTenant,
         SMOKE_MODE: "disposable",
         SMOKE_DISPOSABLE: "yes",
         SMOKE_PROJECT: "b14a-unit-test",

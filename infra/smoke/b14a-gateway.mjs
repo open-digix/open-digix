@@ -35,6 +35,10 @@ export async function runSmoke(env = process.env, request = fetch) {
     throw new Error("GATEWAY_URL must be an HTTP(S) origin");
   const token = required(env, "ACCESS_TOKEN");
   const sourceApp = appId(env, "SOURCE_APP_ID");
+  const tenantId = appId(env, "TENANT_ID");
+  const otherTenantId = env.OTHER_TENANT_TOKEN
+    ? appId(env, "OTHER_TENANT_ID")
+    : undefined;
   const mode = env.SMOKE_MODE ?? "read-only";
   if (!["read-only", "disposable"].includes(mode))
     throw new Error("Invalid SMOKE_MODE");
@@ -70,6 +74,14 @@ export async function runSmoke(env = process.env, request = fetch) {
       ...(options.body instanceof FormData
         ? {}
         : { "content-type": "application/json" }),
+      ...(accessToken
+        ? {
+            "x-tenant-id":
+              accessToken === env.OTHER_TENANT_TOKEN
+                ? otherTenantId
+                : tenantId,
+          }
+        : {}),
     };
     if (accessToken) headers.authorization = `Bearer ${accessToken}`;
     if (options.idempotency)
