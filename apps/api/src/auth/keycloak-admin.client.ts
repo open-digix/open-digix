@@ -12,6 +12,11 @@ export interface CreateKeycloakUserInput {
   readonly firstName: string;
   readonly lastName: string;
   readonly password: string;
+  /**
+   * Mật khẩu tạm do quản trị cấp: Keycloak bắt người dùng đổi mật khẩu
+   * ở lần đăng nhập đầu (required action UPDATE_PASSWORD).
+   */
+  readonly temporaryPassword?: boolean;
 }
 
 export type KeycloakUserConflictField = 'username' | 'email';
@@ -27,6 +32,13 @@ export class KeycloakAdminUnavailableError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'KeycloakAdminUnavailableError';
+  }
+}
+
+export class KeycloakPasswordPolicyError extends Error {
+  constructor() {
+    super('Keycloak rejected the password by realm password policy.');
+    this.name = 'KeycloakPasswordPolicyError';
   }
 }
 
@@ -62,9 +74,12 @@ export class KeycloakAdminClient {
             {
               type: 'password',
               value: input.password,
-              temporary: false,
+              temporary: input.temporaryPassword === true,
             },
           ],
+          ...(input.temporaryPassword === true
+            ? { requiredActions: ['UPDATE_PASSWORD'] }
+            : {}),
         }),
       },
       'Keycloak user creation',
@@ -110,6 +125,43 @@ export class KeycloakAdminClient {
     if (!response.ok) {
       throw new KeycloakAdminUnavailableError(
         `Keycloak user deletion failed with HTTP ${response.status}: ${await response.text()}`,
+      );
+    }
+  }
+
+  /**
+   * Đặt mật khẩu tạm mới. Keycloak tự thêm required action UPDATE_PASSWORD
+   * khi `temporary` là true nên người dùng phải đổi ở lần đăng nhập kế tiếp.
+   */
+  async resetTemporaryPassword(
+    subject: string,
+    password: string,
+  ): Promise<void> {
+    const accessToken = await this.getAdminToken();
+    const url = new URL(
+      `/admin/realms/${encodeURIComponent(this.config.realm)}/users/${encodeURIComponent(subject)}/reset-password`,
+      this.config.internalUrl,
+    );
+    const response = await this.fetchWithTimeout(
+      url,
+      {
+        method: 'PUT',
+        headers: this.jsonHeaders(accessToken),
+        body: JSON.stringify({
+          type: 'password',
+          value: password,
+          temporary: true,
+        }),
+      },
+      'Keycloak password reset',
+    );
+
+    if (response.status === 400) {
+      throw new KeycloakPasswordPolicyError();
+    }
+    if (!response.ok) {
+      throw new KeycloakAdminUnavailableError(
+        `Keycloak password reset failed with HTTP ${response.status}`,
       );
     }
   }

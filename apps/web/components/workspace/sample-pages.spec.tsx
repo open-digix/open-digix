@@ -19,7 +19,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import AppsPage from "../../app/(workspace)/apps/page";
 import TasksPage from "../../app/(workspace)/tasks/page";
 import ReportsPage from "../../app/(workspace)/reports/page";
-import SettingsPage from "../../app/(workspace)/settings/page";
+import SettingsView from "../../app/(workspace)/settings/SettingsView";
 import { redirect } from "next/navigation";
 
 vi.mock("next/navigation", () => ({
@@ -54,8 +54,10 @@ describe("Sample Data Workspace Pages", () => {
     expect(redirect).toHaveBeenCalledWith("/apps");
   });
 
-  it("SettingsPage renders configuration rows and operational rules", () => {
-    render(<SettingsPage />);
+  it("SettingsView renders configuration rows and operational rules", () => {
+    // Trang Cài đặt là server component (đọc ngữ cảnh doanh nghiệp); kiểm phần hiển thị.
+    render(<SettingsView />);
+    expect(screen.getByTestId("tenant-members-admin-only")).toBeInTheDocument();
 
     expect(
       screen.getByText("Thiết lập không gian làm việc"),

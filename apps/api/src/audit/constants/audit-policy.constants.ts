@@ -34,6 +34,12 @@ export const AuditAction = {
   AI_SOURCE_GRANT_REVOKED: 'ai.source_grant.revoked',
   AI_MATERIAL_LINK_CREATED: 'ai.material_link.created',
   AI_MATERIAL_LINK_REVOKED: 'ai.material_link.revoked',
+  // Quản trị doanh nghiệp thêm thành viên mới (mật khẩu tạm).
+  TENANT_MEMBER_CREATED: 'tenant.member.created',
+  // Thành viên doanh nghiệp bị khóa, mở lại hoặc gỡ.
+  TENANT_MEMBER_STATUS_CHANGED: 'tenant.member.status_changed',
+  // Quản trị đặt lại mật khẩu tạm cho thành viên.
+  TENANT_MEMBER_PASSWORD_RESET: 'tenant.member.password_reset',
   AI_ASK: 'ai.ask',
   AI_SUGGEST_WORKFLOW: 'ai.suggest_workflow',
 } as const;
@@ -60,6 +66,14 @@ export const METADATA_ALLOWLIST: Record<string, readonly string[]> = {
   // Các key mặc định cho action không có cấu hình riêng.
   default: ['correlationId', 'reasonCode', 'ip', 'userAgent', 'path', 'method'],
   [AuditAction.AI_ASK]: ['status', 'citationCount', 'durationMs'],
+  // Không lưu mật khẩu tạm, email hay tên người dùng.
+  [AuditAction.TENANT_MEMBER_CREATED]: ['targetMembershipId', 'roleCode'],
+  [AuditAction.TENANT_MEMBER_STATUS_CHANGED]: [
+    'targetMembershipId',
+    'fromStatus',
+    'toStatus',
+  ],
+  [AuditAction.TENANT_MEMBER_PASSWORD_RESET]: ['targetMembershipId'],
   [AuditAction.AI_SUGGEST_WORKFLOW]: ['status', 'citationCount', 'durationMs'],
   // Chỉ lưu thông tin nhà cung cấp đăng nhập và ngữ cảnh cần thiết.
   [AuditAction.AUTH_LOGIN]: ['correlationId', 'provider', 'reasonCode', 'ip'],

@@ -9,6 +9,7 @@
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
   "resetPasswordAllowed": true,
+  "passwordPolicy": "length(8) and notUsername(undefined) and passwordHistory(3)",
   "editUsernameAllowed": false,
   "bruteForceProtected": true,
   "eventsEnabled": true,

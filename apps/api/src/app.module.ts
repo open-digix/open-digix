@@ -27,6 +27,7 @@ import { MaterialsModule } from './materials/materials.module';
 import { PurchaseRequestsModule } from './purchase-requests/purchase-requests.module';
 import { RuntimeModule } from './runtime/runtime.module';
 import { AppShareModule } from './app-shares/app-share.module';
+import { TenantMemberModule } from './tenant-members/tenant-member.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { AppShareModule } from './app-shares/app-share.module';
     IdempotencyModule,
     InventoryModule,
     OnboardingModule,
+    TenantMemberModule,
     BuilderModule,
     CatalogModule,
     StorageModule,
