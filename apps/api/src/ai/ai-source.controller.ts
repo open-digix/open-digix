@@ -8,6 +8,8 @@ import { parseAppId } from '../identity/app-role.input';
 import {
   parseAiGrantBody,
   parseAiGrantId,
+  parseAiMaterialId,
+  parseAiMaterialLinkBody,
   parseAiSourceId,
   parseAiSourceSelectionBody,
   requireAiIdempotencyKey,
@@ -64,6 +66,42 @@ export class AiSourceController {
       parseAppId(appId),
       parseAiSourceId(sourceId),
       parseAiGrantBody(body),
+      requireAiIdempotencyKey(idempotencyKey),
+    );
+  }
+
+  @Post(':appId/ai/sources/:sourceId/material-links')
+  @TenantScoped()
+  linkMaterial(
+    @Param('appId') appId: string,
+    @Param('sourceId') sourceId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() body: unknown,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.sources.linkMaterial(
+      actor(context),
+      parseAppId(appId),
+      parseAiSourceId(sourceId),
+      parseAiMaterialLinkBody(body),
+      requireAiIdempotencyKey(idempotencyKey),
+    );
+  }
+
+  @Delete(':appId/ai/sources/:sourceId/material-links/:materialId')
+  @TenantScoped()
+  unlinkMaterial(
+    @Param('appId') appId: string,
+    @Param('sourceId') sourceId: string,
+    @Param('materialId') materialId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.sources.unlinkMaterial(
+      actor(context),
+      parseAppId(appId),
+      parseAiSourceId(sourceId),
+      parseAiMaterialId(materialId),
       requireAiIdempotencyKey(idempotencyKey),
     );
   }

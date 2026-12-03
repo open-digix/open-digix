@@ -25,6 +25,8 @@ function makeService() {
     ),
     create: jest.fn(),
     revoke: jest.fn(),
+    linkMaterial: jest.fn().mockResolvedValue(null),
+    unlinkMaterial: jest.fn(),
   };
   const shares = { findByIdForUpdate: jest.fn() };
   const authorization = {
@@ -52,27 +54,27 @@ function makeService() {
 }
 
 describe('AiSourceService', () => {
-  it('rejects shared file grants until the material to file mapping is verified', async () => {
+  it('requires both source management and material read before linking', async () => {
     const { service, grants, authorization } = makeService();
     await expect(
-      service.createGrant(
+      service.linkMaterial(
         actor,
         'source-app',
         '550e8400-e29b-41d4-a716-446655440000',
-        {
-          targetApplicationId: 'target-app',
-          shareId: '550e8400-e29b-41d4-a716-446655440001',
-        },
-        'grant-key',
+        '550e8400-e29b-41d4-a716-446655440001',
+        'link-key',
       ),
     ).rejects.toMatchObject({
       status: 422,
       response: {
-        error: { code: 'AI_SHARE_SOURCE_MAPPING_UNAVAILABLE' },
+        error: { code: 'AI_MATERIAL_LINK_INVALID' },
       },
     });
-    expect(authorization.requirePermission).toHaveBeenCalled();
-    expect(grants.transaction).not.toHaveBeenCalled();
+    expect(authorization.requirePermission).toHaveBeenCalledWith(
+      expect.objectContaining({ applicationId: 'source-app' }),
+      'erp.materials.materials.read',
+    );
+    expect(grants.transaction).toHaveBeenCalled();
   });
 
   it('selects only through the source-management permission and pins the published version', async () => {

@@ -14,6 +14,8 @@ import { migrateAi } from './migrate-ai';
 import { migrations } from '../database/migrations';
 import { chunkText, textHash } from './chunk-text';
 import type { AiScope } from './ai.types';
+import { AiSourceGrantRepository } from './ai-source-grant.repository';
+import { SharedSourceResolverService } from './shared-source.resolver';
 
 // Opt-in, disposable pgvector database ONLY. Embeddings here are test doubles,
 // not proof of inference quality/license or real-model integration.
@@ -210,7 +212,7 @@ integration('B13a PostgreSQL/pgvector integration', () => {
 
   beforeEach(async () => {
     await pool.query(
-      'TRUNCATE knowledge_source_grants, knowledge_chunks, knowledge_source_roles, knowledge_sources, index_jobs',
+      'TRUNCATE ai_material_source_links, knowledge_source_grants, knowledge_chunks, knowledge_source_roles, knowledge_sources, index_jobs',
     );
     ({ scope, roleId } = await fixture());
     embedding.embed
@@ -269,6 +271,215 @@ integration('B13a PostgreSQL/pgvector integration', () => {
         score: 1,
       }),
     ).resolves.toBe(false);
+  });
+
+  it('requires an explicit material link and live share/grant/role policy, including revocation', async () => {
+    const target = await fixture(scope);
+    const fileId = await fileFixture(scope, 'clean');
+    const selected = await service.selectCleanTextFile(scope, fileId, [roleId]);
+    const materialId = randomUUID();
+    const shareId = randomUUID();
+    const grantId = randomUUID();
+    await pool.query(
+      `INSERT INTO materials (id, tenant_id, application_id,
+        application_version_id, sku, name, unit, created_by_membership_id)
+       VALUES ($1,$2,$3,$4,$5,'Linked material','piece',$6)`,
+      [
+        materialId,
+        scope.tenantId,
+        scope.applicationId,
+        scope.applicationVersionId,
+        materialId,
+        scope.membershipId,
+      ],
+    );
+    await pool.query(
+      `INSERT INTO application_role_permissions
+         (tenant_id, application_id, role_id, permission)
+       VALUES ($1,$2,$3,'erp.materials.materials.read'),
+              ($1,$4,$5,'ai.ask')`,
+      [
+        scope.tenantId,
+        scope.applicationId,
+        roleId,
+        target.scope.applicationId,
+        target.roleId,
+      ],
+    );
+    await pool.query(
+      `INSERT INTO app_shares (id, tenant_id, source_application_id,
+         target_application_id, resource_type, allowed_actions,
+         record_scope, target_roles, created_by_membership_id,
+         approved_by_membership_id)
+       VALUES ($1,$2,$3,$4,'materials',ARRAY['read']::text[],
+         $5::jsonb,ARRAY['ai_owner']::text[],$6,$6)`,
+      [
+        shareId,
+        scope.tenantId,
+        scope.applicationId,
+        target.scope.applicationId,
+        JSON.stringify({ type: 'ids', ids: [materialId] }),
+        scope.membershipId,
+      ],
+    );
+    await pool.query(
+      `INSERT INTO app_share_record_ids
+         (tenant_id, share_id, source_application_id, record_id)
+       VALUES ($1,$2,$3,$4)`,
+      [scope.tenantId, shareId, scope.applicationId, materialId],
+    );
+    await pool.query(
+      `INSERT INTO knowledge_source_grants (id, tenant_id,
+         source_application_id, source_id, target_application_id,
+         target_application_version_id, app_share_id,
+         approved_by_membership_id, created_by_membership_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8)`,
+      [
+        grantId,
+        scope.tenantId,
+        scope.applicationId,
+        selected.sourceId,
+        target.scope.applicationId,
+        target.scope.applicationVersionId,
+        shareId,
+        scope.membershipId,
+      ],
+    );
+    const grants = new AiSourceGrantRepository(pool);
+    const resolver = new SharedSourceResolverService(grants);
+    expect(await resolver.discover(target.scope)).toEqual([]);
+    const unrelated = await fixture();
+    await expect(
+      pool.query(
+        `INSERT INTO ai_material_source_links
+           (tenant_id, application_id, application_version_id,
+            material_id, source_id, created_by_membership_id)
+         VALUES ($1,$2,$3,$4,$5,$6)`,
+        [
+          scope.tenantId,
+          scope.applicationId,
+          target.scope.applicationVersionId,
+          materialId,
+          selected.sourceId,
+          scope.membershipId,
+        ],
+      ),
+    ).rejects.toMatchObject({ code: '23503' });
+    const otherVersionId = randomUUID();
+    const otherVersionMaterialId = randomUUID();
+    await pool.query(
+      `INSERT INTO application_versions (id, tenant_id, application_id, version,
+         schema_version, status, definition, definition_checksum, created_by_membership_id)
+       VALUES ($1,$2,$3,2,'2.5','published',$4::jsonb,$5,$6)`,
+      [
+        otherVersionId,
+        scope.tenantId,
+        scope.applicationId,
+        JSON.stringify({ name: 'AI other version', version: 2 }),
+        'b'.repeat(64),
+        scope.membershipId,
+      ],
+    );
+    await pool.query(
+      `INSERT INTO materials (id, tenant_id, application_id,
+         application_version_id, sku, name, unit, created_by_membership_id)
+       VALUES ($1,$2,$3,$4,$5,'Other version material','piece',$6)`,
+      [
+        otherVersionMaterialId,
+        scope.tenantId,
+        scope.applicationId,
+        otherVersionId,
+        otherVersionMaterialId,
+        scope.membershipId,
+      ],
+    );
+    await expect(
+      pool.query(
+        `INSERT INTO ai_material_source_links
+           (tenant_id, application_id, application_version_id,
+            material_id, source_id, created_by_membership_id)
+         VALUES ($1,$2,$3,$4,$5,$6)`,
+        [
+          scope.tenantId,
+          scope.applicationId,
+          otherVersionId,
+          otherVersionMaterialId,
+          selected.sourceId,
+          scope.membershipId,
+        ],
+      ),
+    ).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'ai_material_source_links_source_fk',
+    });
+    expect(
+      await grants.transaction((client) =>
+        grants.linkMaterial(client, {
+          tenantId: scope.tenantId,
+          applicationId: scope.applicationId,
+          sourceId: selected.sourceId,
+          materialId,
+          membershipId: unrelated.scope.membershipId,
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      await grants.transaction((client) =>
+        grants.linkMaterial(client, {
+          tenantId: scope.tenantId,
+          applicationId: scope.applicationId,
+          sourceId: selected.sourceId,
+          materialId,
+          membershipId: scope.membershipId,
+        }),
+      ),
+    ).not.toBeNull();
+    const [reference] = await resolver.discover(target.scope);
+    expect(reference?.sourceId).toBe(selected.sourceId);
+    expect(
+      await resolver.resolve(target.scope, [selected.sourceId]),
+    ).toHaveLength(1);
+    expect(await resolver.discover(unrelated.scope)).toEqual([]);
+    await pool.query(
+      `DELETE FROM application_role_permissions WHERE tenant_id = $1
+         AND application_id = $2 AND role_id = $3 AND permission = 'ai.ask'`,
+      [scope.tenantId, target.scope.applicationId, target.roleId],
+    );
+    expect(await resolver.recheck(target.scope, [reference])).toEqual([]);
+    await pool.query(
+      `INSERT INTO application_role_permissions
+         (tenant_id, application_id, role_id, permission)
+       VALUES ($1,$2,$3,'ai.ask')`,
+      [scope.tenantId, target.scope.applicationId, target.roleId],
+    );
+    await grants.transaction((client) =>
+      grants.unlinkMaterial(
+        client,
+        scope.tenantId,
+        scope.applicationId,
+        selected.sourceId,
+        materialId,
+        scope.membershipId,
+      ),
+    );
+    expect(await resolver.recheck(target.scope, [reference])).toEqual([]);
+    await grants.transaction((client) =>
+      grants.linkMaterial(client, {
+        tenantId: scope.tenantId,
+        applicationId: scope.applicationId,
+        sourceId: selected.sourceId,
+        materialId,
+        membershipId: scope.membershipId,
+      }),
+    );
+    expect(await resolver.recheck(target.scope, [reference])).toEqual([]);
+    const [newReference] = await resolver.discover(target.scope);
+    await pool.query(
+      `UPDATE app_shares SET status = 'revoked', revision = revision + 1,
+        revoked_at = now() WHERE id = $1`,
+      [shareId],
+    );
+    expect(await resolver.recheck(target.scope, [newReference])).toEqual([]);
   });
 
   it('keeps every owner-app/tenant/version/membership boundary before returning content', async () => {

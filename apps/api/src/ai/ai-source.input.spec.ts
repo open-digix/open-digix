@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import {
   parseAiGrantBody,
   parseAiGrantId,
+  parseAiMaterialLinkBody,
   parseAiSourceSelectionBody,
   requireAiIdempotencyKey,
 } from './ai-source.input';
@@ -50,5 +51,19 @@ describe('AI source input', () => {
       shareId: '550e8400-e29b-41d4-a716-446655440003',
     });
     expect(() => parseAiGrantId('not-a-uuid')).toThrow(BadRequestException);
+  });
+
+  it('accepts only a material UUID for an explicit file-to-material link', () => {
+    expect(
+      parseAiMaterialLinkBody({
+        materialId: '550e8400-e29b-41d4-a716-446655440004',
+      }),
+    ).toBe('550e8400-e29b-41d4-a716-446655440004');
+    expect(() =>
+      parseAiMaterialLinkBody({
+        materialId: '550e8400-e29b-41d4-a716-446655440004',
+        recordId: 'client-controlled',
+      }),
+    ).toThrow(BadRequestException);
   });
 });

@@ -10,7 +10,7 @@ describe('AiSourceGrantRepository', () => {
     membershipId: 'member-a',
   };
 
-  it('fails closed until material IDs can be linked to AI file records', async () => {
+  it('discovers only explicitly linked materials in the live share scope', async () => {
     const query = jest.fn().mockResolvedValue({
       rows: [
         {
@@ -27,9 +27,30 @@ describe('AiSourceGrantRepository', () => {
     } as unknown as Pool);
 
     await expect(repository.findEligible(scope, ['source-1'])).resolves.toEqual(
-      [],
+      [
+        {
+          sourceId: 'source-1',
+          version: 2,
+          authRevision: 4,
+          ownerApplicationId: 'source-app',
+          policyStamp: 'policy',
+        },
+      ],
     );
-    expect(query).not.toHaveBeenCalled();
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('JOIN ai_material_source_links link'),
+      [
+        scope.tenantId,
+        scope.applicationId,
+        scope.applicationVersionId,
+        scope.membershipId,
+        ['source-1'],
+      ],
+    );
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('shared_record.record_id = link.material_id'),
+      expect.any(Array),
+    );
   });
 
   it('does not query when no source was requested', async () => {
@@ -42,7 +63,7 @@ describe('AiSourceGrantRepository', () => {
     expect(query).not.toHaveBeenCalled();
   });
 
-  it('does not discover shared sources while the mapping is unverified', async () => {
+  it('discovers eligible sources for the target app without trusting a client source ID', async () => {
     const query = jest.fn().mockResolvedValue({
       rows: [
         {
@@ -57,8 +78,14 @@ describe('AiSourceGrantRepository', () => {
     const repository = new AiSourceGrantRepository({
       query,
     } as unknown as Pool);
-    await expect(repository.findEligible(scope, null)).resolves.toEqual([]);
-    expect(query).not.toHaveBeenCalled();
+    await expect(repository.findEligible(scope, null)).resolves.toHaveLength(1);
+    expect(query).toHaveBeenCalledWith(expect.any(String), [
+      scope.tenantId,
+      scope.applicationId,
+      scope.applicationVersionId,
+      scope.membershipId,
+      null,
+    ]);
   });
 
   it('does not recreate a revoked grant with the same identity', async () => {
