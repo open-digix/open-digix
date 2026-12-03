@@ -6,7 +6,7 @@ import { AppAuthorizationService } from '../identity/app-authorization.service';
 import { StorageModule } from '../storage/storage.module';
 import { StorageObjectService } from '../storage/storage-object.service';
 import { AI_CONFIG, loadAiConfig, type AiConfig } from './ai.config';
-import { LocalAiAdapter } from './local-ai.adapter';
+import { ThirdPartyAiAdapter } from './third-party-ai.adapter';
 import { AiIndexRepository } from './ai-index.repository';
 import { KnowledgeSourceReader } from './knowledge-source.reader';
 import { KnowledgeIndexService } from './knowledge-index.service';
@@ -52,9 +52,9 @@ export { AI_CONFIG } from './ai.config';
   providers: [
     { provide: AI_CONFIG, useFactory: loadAiConfig },
     {
-      provide: LocalAiAdapter,
+      provide: ThirdPartyAiAdapter,
       inject: [AI_CONFIG],
-      useFactory: (config: AiConfig) => new LocalAiAdapter(config),
+      useFactory: (config: AiConfig) => new ThirdPartyAiAdapter(config),
     },
     {
       provide: AiIndexRepository,
@@ -94,13 +94,13 @@ export { AI_CONFIG } from './ai.config';
       inject: [
         AiIndexRepository,
         AppAuthorizationService,
-        LocalAiAdapter,
+        ThirdPartyAiAdapter,
         AI_CONFIG,
       ],
       useFactory: (
         repo: AiIndexRepository,
         auth: AppAuthorizationService,
-        adapter: LocalAiAdapter,
+        adapter: ThirdPartyAiAdapter,
         config: AiConfig,
       ) =>
         new KnowledgeIndexService(
@@ -116,13 +116,13 @@ export { AI_CONFIG } from './ai.config';
       inject: [
         AiIndexRepository,
         KnowledgeSourceReader,
-        LocalAiAdapter,
+        ThirdPartyAiAdapter,
         AI_CONFIG,
       ],
       useFactory: (
         repo: AiIndexRepository,
         reader: KnowledgeSourceReader,
-        adapter: LocalAiAdapter,
+        adapter: ThirdPartyAiAdapter,
         config: AiConfig,
       ) => new AiIndexWorker(repo, reader, adapter, config),
     },
@@ -153,7 +153,7 @@ export { AI_CONFIG } from './ai.config';
         AppAuthorizationService,
         AiIndexRepository,
         OwnSourceAccess,
-        LocalAiAdapter,
+        ThirdPartyAiAdapter,
         SHARED_SOURCE_RESOLVER,
         AuditService,
         AI_CONFIG,
@@ -162,7 +162,7 @@ export { AI_CONFIG } from './ai.config';
         auth: AppAuthorizationService,
         index: AiIndexRepository,
         access: OwnSourceAccess,
-        model: LocalAiAdapter,
+        model: ThirdPartyAiAdapter,
         shared: SharedSourceResolver,
         audit: AuditService,
         config: AiConfig,
@@ -175,7 +175,7 @@ export { AI_CONFIG } from './ai.config';
         BuilderDraftService,
         AiIndexRepository,
         OwnSourceAccess,
-        LocalAiAdapter,
+        ThirdPartyAiAdapter,
         AppV2Validator,
         CatalogService,
         BuilderPublishContextService,
@@ -187,7 +187,7 @@ export { AI_CONFIG } from './ai.config';
         drafts: BuilderDraftService,
         index: AiIndexRepository,
         access: OwnSourceAccess,
-        model: LocalAiAdapter,
+        model: ThirdPartyAiAdapter,
         validator: AppV2Validator,
         catalog: CatalogService,
         context: BuilderPublishContextService,
@@ -210,7 +210,7 @@ export { AI_CONFIG } from './ai.config';
   ],
   exports: [
     AI_CONFIG,
-    LocalAiAdapter,
+    ThirdPartyAiAdapter,
     AiIndexRepository,
     KnowledgeIndexService,
     SHARED_SOURCE_RESOLVER,
