@@ -463,10 +463,15 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
     build: ({ appId, payload, idempotencyKey }) => {
       const cleanAppId = validateAndEncodePathId(appId, "ứng dụng (appId)");
       const raw = payload || {};
-      const businessRecordId = validateAndEncodePathId(
-        raw.businessRecordId,
-        "mã giao dịch (businessRecordId)"
-      );
+      const businessRecordId =
+        raw.businessRecordId === undefined ||
+        raw.businessRecordId === null ||
+        String(raw.businessRecordId).trim() === ""
+          ? undefined
+          : validateAndEncodePathId(
+              raw.businessRecordId,
+              "mã giao dịch (businessRecordId)"
+            );
 
       const rawLines = Array.isArray(raw.lines) ? raw.lines : [];
       const lines = rawLines.map((line: Record<string, unknown>) => ({
@@ -474,10 +479,10 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
         quantity: Math.max(1, Math.floor(Number(line.quantity) || 1)),
       }));
 
-      const body = {
-        businessRecordId,
-        lines,
-      };
+      const body: Record<string, unknown> = { lines };
+      if (businessRecordId) {
+        body.businessRecordId = businessRecordId;
+      }
 
       const headers: Record<string, string> = {};
       if (idempotencyKey) {

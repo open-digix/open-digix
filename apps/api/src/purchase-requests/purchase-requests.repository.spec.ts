@@ -25,6 +25,12 @@ describe('PurchaseRequestsRepository', () => {
       query: jest
         .fn()
         .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({
+          rows: [{ id: requestRow.application_version_id }],
+        })
+        .mockResolvedValueOnce({
+          rows: [{ id: requestRow.business_record_id }],
+        })
         .mockResolvedValueOnce({ rows: [requestRow] })
         .mockResolvedValueOnce({
           rows: [
@@ -69,6 +75,63 @@ describe('PurchaseRequestsRepository', () => {
     expect(client.query).toHaveBeenNthCalledWith(1, 'BEGIN');
     expect(client.query).toHaveBeenLastCalledWith('COMMIT');
     expect(client.release).toHaveBeenCalled();
+  });
+
+  it('creates a business record when the request does not provide one', async () => {
+    const generatedRecordId = '99999999-9999-4999-8999-999999999999';
+    const client = {
+      query: jest
+        .fn()
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({
+          rows: [{ id: requestRow.application_version_id }],
+        })
+        .mockResolvedValueOnce({ rows: [{ id: generatedRecordId }] })
+        .mockResolvedValueOnce({
+          rows: [{ ...requestRow, business_record_id: generatedRecordId }],
+        })
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+              material_id: '22222222-2222-4222-8222-222222222222',
+              quantity: 2,
+            },
+          ],
+        })
+        .mockResolvedValueOnce({ rows: [] }),
+      release: jest.fn(),
+    };
+    const pool = { connect: jest.fn().mockResolvedValue(client) };
+    const audit = { record: jest.fn().mockResolvedValue({}) };
+    const repository = new PurchaseRequestsRepository(
+      pool as unknown as Pool,
+      audit as unknown as AuditService,
+    );
+
+    const result = await repository.create({
+      tenantId: requestRow.tenant_id,
+      applicationId: requestRow.application_id,
+      requesterMembershipId: requestRow.requester_membership_id,
+      body: {
+        lines: [
+          { materialId: '22222222-2222-4222-8222-222222222222', quantity: 2 },
+        ],
+      },
+    });
+
+    expect(result?.businessRecordId).toBe(generatedRecordId);
+    expect(client.query).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO business_records'),
+      expect.arrayContaining([
+        requestRow.tenant_id,
+        requestRow.application_id,
+        requestRow.application_version_id,
+        requestRow.requester_membership_id,
+        JSON.stringify({ type: 'purchase_request' }),
+      ]),
+    );
+    expect(client.query).toHaveBeenLastCalledWith('COMMIT');
   });
 
   it('lists requests with a scoped cursor and groups their lines', async () => {
