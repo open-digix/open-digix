@@ -32,6 +32,8 @@ export const AuditAction = {
   AI_SOURCE_REVOKED: 'ai.source.revoked',
   AI_SOURCE_GRANT_CREATED: 'ai.source_grant.created',
   AI_SOURCE_GRANT_REVOKED: 'ai.source_grant.revoked',
+  AI_MATERIAL_LINK_CREATED: 'ai.material_link.created',
+  AI_MATERIAL_LINK_REVOKED: 'ai.material_link.revoked',
   AI_ASK: 'ai.ask',
   AI_SUGGEST_WORKFLOW: 'ai.suggest_workflow',
 } as const;
@@ -169,5 +171,15 @@ export const METADATA_ALLOWLIST: Record<string, readonly string[]> = {
     'targetAppId',
     'shareId',
     'revision',
+  ],
+  [AuditAction.AI_MATERIAL_LINK_CREATED]: [
+    'sourceId',
+    'materialId',
+    'applicationId',
+  ],
+  [AuditAction.AI_MATERIAL_LINK_REVOKED]: [
+    'sourceId',
+    'materialId',
+    'applicationId',
   ],
 };

@@ -69,6 +69,18 @@ export function parseAiGrantId(value: string): string {
   return parseUuid(value, 'grantId');
 }
 
+export function parseAiMaterialId(value: string): string {
+  return parseUuid(value, 'materialId');
+}
+
+export function parseAiMaterialLinkBody(body: unknown): string {
+  const value = objectBody(body);
+  if (Object.keys(value).length !== 1 || typeof value.materialId !== 'string') {
+    return invalid('Only materialId is allowed.');
+  }
+  return parseAiMaterialId(value.materialId);
+}
+
 export function requireAiIdempotencyKey(value: string | undefined): string {
   if (!value || value.trim().length < 8 || value.trim().length > 200) {
     throw new BadRequestException({
