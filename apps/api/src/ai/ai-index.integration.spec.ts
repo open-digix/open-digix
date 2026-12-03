@@ -31,7 +31,9 @@ integration('B13a PostgreSQL/pgvector integration', () => {
   let roleId: string;
   const config = loadAiConfig({
     AI_ENABLED: 'true',
-    AI_MODEL_APPROVED: 'true',
+    AI_PROVIDER: 'gemini',
+    AI_PROVIDER_APPROVED: 'true',
+    AI_API_KEY: 'synthetic-key',
     AI_EMBEDDING_MODEL: 'synthetic-test@1',
     AI_INFERENCE_MODEL: 'synthetic-test@1',
     AI_EMBEDDING_DIMENSIONS: '2',

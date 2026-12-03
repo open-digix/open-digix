@@ -1,15 +1,16 @@
 # Opt-in pgvector image and standalone index-worker profile. Existing DBs require a tested backup/restore
 # before changing image variants; this override does NOT recreate any volume.
-# Runtime/model containers are deployment-managed; no weights auto-downloaded.
+# Third-party AI is opt-in; inject credentials via deployment secrets, never commit them.
 services:
   db:
     image: pgvector/pgvector:0.8.0-pg17-bookworm@sha256:40b404964359299eefdd5f8518facf1886c562848cf4de13b6eaf91cb70c2b87
   api:
     environment: &ai-environment
       AI_ENABLED: ${AI_ENABLED:-false}
-      AI_MODEL_APPROVED: ${AI_MODEL_APPROVED:-false}
-      AI_EMBEDDING_URL: ${AI_EMBEDDING_URL:-http://ai-embedding:8080}
-      AI_INFERENCE_URL: ${AI_INFERENCE_URL:-http://ai-inference:8080}
+      AI_PROVIDER: ${AI_PROVIDER:-none}
+      AI_PROVIDER_APPROVED: ${AI_PROVIDER_APPROVED:-false}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_CLOUDFLARE_ACCOUNT_ID: ${AI_CLOUDFLARE_ACCOUNT_ID:-}
       AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-}
       AI_INFERENCE_MODEL: ${AI_INFERENCE_MODEL:-}
       AI_EMBEDDING_DIMENSIONS: ${AI_EMBEDDING_DIMENSIONS:-384}

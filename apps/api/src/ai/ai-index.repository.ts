@@ -5,7 +5,7 @@ import type { AiScope, EmbeddingModel, ResolvedSharedSource } from './ai.types';
 import { AiUnavailableError } from './ai.types';
 import type { IndexSource } from './knowledge-source.reader';
 import type { TextChunk } from './chunk-text';
-import { validateVectors } from './local-ai.adapter';
+import { validateVectors } from './third-party-ai.adapter';
 
 export interface IndexJob {
   id: string;

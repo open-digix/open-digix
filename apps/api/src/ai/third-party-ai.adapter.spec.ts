@@ -1,21 +1,23 @@
 import { loadAiConfig } from './ai.config';
-import { LocalAiAdapter } from './local-ai.adapter';
+import { ThirdPartyAiAdapter } from './third-party-ai.adapter';
 
 const config = () =>
   loadAiConfig({
     AI_ENABLED: 'true',
-    AI_MODEL_APPROVED: 'true',
+    AI_PROVIDER: 'gemini',
+    AI_PROVIDER_APPROVED: 'true',
+    AI_API_KEY: 'synthetic-key',
     AI_EMBEDDING_MODEL: 'embedding@weights-sha256',
     AI_INFERENCE_MODEL: 'inference@weights-sha256',
     AI_EMBEDDING_DIMENSIONS: '2',
   });
 
-describe('LocalAiAdapter (test-double HTTP, not a real model)', () => {
+describe('ThirdPartyAiAdapter (test-double HTTP, not a real provider)', () => {
   const request = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
   beforeEach(() => request.mockReset());
 
   it('never contacts a model when disabled', async () => {
-    const adapter = new LocalAiAdapter(loadAiConfig({}), request);
+    const adapter = new ThirdPartyAiAdapter(loadAiConfig({}), request);
     await expect(adapter.embed(['private text'])).rejects.toMatchObject({
       code: 'AI_DISABLED',
     });
@@ -33,14 +35,48 @@ describe('LocalAiAdapter (test-double HTTP, not a real model)', () => {
         }),
       ),
     );
-    const adapter = new LocalAiAdapter(config(), request);
+    const adapter = new ThirdPartyAiAdapter(config(), request);
     expect(await adapter.embed(['a', 'b'])).toEqual([
       [1, 0],
       [0, 1],
     ]);
     expect(request).toHaveBeenCalledWith(
-      'http://ai-embedding:8080/v1/embeddings',
-      expect.objectContaining({ redirect: 'error' }),
+      'https://generativelanguage.googleapis.com/v1beta/openai/embeddings',
+      expect.objectContaining({
+        redirect: 'error',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer synthetic-key',
+        }) as unknown,
+      }) as unknown,
+    );
+  });
+
+  it('uses only the selected Cloudflare account endpoint and bearer token', async () => {
+    request.mockResolvedValue(
+      new Response(JSON.stringify({ data: [{ index: 0, embedding: [1, 0] }] })),
+    );
+    const adapter = new ThirdPartyAiAdapter(
+      loadAiConfig({
+        AI_ENABLED: 'true',
+        AI_PROVIDER: 'cloudflare',
+        AI_PROVIDER_APPROVED: 'true',
+        AI_API_KEY: 'synthetic-token',
+        AI_CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
+        AI_EMBEDDING_MODEL: '@cf/example/embedding',
+        AI_INFERENCE_MODEL: '@cf/example/chat',
+        AI_EMBEDDING_DIMENSIONS: '2',
+      }),
+      request,
+    );
+    await adapter.embed(['synthetic text']);
+    expect(request).toHaveBeenCalledWith(
+      `https://api.cloudflare.com/client/v4/accounts/${'a'.repeat(32)}/ai/v1/embeddings`,
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: 'Bearer synthetic-token',
+        }) as unknown,
+        redirect: 'error',
+      }),
     );
   });
 
@@ -53,14 +89,14 @@ describe('LocalAiAdapter (test-double HTTP, not a real model)', () => {
   ])('fails closed for malformed vectors', async (response) => {
     request.mockResolvedValue(new Response(JSON.stringify(response)));
     await expect(
-      new LocalAiAdapter(config(), request).embed(['a']),
+      new ThirdPartyAiAdapter(config(), request).embed(['a']),
     ).rejects.toMatchObject({ code: 'INVALID_MODEL_RESPONSE' });
   });
 
   it('does not expose upstream bodies/errors', async () => {
     request.mockRejectedValue(new Error('prompt: secret document'));
     await expect(
-      new LocalAiAdapter(config(), request).embed(['a']),
+      new ThirdPartyAiAdapter(config(), request).embed(['a']),
     ).rejects.toThrow('ADAPTER_UNAVAILABLE');
   });
 
@@ -76,7 +112,7 @@ describe('LocalAiAdapter (test-double HTTP, not a real model)', () => {
         }),
     );
     const controller = new AbortController();
-    const result = new LocalAiAdapter(config(), request).embed(
+    const result = new ThirdPartyAiAdapter(config(), request).embed(
       ['a'],
       controller.signal,
     );
@@ -87,7 +123,7 @@ describe('LocalAiAdapter (test-double HTTP, not a real model)', () => {
   it('bounds output size before JSON parsing', async () => {
     request.mockResolvedValue(new Response('x'.repeat(2 * 1024 * 1024 + 1)));
     await expect(
-      new LocalAiAdapter(config(), request).embed(['a']),
+      new ThirdPartyAiAdapter(config(), request).embed(['a']),
     ).rejects.toMatchObject({ code: 'INVALID_MODEL_RESPONSE' });
   });
 
@@ -102,12 +138,15 @@ describe('LocalAiAdapter (test-double HTTP, not a real model)', () => {
       ),
     );
     await expect(
-      new LocalAiAdapter(config(), request).generate(
+      new ThirdPartyAiAdapter(config(), request).generate(
         'policy',
         'evidence',
         'question',
       ),
     ).resolves.toBe('Câu trả lời dựa trên bằng chứng');
+    expect(request.mock.calls[0][0]).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    );
   });
 
   it('does not grant model tool execution and does not stream', async () => {
@@ -126,7 +165,7 @@ describe('LocalAiAdapter (test-double HTTP, not a real model)', () => {
       ),
     );
     await expect(
-      new LocalAiAdapter(config(), request).generate(
+      new ThirdPartyAiAdapter(config(), request).generate(
         'policy',
         'untrusted text',
         'question',

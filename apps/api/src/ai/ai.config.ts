@@ -2,6 +2,8 @@ export const AI_CONFIG = Symbol('AI_CONFIG');
 
 export interface AiConfig {
   enabled: boolean;
+  provider: 'gemini' | 'cloudflare' | 'none';
+  apiKey: string;
   embeddingUrl: string;
   inferenceUrl: string;
   embeddingModel: string;
@@ -34,52 +36,46 @@ function integer(
   return number;
 }
 
-function internalUrl(raw: string, name: string): string {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new Error(`Invalid ${name}`);
-  }
-  // Exact approved deployment origins, no user-supplied hosts, paths or redirects.
-  // Deployment MUST additionally restrict network egress; hostname checks alone
-  // cannot prevent a DNS/route change from sending data outside the network.
-  const host = url.hostname;
-  const internal =
-    host === 'localhost' ||
-    host === '127.0.0.1' ||
-    host === '[::1]' ||
-    host === 'ai-embedding' ||
-    host === 'ai-inference';
-  if (
-    !internal ||
-    !['http:', 'https:'].includes(url.protocol) ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash ||
-    url.pathname !== '/'
-  ) {
-    throw new Error(`Invalid internal ${name}`);
-  }
-  return url.origin;
-}
-
 export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
   if (env.AI_ENABLED && !['true', 'false'].includes(env.AI_ENABLED))
     throw new Error('Invalid AI_ENABLED');
   const enabled = env.AI_ENABLED === 'true';
+  const provider = env.AI_PROVIDER ?? 'none';
+  if (!['none', 'gemini', 'cloudflare'].includes(provider))
+    throw new Error('Invalid AI_PROVIDER');
+  // Fail closed even for empty legacy values: they must not be mistaken for
+  // provider approval or a supported override of the fixed endpoints.
+  if (
+    env.AI_MODEL_APPROVED !== undefined ||
+    env.AI_EMBEDDING_URL !== undefined ||
+    env.AI_INFERENCE_URL !== undefined
+  )
+    throw new Error('Legacy AI configuration is not supported');
+  const apiKey = env.AI_API_KEY ?? '';
+  if (apiKey && (!/^[\x21-\x7e]+$/.test(apiKey) || apiKey.length > 4096))
+    throw new Error('Invalid AI_API_KEY');
+  const accountId = env.AI_CLOUDFLARE_ACCOUNT_ID ?? '';
+  if (provider === 'cloudflare' && !/^[a-fA-F0-9]{32}$/.test(accountId))
+    throw new Error('Invalid AI_CLOUDFLARE_ACCOUNT_ID');
   if (
     enabled &&
-    (env.AI_MODEL_APPROVED !== 'true' ||
+    (provider === 'none' ||
+      env.AI_PROVIDER_APPROVED !== 'true' ||
+      !apiKey ||
       !env.AI_EMBEDDING_MODEL ||
       !env.AI_INFERENCE_MODEL ||
       !env.AI_EMBEDDING_DIMENSIONS)
   ) {
     throw new Error(
-      'AI requires approved, revision-pinned models and dimensions',
+      'AI requires approved provider, credentials, models and dimensions',
     );
   }
+  const baseUrl =
+    provider === 'gemini'
+      ? 'https://generativelanguage.googleapis.com/v1beta/openai'
+      : provider === 'cloudflare'
+        ? `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1`
+        : '';
   const chunkCharacters = integer(env, 'AI_CHUNK_CHARACTERS', 1200, 100, 8000);
   const overlapCharacters = integer(env, 'AI_CHUNK_OVERLAP', 150, 0, 2000);
   if (overlapCharacters >= chunkCharacters)
@@ -89,14 +85,10 @@ export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
     throw new Error('Invalid AI_INDEX_REVISION');
   return {
     enabled,
-    embeddingUrl: internalUrl(
-      env.AI_EMBEDDING_URL ?? 'http://ai-embedding:8080',
-      'AI_EMBEDDING_URL',
-    ),
-    inferenceUrl: internalUrl(
-      env.AI_INFERENCE_URL ?? 'http://ai-inference:8080',
-      'AI_INFERENCE_URL',
-    ),
+    provider: provider as AiConfig['provider'],
+    apiKey,
+    embeddingUrl: baseUrl,
+    inferenceUrl: baseUrl,
     embeddingModel: env.AI_EMBEDDING_MODEL ?? 'unconfigured',
     inferenceModel: env.AI_INFERENCE_MODEL ?? 'unconfigured',
     dimensions: integer(env, 'AI_EMBEDDING_DIMENSIONS', 384, 1, 4096),

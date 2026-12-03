@@ -23,7 +23,7 @@ import {
   type ResolvedSharedSource,
   type SharedSourceResolver,
 } from './ai.types';
-import { LocalAiAdapter } from './local-ai.adapter';
+import { ThirdPartyAiAdapter } from './third-party-ai.adapter';
 import { OwnSourceAccess } from './own-source-access';
 
 const noEvidence = { status: 'no_evidence', citations: [] } as const;
@@ -104,7 +104,7 @@ export class AiAskService {
     private readonly authorization: AppAuthorizationService,
     private readonly index: AiIndexRepository,
     private readonly access: OwnSourceAccess,
-    @Inject(LocalAiAdapter)
+    @Inject(ThirdPartyAiAdapter)
     private readonly model: EmbeddingAdapter & InferenceAdapter,
     @Inject(SHARED_SOURCE_RESOLVER)
     private readonly shared: SharedSourceResolver,

@@ -32,8 +32,8 @@ export function validateVectors(
   return value as number[][];
 }
 
-/** OpenAI-compatible INTERNAL llama.cpp endpoints. No external fallback/tools. */
-export class LocalAiAdapter implements EmbeddingAdapter, InferenceAdapter {
+/** OpenAI-compatible approved third-party endpoints. No custom URLs, redirects or tools. */
+export class ThirdPartyAiAdapter implements EmbeddingAdapter, InferenceAdapter {
   readonly model: EmbeddingModel;
 
   constructor(
@@ -57,7 +57,10 @@ export class LocalAiAdapter implements EmbeddingAdapter, InferenceAdapter {
     try {
       const response = await this.request(`${origin}${path}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this.config.apiKey}`,
+        },
         body: JSON.stringify(body),
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         redirect: 'error',
@@ -100,7 +103,7 @@ export class LocalAiAdapter implements EmbeddingAdapter, InferenceAdapter {
     }
     const response = (await this.post(
       this.config.embeddingUrl,
-      '/v1/embeddings',
+      '/embeddings',
       {
         model: this.config.embeddingModel,
         input: texts,
@@ -143,7 +146,7 @@ export class LocalAiAdapter implements EmbeddingAdapter, InferenceAdapter {
       throw new AiUnavailableError('INVALID_MODEL_RESPONSE');
     const response = (await this.post(
       this.config.inferenceUrl,
-      '/v1/chat/completions',
+      '/chat/completions',
       {
         model: this.config.inferenceModel,
         stream: false,
