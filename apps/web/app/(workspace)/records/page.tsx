@@ -1,5 +1,7 @@
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
 
-export default function RecordsPage() {
+export default async function RecordsPage() {
+  await connection();
   redirect("/apps");
 }

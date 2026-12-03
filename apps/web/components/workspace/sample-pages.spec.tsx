@@ -44,13 +44,13 @@ describe("Sample Data Workspace Pages", () => {
     });
   });
 
-  it("TasksPage redirects to /apps", () => {
-    TasksPage();
+  it("TasksPage redirects to /apps", async () => {
+    await TasksPage();
     expect(redirect).toHaveBeenCalledWith("/apps");
   });
 
-  it("ReportsPage redirects to /apps", () => {
-    ReportsPage();
+  it("ReportsPage redirects to /apps", async () => {
+    await ReportsPage();
     expect(redirect).toHaveBeenCalledWith("/apps");
   });
 

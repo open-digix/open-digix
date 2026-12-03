@@ -40,7 +40,7 @@ async function AssistantPageContent({
   const resolved = searchParams ? await searchParams : undefined;
   const requestedAppId = resolved?.appId;
   const isApiMode = getAssistantServerApiMode() === "api";
-  let userName = "Dung";
+  let userName = "bạn";
   let canManageSources = !isApiMode;
   let initialApps: AiAppOption[] = isApiMode ? [] : MOCK_APPS;
 

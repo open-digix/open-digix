@@ -21,7 +21,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { listRuntimeAppsAction } from "@/lib/app-config/actions";
 import type { RuntimeAppSummary } from "@/lib/app-config/types";
-import { useMockToast } from "@/components/workspace/MockToast";
 import { getAppInitials } from "@/lib/app-runtime/initials";
 
 export default function AppsView() {
@@ -39,7 +38,6 @@ export default function AppsView() {
   const [apps, setApps] = useState<RuntimeAppSummary[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
-  const { ToastContainer } = useMockToast();
 
   useEffect(() => {
     document.title = "Ứng dụng · DigiX";
@@ -141,8 +139,6 @@ export default function AppsView() {
           ))}
         </div>
       )}
-
-      <ToastContainer />
     </div>
   );
 }
