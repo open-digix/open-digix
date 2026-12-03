@@ -259,4 +259,50 @@ export class KnowledgeIndexService {
       );
     });
   }
+
+  /** Revoke a source by its owner app, regardless of the app's current
+   * published version. The source itself remains pinned to its original
+   * version; revocation is an application-level authorization change.
+   */
+  async revokeSource(scope: AiScope, sourceId: string): Promise<void> {
+    await this.authorize(scope);
+    await this.repository.transaction(async (client) => {
+      const found = await client.query<IndexSource & { status: string }>(
+        `SELECT * FROM knowledge_sources
+         WHERE tenant_id = $1 AND application_id = $2 AND id = $3
+         FOR UPDATE`,
+        [scope.tenantId, scope.applicationId, sourceId],
+      );
+      const source = found.rows[0];
+      if (!source) throw new AiUnavailableError('SOURCE_UNAVAILABLE');
+      if (source.status === 'revoked') return;
+
+      source.auth_revision++;
+      await client.query(
+        `UPDATE knowledge_sources
+         SET status = 'revoked', auth_revision = $4,
+             current_generation_id = NULL, updated_at = now()
+         WHERE tenant_id = $1 AND application_id = $2 AND id = $3`,
+        [scope.tenantId, scope.applicationId, sourceId, source.auth_revision],
+      );
+      await this.repository.enqueue(
+        client,
+        source,
+        this.model,
+        this.pipeline,
+        'delete',
+      );
+      await client.query(
+        `INSERT INTO audit_logs (tenant_id, actor_membership_id, action,
+          resource_type, resource_id, result, metadata)
+         VALUES ($1,$2,'ai.source.revoked','knowledge_source',$3,'success',$4::jsonb)`,
+        [
+          scope.tenantId,
+          scope.membershipId,
+          sourceId,
+          JSON.stringify({ authRevision: source.auth_revision }),
+        ],
+      );
+    });
+  }
 }

@@ -44,6 +44,8 @@ export interface ResolvedSharedSource extends SourceReference {
  * Resolve before model input, then recheck immediately before response.
  */
 export interface SharedSourceResolver {
+  /** Server-side discovery of a bounded set of currently eligible sources. */
+  discover(scope: AiScope): Promise<readonly ResolvedSharedSource[]>;
   resolve(
     scope: AiScope,
     requestedSourceIds: readonly string[],
@@ -58,6 +60,11 @@ export interface SharedSourceResolver {
 }
 
 export class DenySharedSourceResolver implements SharedSourceResolver {
+  discover(_scope: AiScope): Promise<readonly ResolvedSharedSource[]> {
+    void _scope;
+    return Promise.resolve([]);
+  }
+
   resolve(
     _scope: AiScope,
     _requestedSourceIds: readonly string[],

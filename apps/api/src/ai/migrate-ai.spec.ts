@@ -1,9 +1,10 @@
 import type { Pool } from 'pg';
 import { aiIndexMigration } from './ai.migration';
+import { aiSourceGrantsMigration } from './ai-source-grants.migration';
 import { migrateAi } from './migrate-ai';
 
 describe('AI migration runner', () => {
-  it('applies only the dedicated 0200 AI/pgvector migration under the core lock', async () => {
+  it('applies dedicated AI migrations under the core lock', async () => {
     const query = jest.fn().mockImplementation((sql: string) => {
       if (sql === 'SELECT id, checksum FROM schema_migrations ORDER BY id')
         return Promise.resolve({ rows: [] });
@@ -25,9 +26,14 @@ describe('AI migration runner', () => {
       [20261107],
     );
     expect(query).toHaveBeenCalledWith(aiIndexMigration.sql);
+    expect(query).toHaveBeenCalledWith(aiSourceGrantsMigration.sql);
     expect(query).toHaveBeenCalledWith(
       'INSERT INTO schema_migrations (id, checksum) VALUES ($1, $2)',
       ['0200_ai_index', expect.any(String)],
+    );
+    expect(query).toHaveBeenCalledWith(
+      'INSERT INTO schema_migrations (id, checksum) VALUES ($1, $2)',
+      ['0201_ai_source_grants', expect.any(String)],
     );
     expect(query).toHaveBeenCalledWith('COMMIT');
     expect(client.release).toHaveBeenCalled();

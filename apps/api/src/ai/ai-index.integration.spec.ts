@@ -210,7 +210,7 @@ integration('B13a PostgreSQL/pgvector integration', () => {
 
   beforeEach(async () => {
     await pool.query(
-      'TRUNCATE knowledge_chunks, knowledge_source_roles, knowledge_sources, index_jobs',
+      'TRUNCATE knowledge_source_grants, knowledge_chunks, knowledge_source_roles, knowledge_sources, index_jobs',
     );
     ({ scope, roleId } = await fixture());
     embedding.embed
@@ -236,6 +236,39 @@ integration('B13a PostgreSQL/pgvector integration', () => {
       1,
     );
     expect(await repo.search(scope, 'unmatched', model)).toEqual([]);
+  });
+
+  it('executes shared-source queries without exposing an unlinked source', async () => {
+    const sourceId = randomUUID();
+    const ownerApplicationId = randomUUID();
+    const reference = {
+      sourceId,
+      ownerApplicationId,
+      version: 1,
+      authRevision: 1,
+      policyStamp: 'test-only',
+    };
+    await expect(
+      repo.searchShared(scope, [reference], 'policy', model, [1, 0]),
+    ).resolves.toEqual([]);
+    await expect(
+      repo.searchShared(scope, [reference], 'policy', model),
+    ).resolves.toEqual([]);
+    await expect(
+      repo.isCurrentSharedChunk(scope, {
+        id: randomUUID(),
+        source_id: sourceId,
+        owner_application_id: ownerApplicationId,
+        version: 1,
+        auth_revision: 1,
+        kind: 'file',
+        stored_file_id: randomUUID(),
+        record_id: randomUUID(),
+        title: 'unlinked file',
+        content: 'policy',
+        score: 1,
+      }),
+    ).resolves.toBe(false);
   });
 
   it('keeps every owner-app/tenant/version/membership boundary before returning content', async () => {

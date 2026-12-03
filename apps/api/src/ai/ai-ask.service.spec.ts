@@ -3,7 +3,12 @@ import type { AuditService } from '../audit/audit.service';
 import type { AppAuthorizationService } from '../identity/app-authorization.service';
 import type { AiConfig } from './ai.config';
 import { AiAskService } from './ai-ask.service';
-import type { AiIndexRepository, SearchChunk } from './ai-index.repository';
+import type {
+  AiIndexRepository,
+  SearchChunk,
+  SharedSearchChunk,
+} from './ai-index.repository';
+import type { ResolvedSharedSource } from './ai.types';
 import type { OwnSourceAccess } from './own-source-access';
 
 const chunk: SearchChunk = {
@@ -17,6 +22,23 @@ const chunk: SearchChunk = {
   score: 0.9,
 };
 
+const sharedReference: ResolvedSharedSource = {
+  sourceId: 'shared-source',
+  version: 1,
+  authRevision: 2,
+  ownerApplicationId: 'source-app',
+  policyStamp: 'current-policy',
+};
+const sharedChunk: SharedSearchChunk = {
+  ...chunk,
+  id: 'shared-chunk',
+  source_id: 'shared-source',
+  auth_revision: 2,
+  owner_application_id: 'source-app',
+  record_id: 'record-id',
+  title: 'Shared material',
+};
+
 describe('AiAskService authorization and evidence', () => {
   const authorize = jest.fn();
   const publishedVersion = jest.fn();
@@ -26,6 +48,10 @@ describe('AiAskService authorization and evidence', () => {
   const embed = jest.fn();
   const generate = jest.fn();
   const resolve = jest.fn();
+  const discover = jest.fn();
+  const recheck = jest.fn();
+  const searchShared = jest.fn();
+  const isCurrentSharedChunk = jest.fn();
   const audit = jest.fn();
   const config = { enabled: true } as AiConfig;
   let service: AiAskService;
@@ -44,17 +70,26 @@ describe('AiAskService authorization and evidence', () => {
       }),
     );
     resolve.mockResolvedValue([]);
+    discover.mockResolvedValue([]);
+    recheck.mockResolvedValue([]);
+    searchShared.mockResolvedValue([]);
+    isCurrentSharedChunk.mockResolvedValue(true);
     audit.mockResolvedValue({});
     service = new AiAskService(
       { requirePermission: authorize } as unknown as AppAuthorizationService,
-      { publishedVersion, search } as unknown as AiIndexRepository,
+      {
+        publishedVersion,
+        search,
+        searchShared,
+        isCurrentSharedChunk,
+      } as unknown as AiIndexRepository,
       { canRead, title } as unknown as OwnSourceAccess,
       {
         model: { id: 'revision', dimensions: 2 },
         embed,
         generate,
       },
-      { resolve, recheck: jest.fn() },
+      { discover, resolve, recheck },
       { record: audit } as unknown as AuditService,
       config,
     );
@@ -99,12 +134,11 @@ describe('AiAskService authorization and evidence', () => {
       { id: 'revision', dimensions: 2 },
       [1, 0],
     );
-    expect(resolve).toHaveBeenCalledWith(
+    expect(discover).toHaveBeenCalledWith(
       expect.objectContaining({
         tenantId: 'tenant',
         applicationId: 'app',
       }),
-      [],
     );
   });
 
@@ -149,6 +183,93 @@ describe('AiAskService authorization and evidence', () => {
       .mockResolvedValueOnce({})
       .mockRejectedValueOnce(new ForbiddenException());
     expect(await ask()).toEqual({ status: 'no_evidence', citations: [] });
+  });
+
+  it('uses a live shared grant to cite a source owned by another app', async () => {
+    search.mockResolvedValue([]);
+    discover.mockResolvedValue([sharedReference]);
+    recheck.mockResolvedValue([sharedReference]);
+    searchShared.mockResolvedValue([sharedChunk]);
+    const response = await ask();
+    expect(response.status).toBe('answered');
+    if (response.status !== 'answered') throw new Error('expected answer');
+    expect(response.citations).toEqual([
+      {
+        sourceType: 'shared',
+        sourceKind: 'file',
+        sourceId: 'shared-source',
+        sourceVersion: 1,
+        chunkRef: 'shared-chunk',
+        appId: 'source-app',
+        title: 'Shared material',
+        fileId: 'file-id',
+        recordId: 'record-id',
+      },
+    ]);
+    expect(recheck).toHaveBeenCalledTimes(2);
+    expect(isCurrentSharedChunk).toHaveBeenCalledTimes(2);
+  });
+
+  it('includes high-scoring shared evidence when owner search fills five slots', async () => {
+    search.mockResolvedValue(
+      Array.from({ length: 5 }, (_, index) => ({
+        ...chunk,
+        id: `own-${index}`,
+        score: 0.2,
+      })),
+    );
+    discover.mockResolvedValue([sharedReference]);
+    recheck.mockResolvedValue([sharedReference]);
+    searchShared.mockResolvedValue([{ ...sharedChunk, score: 0.9 }]);
+
+    const response = await ask();
+    expect(response.status).toBe('answered');
+    if (response.status !== 'answered') throw new Error('expected answer');
+    expect(response.citations[0].sourceType).toBe('shared');
+    const [call] = generate.mock.calls as unknown as string[][];
+    expect(call[1]).toContain('Internal data');
+  });
+
+  it('never sends a revoked shared source to inference', async () => {
+    search.mockResolvedValue([]);
+    discover.mockResolvedValue([sharedReference]);
+    recheck.mockResolvedValue([]);
+    searchShared.mockResolvedValue([sharedChunk]);
+    expect(await ask()).toEqual({ status: 'no_evidence', citations: [] });
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it('does not use a shared source when its grant revision changes before inference', async () => {
+    search.mockResolvedValue([]);
+    discover.mockResolvedValue([sharedReference]);
+    recheck.mockResolvedValue([
+      { ...sharedReference, policyStamp: 'new-grant' },
+    ]);
+    searchShared.mockResolvedValue([sharedChunk]);
+    expect(await ask()).toEqual({ status: 'no_evidence', citations: [] });
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it('discards a generated answer when a shared grant is revoked during inference', async () => {
+    search.mockResolvedValue([]);
+    discover.mockResolvedValue([sharedReference]);
+    recheck.mockResolvedValueOnce([sharedReference]).mockResolvedValueOnce([]);
+    searchShared.mockResolvedValue([sharedChunk]);
+    expect(await ask()).toEqual({ status: 'no_evidence', citations: [] });
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it('discards a generated answer when the share revision changes during inference', async () => {
+    search.mockResolvedValue([]);
+    discover.mockResolvedValue([sharedReference]);
+    recheck
+      .mockResolvedValueOnce([sharedReference])
+      .mockResolvedValueOnce([
+        { ...sharedReference, policyStamp: 'new-share' },
+      ]);
+    searchShared.mockResolvedValue([sharedChunk]);
+    expect(await ask()).toEqual({ status: 'no_evidence', citations: [] });
+    expect(generate).toHaveBeenCalledTimes(1);
   });
 
   it('rejects invented model citations and hides model failures', async () => {
