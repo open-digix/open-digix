@@ -365,6 +365,53 @@ integration('B13a PostgreSQL/pgvector integration', () => {
         ],
       ),
     ).rejects.toMatchObject({ code: '23503' });
+    const otherVersionId = randomUUID();
+    const otherVersionMaterialId = randomUUID();
+    await pool.query(
+      `INSERT INTO application_versions (id, tenant_id, application_id, version,
+         schema_version, status, definition, definition_checksum, created_by_membership_id)
+       VALUES ($1,$2,$3,2,'2.5','published',$4::jsonb,$5,$6)`,
+      [
+        otherVersionId,
+        scope.tenantId,
+        scope.applicationId,
+        JSON.stringify({ name: 'AI other version', version: 2 }),
+        'b'.repeat(64),
+        scope.membershipId,
+      ],
+    );
+    await pool.query(
+      `INSERT INTO materials (id, tenant_id, application_id,
+         application_version_id, sku, name, unit, created_by_membership_id)
+       VALUES ($1,$2,$3,$4,$5,'Other version material','piece',$6)`,
+      [
+        otherVersionMaterialId,
+        scope.tenantId,
+        scope.applicationId,
+        otherVersionId,
+        otherVersionMaterialId,
+        scope.membershipId,
+      ],
+    );
+    await expect(
+      pool.query(
+        `INSERT INTO ai_material_source_links
+           (tenant_id, application_id, application_version_id,
+            material_id, source_id, created_by_membership_id)
+         VALUES ($1,$2,$3,$4,$5,$6)`,
+        [
+          scope.tenantId,
+          scope.applicationId,
+          otherVersionId,
+          otherVersionMaterialId,
+          selected.sourceId,
+          scope.membershipId,
+        ],
+      ),
+    ).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'ai_material_source_links_source_fk',
+    });
     expect(
       await grants.transaction((client) =>
         grants.linkMaterial(client, {

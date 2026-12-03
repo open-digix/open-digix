@@ -7,7 +7,10 @@ describe('AI material links migration', () => {
       'REFERENCES materials (tenant_id, application_id, application_version_id, id)',
     );
     expect(aiMaterialLinksMigration.sql).toContain(
-      'REFERENCES knowledge_sources (tenant_id, application_id, id)',
+      'REFERENCES knowledge_sources (tenant_id, application_id, application_version_id, id)',
+    );
+    expect(aiMaterialLinksMigration.sql).toContain(
+      'knowledge_sources_tenant_app_version_id_unique',
     );
     expect(aiMaterialLinksMigration.sql).not.toContain('DROP TABLE');
   });
