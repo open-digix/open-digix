@@ -64,7 +64,7 @@ export class PurchaseRequestsService {
           error: {
             code: 'PURCHASE_REQUEST_CONTEXT_INVALID',
             message:
-              'The business record must belong to the published application version.',
+              'A published application version is required to create a purchase request.',
           },
         });
       }
