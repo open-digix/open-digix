@@ -45,7 +45,7 @@ export function findRepoRoot(startDir: string = __dirname): string {
     if (parent === current) break;
     current = parent;
   }
-  return resolve(startDir, '../../../../..');
+  return resolve(process.cwd());
 }
 
 export function assertSecretFileOutsideRepo(
