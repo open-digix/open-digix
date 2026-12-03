@@ -32,6 +32,16 @@ export class AppRoleManagementService {
     private readonly repository: AppRoleManagementRepository,
   ) {}
 
+  async listRoles(tenantId: string, applicationId: string) {
+    await this.authorization.requireApplication(tenantId, applicationId);
+    return this.repository.listApplicationRoles(tenantId, applicationId);
+  }
+
+  async listMemberships(tenantId: string, applicationId: string) {
+    await this.authorization.requireApplication(tenantId, applicationId);
+    return this.repository.listApplicationMemberships(tenantId, applicationId);
+  }
+
   async assign(input: ManageAppRoleInput): Promise<ManagedAppRole> {
     await this.authorization.requireApplication(
       input.tenantId,

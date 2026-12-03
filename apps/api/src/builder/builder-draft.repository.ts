@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Pool, QueryResultRow } from 'pg';
+import type { Pool, PoolClient, QueryResultRow } from 'pg';
 import { AuditService } from '../audit/audit.service';
 import {
   AuditAction,
@@ -355,7 +355,7 @@ const PUBLISH_VERSION_STATE_QUERY = `
       hashtextextended($1 || ':' || $2, 0)
     )
   )
-  SELECT av.status, av.lock_version, av.definition_checksum
+  SELECT av.status, av.lock_version, av.definition_checksum, av.definition
   FROM application_versions av
   CROSS JOIN advisory
   WHERE av.tenant_id = $1 AND av.application_id = $2 AND av.id = $3
@@ -363,7 +363,7 @@ const PUBLISH_VERSION_STATE_QUERY = `
 `;
 
 const PUBLISH_VERSION_STATE_QUERY_WITH_LOCK = `
-  SELECT status, lock_version, definition_checksum
+  SELECT status, lock_version, definition_checksum, definition
   FROM application_versions
   WHERE tenant_id = $1 AND application_id = $2 AND id = $3
   FOR UPDATE
@@ -415,7 +415,7 @@ const RECONCILE_PUBLISH_QUERY = `
     AND status = 'reconciliation_required'
     AND workflow_deployment_id = $4
     AND workflow_definition_id = $5
-  RETURNING lock_version, definition_checksum, published_at
+  RETURNING lock_version, definition_checksum, published_at, definition
 `;
 
 @Injectable()
@@ -783,6 +783,7 @@ export class BuilderDraftRepository {
         status: string;
         lock_version: number;
         definition_checksum: string;
+        definition: unknown;
       }>(
         input.publishLockHeld
           ? PUBLISH_VERSION_STATE_QUERY_WITH_LOCK
@@ -822,6 +823,7 @@ export class BuilderDraftRepository {
       if (!row) {
         throw new BuilderPublishConflictError();
       }
+      await syncApplicationRoles(client, input, current.definition);
 
       await this.audit.record(
         {
@@ -883,6 +885,7 @@ export class BuilderDraftRepository {
         lock_version: number;
         definition_checksum: string;
         published_at: Date;
+        definition: unknown;
       }>(RECONCILE_PUBLISH_QUERY, [
         input.tenantId,
         input.applicationId,
@@ -894,6 +897,7 @@ export class BuilderDraftRepository {
       if (!row) {
         throw new BuilderReconciliationConflictError();
       }
+      await syncApplicationRoles(client, input, row.definition);
 
       await this.audit.record(
         {
@@ -928,4 +932,80 @@ export class BuilderDraftRepository {
       client.release();
     }
   }
+}
+
+async function syncApplicationRoles(
+  client: PoolClient,
+  input: Pick<PublishDraftInput, 'tenantId' | 'applicationId'>,
+  rawDefinition: unknown,
+): Promise<void> {
+  if (!isRecord(rawDefinition) || !Array.isArray(rawDefinition.roles)) return;
+  const roles = rawDefinition.roles.filter(
+    (role): role is { id: string; name?: string; permissions: string[] } =>
+      isRecord(role) &&
+      typeof role.id === 'string' &&
+      Array.isArray(role.permissions) &&
+      role.permissions.every((permission) => typeof permission === 'string'),
+  );
+  // The legacy v1 contract uses string role names and has no permission list.
+  if (roles.length !== rawDefinition.roles.length) return;
+  const roleCodes = roles.map((role) => role.id);
+
+  await client.query(
+    `DELETE FROM app_membership_roles amr
+     USING application_roles ar
+     WHERE amr.tenant_id = ar.tenant_id
+       AND amr.application_id = ar.application_id
+       AND amr.role_id = ar.id
+       AND ar.tenant_id = $1 AND ar.application_id = $2
+       AND ar.is_system = false
+       AND NOT (ar.code = ANY($3::text[]))`,
+    [input.tenantId, input.applicationId, roleCodes],
+  );
+  await client.query(
+    `DELETE FROM application_role_permissions arp
+     USING application_roles ar
+     WHERE arp.tenant_id = ar.tenant_id
+       AND arp.application_id = ar.application_id
+       AND arp.role_id = ar.id
+       AND ar.tenant_id = $1 AND ar.application_id = $2
+       AND ar.is_system = false
+       AND NOT (ar.code = ANY($3::text[]))`,
+    [input.tenantId, input.applicationId, roleCodes],
+  );
+
+  for (const role of roles) {
+    const upsert = await client.query<{ id: string }>(
+      `INSERT INTO application_roles
+         (tenant_id, application_id, code, name, is_system)
+       VALUES ($1, $2, $3, $4, false)
+       ON CONFLICT (tenant_id, application_id, code)
+       DO UPDATE SET name = EXCLUDED.name, updated_at = now()
+       WHERE application_roles.is_system = false
+       RETURNING id`,
+      [input.tenantId, input.applicationId, role.id, role.name ?? role.id],
+    );
+    const row = upsert.rows[0];
+    // Never overwrite or grant definition permissions to a system role.
+    if (!row) continue;
+    await client.query(
+      `DELETE FROM application_role_permissions
+       WHERE tenant_id = $1 AND application_id = $2 AND role_id = $3`,
+      [input.tenantId, input.applicationId, row.id],
+    );
+    if (role.permissions.length > 0) {
+      await client.query(
+        `INSERT INTO application_role_permissions
+           (tenant_id, application_id, role_id, permission)
+         SELECT $1, $2, $3, permission
+         FROM unnest($4::text[]) AS permission
+         ON CONFLICT DO NOTHING`,
+        [input.tenantId, input.applicationId, row.id, role.permissions],
+      );
+    }
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

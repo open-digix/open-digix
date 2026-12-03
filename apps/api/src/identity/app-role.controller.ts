@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
@@ -27,6 +28,45 @@ export interface ManagedAppRoleResponse {
 @Controller('v1/apps')
 export class AppRoleController {
   constructor(private readonly roles: AppRoleManagementService) {}
+
+  @Get(':appId/roles')
+  @RequireRoles('tenant_admin')
+  async listRoles(
+    @Param('appId') appIdParam: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    const roles = await this.roles.listRoles(
+      context.membership.tenant.id,
+      parseAppId(appIdParam),
+    );
+    return {
+      roles: roles.map((role) => ({
+        code: role.code,
+        name: role.name,
+        isSystem: role.is_system,
+      })),
+    };
+  }
+
+  @Get(':appId/memberships')
+  @RequireRoles('tenant_admin')
+  async listMemberships(
+    @Param('appId') appIdParam: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    const memberships = await this.roles.listMemberships(
+      context.membership.tenant.id,
+      parseAppId(appIdParam),
+    );
+    return {
+      memberships: memberships.map((membership) => ({
+        membershipId: membership.membership_id,
+        name: membership.display_name,
+        email: membership.email,
+        roles: membership.roles,
+      })),
+    };
+  }
 
   @Put(':appId/memberships/:membershipId/roles')
   @RequireRoles('tenant_admin')
