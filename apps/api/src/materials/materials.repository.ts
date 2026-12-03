@@ -40,6 +40,22 @@ const MATERIAL_COLUMNS = `
   updated_at
 `;
 
+const SHARED_MATERIAL_COLUMNS = `
+  m.id,
+  m.tenant_id,
+  m.application_id,
+  m.application_version_id,
+  m.sku,
+  m.name,
+  m.unit,
+  m.note,
+  m.created_by_membership_id,
+  m.lock_version,
+  m.created_at,
+  m.created_at::text AS created_at_cursor,
+  m.updated_at
+`;
+
 @Injectable()
 export class MaterialsRepository {
   constructor(@Inject(DATABASE_POOL) private readonly pool: Pool) {}
@@ -183,7 +199,7 @@ export class MaterialsRepository {
   }): Promise<MaterialRecord | null> {
     const result = await this.pool.query<MaterialRow>(
       `
-        SELECT ${MATERIAL_COLUMNS}
+        SELECT ${SHARED_MATERIAL_COLUMNS}
         FROM materials m
         JOIN app_shares s
           ON s.tenant_id = m.tenant_id
@@ -316,7 +332,7 @@ export class MaterialsRepository {
               AND amr.membership_id = $9
               AND ar.code = ANY(s.target_roles)
           )
-        RETURNING ${MATERIAL_COLUMNS}
+        RETURNING ${SHARED_MATERIAL_COLUMNS}
       `,
       [
         input.tenantId,
