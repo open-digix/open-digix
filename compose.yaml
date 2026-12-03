@@ -303,7 +303,6 @@ services:
       DEMO_API_BASE_URL: http://gateway:9080
       DEMO_USERS_ENABLED: ${DEMO_USERS_ENABLED:-false}
       DEMO_USERS_SECRET_FILE: /run/demo-users-secrets/demo-users.json
-      NODE_ENV: development
     volumes:
       - ${DEMO_USERS_SECRET_DIR:-/tmp/digix-demo-users-secrets}:/run/demo-users-secrets
     depends_on:

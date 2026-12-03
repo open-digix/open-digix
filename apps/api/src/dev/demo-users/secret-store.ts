@@ -19,19 +19,113 @@ const DIGITS = '23456789';
 const SYMBOLS = '!@#$%^&*_-+=';
 const ALL_CHARS = `${UPPER}${LOWER}${DIGITS}${SYMBOLS}`;
 
+const PRODUCTION_ENV_VALUES = new Set(['production', 'prod']);
+/**
+ * Biến định danh môi trường triển khai. Không dùng NODE_ENV: image API luôn đặt
+ * NODE_ENV=production (cả local), nên NODE_ENV không phân biệt được local với production.
+ */
+const DEPLOYMENT_ENV_KEYS = [
+  'APP_ENV',
+  'DEPLOY_ENV',
+  'ENVIRONMENT',
+  'DIGIX_ENV',
+] as const;
+
+/** Host được phép cho kết nối nội bộ (DB, Keycloak nội bộ, Gateway). */
+export const DEMO_USERS_ALLOWED_HOSTS: ReadonlySet<string> = new Set([
+  'localhost',
+  '127.0.0.1',
+  '::1',
+  'db',
+  'keycloak',
+  'gateway',
+  'host.docker.internal',
+]);
+
+/**
+ * Issuer OIDC là danh tính công khai của môi trường: production dùng tên miền thật,
+ * local dùng localhost. Không có biến nào để nới danh sách này.
+ */
+const LOCAL_ISSUER_HOSTS: ReadonlySet<string> = new Set([
+  'localhost',
+  '127.0.0.1',
+  '::1',
+]);
+
+const INTERNAL_URL_KEYS = [
+  'KEYCLOAK_INTERNAL_URL',
+  'DEMO_API_BASE_URL',
+  'GATEWAY_URL',
+] as const;
+
+function normalizeHost(host: string): string {
+  return host
+    .trim()
+    .toLowerCase()
+    .replace(/^\[(.*)\]$/, '$1');
+}
+
+function parseUrlHost(key: string, raw: string): string {
+  try {
+    return normalizeHost(new URL(raw).hostname);
+  } catch {
+    throw new Error(`${key} is not a valid URL.`);
+  }
+}
+
+function assertAllowedHost(
+  key: string,
+  host: string,
+  allowed: ReadonlySet<string>,
+): void {
+  if (!allowed.has(host)) {
+    throw new Error(
+      `Demo users scripts only run against a local environment; ${key} points to "${host}".`,
+    );
+  }
+}
+
 export function assertDemoUsersAllowed(
   env: NodeJS.ProcessEnv = process.env,
 ): void {
-  const nodeEnv = (env.NODE_ENV ?? '').trim().toLowerCase();
-  if (nodeEnv === 'production') {
-    throw new Error(
-      'Demo users scripts are strictly forbidden when NODE_ENV=production.',
-    );
+  for (const key of DEPLOYMENT_ENV_KEYS) {
+    const value = (env[key] ?? '').trim().toLowerCase();
+    if (PRODUCTION_ENV_VALUES.has(value)) {
+      throw new Error(
+        `Demo users scripts are strictly forbidden when ${key}=production.`,
+      );
+    }
   }
   if ((env.DEMO_USERS_ENABLED ?? '').trim().toLowerCase() !== 'true') {
     throw new Error(
       'DEMO_USERS_ENABLED=true is required to run demo users scripts.',
     );
+  }
+
+  const issuer = env.OIDC_ISSUER?.trim();
+  if (!issuer) {
+    throw new Error(
+      'OIDC_ISSUER is required so demo users scripts can confirm the target is a local environment.',
+    );
+  }
+  assertAllowedHost(
+    'OIDC_ISSUER',
+    parseUrlHost('OIDC_ISSUER', issuer),
+    LOCAL_ISSUER_HOSTS,
+  );
+
+  const dbHost = env.DB_HOST?.trim();
+  if (dbHost) {
+    assertAllowedHost(
+      'DB_HOST',
+      normalizeHost(dbHost),
+      DEMO_USERS_ALLOWED_HOSTS,
+    );
+  }
+  for (const key of INTERNAL_URL_KEYS) {
+    const raw = env[key]?.trim();
+    if (!raw) continue;
+    assertAllowedHost(key, parseUrlHost(key, raw), DEMO_USERS_ALLOWED_HOSTS);
   }
 }
 
@@ -136,26 +230,33 @@ export function readDemoUserSecrets(
   return result;
 }
 
-export function loadOrGenerateDemoUserSecrets(
+export interface PreparedDemoUserSecrets extends SecretLoadResult {
+  readonly resolvedFile: string;
+  /** Mật khẩu đang có trong file (không gồm mật khẩu mới sinh). */
+  readonly stored: Record<string, string>;
+}
+
+/** Đọc file secret và sinh mật khẩu cho user còn thiếu, KHÔNG ghi file. */
+export function prepareDemoUserSecrets(
   secretFilePath: string,
   usernames: readonly string[],
-  options: { repoRoot?: string; dryRun?: boolean } = {},
-): SecretLoadResult {
+  options: { repoRoot?: string } = {},
+): PreparedDemoUserSecrets {
   const resolvedFile = assertSecretFileOutsideRepo(
     secretFilePath,
     options.repoRoot ?? findRepoRoot(),
   );
 
-  const existing: Record<string, string> = existsSync(resolvedFile)
+  const stored: Record<string, string> = existsSync(resolvedFile)
     ? readDemoUserSecrets(resolvedFile, options.repoRoot)
     : {};
 
-  const secrets: Record<string, string> = { ...existing };
+  const secrets: Record<string, string> = { ...stored };
   const generatedUsernames: string[] = [];
   const existingUsernames: string[] = [];
 
   for (const username of usernames) {
-    if (secrets[username] && secrets[username].length >= 16) {
+    if (stored[username] && stored[username].length >= 16) {
       existingUsernames.push(username);
     } else {
       secrets[username] = generateDemoPassword(20);
@@ -163,24 +264,46 @@ export function loadOrGenerateDemoUserSecrets(
     }
   }
 
-  if (
-    !options.dryRun &&
-    (generatedUsernames.length > 0 || !existsSync(resolvedFile))
-  ) {
-    mkdirSync(dirname(resolvedFile), { recursive: true });
-    const payload: DemoUsersSecretStore = {
-      version: 1,
-      users: secrets,
-    };
-    writeFileSync(resolvedFile, `${JSON.stringify(payload, null, 2)}\n`, {
-      encoding: 'utf8',
-      mode: 0o600,
-    });
-  }
-
   return {
+    resolvedFile,
+    stored,
     secrets,
     generatedUsernames,
     existingUsernames,
+  };
+}
+
+/** Ghi toàn bộ map mật khẩu vào file (quyền 0600). */
+export function persistDemoUserSecrets(
+  resolvedFile: string,
+  users: Record<string, string>,
+): void {
+  mkdirSync(dirname(resolvedFile), { recursive: true });
+  const payload: DemoUsersSecretStore = { version: 1, users };
+  writeFileSync(resolvedFile, `${JSON.stringify(payload, null, 2)}\n`, {
+    encoding: 'utf8',
+    mode: 0o600,
+  });
+}
+
+export function loadOrGenerateDemoUserSecrets(
+  secretFilePath: string,
+  usernames: readonly string[],
+  options: { repoRoot?: string; dryRun?: boolean } = {},
+): SecretLoadResult {
+  const prepared = prepareDemoUserSecrets(secretFilePath, usernames, options);
+
+  if (
+    !options.dryRun &&
+    (prepared.generatedUsernames.length > 0 ||
+      !existsSync(prepared.resolvedFile))
+  ) {
+    persistDemoUserSecrets(prepared.resolvedFile, prepared.secrets);
+  }
+
+  return {
+    secrets: prepared.secrets,
+    generatedUsernames: prepared.generatedUsernames,
+    existingUsernames: prepared.existingUsernames,
   };
 }

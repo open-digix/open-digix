@@ -3,7 +3,13 @@
 Bộ script tạo danh tính synthetic (Keycloak + PostgreSQL) và cấp quyền theo ứng dụng qua API quản trị cho kịch bản nghiệm thu F10 trên môi trường local/CI riêng.
 
 > **Cảnh báo an toàn:**
-> - **Không** chạy trên production (`NODE_ENV=production` bị từ chối cứng).
+> - **Không** chạy trên production. Hàng rào không dựa vào `NODE_ENV` (image API luôn đặt `NODE_ENV=production`, cả ở local) mà kiểm tra danh tính môi trường trước khi đọc secret hay ghi dữ liệu:
+>   - từ chối khi `APP_ENV`, `DEPLOY_ENV`, `ENVIRONMENT` hoặc `DIGIX_ENV` là `production`/`prod`;
+>   - bắt buộc `OIDC_ISSUER` trỏ tới `localhost`/`127.0.0.1`/`::1` (production dùng tên miền thật);
+>   - `DB_HOST`, `KEYCLOAK_INTERNAL_URL`, `DEMO_API_BASE_URL`, `GATEWAY_URL` chỉ được là `localhost`, `127.0.0.1`, `::1`, `db`, `keycloak`, `gateway`, `host.docker.internal`.
+>   - Service Compose `demo-users` không ép `NODE_ENV`.
+> - Email của user demo phải gắn với đúng một identity (mọi issuer); trùng email → `mismatch` ở seed và dừng ở assign.
+> - User Keycloak đã có mà file secret thiếu mật khẩu → `mismatch` (không tự sinh mật khẩu mới); thêm mật khẩu hiện có vào file secret hoặc reset có chủ đích.
 > - Bắt buộc bật cờ `DEMO_USERS_ENABLED=true`.
 > - File chứa mật khẩu (`DEMO_USERS_SECRET_FILE`) **bắt buộc nằm ngoài thư mục repo** (script từ chối mọi đường dẫn nằm trong repo).
 > - Không in mật khẩu hay access token ra stdout/stderr.

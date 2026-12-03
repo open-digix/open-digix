@@ -15,7 +15,8 @@ import {
 } from './manifest';
 import {
   assertDemoUsersAllowed,
-  loadOrGenerateDemoUserSecrets,
+  persistDemoUserSecrets,
+  prepareDemoUserSecrets,
 } from './secret-store';
 
 export type SeedUserStatus = 'created' | 'existing' | 'mismatch';
@@ -115,12 +116,14 @@ async function seedSingleUserInDb(
      WHERE lower(email) = lower($1)`,
     [user.email],
   );
+  // Email phải duy nhất trên MỌI issuer: assign ánh xạ thành viên theo email,
+  // nên một email gắn với identity khác (kể cả issuer khác) sẽ dẫn tới cấp nhầm tài khoản.
   for (const row of byEmail.rows) {
-    if (row.identity_issuer === issuer && row.identity_subject !== subject) {
+    if (row.identity_issuer !== issuer || row.identity_subject !== subject) {
       return {
         status: 'mismatch',
         membershipId: null,
-        detail: `DB identity_users email ${user.email} is mapped to a different subject`,
+        detail: `DB identity_users email ${user.email} is already linked to another identity`,
       };
     }
   }
@@ -248,11 +251,14 @@ export async function runDemoUsersSeed(
     options.manifest ?? loadDemoUsersManifest(options.manifestPath);
   const secretFilePath =
     options.secretFilePath ?? env.DEMO_USERS_SECRET_FILE ?? '';
-  const secretResult = loadOrGenerateDemoUserSecrets(
+  // Không ghi file trước: chỉ lưu mật khẩu mới ngay trước khi tạo user Keycloak tương ứng.
+  const secretResult = prepareDemoUserSecrets(
     secretFilePath,
     manifest.users.map((u) => u.username),
-    { repoRoot: options.repoRoot, dryRun },
+    { repoRoot: options.repoRoot },
   );
+  const generated = new Set(secretResult.generatedUsernames);
+  const persisted: Record<string, string> = { ...secretResult.stored };
 
   const kcConfig = options.keycloakConfig ?? loadKeycloakConnectionConfig(env);
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -349,11 +355,30 @@ export async function runDemoUsersSeed(
         continue;
       }
 
+      // User Keycloak đã có mà file secret không có mật khẩu: không tự sinh mật khẩu mới
+      // (Keycloak vẫn giữ mật khẩu cũ nên assign / verify sẽ luôn đăng nhập thất bại).
+      if (existingByUsername && generated.has(user.username)) {
+        results.push({
+          tenantSlug: user.tenantSlug,
+          tenantId,
+          username: user.username,
+          keycloakSubject: existingByUsername.id,
+          membershipId: null,
+          status: 'mismatch',
+          detail:
+            'Keycloak user exists but the secret file has no password for it; add the current password to the secret file or reset it intentionally',
+        });
+        continue;
+      }
+
       let subject: string | null = existingByUsername?.id ?? null;
       let createdKeycloak = false;
       if (!subject) {
         createdKeycloak = true;
         if (!dryRun) {
+          // Lưu mật khẩu trước khi tạo user để không mất mật khẩu nếu bước sau lỗi.
+          persisted[user.username] = secretResult.secrets[user.username];
+          persistDemoUserSecrets(secretResult.resolvedFile, persisted);
           subject = await createKeycloakUserWithPassword(
             kcConfig,
             adminToken,

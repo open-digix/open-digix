@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Pool, PoolClient } from 'pg';
-import { runDemoUsersAssign } from './assign';
+import { assertMembershipIdentity, runDemoUsersAssign } from './assign';
 import type { KeycloakConnectionConfig } from './keycloak-helper';
 import {
   loadDemoUsersManifest,
@@ -13,9 +13,17 @@ import {
   assertDemoUsersAllowed,
   assertSecretFileOutsideRepo,
   loadOrGenerateDemoUserSecrets,
+  persistDemoUserSecrets,
+  readDemoUserSecrets,
 } from './secret-store';
 import { formatSeedSummaryTable, runDemoUsersSeed } from './seed';
 import { runDemoUsersVerify } from './verify';
+
+const LOCAL_ENV: NodeJS.ProcessEnv = {
+  DEMO_USERS_ENABLED: 'true',
+  NODE_ENV: 'test',
+  OIDC_ISSUER: 'http://localhost:8080/realms/digix',
+};
 
 const KC_CONFIG: KeycloakConnectionConfig = {
   keycloakInternalUrl: new URL('http://keycloak.local:8080'),
@@ -163,20 +171,54 @@ describe('demo-users manifest and safety guards (F10a)', () => {
     ).toThrow(/unknown tenantSlug/i);
   });
 
-  it('enforces NODE_ENV !== production, DEMO_USERS_ENABLED=true, and secret file outside repo', () => {
+  it('checks environment identity and local targets instead of NODE_ENV, requires DEMO_USERS_ENABLED and secret file outside repo', () => {
+    // Image API luôn đặt NODE_ENV=production nên NODE_ENV không phải hàng rào; đích local vẫn chạy được.
+    expect(() =>
+      assertDemoUsersAllowed({ ...LOCAL_ENV, NODE_ENV: 'production' }),
+    ).not.toThrow();
     expect(() =>
       assertDemoUsersAllowed({
-        NODE_ENV: 'production',
-        DEMO_USERS_ENABLED: 'true',
+        ...LOCAL_ENV,
+        DB_HOST: 'db',
+        KEYCLOAK_INTERNAL_URL: 'http://keycloak:8080',
+        DEMO_API_BASE_URL: 'http://gateway:9080',
       }),
-    ).toThrow(/production/i);
+    ).not.toThrow();
+
+    for (const key of ['APP_ENV', 'DEPLOY_ENV', 'ENVIRONMENT', 'DIGIX_ENV']) {
+      expect(() =>
+        assertDemoUsersAllowed({ ...LOCAL_ENV, [key]: 'production' }),
+      ).toThrow(/production/i);
+    }
 
     expect(() =>
-      assertDemoUsersAllowed({
-        NODE_ENV: 'development',
-        DEMO_USERS_ENABLED: 'false',
-      }),
+      assertDemoUsersAllowed({ ...LOCAL_ENV, DEMO_USERS_ENABLED: 'false' }),
     ).toThrow(/DEMO_USERS_ENABLED=true/i);
+
+    expect(() =>
+      assertDemoUsersAllowed({ DEMO_USERS_ENABLED: 'true' }),
+    ).toThrow(/OIDC_ISSUER is required/i);
+    expect(() =>
+      assertDemoUsersAllowed({
+        ...LOCAL_ENV,
+        OIDC_ISSUER: 'https://auth.digix.example.com/realms/digix',
+      }),
+    ).toThrow(/OIDC_ISSUER points to "auth.digix.example.com"/);
+    expect(() =>
+      assertDemoUsersAllowed({ ...LOCAL_ENV, DB_HOST: 'prod-db.internal' }),
+    ).toThrow(/DB_HOST points to "prod-db.internal"/);
+    expect(() =>
+      assertDemoUsersAllowed({
+        ...LOCAL_ENV,
+        KEYCLOAK_INTERNAL_URL: 'https://sso.example.com',
+      }),
+    ).toThrow(/KEYCLOAK_INTERNAL_URL/);
+    expect(() =>
+      assertDemoUsersAllowed({
+        ...LOCAL_ENV,
+        DEMO_API_BASE_URL: 'https://api.example.com',
+      }),
+    ).toThrow(/DEMO_API_BASE_URL/);
 
     expect(() =>
       assertSecretFileOutsideRepo(
@@ -242,6 +284,23 @@ describe('Phase A: runDemoUsersSeed (unit with mock Keycloak & DB)', () => {
       username: 'existing.ok',
       email: 'existing.ok@example.test',
       enabled: true,
+    });
+    kcUsers.set('existing.nosecret', {
+      id: 'sub-existing-nosecret',
+      username: 'existing.nosecret',
+      email: 'existing.nosecret@example.test',
+      enabled: true,
+    });
+    kcUsers.set('other.issuer', {
+      id: 'sub-other-issuer',
+      username: 'other.issuer',
+      email: 'other.issuer@example.test',
+      enabled: true,
+    });
+    // Mật khẩu hiện có của user Keycloak đã tồn tại (existing.nosecret cố ý không có)
+    persistDemoUserSecrets(secretPath, {
+      'existing.ok': 'Existing-Ok-Password-123',
+      'other.issuer': 'Other-Issuer-Password-123',
     });
 
     let resetPasswordCalls = 0;
@@ -332,6 +391,18 @@ describe('Phase A: runDemoUsersSeed (unit with mock Keycloak & DB)', () => {
           text.includes('lower(email)')
         ) {
           const email = paramStr(params, 0);
+          if (email === 'other.issuer@example.test') {
+            return Promise.resolve({
+              rows: [
+                {
+                  id: 'id-foreign',
+                  identity_issuer: 'https://other-idp.example.test/realms/x',
+                  identity_subject: 'foreign-sub',
+                  status: 'active',
+                },
+              ],
+            });
+          }
           if (email === 'db.fail@example.test') {
             return Promise.reject(
               new Error('simulated DB failure after Keycloak create'),
@@ -421,6 +492,22 @@ describe('Phase A: runDemoUsersSeed (unit with mock Keycloak & DB)', () => {
         },
         {
           tenantSlug: 'demo_a',
+          username: 'existing.nosecret',
+          email: 'existing.nosecret@example.test',
+          displayName: 'Existing No Secret',
+          tenantRoles: [],
+          appRoles: [],
+        },
+        {
+          tenantSlug: 'demo_a',
+          username: 'other.issuer',
+          email: 'other.issuer@example.test',
+          displayName: 'Other Issuer Email',
+          tenantRoles: [],
+          appRoles: [],
+        },
+        {
+          tenantSlug: 'demo_a',
           username: 'db.fail',
           email: 'db.fail@example.test',
           displayName: 'DB Fail',
@@ -431,7 +518,7 @@ describe('Phase A: runDemoUsersSeed (unit with mock Keycloak & DB)', () => {
     };
 
     const summary = await runDemoUsersSeed({
-      env: { DEMO_USERS_ENABLED: 'true', NODE_ENV: 'test' },
+      env: LOCAL_ENV,
       manifest,
       secretFilePath: secretPath,
       repoRoot: process.cwd(),
@@ -445,11 +532,25 @@ describe('Phase A: runDemoUsersSeed (unit with mock Keycloak & DB)', () => {
     expect(byUser.get('existing.ok')?.status).toBe('existing');
     expect(byUser.get('existing.disabled')?.status).toBe('mismatch');
     expect(byUser.get('existing.wrongemail')?.status).toBe('mismatch');
+    expect(byUser.get('existing.nosecret')?.status).toBe('mismatch');
+    expect(byUser.get('existing.nosecret')?.detail).toMatch(
+      /secret file has no password/i,
+    );
+    expect(byUser.get('other.issuer')?.status).toBe('mismatch');
+    expect(byUser.get('other.issuer')?.detail).toMatch(
+      /already linked to another identity/i,
+    );
     expect(byUser.get('db.fail')?.status).toBe('mismatch');
     expect(byUser.get('db.fail')?.detail).toContain('subject=sub-db.fail');
 
     // Chỉ reset-password cho 2 user mới tạo (new.user và db.fail), KHÔNG reset cho existing.ok
     expect(resetPasswordCalls).toBe(2);
+
+    // Không sinh / lưu mật khẩu mới cho user Keycloak đã có mà thiếu secret; giữ nguyên mật khẩu cũ
+    const stored = readDemoUserSecrets(secretPath, process.cwd());
+    expect(stored['existing.nosecret']).toBeUndefined();
+    expect(stored['existing.ok']).toBe('Existing-Ok-Password-123');
+    expect(stored['new.user']?.length).toBeGreaterThanOrEqual(16);
 
     // Đảm bảo bảng output không bao giờ chứa mật khẩu
     const table = formatSeedSummaryTable(summary);
@@ -508,7 +609,7 @@ describe('Phase B & Verify: runDemoUsersAssign & runDemoUsersVerify', () => {
 
     await expect(
       runDemoUsersAssign({
-        env: { DEMO_USERS_ENABLED: 'true', NODE_ENV: 'test' },
+        env: LOCAL_ENV,
         manifest: SMALL_MANIFEST,
         secretFilePath: secretPath,
         repoRoot: process.cwd(),
@@ -529,6 +630,18 @@ describe('Phase B & Verify: runDemoUsersAssign & runDemoUsersVerify', () => {
 
     const mockPool = {
       query: jest.fn((sql: string, params?: unknown[]) => {
+        if (sql.includes('demo-users:membership-identity')) {
+          const email = paramStr(params, 2);
+          return Promise.resolve({
+            rows: [
+              {
+                identity_issuer: KC_CONFIG.issuer,
+                email,
+                email_count: email === 'dup.email@example.test' ? 2 : 1,
+              },
+            ],
+          });
+        }
         if (sql.includes('FROM tenants')) {
           return Promise.resolve({ rows: [{ id: 't-a', status: 'active' }] });
         }
@@ -733,7 +846,7 @@ describe('Phase B & Verify: runDemoUsersAssign & runDemoUsersVerify', () => {
     });
 
     const assignSummary = await runDemoUsersAssign({
-      env: { DEMO_USERS_ENABLED: 'true', NODE_ENV: 'test' },
+      env: LOCAL_ENV,
       manifest: SMALL_MANIFEST,
       secretFilePath: secretPath,
       repoRoot: process.cwd(),
@@ -766,7 +879,7 @@ describe('Phase B & Verify: runDemoUsersAssign & runDemoUsersVerify', () => {
 
     // Verify đạt cả DB lẫn HTTP Gateway
     const verifySummary = await runDemoUsersVerify({
-      env: { DEMO_USERS_ENABLED: 'true', NODE_ENV: 'test' },
+      env: LOCAL_ENV,
       manifest: SMALL_MANIFEST,
       secretFilePath: secretPath,
       repoRoot: process.cwd(),
@@ -776,5 +889,64 @@ describe('Phase B & Verify: runDemoUsersAssign & runDemoUsersVerify', () => {
       fetchImpl: mockFetch,
     });
     expect(verifySummary.ok).toBe(true);
+  });
+});
+
+describe('assertMembershipIdentity (assign maps members by email safely)', () => {
+  const base = {
+    tenantId: 't-a',
+    membershipId: 'mem-1',
+    email: 'buyer.a@example.test',
+    issuer: KC_CONFIG.issuer,
+    username: 'buyer.a',
+  };
+  const poolWith = (rows: unknown[]) =>
+    ({ query: jest.fn(() => Promise.resolve({ rows })) }) as unknown as Pool;
+
+  it('accepts a membership whose email belongs to exactly one identity of the current issuer', async () => {
+    await expect(
+      assertMembershipIdentity(
+        poolWith([
+          {
+            identity_issuer: KC_CONFIG.issuer,
+            email: base.email,
+            email_count: 1,
+          },
+        ]),
+        base,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it('rejects duplicate email across identities, other issuer, other email or missing membership', async () => {
+    const cases: unknown[][] = [
+      [
+        {
+          identity_issuer: KC_CONFIG.issuer,
+          email: base.email,
+          email_count: 2,
+        },
+      ],
+      [
+        {
+          identity_issuer: 'https://other-idp.example.test/realms/x',
+          email: base.email,
+          email_count: 1,
+        },
+      ],
+      [
+        {
+          identity_issuer: KC_CONFIG.issuer,
+          email: 'someone.else@example.test',
+          email_count: 1,
+        },
+      ],
+      [],
+    ];
+    for (const rows of cases) {
+      await expect(
+        assertMembershipIdentity(poolWith(rows), base),
+      ).rejects.toThrow(/cannot be matched to a single identity/i);
+    }
   });
 });

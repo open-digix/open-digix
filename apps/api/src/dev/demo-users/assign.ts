@@ -106,6 +106,45 @@ export async function resolveTenantApp(
   };
 }
 
+export async function assertMembershipIdentity(
+  pool: Pool,
+  input: {
+    tenantId: string;
+    membershipId: string;
+    email: string;
+    issuer: string;
+    username: string;
+  },
+): Promise<void> {
+  const res = await pool.query<{
+    identity_issuer: string;
+    email: string | null;
+    email_count: number;
+  }>(
+    `/* demo-users:membership-identity */
+     SELECT iu.identity_issuer,
+            iu.email,
+            (SELECT count(*)::int
+               FROM identity_users other
+              WHERE lower(other.email) = lower($3)) AS email_count
+       FROM tenant_memberships tm
+       JOIN identity_users iu ON iu.id = tm.user_id
+      WHERE tm.tenant_id = $1 AND tm.id = $2 AND tm.status = 'active'`,
+    [input.tenantId, input.membershipId, input.email],
+  );
+  const row = res.rows[0];
+  if (
+    !row ||
+    row.identity_issuer !== input.issuer ||
+    (row.email ?? '').toLowerCase() !== input.email.toLowerCase() ||
+    Number(row.email_count) !== 1
+  ) {
+    throw new Error(
+      `Membership for ${input.username} cannot be matched to a single identity by email; fix the duplicate email before assigning roles.`,
+    );
+  }
+}
+
 export async function runDemoUsersAssign(
   options: RunDemoUsersAssignOptions = {},
 ): Promise<DemoUsersAssignSummary> {
@@ -288,6 +327,20 @@ export async function runDemoUsersAssign(
             );
           }
         }
+      }
+
+      // 2b. Đối chiếu membership tìm theo email với DB: email phải thuộc đúng MỘT identity
+      // của issuer hiện tại, nếu không thì dừng (tránh cấp nhầm tài khoản trùng email).
+      for (const user of tenantUsers) {
+        const firstApp = appByKey.get(user.appRoles[0].appKey)!;
+        const member = firstApp.membersByEmail.get(user.email.toLowerCase())!;
+        await assertMembershipIdentity(pool, {
+          tenantId,
+          membershipId: member.membershipId,
+          email: user.email,
+          issuer: kcConfig.issuer,
+          username: user.username,
+        });
       }
 
       // 3. Cấp quyền qua PUT /v1/apps/:appId/memberships/:membershipId/roles (giữ kiểm quyền + audit)
