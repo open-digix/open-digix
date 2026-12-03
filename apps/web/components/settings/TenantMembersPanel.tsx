@@ -762,15 +762,8 @@ export default function TenantMembersPanel({
           </button>
           <button
             type="button"
-            className="button primary"
-            style={
-              pendingCopy?.danger
-                ? {
-                    background: "var(--ws-danger)",
-                    borderColor: "var(--ws-danger)",
-                  }
-                : undefined
-            }
+            // "button primary" có !important nên không đè màu bằng style được: dùng lớp danger sẵn có.
+            className={pendingCopy?.danger ? "button danger" : "button primary"}
             onClick={() => void handleConfirmAction()}
             disabled={isApplying}
             data-testid="btn-confirm-member-action"

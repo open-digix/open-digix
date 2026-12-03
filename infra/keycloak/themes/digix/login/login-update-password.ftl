@@ -4,7 +4,10 @@
 <#if section = "header">
   ${msg("updatePasswordTitle")}
 <#elseif section = "form">
-  <#if !isAppInitiatedAction??>
+  <#-- Thanh bước chỉ hợp với luồng "Quên mật khẩu" (reset-credentials). Đăng nhập lần đầu
+       bằng mật khẩu tạm hoặc sau khi quản trị đặt lại đi qua required-action: không hiện bước. -->
+  <#assign isResetFlow = (url.loginAction!'')?contains("reset-credentials")>
+  <#if !isAppInitiatedAction?? && isResetFlow>
     <div class="stepper" aria-label="Tiến trình khôi phục">
       <div class="st done" data-st="1"><b>✓</b>Tài khoản</div>
       <div class="bar done" data-bar="1"></div>
@@ -16,7 +19,11 @@
 
   <div class="view-in">
     <h1 class="title">${msg("updatePasswordTitle")}</h1>
-    <p class="lead">Nhập mật khẩu mới cho tài khoản của bạn.</p>
+    <#if isResetFlow || isAppInitiatedAction??>
+      <p class="lead">Nhập mật khẩu mới cho tài khoản của bạn.</p>
+    <#else>
+      <p class="lead">Bạn đang dùng mật khẩu tạm do quản trị doanh nghiệp cấp. Hãy đặt mật khẩu riêng để tiếp tục; mật khẩu tạm sẽ hết hiệu lực.</p>
+    </#if>
 
     <form id="kc-passwd-update-form" action="${url.loginAction}" method="post" novalidate>
       <div class="field<#if messagesPerField.existsError('password')> has-error</#if>">

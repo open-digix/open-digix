@@ -170,7 +170,9 @@ describe("TenantMembersPanel", () => {
     render(<TenantMembersPanel currentMembershipId={SELF} />);
     await screen.findByTestId("tenant-members-table");
     fireEvent.click(screen.getByTestId("btn-suspend-member-1"));
-    fireEvent.click(await screen.findByTestId("btn-confirm-member-action"));
+    const confirm = await screen.findByTestId("btn-confirm-member-action");
+    expect(confirm.className).toContain("danger");
+    fireEvent.click(confirm);
     await waitFor(() =>
       expect(mockUpdate).toHaveBeenCalledWith(OTHER, "suspended"),
     );
@@ -188,7 +190,9 @@ describe("TenantMembersPanel", () => {
     render(<TenantMembersPanel currentMembershipId={SELF} />);
     await screen.findByTestId("tenant-members-table");
     fireEvent.click(screen.getByTestId("btn-reset-password-1"));
-    fireEvent.click(await screen.findByTestId("btn-confirm-member-action"));
+    const resetConfirm = await screen.findByTestId("btn-confirm-member-action");
+    expect(resetConfirm.className).toContain("primary");
+    fireEvent.click(resetConfirm);
     expect(
       await screen.findByTestId("temporary-password-value"),
     ).toHaveTextContent("Mau-Moi-456");
