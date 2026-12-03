@@ -46,7 +46,7 @@ describe('ThirdPartyAiAdapter (test-double HTTP, not a real provider)', () => {
         redirect: 'error',
         headers: expect.objectContaining({
           Authorization: 'Bearer synthetic-key',
-        }),
+        }) as unknown,
       }) as unknown,
     );
   });
