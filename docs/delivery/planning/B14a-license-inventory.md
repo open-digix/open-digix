@@ -21,6 +21,8 @@
 
 **Kết quả thử DB riêng 03/12/2026:** `/tmp/opencode/b14a-db-20261203-sol-v2/` ghi PostgreSQL **17.6**, pgvector **0.8.0**, image ID `sha256:40b404964359299eefdd5f8518facf1886c562848cf4de13b6eaf91cb70c2b87`; core verify 32 bảng, 26 FK âm, 15 integrity âm và rollback=true; migration 0200/0201/0202 chạy và lặp lại không lỗi. Nguồn mã lúc chạy: `3cd6cb9` cộng thay đổi B14a/fixture verify-schema **chưa commit**. Đây là bằng chứng kỹ thuật DB, **không** phải license/model/runtime/Gateway đã đạt.
 
+**Chạy lại sau PR #160 và FK version của PR #163:** `/tmp/opencode/b14a-db-20261203-sol-post160/`, source `c0033c5e9145c10f9a4cb8cb85fd41ff6e2f91e6`; 32 bảng, **27** ca FK âm, 15 ca integrity âm, rollback=true; migrations 0200–0202 chạy và lặp đạt. Bản sửa fixture cũ của B14a được thay bằng bản đầy đủ đã merge ở #160. Kết quả vẫn chỉ là DB thử riêng, không phải Gateway E2E hay nghiệm thu model/license.
+
 ## Mẫu quyết định khi có candidate model
 
 | Vai trò   | Model/revision | URL model card & license tại revision | SHA-256 weights | Runtime tag/digest | Sử dụng thương mại/phân phối | Vietnamese benchmark | Duyệt bởi   |
