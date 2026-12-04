@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 export const AI_CONFIG = Symbol('AI_CONFIG');
 
 export interface AiConfig {
@@ -51,7 +53,17 @@ export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
     env.AI_INFERENCE_URL !== undefined
   )
     throw new Error('Legacy AI configuration is not supported');
-  const apiKey = env.AI_API_KEY ?? '';
+  if (env.AI_API_KEY_FILE && env.AI_API_KEY)
+    throw new Error('Set only one of AI_API_KEY and AI_API_KEY_FILE');
+  let apiKey = env.AI_API_KEY ?? '';
+  if (env.AI_API_KEY_FILE) {
+    try {
+      // Docker secret files typically end with a single newline.
+      apiKey = readFileSync(env.AI_API_KEY_FILE, 'utf8').replace(/\r?\n$/, '');
+    } catch {
+      throw new Error('Cannot read AI_API_KEY_FILE');
+    }
+  }
   if (apiKey && (!/^[\x21-\x7e]+$/.test(apiKey) || apiKey.length > 4096))
     throw new Error('Invalid AI_API_KEY');
   const accountId = env.AI_CLOUDFLARE_ACCOUNT_ID ?? '';

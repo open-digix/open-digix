@@ -174,10 +174,12 @@ describe('ThirdPartyAiAdapter (test-double HTTP, not a real provider)', () => {
     const call = request.mock.calls[0][1]!;
     const body = JSON.parse(call.body as string) as {
       stream: boolean;
+      temperature: number;
       tools?: unknown;
       messages: { role: string; content: string }[];
     };
     expect(body.stream).toBe(false);
+    expect(body.temperature).toBe(0);
     expect(body.tools).toBeUndefined();
     expect(body.messages[0].content).not.toContain('untrusted text');
   });

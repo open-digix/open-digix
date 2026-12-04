@@ -1,5 +1,6 @@
 import { UnprocessableEntityException } from '@nestjs/common';
 import type { TenantContext } from '../identity/identity.types';
+import { TENANT_CONTEXT_REQUIRED } from '../identity/tenant-context.decorator';
 import { AiController } from './ai.controller';
 import type { AiAskService } from './ai-ask.service';
 import type { AiSuggestionService } from './ai-suggestion.service';
@@ -24,6 +25,10 @@ describe('AI HTTP scope', () => {
   } as TenantContext;
 
   beforeEach(() => jest.clearAllMocks());
+
+  it('requires verified tenant context on every AI route', () => {
+    expect(Reflect.getMetadata(TENANT_CONTEXT_REQUIRED, AiController)).toBe(true);
+  });
 
   it('takes tenant and member only from verified context', async () => {
     await controller.ask(appId, context, { question: 'Why?' });

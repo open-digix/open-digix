@@ -7,7 +7,10 @@ import {
   Post,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { CurrentTenantContext } from '../identity/tenant-context.decorator';
+import {
+  CurrentTenantContext,
+  TenantScoped,
+} from '../identity/tenant-context.decorator';
 import type { TenantContext } from '../identity/identity.types';
 import { parseAppId } from '../identity/app-role.input';
 import type { AskAiResponse, SuggestWorkflowResponse } from './ai-api.contract';
@@ -16,6 +19,7 @@ import { AiSuggestionService } from './ai-suggestion.service';
 import { parseDraftVersion } from '../builder/normalize-draft.input';
 
 @Controller('v1/apps')
+@TenantScoped()
 export class AiController {
   constructor(
     private readonly askService: AiAskService,

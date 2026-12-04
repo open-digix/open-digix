@@ -150,6 +150,8 @@ export class ThirdPartyAiAdapter implements EmbeddingAdapter, InferenceAdapter {
       {
         model: this.config.inferenceModel,
         stream: false,
+        // Grounded extraction should be reproducible; no creative sampling.
+        temperature: 0,
         max_tokens: 1024,
         messages: [
           { role: 'system', content: system },

@@ -15,6 +15,7 @@ import type { AiCitation, SuggestWorkflowResponse } from './ai-api.contract';
 import { AiIndexRepository, type SearchChunk } from './ai-index.repository';
 import type { AiScope, EmbeddingAdapter, InferenceAdapter } from './ai.types';
 import { OwnSourceAccess } from './own-source-access';
+import { parseModelJson } from './model-json';
 
 const noEvidence = { status: 'no_evidence', citations: [] } as const;
 const disabled = {
@@ -182,7 +183,7 @@ export class AiSuggestionService {
     );
     let parsed: unknown;
     try {
-      parsed = JSON.parse(raw) as unknown;
+      parsed = parseModelJson(raw);
     } catch {
       return unavailable;
     }

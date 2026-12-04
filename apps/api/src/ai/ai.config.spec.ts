@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { loadAiConfig } from './ai.config';
 
 describe('third-party AI config', () => {
@@ -57,5 +60,24 @@ describe('third-party AI config', () => {
       loadAiConfig({ AI_CHUNK_CHARACTERS: '100', AI_CHUNK_OVERLAP: '100' }),
     ).toThrow();
     expect(() => loadAiConfig({ AI_INDEX_REVISION: 'bad revision' })).toThrow();
+  });
+
+  it('reads a Docker secret without requiring AI_API_KEY in environment', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'digix-ai-secret-'));
+    try {
+      const path = join(directory, 'key');
+      writeFileSync(path, 'synthetic-key\n');
+      expect(loadAiConfig({ AI_API_KEY_FILE: path }).apiKey).toBe(
+        'synthetic-key',
+      );
+      expect(() =>
+        loadAiConfig({ AI_API_KEY: 'other', AI_API_KEY_FILE: path }),
+      ).toThrow('only one');
+      expect(() =>
+        loadAiConfig({ AI_API_KEY_FILE: join(directory, 'missing') }),
+      ).toThrow('Cannot read AI_API_KEY_FILE');
+    } finally {
+      rmSync(directory, { recursive: true });
+    }
   });
 });

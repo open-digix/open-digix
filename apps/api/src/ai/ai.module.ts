@@ -14,6 +14,7 @@ import { AiIndexWorker, indexPipeline } from './ai-index.worker';
 import { SHARED_SOURCE_RESOLVER, type SharedSourceResolver } from './ai.types';
 import { requireDemoSafeSharedSourceResolver } from './stub-shared-source.resolver';
 import { StoredFileRepository } from '../storage/stored-file.repository';
+import { AuditModule } from '../audit/audit.module';
 import { AuditService } from '../audit/audit.service';
 import { OwnSourceAccess } from './own-source-access';
 import { AiAskService } from './ai-ask.service';
@@ -40,6 +41,7 @@ export { AI_CONFIG } from './ai.config';
 @Module({
   imports: [
     DatabaseModule,
+    AuditModule,
     IdentityModule,
     StorageModule,
     BuilderModule,

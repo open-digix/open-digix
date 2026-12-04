@@ -7,10 +7,33 @@ phê duyệt chuyển dữ liệu tenant cho nhà cung cấp; giữ `AI_ENABLED=
 `AI_PROVIDER_APPROVED=false` cho đến khi có quyết định. Gateway smoke
 [03/12](https://github.com/open-digix/open-digix/pull/169) không thử dịch vụ AI bên thứ ba.
 
+**Quyết định người yêu cầu ngày 04/12/2026 — chỉ phê duyệt cặp model đề xuất:**
+chọn Cloudflare Workers AI với embedding
+[`@cf/baai/bge-m3`](https://developers.cloudflare.com/workers-ai/models/bge-m3/)
+và chat
+[`@cf/aisingapore/gemma-sea-lion-v4-27b-it`](https://developers.cloudflare.com/workers-ai/models/gemma-sea-lion-v4-27b-it/).
+Người yêu cầu cho biết account là Workers Free và đã thử trực tiếp hai endpoint
+với dữ liệu synthetic (chi tiết dưới đây). Phê duyệt model ID **không** phê
+duyệt chuyển dữ liệu tenant thật, region/retention, egress hay bật AI; D0 vẫn
+mở. Chỉ dùng dữ liệu synthetic cho các thử nghiệm tiếp theo.
+
+## Hồ sơ D0 — Cloudflare Workers Free (đang chờ duyệt đầy đủ)
+
+| Mục | Giá trị / bằng chứng | Còn thiếu |
+| --- | --- | --- |
+| Provider/account | Cloudflare Workers AI; người yêu cầu xác nhận **Workers Free** ngày 04/12/2026. Account ID không phải secret nhưng chưa ghi vào hồ sơ; token tuyệt đối không ghi. | Owner ghi đúng account ID (32 ký tự hex) vào hồ sơ nội bộ có kiểm soát và reviewer đối chiếu tier/account. |
+| Cặp model | Embedding `@cf/baai/bge-m3`; chat `@cf/aisingapore/gemma-sea-lion-v4-27b-it` — người yêu cầu đã duyệt hai model ID. | Xác nhận revision/điều khoản license từng model và khả năng triển khai thực tế; thay model phải duyệt lại. |
+| API contract, vector | Người yêu cầu báo thử trực tiếp `/ai/v1/embeddings`: `count: 2`, `indices: [0, 1]`, `dimensions: [1024, 1024]`; `/ai/v1/chat/completions`: `hasAnswer: true`, `answerLength: 161`. **1024** là dimensions ứng viên, hợp lệ với giới hạn code 1–4096 và ràng buộc DB; không dùng mặc định 384 của Compose khi chạy AI-on. | Chưa có log đã che secret, thời điểm/manifest và reviewer chứng kiến; chưa kiểm vector hữu hạn/khác zero, batch lớn hơn 2, adapter thực, chất lượng tiếng Việt hay citation. Đây là lời báo kết quả, không phải nghiệm thu tích hợp. |
+| Dữ liệu/mục đích | Thử REST với hai câu embedding và một câu chat **synthetic**; đề xuất chỉ synthetic để kiểm tương thích, tìm kiếm và trả lời có dẫn nguồn. Không cho phép PII, chunk tài liệu/câu hỏi tenant thật. | Người có thẩm quyền phê duyệt phạm vi chuyển dữ liệu và mục đích bằng văn bản trước khi dùng dữ liệu thật; reviewer kiểm prompt/log. |
+| Điều khoản dữ liệu | [Data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/) (đối chiếu 04/12/2026): Cloudflare nói không dùng Customer Content để huấn luyện; request inference thông thường không lưu input/output sau xử lý, trừ tính năng lưu trạng thái/log/cache và ngoại lệ an toàn, pháp lý; metadata vận hành có thể được lưu. [Self-Serve Agreement](https://www.cloudflare.com/terms/) áp dụng tùy tài khoản. | Người có thẩm quyền rà hợp đồng/DPA, license/AUP của từng model, region xử lý và retention theo tài khoản/tính năng thực tế; không suy ra cam kết residency hay chấp thuận dữ liệu tenant từ trang giới thiệu. Không bật AI Gateway logging/caching. |
+| Quota/chi phí | [Pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) (đối chiếu 04/12/2026): Workers Free có **10.000 Neurons/ngày**, reset 00:00 UTC; vượt giới hạn request lỗi, không tự nâng Paid. Hai model đã thử trả response; không có bằng chứng số Neurons đã dùng. Ngân sách chủ ý **0 USD**, không mua gói/credit. | Owner theo dõi dashboard, giới hạn lượt thử và dừng khi hết quota; reviewer xác nhận không bật billing/paid feature. |
+| An toàn token/egress | Một token từng xuất hiện nguyên văn trong chat/lệnh `curl`; **không** sao chép token vào hồ sơ. API container trước đó vẫn tới được `example.com` (HTTP 200). | Chủ tài khoản xác nhận token lộ đã bị thu hồi và thay mới (chưa có xác nhận); không dùng lại. D2 chặn outbound cho cả API và worker trước AI-on. |
+| Quyết định D0 | Người yêu cầu đã duyệt **model ID**; đề xuất cấu hình Cloudflare/Workers Free/1024 dimensions chỉ cho synthetic. | Account ID và cấu hình cuối, người duyệt dữ liệu/provider + ngày, review kỹ thuật độc lập và điều khoản/egress vẫn mở. **Chưa được đặt `AI_PROVIDER_APPROVED=true` hoặc `AI_ENABLED=true`.** |
+
 | Nhà cung cấp | Endpoint cố định trong code | Model cần chọn | Điều kiện |
 | --- | --- | --- | --- |
 | [Gemini](https://ai.google.dev/gemini-api/docs/openai) | `https://generativelanguage.googleapis.com/v1beta/openai` | embedding: `gemini-embedding-001` hoặc phiên bản được duyệt; chat: model Gemini được duyệt | Xác nhận dimensions thực tế và khả năng batch qua endpoint OpenAI-compatible; xác nhận điều khoản xử lý/lưu dữ liệu theo tài khoản/tier sử dụng. |
-| [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/) | `https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1` | chọn **cặp** model embedding/chat hỗ trợ tiếng Việt; không lấy ví dụ model tiếng Anh trong tài liệu làm mặc định | Kiểm model cụ thể, dimensions, batch, chính sách dữ liệu, khu vực xử lý và quota. |
+| [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/) | `https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1` | **Đã chọn model ID:** embedding `@cf/baai/bge-m3`, chat `@cf/aisingapore/gemma-sea-lion-v4-27b-it`; chưa duyệt cấu hình triển khai đầy đủ | Batch 2 qua REST báo 1024 chiều; cần kiểm adapter thực, chính sách dữ liệu, khu vực xử lý, quota và chất lượng tiếng Việt. |
 
 ## Cấu hình triển khai
 
