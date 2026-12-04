@@ -129,6 +129,13 @@ describe('workflow suggestions', () => {
     });
     expect(getDraft).toHaveBeenCalledTimes(2);
     expect(validate).toHaveBeenCalledTimes(1);
+    expect(validate).toHaveBeenCalledWith(
+      definition,
+      expect.objectContaining({
+        target: 'draft',
+        scope: { tenantId: 'tenant', appId: 'app', version: 2 },
+      }),
+    );
     expect(record).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'ai.suggest_workflow',

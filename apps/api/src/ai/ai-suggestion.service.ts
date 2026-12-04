@@ -231,6 +231,11 @@ export class AiSuggestionService {
     const context = this.publishContext.getContext();
     const validation = this.validator.validate(suggestion, {
       target: 'draft',
+      scope: {
+        tenantId: scope.tenantId,
+        appId: scope.applicationId,
+        version,
+      },
       catalog: this.catalog.getFeatures(),
       ...context,
     });

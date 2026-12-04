@@ -61,6 +61,8 @@ interface BaseContext {
 }
 export interface AppV2DraftContext extends BaseContext {
   readonly target: 'draft';
+  /** Server-owned identity when validating a persisted draft or AI suggestion. */
+  readonly scope?: AppV2PublishedContext['scope'];
 }
 export interface AppV2PublishedContext extends BaseContext {
   readonly target: 'published';
@@ -235,7 +237,7 @@ export class AppV2Validator {
         ),
       );
     }
-    if (ctx.target === 'published') {
+    if (ctx.scope) {
       for (const field of ['tenantId', 'appId', 'version'] as const) {
         if (definition[field] !== ctx.scope[field]) {
           issues.push(
