@@ -62,6 +62,29 @@ describe('third-party AI config', () => {
     expect(() => loadAiConfig({ AI_INDEX_REVISION: 'bad revision' })).toThrow();
   });
 
+  it('requires explicit 1024 dimensions for Cloudflare bge-m3 when enabled', () => {
+    const base = {
+      AI_ENABLED: 'true',
+      AI_PROVIDER: 'cloudflare',
+      AI_PROVIDER_APPROVED: 'true',
+      AI_API_KEY: 'synthetic-key',
+      AI_CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
+      AI_EMBEDDING_MODEL: '@cf/baai/bge-m3',
+      AI_INFERENCE_MODEL: '@cf/aisingapore/gemma-sea-lion-v4-27b-it',
+    };
+    expect(() => loadAiConfig(base)).toThrow('dimensions');
+    expect(() =>
+      loadAiConfig({ ...base, AI_EMBEDDING_DIMENSIONS: '' }),
+    ).toThrow('dimensions');
+    expect(() =>
+      loadAiConfig({ ...base, AI_EMBEDDING_DIMENSIONS: '384' }),
+    ).toThrow('AI_EMBEDDING_DIMENSIONS');
+    expect(
+      loadAiConfig({ ...base, AI_EMBEDDING_DIMENSIONS: '1024' }).dimensions,
+    ).toBe(1024);
+    expect(loadAiConfig({ AI_EMBEDDING_DIMENSIONS: '' }).enabled).toBe(false);
+  });
+
   it('reads a Docker secret without requiring AI_API_KEY in environment', () => {
     const directory = mkdtempSync(join(tmpdir(), 'digix-ai-secret-'));
     try {

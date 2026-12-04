@@ -212,12 +212,20 @@ export class AiSuggestionService {
       return unavailable;
     const suggestion: unknown = parsed.suggestion;
     if (
+      !definition ||
+      typeof definition !== 'object' ||
       !suggestion ||
       typeof suggestion !== 'object' ||
       !('appId' in suggestion) ||
       suggestion.appId !== scope.applicationId ||
       !('version' in suggestion) ||
-      suggestion.version !== version
+      suggestion.version !== version ||
+      !('schemaVersion' in suggestion) ||
+      suggestion.schemaVersion !== '2.5' ||
+      !('tenantId' in suggestion) ||
+      suggestion.tenantId !== scope.tenantId ||
+      !('name' in suggestion) ||
+      suggestion.name !== (definition as Record<string, unknown>).name
     )
       return unavailable;
     const context = this.publishContext.getContext();

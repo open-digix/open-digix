@@ -20,7 +20,13 @@ describe('workflow suggestions', () => {
   const generate = jest.fn();
   const validate = jest.fn();
   const record = jest.fn();
-  const definition = { appId: 'app', version: 2, schemaVersion: '2.5' };
+  const definition = {
+    appId: 'app',
+    version: 2,
+    schemaVersion: '2.5',
+    tenantId: 'tenant',
+    name: 'Synthetic app',
+  };
   const draft = {
     definition,
     versionStatus: 'draft',
@@ -154,6 +160,30 @@ describe('workflow suggestions', () => {
       citations: [],
     });
   });
+
+  it.each([
+    { tenantId: 'another-tenant' },
+    { name: 'Renamed app' },
+    { schemaVersion: '2.4' },
+    { version: 3 },
+  ])(
+    'rejects a model that changes an immutable draft field: %p',
+    async (change) => {
+      generate.mockResolvedValueOnce(
+        JSON.stringify({
+          suggestion: { ...definition, ...change },
+          citationIndexes: [1],
+        }),
+      );
+      expect(await suggest()).toEqual({
+        status: 'unavailable',
+        reason: 'temporarily_unavailable',
+        retryable: true,
+        citations: [],
+      });
+      expect(validate).not.toHaveBeenCalled();
+    },
+  );
 
   it('drops proposal if a source is revoked while the model runs', async () => {
     canRead.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
