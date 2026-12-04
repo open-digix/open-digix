@@ -182,4 +182,65 @@ describe('PurchaseRequestsRepository', () => {
       expect.arrayContaining([requestRow.tenant_id, requestRow.application_id]),
     );
   });
+
+  it('casts $4::varchar consistently in transitionIfVersionMatches', async () => {
+    const submittedRow = {
+      ...requestRow,
+      status: 'submitted',
+      lock_version: 2,
+      submitted_at: new Date(),
+    };
+    const client = {
+      query: jest
+        .fn()
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [submittedRow] })
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+              material_id: '22222222-2222-4222-8222-222222222222',
+              quantity: 2,
+            },
+          ],
+        })
+        .mockResolvedValueOnce({ rows: [] }),
+      release: jest.fn(),
+    };
+    const pool = { connect: jest.fn().mockResolvedValue(client) };
+    const audit = { record: jest.fn().mockResolvedValue({}) };
+    const repository = new PurchaseRequestsRepository(
+      pool as unknown as Pool,
+      audit as unknown as AuditService,
+    );
+
+    const result = await repository.transitionIfVersionMatches({
+      tenantId: requestRow.tenant_id,
+      applicationId: requestRow.application_id,
+      purchaseRequestId: requestRow.id,
+      expectedVersion: 1,
+      fromStatus: 'draft',
+      toStatus: 'submitted',
+      actorMembershipId: requestRow.requester_membership_id,
+    });
+
+    expect(result?.status).toBe('submitted');
+    expect(client.query).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('SET status = $4::varchar'),
+      expect.any(Array),
+    );
+    expect(client.query).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining("WHEN $4::varchar = 'submitted'"),
+      expect.any(Array),
+    );
+    expect(client.query).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining("WHEN $4::varchar IN ('approved', 'rejected')"),
+      expect.any(Array),
+    );
+    expect(client.query).toHaveBeenLastCalledWith('COMMIT');
+    expect(client.release).toHaveBeenCalled();
+  });
 });

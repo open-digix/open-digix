@@ -368,20 +368,24 @@ export class PurchaseRequestsRepository {
 
     try {
       await client.query('BEGIN');
+      // $4 must carry an explicit type. Without the cast PostgreSQL infers
+      // varchar from the assignment and text from `IN ('approved', ...)`, then
+      // rejects the statement with 42P08 "inconsistent types deduced" at
+      // execute time. Unit tests with a mocked repository cannot catch it.
       const result = await client.query<PurchaseRequestRow>(
         `
           UPDATE purchase_requests
-          SET status = $4,
+          SET status = $4::varchar,
               approver_membership_id = COALESCE($5, approver_membership_id),
               rejection_reason = $6,
               lock_version = lock_version + 1,
               updated_at = now(),
               submitted_at = CASE
-                WHEN $4 = 'submitted' THEN now()
+                WHEN $4::varchar = 'submitted' THEN now()
                 ELSE submitted_at
               END,
               decided_at = CASE
-                WHEN $4 IN ('approved', 'rejected') THEN now()
+                WHEN $4::varchar IN ('approved', 'rejected') THEN now()
                 ELSE decided_at
               END
           WHERE tenant_id = $1

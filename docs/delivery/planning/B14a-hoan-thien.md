@@ -148,10 +148,14 @@ Nếu chỉ chứng minh AI-off, ghi rõ FR-AI-05 còn thiếu và trình quyế
   - audit không chứa nội dung câu hỏi/câu trả lời.
   Chi tiết và giới hạn ở
   [báo cáo D2/AI-on](B14a-d2-live-smoke-20261204.md). **Còn mở kỹ thuật:**
-  timeout/429 thật từ Cloudflare (đã fault-inject + 429 ở Gateway), HTTP
-  lifecycle AI grant và Builder publish E2E; chưa có reviewer
-  độc lập chứng kiến. Vì vậy D4 **chưa ký đạt** và chưa đủ điều kiện dùng dữ
-  liệu thật.
+  timeout/429 thật từ Cloudflare (đã fault-inject + 429 ở Gateway), bộ câu
+  tiếng Việt mở rộng và reviewer độc lập chứng kiến/ký.
+  - **Retest reviewer trên main `9a9ae54`:** tạo app → lưu nháp → xuất bản →
+    mở runtime **qua API** đạt; cấp và thu hồi quyền nguồn AI **qua HTTP API**
+    đạt (đóng khoảng trống lifecycle grant trước đây); bộ tích hợp AI trên
+    PostgreSQL 20/20. Luồng duyệt yêu cầu mua bị chặn bởi lỗi ERP 500
+    (`42P08`) nên **TC-AI-05 chưa tích**. Vì vậy D4 vẫn **chưa ký đạt** và
+    chưa đủ điều kiện dùng dữ liệu thật.
 - **D5:** chưa có người độc lập chứng kiến hoặc ký go/no-go. **Đề nghị no-go
   dùng dữ liệu thật ở thời điểm ghi nhận** vì D0/D1/D2/D4 chưa ký; đây không
   phải quyết định thay người có thẩm quyền. Giữ `AI_ENABLED=false`,

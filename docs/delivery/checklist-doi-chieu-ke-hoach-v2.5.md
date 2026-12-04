@@ -1,7 +1,7 @@
 # Checklist đối chiếu kế hoạch triển khai v2.5
 
 Nguồn đối chiếu: `docs/delivery/ke-hoach-trien-khai-chi-tiet-v2.5.md`  
-Cập nhật lần cuối: 2026-12-04 (đối chiếu code và `origin/main` tại `0cb6415`)
+Cập nhật lần cuối: 2026-12-04 (đối chiếu `origin/main` tại `9a9ae54`, PR #178 đã merge; CI `api`/`web` pass)
 
 > Quy ước:
 >
@@ -50,19 +50,23 @@ Cập nhật lần cuối: 2026-12-04 (đối chiếu code và `origin/main` t�
 
 - [x] B11 — Runtime app/version/menu theo role & feature (API/test đã merge qua PR #122, #142; chưa nghiệm thu R04) — **Owner: Dũng**
 - [x] B12 — Chia sẻ liên app (`app_shares`) + guard/audit/revoke (API/test đã merge qua PR #137; chưa nghiệm thu revoke/E2E) — **Owner: Dũng**
-- [x] B13a — AI index nền (FTS/pgvector/worker; adapter inference nay hỗ trợ API bên thứ ba theo PR #172, chưa duyệt provider) — **Owner: An**
-- [x] B13b — API hỏi đáp AI (citation/no_evidence/unavailable), đề xuất workflow và kiểm nguồn chia sẻ (PR #143, #152/#163; chưa nghiệm thu model/Gateway E2E, cần review quyền độc lập sau merge ngoại lệ) — **Owner: An**
+- [x] B13a — AI index nền (FTS/pgvector/worker; adapter API bên thứ ba PR #172, synthetic Cloudflare AI-on PR #178; chưa duyệt chuyển dữ liệu tenant thật) — **Owner: An**
+- [x] B13b — API hỏi đáp AI (citation/no_evidence/unavailable), đề xuất workflow và kiểm nguồn chia sẻ (PR #143, #152/#163, #178; smoke synthetic model/Gateway đã có nhưng chưa nghiệm thu độc lập; cần review quyền độc lập sau merge ngoại lệ) — **Owner: An**
 - [x] B13c — `SharedSourceResolver` thật nối ACL/share, grant/revoke và liên kết nguồn với vật tư (PR #152, #163; chưa kiểm chứng liên kết nghiệp vụ và rollout/E2E) — **Owner: Dũng**
 - [x] F07 — App switcher/runtime shell theo B11 (Web/API test đã merge qua PR #142/#144; chưa nghiệm thu Web E2E) — **Owner: Duy Anh**
 - [x] F08 — UI cấu hình share + ghi chú nguồn chia sẻ (PR #145; chưa nghiệm thu share/revoke E2E) — **Owner: Duy Anh**
-- [x] F09 — UI trợ lý AI nối B13b và gợi ý cấu hình trong Builder (PR #148; chưa nghiệm thu AI/model thật, chế độ mock còn tách riêng) — **Owner: Duy Anh**
+- [x] F09 — UI trợ lý AI nối B13b và gợi ý cấu hình trong Builder (PR #148; chưa nghiệm thu AI-on qua Web, chế độ mock còn tách riêng) — **Owner: Duy Anh**
 - [ ] R04 — Nghiệm thu cổng R4 — **Owner: An điều phối** (người chứng kiến ≠ tác giả)
 
 ## R5 — Regression, phát hành, go/no-go
 
-- [ ] B14a — Script/kiểm kê đã merge qua PR #164, #169; Gateway smoke stack riêng đạt 9/9 read-only + 22/22 disposable với fixture DB synthetic, nhưng AI provider/model/điều khoản/egress chưa duyệt hoặc thử thật — **Owner: An**
+- [ ] B14a — PR #164/#169/#178 đã merge;
+      DB/Gateway 9/9 read-only + 22/22 disposable, Cloudflare embedding/chat, worker, suggestion, revoke trong inference và egress API/worker đã smoke trên stack **synthetic riêng**.
+      Chưa có reviewer độc lập ký D0–D4; điều khoản/license, token scope/rotation, firewall triển khai và các ca Builder publish/AI-grant HTTP E2E còn mở ở [#179](https://github.com/open-digix/open-digix/issues/179). Không bật AI cho dữ liệu tenant thật — **Owner: An**
 - [ ] B14b — Backup/restore + restart/reconcile — **Owner: Dũng**
-- [ ] F10 — Web regression đã có PR #166 và ma trận/ảnh/video một phần; ca ERP không đạt ở lần chạy 03/12, PR #168 đã sửa API nhưng chưa có kết quả chạy lại đầy đủ; AI-on chưa thử — **Owner: Duy Anh**
+- [ ] F10 — Web regression đã có PR #166 và ma trận/ảnh/video một phần;
+      ca ERP không đạt ở lần chạy 03/12, PR #168 đã sửa API nhưng chưa có kết quả chạy lại đầy đủ;
+      **AI-on qua Web** chưa thử (smoke PR #178 là Gateway/service) — **Owner: Duy Anh**
 - [ ] R05 — Ma trận nghiệm thu cuối + biên bản go/no-go — **Owner: An điều phối**
 
 ## Đối chiếu thay đổi ngày 02/12/2026
@@ -79,6 +83,6 @@ Cập nhật lần cuối: 2026-12-04 (đối chiếu code và `origin/main` t�
 
 ## Đối chiếu thay đổi ngày 04/12/2026
 
-- B14a PR #164/#169 đã merge; [báo cáo Gateway smoke](planning/B14a-live-smoke-20261203.md) ghi **9/9 read-only, 22/22 disposable** với token thật trên stack riêng, nhưng app/role/version là fixture chèn DB, **không chứng minh Builder publish E2E**. Bài thử outbound từ API tới `example.com` còn trả 200. PR #172 thêm adapter Gemini/Cloudflare có gate cấu hình; [kiểm kê](planning/B14a-license-inventory.md) và [đề xuất model](planning/B14a-model-candidates.md) xác nhận chưa duyệt provider/model, dữ liệu gửi ra, điều khoản hoặc egress. Giữ `AI_ENABLED=false`, B14a và TC-AI-on chưa đạt.
+- **Cập nhật theo PR #178 đã merge** ([báo cáo D2–D4](planning/B14a-d2-live-smoke-20261204.md), [evidence D3](evidence/B14a-d3-pr178-20261204.json)): trên stack riêng chỉ có dữ liệu synthetic, Cloudflare `@cf/baai/bge-m3` trả vector 1024 chiều và chat SEA-LION trả lời có citation; Gateway 9/9 read-only + 22/22 disposable, kiểm egress từ cả API/worker chặn `example.com`, AI-on/off, worker restart, gợi ý nháp và thu hồi owner role/source/shared grant trong lúc inference đều có smoke. PR #178 cũng đã sửa cấu hình thiếu dimensions và kiểm trường bất biến của draft; CI `api`/`web` pass. **Giới hạn:** fixture app/role/version/grant chèn DB không chứng minh Builder publish hay AI-grant HTTP lifecycle; Cloudflare 429/timeout mới fault-inject tại adapter, không phải lỗi thật từ provider. Bằng chứng kỹ thuật **chưa phải** reviewer ký D0–D4 hoặc giấy phép chuyển dữ liệu tenant thật; cần đối chiếu token scope/revocation, điều khoản/model revision/license/SBOM, firewall triển khai và ma trận TC-AI tại [#179](https://github.com/open-digix/open-digix/issues/179). B14a/R04/R05 vẫn `[ ]`; giữ AI-off ngoài stack thử.
 - F10 PR #166 đã merge với [ma trận Web](bang-chung/F10/ma-tran-web-tc.md): có ca Builder, CRM, app isolation và share/revoke đạt trên môi trường thử, nhưng **TC-MOD-01 (ERP) không đạt** do lỗi tạo purchase request tại thời điểm chạy; PR #168 đã sửa backend, **chưa có bằng chứng chạy lại** toàn bộ luồng trên bản mới. Một số ca UI/START chưa thử; không tính ma trận Web là nghiệm thu R00–R05 hay regression full.
 - Chưa thấy bằng chứng backup/restore/reconcile B14b hoặc biên bản go/no-go R05. Không chuyển cổng R00–R05 sang `[x]` chỉ vì các PR/ca thử riêng lẻ đã đạt.

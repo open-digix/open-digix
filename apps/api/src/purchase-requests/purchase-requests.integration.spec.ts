@@ -20,6 +20,8 @@ integration('Purchase requests PostgreSQL integration', () => {
   let tenantId: string;
   let userId: string;
   let membershipId: string;
+  let approverUserId: string;
+  let approverMembershipId: string;
   let applicationId: string;
   let versionId: string;
   let materialId: string;
@@ -49,6 +51,8 @@ integration('Purchase requests PostgreSQL integration', () => {
     tenantId = randomUUID();
     userId = randomUUID();
     membershipId = randomUUID();
+    approverUserId = randomUUID();
+    approverMembershipId = randomUUID();
     applicationId = randomUUID();
     versionId = randomUUID();
     materialId = randomUUID();
@@ -66,6 +70,16 @@ integration('Purchase requests PostgreSQL integration', () => {
       `INSERT INTO tenant_memberships (id, tenant_id, user_id)
        VALUES ($1, $2, $3)`,
       [membershipId, tenantId, userId],
+    );
+    await pool.query(
+      `INSERT INTO identity_users (id, identity_issuer, identity_subject, display_name)
+       VALUES ($1, 'purchase-request-test', $2, 'Purchase request approver')`,
+      [approverUserId, approverUserId],
+    );
+    await pool.query(
+      `INSERT INTO tenant_memberships (id, tenant_id, user_id)
+       VALUES ($1, $2, $3)`,
+      [approverMembershipId, tenantId, approverUserId],
     );
     await pool.query(
       `INSERT INTO applications (id, tenant_id, app_key, name, status)
@@ -128,6 +142,9 @@ integration('Purchase requests PostgreSQL integration', () => {
       tenantId,
     ]);
     await pool.query('DELETE FROM identity_users WHERE id = $1', [userId]);
+    await pool.query('DELETE FROM identity_users WHERE id = $1', [
+      approverUserId,
+    ]);
     await pool.query('DELETE FROM tenants WHERE id = $1', [tenantId]);
     await pool.end();
   });
@@ -217,5 +234,52 @@ integration('Purchase requests PostgreSQL integration', () => {
       [tenantId, applicationId],
     );
     expect(after.rows[0].count).toBe(before.rows[0].count);
+  });
+
+  it('submits and approves a draft through the real SQL transition', async () => {
+    const created = await service.create(input(`transition-${randomUUID()}`));
+
+    // Regression: a mocked repository hid PostgreSQL 42P08 on this statement.
+    const submitted = await service.submit({
+      tenantId,
+      applicationId,
+      actorMembershipId: membershipId,
+      purchaseRequestId: created.id,
+      idempotencyKey: `submit-${randomUUID()}`,
+      expectedVersion: created.lockVersion,
+    });
+    expect(submitted.status).toBe('submitted');
+    expect(submitted.lockVersion).toBe(created.lockVersion + 1);
+    expect(submitted.submittedAt).toBeInstanceOf(Date);
+    expect(submitted.approverMembershipId).toBeNull();
+
+    const approved = await service.approve({
+      tenantId,
+      applicationId,
+      actorMembershipId: approverMembershipId,
+      purchaseRequestId: created.id,
+      idempotencyKey: `approve-${randomUUID()}`,
+      expectedVersion: submitted.lockVersion,
+    });
+    expect(approved.status).toBe('approved');
+    expect(approved.approverMembershipId).toBe(approverMembershipId);
+    expect(approved.decidedAt).toBeInstanceOf(Date);
+
+    const row = await pool.query<{
+      status: string;
+      submitted_at: Date | null;
+      decided_at: Date | null;
+      approver_membership_id: string | null;
+    }>(
+      `SELECT status, submitted_at, decided_at, approver_membership_id
+       FROM purchase_requests WHERE id = $1`,
+      [created.id],
+    );
+    expect(row.rows[0]).toMatchObject({
+      status: 'approved',
+      approver_membership_id: approverMembershipId,
+    });
+    expect(row.rows[0].submitted_at).toBeInstanceOf(Date);
+    expect(row.rows[0].decided_at).toBeInstanceOf(Date);
   });
 });
