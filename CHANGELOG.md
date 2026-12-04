@@ -18,6 +18,16 @@
 
 Mọi thay đổi đáng chú ý của dự án sẽ được ghi nhận tại đây.
 
+## [Chưa phát hành]
+
+### Chuẩn hóa giấy phép và tài liệu PoF (Proof of FOSS)
+- Bổ sung đầy đủ license header `Apache-2.0` (`Copyright 2026 DigiX Lab`) cho toàn bộ tệp mã nguồn, cấu hình, Docker, workflow, CSS/JS và Keycloak theme (`.ftl`, `.properties`).
+- Đồng bộ trường `"license": "Apache-2.0"` trong `apps/api/package.json` và `apps/web/package.json`.
+- Bổ sung mục **Bug tracker**, **License** và mục đích cấp phép Apache-2.0 trong `README.md`, `README.vi.md` và cập nhật `CONTRIBUTING.md`.
+
+## [0.0.4] - 2026-12-04
+- Hoàn thiện `README.md` / `README.vi.md`, tài liệu kiến trúc/triển khai B14a, B13b/B13c và kiểm thử tích hợp gateway/AI.
+
 ## [Chưa phát hành] - 29/11/2026
 
 ### Trang ứng dụng ERP nối API thật B07 (F04 - PR 2, #108)

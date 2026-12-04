@@ -4,7 +4,7 @@
   "description": "",
   "author": "",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "scripts": {
     "build": "nest build && node -e \"const fs=require('fs');fs.mkdirSync('dist/dev/demo-users',{recursive:true});fs.copyFileSync('src/dev/demo-users/manifest.v1.json','dist/dev/demo-users/manifest.v1.json');\"",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",

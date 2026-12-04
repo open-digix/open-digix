@@ -108,3 +108,15 @@ Nếu khởi động lỗi, kiểm tra Docker Engine, secret trong `.env`, healt
 | [`compose.yaml`](compose.yaml), [`compose.dev.yaml`](compose.dev.yaml), [`Makefile`](Makefile) | Stack local và lệnh phát triển |
 
 Wordmark ở đầu trang dùng concept A, hiện là **đề xuất** chứ chưa phải nhận diện đã được duyệt chính thức.
+
+## Báo lỗi và đóng góp
+
+- **Theo dõi lỗi (Bug tracker):** Báo lỗi hoặc đề xuất tính năng tại [GitHub Issues](https://github.com/open-digix/open-digix/issues).
+- **Đóng góp:** Xem hướng dẫn tại [CONTRIBUTING.md](CONTRIBUTING.md) và quy trình báo lỗ hổng bảo mật tại [SECURITY.md](SECURITY.md).
+- **Nhật ký thay đổi:** Xem [CHANGELOG.md](CHANGELOG.md).
+
+## Giấy phép (License)
+
+Dự án được phát hành theo giấy phép **Apache License, Version 2.0** (toàn văn tại [LICENSE](LICENSE)).
+
+Mục đích lựa chọn giấy phép Apache-2.0 là cho phép cộng đồng và doanh nghiệp tự do sử dụng, nghiên cứu, chỉnh sửa và phân phối lại mã nguồn (bao gồm cả mục đích thương mại), đồng thời bảo vệ bản quyền, yêu cầu giữ nguyên thông báo giấy phép và cung cấp cơ chế bảo vệ bằng sáng chế minh bạch cho cả người đóng góp lẫn người sử dụng. Các thư viện và tài nguyên bên thứ ba (như font `Be Vietnam Pro` theo SIL OFL 1.1) tuân theo giấy phép nguồn mở tương ứng của chúng.

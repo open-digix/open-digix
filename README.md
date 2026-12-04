@@ -108,3 +108,15 @@ If startup fails, check Docker Engine, `.env` secrets, container health, and ser
 | [`compose.yaml`](compose.yaml), [`compose.dev.yaml`](compose.dev.yaml), [`Makefile`](Makefile) | Local stack and development commands |
 
 The wordmark shown above uses branding concept A, which is a **proposal**, not a formally approved identity.
+
+## Bug tracker and contributing
+
+- **Issue / Bug tracker:** Report bugs or request features via [GitHub Issues](https://github.com/open-digix/open-digix/issues).
+- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) for guidelines and security disclosures.
+- **Changelog:** See [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+This project is licensed under the **Apache License, Version 2.0** (see the full text in [LICENSE](LICENSE)).
+
+The Apache-2.0 license is chosen so anyone can freely use, study, modify, and redistribute the software—including for commercial and enterprise deployments—while preserving copyright notices, license headers, and patent protection for contributors and users. Third-party dependencies and fonts (such as `Be Vietnam Pro` under SIL OFL 1.1) remain subject to their respective open-source licenses.
