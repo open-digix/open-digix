@@ -19,8 +19,10 @@ through Gateway with a reviewer. Until then keep `AI_ENABLED=false` and
 ## Synthetic smoke scripts
 
 Run these only on the dedicated throwaway Compose project with synthetic
-rows. They create and delete their own tenants/Keycloak users and never print
-the provider token or account ID.
+rows. They never print the provider token or account ID. The Gateway script
+removes its temporary Keycloak user/client and the worker/AI-off scripts
+remove their synthetic rows; Gateway and suggestion source rows remain in
+the disposable DB for inspection. Never run them on a shared stack.
 
 - `gateway-smoke.js` — copy into the API container and run with `node`:
   seeds a published source, creates a temporary Keycloak user/client, then
@@ -34,8 +36,12 @@ the provider token or account ID.
 - `worker-smoke.sh` — host-side orchestration:
   `API_CONTAINER=<api> WORKER_CONTAINER=<worker> infra/ai/worker-smoke.sh`.
   Stops the worker, seeds a source, checks `/health` and `no_evidence`, then
-  starts the worker and checks a successful index and cited answer. Synthetic
-  rows are removed.
+  starts the worker and checks a successful index and cited answer. It also
+  injects provider 429/timeout responses (without calling Cloudflare for
+  these fault cases), checks `/health` and audit redaction, then starts a
+  **real Cloudflare inference** and separately revokes `ai.ask` and the
+  selected source in the DB while each request is in flight. Both answers
+  must be discarded. Synthetic rows are removed.
 - `ai-off-smoke.js` — copy into the API container and run with
   `docker exec -e AI_ENABLED=false <api> node /tmp/ai-off-smoke.js`. Asserts
   `unavailable/disabled` with zero provider calls while a Builder read and

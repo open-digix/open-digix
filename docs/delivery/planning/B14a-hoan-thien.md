@@ -94,7 +94,13 @@ Nếu chỉ chứng minh AI-off, ghi rõ FR-AI-05 còn thiếu và trình quyế
   0200–0202 và lặp idempotent, PostgreSQL/pgvector version tại
   `/tmp/opencode/b14a-db-20261204-sol/` (local, không công bố raw log).
   Manifest: source `0fd8d1f`, 04/12/2026 02:35:54 UTC; script và schema không
-  thay đổi sau lần chạy. Gateway unit runner 4/4. Đã chạy `gateway-smoke.js`
+  thay đổi sau lần chạy. **Đã chạy lại DB disposable** trên PR head
+  `37f561d5` và PASS core migrate/verify, AI migrations 0200–0202,
+  idempotency (evidence private
+  `/tmp/opencode/b14a-db-pr178-20261204/`). Bộ `ai-index.integration.spec.ts`
+  chạy trên DB `_test` disposable riêng: 20/20 PASS, gồm truy vấn shared
+  grant/link/revoke ở tầng DB (model vẫn là test double). Gateway unit runner 4/4.
+  Đã chạy `gateway-smoke.js`
   live qua APISIX trên stack riêng với Keycloak user/client tạm và dữ liệu
   synthetic (xem D4), nhưng **chưa chạy runner D3 đầy đủ 9/9 + 22/22** trên
   source/stack mới; kết quả 03/12 không tự gia hạn.
@@ -108,14 +114,23 @@ Nếu chỉ chứng minh AI-off, ghi rõ FR-AI-05 còn thiếu và trình quyế
   - gợi ý nháp live trả `suggested` + 1 citation, không ghi revision và
     version vẫn `draft`.
   - worker dừng: job `queued`, `/health` 200, ask `no_evidence`; worker chạy
-    lại: job `succeeded`, 1 chunk, ask `answered` + citation.
+    lại: job `succeeded`, 1 chunk, ask `answered` + citation. Tiếp tục
+    thử inject HTTP 429/timeout ở adapter: ask
+    `unavailable/temporarily_unavailable`, `/health` 200, audit không lộ
+    câu hỏi/upstream body. Đây là **fault injection**, không phải lỗi thật
+    từ Cloudflare.
+  - Bắt đầu inference **Cloudflare thật** rồi lần lượt thu hồi `ai.ask`
+    và nguồn own-app trên DB khi mỗi request chưa hoàn thành: cả hai trả
+    `no_evidence`, 0 citation, không trả nội dung. Ca thu hồi quyền/nguồn
+    owner-app trong lúc sinh đã đạt ở mức service-level; ca grant chia sẻ
+    vẫn mở.
   - `AI_ENABLED=false`: ask `unavailable/disabled`, 0 provider call, Builder
     read và `/health` vẫn hoạt động.
   - audit không chứa nội dung câu hỏi/câu trả lời.
   Chi tiết và giới hạn ở
   [báo cáo D2/AI-on](B14a-d2-live-smoke-20261204.md). **Chưa thử live:**
-  nguồn chia sẻ (B13c còn stub), thu hồi grant **trong khi** sinh, timeout/429
-  thật từ Cloudflare (mới unit test + 429 ở Gateway), và chưa có reviewer
+  nguồn chia sẻ (B13c còn stub), thu hồi **shared grant** trong khi sinh,
+  timeout/429 thật từ Cloudflare (đã fault-inject + 429 ở Gateway), và chưa có reviewer
   độc lập chứng kiến. Vì vậy D4 **chưa ký đạt** và chưa đủ điều kiện dùng dữ
   liệu thật.
 - **D5:** chưa có người độc lập chứng kiến hoặc ký go/no-go. **Đề nghị no-go

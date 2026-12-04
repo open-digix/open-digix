@@ -163,3 +163,35 @@ generation (unit-tested only); timeout/rate-limit/provider-error paths are
 unit-tested and the Gateway 429 path is live, but provider 429/timeout was not
 forced against the real Cloudflare endpoint. Do not treat this synthetic
 smoke as approval to use real tenant data.
+
+## Follow-up on PR #178 (04/12/2026)
+
+- Re-ran `infra/smoke/b14a-prepare-db.sh` on the PR head
+  `37f561d5c271ec2a2feacab64518bd93a4988236`: core migration,
+  `db:verify`, AI migrations 0200–0202 and both idempotency repeats **PASS**.
+  Redacted evidence manifest is local at
+  `/tmp/opencode/b14a-db-pr178-20261204/` (not raw logs in the PR).
+- Ran opt-in `ai-index.integration.spec.ts` on a newly created disposable
+  pgvector `*_test` database (not the Compose DB): **20/20 PASS**, including
+  shared-source eligibility, explicit material links and revoke policy.
+  Embedding/inference in this suite are test doubles, not live shared-source
+  proof. The test container was removed.
+- Extended `worker-smoke.sh` on the dedicated project. Worker stopped:
+  `queued`, 0 chunks, `/health` 200, ask `no_evidence`. After restart:
+  `succeeded`, 1 chunk, ask `answered` with one citation. Injected HTTP 429
+  and timeout at the adapter request boundary: both ask calls returned
+  `unavailable/temporarily_unavailable`, `/health` stayed 200, and audit did
+  not contain question or private upstream text. These are **fault-injected
+  synthetic** responses, not real Cloudflare 429/timeout events.
+- In the same isolated run, a **real Cloudflare inference** was started,
+  then `ai.ask` was deleted from the live DB before inference completed.
+  Repeated with a live source status/auth-revision revoke after the model
+  request started. **Both** returned `no_evidence`, 0 citations and no
+  answer text. This closes owner-role and owner-source in-flight cases at
+  service level; a shared grant in-flight case still needs a real
+  shared-file fixture.
+
+The earlier “unit-tested only” qualification for owner-role in-flight
+revocation is superseded by this follow-up. The complete D3 Gateway runner
+(ERP/CRM/share/file/ClamAV 9/9 + 22/22) remains unrerun on the PR head;
+the focused AI Gateway script is not a substitute.
