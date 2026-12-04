@@ -85,4 +85,21 @@ describe("ConfirmDialog WCAG 2.1 Focus & Re-render Tests", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(handleClose).toHaveBeenCalledTimes(1);
   });
+
+  it("gắn hộp thoại vào .ws-root, không nằm trong khối cha (tránh bị lệch khi cha có backdrop-filter)", () => {
+    const root = document.createElement("div");
+    root.className = "ws-root";
+    document.body.appendChild(root);
+    const { container } = render(
+      <div className="panel" data-testid="parent-panel">
+        <ConfirmDialog isOpen onClose={() => {}} title="Xác nhận">
+          <button type="button">OK</button>
+        </ConfirmDialog>
+      </div>,
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(root.contains(dialog)).toBe(true);
+    expect(container.contains(dialog)).toBe(false);
+    root.remove();
+  });
 });

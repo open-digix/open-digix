@@ -1,6 +1,7 @@
 import {
   KeycloakAdminClient,
   KeycloakAdminUnavailableError,
+  KeycloakPasswordPolicyError,
   KeycloakUserConflictError,
   type KeycloakAdminClientConfig,
 } from './keycloak-admin.client';
@@ -182,5 +183,113 @@ describe('KeycloakAdminClient', () => {
         },
       }),
     );
+  });
+
+  function adminTokenThen(response: Response) {
+    const fetchImplementation = jest.fn() as jest.MockedFunction<typeof fetch>;
+    fetchImplementation
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ access_token: 'admin-token' }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(response);
+    return fetchImplementation;
+  }
+
+  it('creates a user with a temporary password and UPDATE_PASSWORD', async () => {
+    const fetchImplementation = adminTokenThen(
+      new Response(null, {
+        status: 201,
+        headers: {
+          location: 'http://keycloak:8080/admin/realms/digix/users/new-sub',
+        },
+      }),
+    );
+    const client = new KeycloakAdminClient(config, fetchImplementation);
+
+    await expect(
+      client.createUser({ ...user, temporaryPassword: true }),
+    ).resolves.toBe('new-sub');
+
+    const body = JSON.parse(
+      fetchImplementation.mock.calls[1]?.[1]?.body as string,
+    ) as Record<string, unknown>;
+    expect(body.credentials).toEqual([
+      { type: 'password', value: user.password, temporary: true },
+    ]);
+    expect(body.requiredActions).toEqual(['UPDATE_PASSWORD']);
+  });
+
+  it('keeps self-registration passwords permanent', async () => {
+    const fetchImplementation = adminTokenThen(
+      new Response(null, {
+        status: 201,
+        headers: {
+          location: 'http://keycloak:8080/admin/realms/digix/users/new-sub',
+        },
+      }),
+    );
+    const client = new KeycloakAdminClient(config, fetchImplementation);
+
+    await client.createUser(user);
+
+    const body = JSON.parse(
+      fetchImplementation.mock.calls[1]?.[1]?.body as string,
+    ) as Record<string, unknown>;
+    expect(body.credentials).toEqual([
+      { type: 'password', value: user.password, temporary: false },
+    ]);
+    expect(body).not.toHaveProperty('requiredActions');
+  });
+
+  it('resets a password as temporary', async () => {
+    const fetchImplementation = adminTokenThen(
+      new Response(null, { status: 204 }),
+    );
+    const client = new KeycloakAdminClient(config, fetchImplementation);
+
+    await expect(
+      client.resetTemporaryPassword('sub-1', 'Tmp-Password-123'),
+    ).resolves.toBeUndefined();
+
+    expect(fetchImplementation).toHaveBeenNthCalledWith(
+      2,
+      new URL(
+        'http://keycloak:8080/admin/realms/digix/users/sub-1/reset-password',
+      ),
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({
+          type: 'password',
+          value: 'Tmp-Password-123',
+          temporary: true,
+        }),
+      }),
+    );
+  });
+
+  it('maps a rejected password reset to a policy error', async () => {
+    const client = new KeycloakAdminClient(
+      config,
+      adminTokenThen(
+        new Response('{"error":"invalidPassword"}', { status: 400 }),
+      ),
+    );
+
+    await expect(
+      client.resetTemporaryPassword('sub-1', 'short'),
+    ).rejects.toBeInstanceOf(KeycloakPasswordPolicyError);
+  });
+
+  it('reports other password reset failures as unavailable', async () => {
+    const client = new KeycloakAdminClient(
+      config,
+      adminTokenThen(new Response('boom', { status: 500 })),
+    );
+
+    await expect(
+      client.resetTemporaryPassword('sub-1', 'Tmp-Password-123'),
+    ).rejects.toBeInstanceOf(KeycloakAdminUnavailableError);
   });
 });

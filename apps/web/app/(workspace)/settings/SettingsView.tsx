@@ -1,6 +1,18 @@
 "use client";
 
-export default function SettingsView() {
+import TenantMembersPanel from "../../../components/settings/TenantMembersPanel";
+
+export interface SettingsViewProps {
+  isTenantAdmin?: boolean;
+  currentMembershipId?: string | null;
+  isMockMode?: boolean;
+}
+
+export default function SettingsView({
+  isTenantAdmin = false,
+  currentMembershipId = null,
+  isMockMode = false,
+}: SettingsViewProps) {
   return (
     <div className="page">
       <header className="page-header">
@@ -11,7 +23,23 @@ export default function SettingsView() {
         </div>
       </header>
 
-      <div className="panel" style={{ maxWidth: 800 }}>
+      {isTenantAdmin ? (
+        <TenantMembersPanel
+          currentMembershipId={currentMembershipId}
+          isMockMode={isMockMode}
+        />
+      ) : (
+        <div
+          className="info-banner"
+          role="note"
+          style={{ maxWidth: 800 }}
+          data-testid="tenant-members-admin-only"
+        >
+          Chỉ quản trị doanh nghiệp mới xem và quản lý thành viên. Để đổi mật khẩu của bạn, dùng menu tài khoản → Đổi mật khẩu.
+        </div>
+      )}
+
+      <div className="panel" style={{ maxWidth: 800, marginTop: 16 }}>
         <div className="panel-head">
           <div>
             <h2>Quy tắc vận hành</h2>

@@ -26,6 +26,7 @@ import {
 import { getAppConfigApiMode } from "../../lib/app-config/client";
 import AppShell from "../../components/workspace/AppShell";
 import ReloginButton from "../../components/common/ReloginButton";
+import NoActiveTenantState from "../../components/workspace/NoActiveTenantState";
 
 export default async function WorkspaceLayoutContent({
   children,
@@ -256,7 +257,9 @@ export default async function WorkspaceLayoutContent({
       initialTheme={initialTheme}
       isApiMode={isApiMode}
     >
-      {needsTenantSelection ? (
+      {isApiMode && activeMemberships.length === 0 ? (
+        <NoActiveTenantState memberships={me.memberships} />
+      ) : needsTenantSelection ? (
         <div className="page">
           <div className="info-banner" role="alert">
             <div>
