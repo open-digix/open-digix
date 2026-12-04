@@ -391,9 +391,7 @@ export default function Sidebar({
       </nav>
 
       <div className="side-bottom">
-        <div className="side-foot">
-          DigiX Lab <span>Khung ứng dụng · v2.5</span>
-        </div>
+        <div className="side-foot">DigiX Lab v0.0.3</div>
       </div>
     </aside>
   );
