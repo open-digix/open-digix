@@ -87,12 +87,19 @@ membershipId})` theo loại nguồn. Mỗi hàm trả `Promise<AppAuthorizationR
   resolver tạm. Contract `recheck` trả danh sách nguồn còn hợp lệ theo #128;
   B13c phải triển khai kiểm quyền thật trước khi nối sharing.
 
+## Quản lý nguồn AI trong Builder
+
+`GET /v1/apps/{appId}/ai/sources` trả danh sách nguồn AI đã lưu của ứng dụng.
+Endpoint yêu cầu quyền `ai.sources.manage` trên app và tự lấy tenant từ context,
+không tin `tenantId` do client gửi. Response có `sourceId`, `kind`, `version`,
+`applicationVersionId`, trạng thái nguồn, revision quyền, các role được đọc và
+trạng thái generation/index job mới nhất. UI dùng dữ liệu này để khôi phục danh
+sách nguồn sau khi tải lại trang; `sessionStorage` chỉ còn là fallback hiển thị.
+
 ## Quyết định phối hợp F09 trước khi ký mốc 1
 
-1. **Cột “Nguồn đang dùng”:** Tạm ẩn khi Web chạy chế độ API. Hợp đồng này
-   chưa định nghĩa API danh sách nguồn; `GET /v1/apps/{appId}/ai/sources`
-   trong client Web hiện là giả định, không được xem là endpoint đã cam kết.
-   Chỉ bật cột khi có hợp đồng API danh sách nguồn và kiểm quyền tương ứng.
+1. **Cột “Nguồn đang dùng”:** Có thể hiển thị khi Web chạy chế độ API sau khi
+   gọi `GET /v1/apps/{appId}/ai/sources`; endpoint đã kiểm quyền tương ứng.
    Citation của câu trả lời vẫn hiển thị theo quyền hiện hành.
 2. **Citation theo từng ý:** Dùng `segments[{text,citationIndexes[]}]`, chỉ số
    1-based, không dùng marker `[n]` trong câu hoặc `items[].citeNum` của mock.

@@ -14,7 +14,15 @@
  * limitations under the License.
  */
 
-import { Body, Controller, Delete, Headers, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Headers,
+  Param,
+  Post,
+} from '@nestjs/common';
 import type { TenantContext } from '../identity/identity.types';
 import {
   CurrentTenantContext,
@@ -35,6 +43,15 @@ import { AiSourceService } from './ai-source.service';
 @Controller('v1/apps')
 export class AiSourceController {
   constructor(private readonly sources: AiSourceService) {}
+
+  @Get(':appId/ai/sources')
+  @TenantScoped()
+  list(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.sources.list(actor(context), parseAppId(appId));
+  }
 
   @Post(':appId/ai/sources')
   @TenantScoped()

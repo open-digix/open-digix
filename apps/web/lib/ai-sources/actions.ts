@@ -18,6 +18,7 @@
 
 import {
   listAiReaderRoles,
+  listAiSources,
   mapAiSourceErrorVi,
   revokeAiSource,
   selectPublishedConfigSource,
@@ -25,6 +26,7 @@ import {
 import type {
   AiReaderRole,
   AiSourceActionResult,
+  AiSourceListItem,
   AiSourceRevokeResult,
   AiSourceSelection,
 } from "./types";
@@ -46,6 +48,16 @@ export async function listAiReaderRolesAction(
     return { ok: true, data: await listAiReaderRoles(appId) };
   } catch (err) {
     return fail(err, "Không thể tải vai trò của ứng dụng.");
+  }
+}
+
+export async function listAiSourcesAction(
+  appId: string,
+): Promise<AiSourceActionResult<AiSourceListItem[]>> {
+  try {
+    return { ok: true, data: await listAiSources(appId) };
+  } catch (err) {
+    return fail(err, "Không thể tải danh sách nguồn AI.");
   }
 }
 

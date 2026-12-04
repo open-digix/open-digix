@@ -33,6 +33,29 @@ export interface AiSourceRevokeResult {
   status: "revoked";
 }
 
+export interface AiSourceListItem {
+  sourceId: string;
+  applicationVersionId: string;
+  kind: "file" | "published_config";
+  version: number;
+  status: "pending" | "active" | "revoked";
+  authRevision: number;
+  selectedByMembershipId: string;
+  createdAt: string;
+  updatedAt: string;
+  readerRoles: Array<{
+    id: string;
+    code: string;
+    name: string;
+  }>;
+  latestJob: {
+    status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+    generation: number;
+    attempts: number;
+    errorCode: string | null;
+  } | null;
+}
+
 export interface AiSourceActionResult<T> {
   ok: boolean;
   data?: T;

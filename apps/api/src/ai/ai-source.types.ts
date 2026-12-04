@@ -20,6 +20,30 @@ export interface AiSourceMutationResult {
   readonly applicationVersionId: string;
 }
 
+export interface AiSourceListItem {
+  readonly sourceId: string;
+  readonly applicationVersionId: string;
+  readonly kind: 'file' | 'published_config';
+  readonly version: number;
+  readonly status: 'pending' | 'active' | 'revoked';
+  readonly authRevision: number;
+  readonly selectedByMembershipId: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly readerRoles: ReadonlyArray<{
+    readonly id: string;
+    readonly code: string;
+    readonly name: string;
+  }>;
+  readonly latestJob: {
+    readonly status:
+      'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+    readonly generation: number;
+    readonly attempts: number;
+    readonly errorCode: string | null;
+  } | null;
+}
+
 export interface AiSourceGrant {
   readonly id: string;
   readonly tenantId: string;

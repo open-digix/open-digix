@@ -120,4 +120,55 @@ describe('AiIndexRepository shared retrieval', () => {
     expect(sql).toContain('f.record_id = $7');
     expect(sql).toContain("f.scan_status = 'clean'");
   });
+
+  it('lists persisted sources with roles and latest index status', async () => {
+    const createdAt = new Date('2026-12-05T10:00:00.000Z');
+    const updatedAt = new Date('2026-12-05T10:01:00.000Z');
+    const query = jest.fn().mockResolvedValue({
+      rows: [
+        {
+          source_id: 'source-a',
+          application_version_id: 'version-a',
+          kind: 'published_config',
+          version: 2,
+          status: 'active',
+          auth_revision: 3,
+          selected_by_membership_id: 'member-a',
+          created_at: createdAt,
+          updated_at: updatedAt,
+          reader_roles: [{ id: 'role-a', code: 'buyer', name: 'Buyer' }],
+          job_status: 'succeeded',
+          job_generation: 2,
+          job_attempts: 1,
+          job_error_code: null,
+        },
+      ],
+    });
+    const repository = new AiIndexRepository({ query } as unknown as Pool);
+
+    await expect(
+      repository.listSources('tenant-a', 'target-app'),
+    ).resolves.toEqual([
+      {
+        sourceId: 'source-a',
+        applicationVersionId: 'version-a',
+        kind: 'published_config',
+        version: 2,
+        status: 'active',
+        authRevision: 3,
+        selectedByMembershipId: 'member-a',
+        createdAt: createdAt.toISOString(),
+        updatedAt: updatedAt.toISOString(),
+        readerRoles: [{ id: 'role-a', code: 'buyer', name: 'Buyer' }],
+        latestJob: {
+          status: 'succeeded',
+          generation: 2,
+          attempts: 1,
+          errorCode: null,
+        },
+      },
+    ]);
+    const [, params] = query.mock.calls[0] as [string, unknown[]];
+    expect(params).toEqual(['tenant-a', 'target-app']);
+  });
 });

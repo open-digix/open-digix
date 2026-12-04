@@ -39,7 +39,11 @@ import { AiSourceGrantRepository } from './ai-source-grant.repository';
 import type { AiScope } from './ai.types';
 import { AiUnavailableError } from './ai.types';
 import type { AiGrantInput, AiSourceSelectionInput } from './ai-source.input';
-import type { AiSourceGrant, AiSourceMutationResult } from './ai-source.types';
+import type {
+  AiSourceGrant,
+  AiSourceListItem,
+  AiSourceMutationResult,
+} from './ai-source.types';
 import { KnowledgeIndexService } from './knowledge-index.service';
 
 export interface AiSourceActor {
@@ -58,6 +62,23 @@ export class AiSourceService {
     private readonly idempotency: IdempotencyService,
     private readonly audit: AuditService,
   ) {}
+
+  async list(
+    actor: AiSourceActor,
+    applicationId: string,
+  ): Promise<{ items: AiSourceListItem[] }> {
+    await this.authorization.requirePermission(
+      {
+        tenantId: actor.tenantId,
+        applicationId,
+        membershipId: actor.membershipId,
+      },
+      'ai.sources.manage',
+    );
+    return {
+      items: await this.index.listSources(actor.tenantId, applicationId),
+    };
+  }
 
   async select(
     actor: AiSourceActor,

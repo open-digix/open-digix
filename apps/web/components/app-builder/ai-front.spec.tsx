@@ -20,10 +20,12 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 vi.mock("server-only", () => ({}));
 
 const mockListRoles = vi.fn();
+const mockListSources = vi.fn();
 const mockSelect = vi.fn();
 const mockRevoke = vi.fn();
 vi.mock("../../lib/ai-sources/actions", () => ({
   listAiReaderRolesAction: (...a: unknown[]) => mockListRoles(...a),
+  listAiSourcesAction: (...a: unknown[]) => mockListSources(...a),
   selectPublishedConfigSourceAction: (...a: unknown[]) => mockSelect(...a),
   revokeAiSourceAction: (...a: unknown[]) => mockRevoke(...a),
 }));
@@ -88,6 +90,7 @@ describe("RolesTab – Quyền hệ thống", () => {
 describe("AiSourcesTab", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockListSources.mockResolvedValue({ ok: true, data: [] });
     window.sessionStorage.clear();
     mockListRoles.mockResolvedValue({
       ok: true,

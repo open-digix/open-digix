@@ -20,6 +20,7 @@ import { apiCall, ApiError } from "../api/server";
 import {
   AI_SOURCE_UUID_REGEX,
   type AiReaderRole,
+  type AiSourceListItem,
   type AiSourceRevokeResult,
   type AiSourceSelection,
 } from "./types";
@@ -56,6 +57,17 @@ export async function listAiReaderRoles(
       name: String(r.name ?? r.code ?? ""),
       isSystem: Boolean(r.isSystem),
     }));
+}
+
+/** GET /v1/apps/:appId/ai/sources — danh sách nguồn AI đã lưu trên máy chủ. */
+export async function listAiSources(
+  appId: string,
+): Promise<AiSourceListItem[]> {
+  const id = assertUuid(appId, "Mã ứng dụng");
+  const res = await apiCall<{ items?: AiSourceListItem[] }>(
+    `/v1/apps/${encodeURIComponent(id)}/ai/sources`,
+  );
+  return Array.isArray(res?.items) ? res.items : [];
 }
 
 /** POST /v1/apps/:appId/ai/sources — dùng cấu hình đã xuất bản mới nhất làm nguồn AI. */

@@ -25,6 +25,7 @@ const actor = {
 function makeService() {
   const index = {
     publishedVersion: jest.fn().mockResolvedValue('version-a'),
+    listSources: jest.fn().mockResolvedValue([]),
   };
   const sources = {
     selectPublishedConfig: jest
@@ -70,6 +71,26 @@ function makeService() {
 }
 
 describe('AiSourceService', () => {
+  it('lists persisted sources only with the source-management permission', async () => {
+    const { service, index, authorization } = makeService();
+    index.listSources.mockResolvedValueOnce([
+      { sourceId: 'source-a', status: 'active' },
+    ]);
+
+    await expect(service.list(actor, 'app-a')).resolves.toEqual({
+      items: [{ sourceId: 'source-a', status: 'active' }],
+    });
+    expect(authorization.requirePermission).toHaveBeenCalledWith(
+      {
+        tenantId: actor.tenantId,
+        applicationId: 'app-a',
+        membershipId: actor.membershipId,
+      },
+      'ai.sources.manage',
+    );
+    expect(index.listSources).toHaveBeenCalledWith(actor.tenantId, 'app-a');
+  });
+
   it('requires both source management and material read before linking', async () => {
     const { service, grants, authorization } = makeService();
     await expect(
