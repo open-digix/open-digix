@@ -15,10 +15,7 @@
  */
 
 import { listRuntimeAppsAction } from "../app-config/actions";
-import type {
-  AiAppOption,
-  AiCitation,
-} from "./types";
+import type { AiAppOption, AiCitation } from "./types";
 import { ASSISTANT_MAX_QUESTION_LENGTH } from "./types";
 
 const ASSISTANT_STORAGE_PREFIX = "digix_assistant:";
@@ -79,7 +76,9 @@ export function validateQuestionInput(question: string): string | null {
 }
 
 export function formatSourceKindVi(kind: AiCitation["sourceKind"]): string {
-  return kind === "file" ? "Tệp" : "Cấu hình ứng dụng";
+  if (kind === "file") return "Tệp";
+  if (kind === "runtime_data") return "Dữ liệu nghiệp vụ";
+  return "Cấu hình ứng dụng";
 }
 
 export function formatSourceTypeVi(type: AiCitation["sourceType"]): string {

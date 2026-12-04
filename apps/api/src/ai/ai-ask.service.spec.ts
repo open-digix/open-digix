@@ -26,6 +26,7 @@ import type {
 } from './ai-index.repository';
 import type { ResolvedSharedSource } from './ai.types';
 import type { OwnSourceAccess } from './own-source-access';
+import type { RuntimeAiContextProvider } from './runtime-ai-context.provider';
 
 const chunk: SearchChunk = {
   id: 'chunk-id',
@@ -66,6 +67,8 @@ describe('AiAskService authorization and evidence', () => {
   const resolve = jest.fn();
   const discover = jest.fn();
   const recheck = jest.fn();
+  const runtimeResolve = jest.fn();
+  const runtimeCanRead = jest.fn();
   const searchShared = jest.fn();
   const isCurrentSharedChunk = jest.fn();
   const audit = jest.fn();
@@ -88,6 +91,8 @@ describe('AiAskService authorization and evidence', () => {
     resolve.mockResolvedValue([]);
     discover.mockResolvedValue([]);
     recheck.mockResolvedValue([]);
+    runtimeResolve.mockResolvedValue([]);
+    runtimeCanRead.mockResolvedValue(true);
     searchShared.mockResolvedValue([]);
     isCurrentSharedChunk.mockResolvedValue(true);
     audit.mockResolvedValue({});
@@ -106,6 +111,10 @@ describe('AiAskService authorization and evidence', () => {
         generate,
       },
       { discover, resolve, recheck },
+      {
+        resolve: runtimeResolve,
+        canRead: runtimeCanRead,
+      } as unknown as RuntimeAiContextProvider,
       { record: audit } as unknown as AuditService,
       config,
     );

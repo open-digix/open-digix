@@ -42,6 +42,10 @@ import {
 import { ThirdPartyAiAdapter } from './third-party-ai.adapter';
 import { OwnSourceAccess } from './own-source-access';
 import { parseModelJson } from './model-json';
+import {
+  RuntimeAiContextProvider,
+  type RuntimeAiEvidence,
+} from './runtime-ai-context.provider';
 
 const noEvidence = { status: 'no_evidence', citations: [] } as const;
 const disabled = {
@@ -63,7 +67,8 @@ type EvidenceChunk =
       kind: 'shared';
       chunk: SharedSearchChunk;
       reference: ResolvedSharedSource;
-    };
+    }
+  | { kind: 'runtime'; chunk: RuntimeAiEvidence };
 
 function parseSegments(
   raw: string,
@@ -124,6 +129,7 @@ export class AiAskService {
     private readonly model: EmbeddingAdapter & InferenceAdapter,
     @Inject(SHARED_SOURCE_RESOLVER)
     private readonly shared: SharedSourceResolver,
+    private readonly runtime: RuntimeAiContextProvider,
     private readonly audit: AuditService,
     @Inject(AI_CONFIG) private readonly config: AiConfig,
   ) {}
@@ -216,6 +222,7 @@ export class AiAskService {
     question: string,
   ): Promise<AskAiResponse> {
     const sharedReferences = await this.shared.discover(scope);
+    const runtimeEvidence = await this.runtime.resolve(scope, question);
     const vector = (await this.model.embed([question]))[0];
     const semantic = await this.index.search(
       scope,
@@ -280,6 +287,10 @@ export class AiAskService {
     const chosen: EvidenceChunk[] = [
       ...eligible.map((chunk): EvidenceChunk => ({ kind: 'own', chunk })),
       ...sharedEligible,
+      ...runtimeEvidence.map((chunk): EvidenceChunk => ({
+        kind: 'runtime',
+        chunk,
+      })),
     ]
       .sort((left, right) => right.chunk.score - left.chunk.score)
       .slice(0, 5);
@@ -339,7 +350,11 @@ export class AiAskService {
     for (const item of chosen) {
       if (item.kind === 'own') {
         if (!(await this.access.canRead(scope, item.chunk))) return noEvidence;
-      } else if (!(await this.index.isCurrentSharedChunk(scope, item.chunk))) {
+      } else if (item.kind === 'shared') {
+        if (!(await this.index.isCurrentSharedChunk(scope, item.chunk))) {
+          return noEvidence;
+        }
+      } else if (!(await this.runtime.canRead(scope, item.chunk))) {
         return noEvidence;
       }
     }
@@ -361,6 +376,17 @@ export class AiAskService {
           title: chunk.title,
           fileId: chunk.stored_file_id!,
           recordId: chunk.record_id,
+        });
+      } else if (item.kind === 'runtime') {
+        const chunk = item.chunk;
+        citations.push({
+          sourceType: 'own',
+          sourceKind: 'runtime_data',
+          sourceId: chunk.sourceId,
+          sourceVersion: chunk.sourceVersion,
+          chunkRef: chunk.id,
+          appId: scope.applicationId,
+          title: chunk.title,
         });
       } else {
         const chunk = item.chunk;

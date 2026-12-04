@@ -49,6 +49,7 @@ import { IdempotencyModule } from '../idempotency/idempotency.module';
 import { AppShareModule } from '../app-shares/app-share.module';
 import { AiSourceController } from './ai-source.controller';
 import { AiSourceService } from './ai-source.service';
+import { RuntimeAiContextProvider } from './runtime-ai-context.provider';
 
 export { AI_CONFIG } from './ai.config';
 
@@ -166,6 +167,12 @@ export { AI_CONFIG } from './ai.config';
       ) => new OwnSourceAccess(auth, files, index),
     },
     {
+      provide: RuntimeAiContextProvider,
+      inject: [DATABASE_POOL, AppAuthorizationService],
+      useFactory: (pool: Pool, auth: AppAuthorizationService) =>
+        new RuntimeAiContextProvider(pool, auth),
+    },
+    {
       provide: AiAskService,
       inject: [
         AppAuthorizationService,
@@ -173,6 +180,7 @@ export { AI_CONFIG } from './ai.config';
         OwnSourceAccess,
         ThirdPartyAiAdapter,
         SHARED_SOURCE_RESOLVER,
+        RuntimeAiContextProvider,
         AuditService,
         AI_CONFIG,
       ],
@@ -182,9 +190,20 @@ export { AI_CONFIG } from './ai.config';
         access: OwnSourceAccess,
         model: ThirdPartyAiAdapter,
         shared: SharedSourceResolver,
+        runtime: RuntimeAiContextProvider,
         audit: AuditService,
         config: AiConfig,
-      ) => new AiAskService(auth, index, access, model, shared, audit, config),
+      ) =>
+        new AiAskService(
+          auth,
+          index,
+          access,
+          model,
+          shared,
+          runtime,
+          audit,
+          config,
+        ),
     },
     {
       provide: AiSuggestionService,

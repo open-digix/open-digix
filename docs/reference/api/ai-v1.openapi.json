@@ -232,7 +232,7 @@
           "sourceType": { "type": "string", "enum": ["own", "shared"] },
           "sourceKind": {
             "type": "string",
-            "enum": ["file", "published_config"]
+            "enum": ["file", "published_config", "runtime_data"]
           },
           "sourceId": { "type": "string", "format": "uuid" },
           "sourceVersion": { "type": "integer", "minimum": 1 },

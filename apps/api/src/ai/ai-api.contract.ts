@@ -23,7 +23,7 @@ export interface AskAiRequest {
 
 export interface AiCitation {
   readonly sourceType: 'own' | 'shared';
-  readonly sourceKind: 'file' | 'published_config';
+  readonly sourceKind: 'file' | 'published_config' | 'runtime_data';
   readonly sourceId: string;
   readonly sourceVersion: number;
   readonly chunkRef: string;
