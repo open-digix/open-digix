@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const mockApiCall = vi.fn();
@@ -32,7 +32,6 @@ vi.mock("../api/server", async () => {
 import { listRuntimeApps } from "./client";
 
 describe("listRuntimeApps (GET /v1/runtime/apps, #141)", () => {
-  const origMode = process.env.APP_CONFIG_API_MODE;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -43,13 +42,7 @@ describe("listRuntimeApps (GET /v1/runtime/apps, #141)", () => {
     });
   });
 
-  afterEach(() => {
-    if (origMode === undefined) delete process.env.APP_CONFIG_API_MODE;
-    else process.env.APP_CONFIG_API_MODE = origMode;
-  });
-
   it("chế độ API gọi đúng route và mở gói { items } cho người dùng nghiệp vụ (không cần app.draft.read)", async () => {
-    process.env.APP_CONFIG_API_MODE = "api";
     mockApiCall.mockResolvedValueOnce({
       items: [
         {
@@ -72,23 +65,4 @@ describe("listRuntimeApps (GET /v1/runtime/apps, #141)", () => {
     expect(apps[0].version).toBe(3);
   });
 
-  it("chế độ mẫu chỉ trả app mẫu đã xuất bản, mỗi app một dòng với version đã xuất bản", async () => {
-    process.env.APP_CONFIG_API_MODE = "mock";
-    mockGetTenantContext.mockResolvedValue({
-      currentTenant: { id: `mock-tenant-runtime-apps-${Date.now()}`, name: "Mock", slug: "mock", status: "active" },
-      currentMembership: { id: "mock-mem-1", roles: ["employee"] },
-      roles: ["employee"],
-    });
-
-    const apps = await listRuntimeApps();
-    expect(mockApiCall).not.toHaveBeenCalled();
-    expect(apps.length).toBeGreaterThanOrEqual(2);
-    const ids = new Set(apps.map((a) => a.appId));
-    expect(ids.size).toBe(apps.length);
-    expect(ids.has("11111111-1111-4111-8111-111111111111")).toBe(true);
-    expect(ids.has("22222222-2222-4222-8222-222222222222")).toBe(true);
-    for (const a of apps) {
-      expect(a.version).toBeGreaterThanOrEqual(1);
-    }
-  });
 });

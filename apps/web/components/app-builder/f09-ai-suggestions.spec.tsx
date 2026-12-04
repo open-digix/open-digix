@@ -128,7 +128,6 @@ describe("Builder AI suggestions (F09 / B13b)", () => {
 
     mockSuggestAction.mockResolvedValue({
       ok: true,
-      isMock: false,
       response: {
         status: "suggested",
         snapshotChecksum: "a".repeat(64),
@@ -154,7 +153,6 @@ describe("Builder AI suggestions (F09 / B13b)", () => {
         initialDraftStatus="draft"
         initialLockVersion={3}
         catalogFeatures={CATALOG}
-        isMockMode={false}
         canEdit={true}
       />,
     );
@@ -207,7 +205,6 @@ describe("Builder AI suggestions (F09 / B13b)", () => {
   it("hiện thông báo đúng khi unavailable/disabled hoặc 403, không đổi nháp", async () => {
     mockSuggestAction.mockResolvedValueOnce({
       ok: true,
-      isMock: false,
       response: {
         status: "unavailable",
         reason: "disabled",
@@ -222,7 +219,6 @@ describe("Builder AI suggestions (F09 / B13b)", () => {
         initialDraftStatus="draft"
         initialLockVersion={1}
         catalogFeatures={CATALOG}
-        isMockMode={false}
         canEdit={true}
       />,
     );

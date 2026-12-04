@@ -18,13 +18,10 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { apiCall, ApiError, getTenantContext } from "../api/server";
 import {
-  getAppConfigApiMode,
   getDraft,
   getPublishedVersion,
   getRuntime,
-  listApps,
 } from "../app-config/client";
-import { hasMockAppRole } from "../app-config/mock-store";
 import type {
   AppShare,
   CreateAppShareInput,
@@ -41,17 +38,6 @@ import {
   APP_SHARE_UUID_REGEX,
   EXCLUDED_TARGET_SHARE_ROLES,
 } from "./types";
-import {
-  createMockShare,
-  getMockShareById,
-  listMockIncomingShares,
-  listMockMaterialsForSharing,
-  listMockShares,
-  readMockSharedMaterial,
-  revokeMockShare,
-  updateMockShare,
-  updateMockSharedNote,
-} from "./mock-store";
 
 export function assertValidShareUuid(value: string, label = "Mã định danh"): string {
   const trimmed = (value || "").trim();
@@ -68,43 +54,10 @@ export function assertValidShareUuid(value: string, label = "Mã định danh"):
   return trimmed;
 }
 
-async function getRequiredTenantAndMembership(): Promise<{
-  tenantId: string;
-  membershipId: string;
-  roles: readonly string[];
-}> {
+async function requireTenant(): Promise<void> {
   const ctx = await getTenantContext();
   if (!ctx?.currentTenant?.id) {
-    if (getAppConfigApiMode() === "mock") {
-      return {
-        tenantId: "mock-tenant-default",
-        membershipId: "mock-membership-default",
-        roles: [],
-      };
-    }
     throw new ApiError(401, "UNAUTHENTICATED", "Yêu cầu đăng nhập và chọn doanh nghiệp.");
-  }
-  return {
-    tenantId: ctx.currentTenant.id,
-    membershipId: ctx.currentMembership?.id || "mock-membership-default",
-    roles: ctx.roles ?? [],
-  };
-}
-
-function assertMockShareManagePermission(
-  tenantId: string,
-  sourceAppId: string,
-  membershipId: string,
-  tenantRoles: readonly string[],
-): void {
-  const hasAppPublisher = hasMockAppRole(tenantId, sourceAppId, membershipId, "publisher");
-  const hasTenantPublisher = tenantRoles.includes("publisher");
-  if (!hasAppPublisher && !hasTenantPublisher) {
-    throw new ApiError(
-      403,
-      "SHARE_APPROVAL_REQUIRED",
-      "Bạn không có quyền quản lý chia sẻ của ứng dụng này.",
-    );
   }
 }
 
@@ -193,25 +146,21 @@ export function mapAppShareErrorVi(
  * GET /v1/app-shares?appId=<sourceAppId>
  */
 export async function listShares(sourceAppId: string): Promise<AppShare[]> {
-  const { tenantId } = await getRequiredTenantAndMembership();
+  await requireTenant();
   const validSourceId = assertValidShareUuid(sourceAppId, "Mã ứng dụng nguồn");
 
-  if (getAppConfigApiMode() === "api") {
-    const res = await apiCall<AppShare[] | { items?: AppShare[] }>(
-      `/v1/app-shares?appId=${encodeURIComponent(validSourceId)}`,
-    );
-    if (Array.isArray(res)) return res;
-    return Array.isArray(res?.items) ? res.items : [];
-  }
-
-  return listMockShares(tenantId, validSourceId);
+  const res = await apiCall<AppShare[] | { items?: AppShare[] }>(
+    `/v1/app-shares?appId=${encodeURIComponent(validSourceId)}`,
+  );
+  if (Array.isArray(res)) return res;
+  return Array.isArray(res?.items) ? res.items : [];
 }
 
 /**
  * POST /v1/app-shares
  */
 export async function createShare(input: CreateAppShareInput): Promise<AppShare> {
-  const { tenantId, membershipId, roles } = await getRequiredTenantAndMembership();
+  await requireTenant();
   const validSourceId = assertValidShareUuid(input.sourceAppId, "Mã ứng dụng nguồn");
   const validTargetId = assertValidShareUuid(input.targetAppId, "Mã ứng dụng đích");
   const recordIds = input.recordIds.map((id) =>
@@ -219,37 +168,27 @@ export async function createShare(input: CreateAppShareInput): Promise<AppShare>
   );
   const allowsWrite = input.allowedActions.includes("write");
 
-  if (getAppConfigApiMode() === "api") {
-    const body: Record<string, unknown> = {
-      sourceAppId: validSourceId,
-      targetAppId: validTargetId,
-      resourceType: input.resourceType ?? "materials",
-      allowedActions: allowsWrite ? ["read", "write"] : ["read"],
-      recordScope: {
-        type: "ids",
-        ids: recordIds,
-      },
-      targetRoles: input.targetRoles,
-    };
-    // Hợp đồng B12 app-share.input.ts chỉ chấp nhận writeActions không rỗng khi có quyền write
-    if (allowsWrite) {
-      body.writeActions =
-        input.writeActions && input.writeActions.length > 0
-          ? input.writeActions
-          : ["update_note"];
-    }
-    return apiCall<AppShare>("/v1/app-shares", {
-      method: "POST",
-      body,
-    });
-  }
-
-  assertMockShareManagePermission(tenantId, validSourceId, membershipId, roles);
-  return createMockShare(tenantId, membershipId, {
-    ...input,
+  const body: Record<string, unknown> = {
     sourceAppId: validSourceId,
     targetAppId: validTargetId,
-    recordIds,
+    resourceType: input.resourceType ?? "materials",
+    allowedActions: allowsWrite ? ["read", "write"] : ["read"],
+    recordScope: {
+      type: "ids",
+      ids: recordIds,
+    },
+    targetRoles: input.targetRoles,
+  };
+  // Hợp đồng B12 app-share.input.ts chỉ chấp nhận writeActions không rỗng khi có quyền write
+  if (allowsWrite) {
+    body.writeActions =
+      input.writeActions && input.writeActions.length > 0
+        ? input.writeActions
+        : ["update_note"];
+  }
+  return apiCall<AppShare>("/v1/app-shares", {
+    method: "POST",
+    body,
   });
 }
 
@@ -260,48 +199,32 @@ export async function updateShare(
   shareId: string,
   input: UpdateAppShareInput,
 ): Promise<AppShare> {
-  const { tenantId, membershipId, roles } = await getRequiredTenantAndMembership();
+  await requireTenant();
   const validShareId = assertValidShareUuid(shareId, "Mã chia sẻ");
   const recordIds = input.recordIds.map((id) =>
     assertValidShareUuid(id, "Mã vật tư"),
   );
   const allowsWrite = input.allowedActions.includes("write");
 
-  if (getAppConfigApiMode() === "api") {
-    const body: Record<string, unknown> = {
-      resourceType: input.resourceType ?? "materials",
-      allowedActions: allowsWrite ? ["read", "write"] : ["read"],
-      recordScope: {
-        type: "ids",
-        ids: recordIds,
-      },
-      targetRoles: input.targetRoles,
-      expectedRevision: input.expectedRevision,
-    };
-    if (allowsWrite) {
-      body.writeActions =
-        input.writeActions && input.writeActions.length > 0
-          ? input.writeActions
-          : ["update_note"];
-    }
-    return apiCall<AppShare>(`/v1/app-shares/${encodeURIComponent(validShareId)}`, {
-      method: "PATCH",
-      body,
-    });
+  const body: Record<string, unknown> = {
+    resourceType: input.resourceType ?? "materials",
+    allowedActions: allowsWrite ? ["read", "write"] : ["read"],
+    recordScope: {
+      type: "ids",
+      ids: recordIds,
+    },
+    targetRoles: input.targetRoles,
+    expectedRevision: input.expectedRevision,
+  };
+  if (allowsWrite) {
+    body.writeActions =
+      input.writeActions && input.writeActions.length > 0
+        ? input.writeActions
+        : ["update_note"];
   }
-
-  const existing = getMockShareById(tenantId, validShareId);
-  if (existing) {
-    assertMockShareManagePermission(
-      tenantId,
-      existing.sourceApplicationId,
-      membershipId,
-      roles,
-    );
-  }
-  return updateMockShare(tenantId, validShareId, {
-    ...input,
-    recordIds,
+  return apiCall<AppShare>(`/v1/app-shares/${encodeURIComponent(validShareId)}`, {
+    method: "PATCH",
+    body,
   });
 }
 
@@ -312,29 +235,16 @@ export async function revokeShare(
   shareId: string,
   expectedRevision: number,
 ): Promise<AppShare> {
-  const { tenantId, membershipId, roles } = await getRequiredTenantAndMembership();
+  await requireTenant();
   const validShareId = assertValidShareUuid(shareId, "Mã chia sẻ");
 
-  if (getAppConfigApiMode() === "api") {
-    return apiCall<AppShare>(
-      `/v1/app-shares/${encodeURIComponent(validShareId)}/revoke`,
-      {
-        method: "POST",
-        body: { expectedRevision },
-      },
-    );
-  }
-
-  const existing = getMockShareById(tenantId, validShareId);
-  if (existing) {
-    assertMockShareManagePermission(
-      tenantId,
-      existing.sourceApplicationId,
-      membershipId,
-      roles,
-    );
-  }
-  return revokeMockShare(tenantId, validShareId, expectedRevision);
+  return apiCall<AppShare>(
+    `/v1/app-shares/${encodeURIComponent(validShareId)}/revoke`,
+    {
+      method: "POST",
+      body: { expectedRevision },
+    },
+  );
 }
 
 /**
@@ -345,18 +255,14 @@ export async function readSharedMaterial(
   shareId: string,
   recordId: string,
 ): Promise<SharedMaterialRecord> {
-  const { tenantId } = await getRequiredTenantAndMembership();
+  await requireTenant();
   const validTargetId = assertValidShareUuid(targetAppId, "Mã ứng dụng đích");
   const validShareId = assertValidShareUuid(shareId, "Mã chia sẻ");
   const validRecordId = assertValidShareUuid(recordId, "Mã vật tư");
 
-  if (getAppConfigApiMode() === "api") {
-    return apiCall<SharedMaterialRecord>(
-      `/v1/apps/${encodeURIComponent(validTargetId)}/shares/${encodeURIComponent(validShareId)}/records/${encodeURIComponent(validRecordId)}`,
-    );
-  }
-
-  return readMockSharedMaterial(tenantId, validTargetId, validShareId, validRecordId);
+  return apiCall<SharedMaterialRecord>(
+    `/v1/apps/${encodeURIComponent(validTargetId)}/shares/${encodeURIComponent(validShareId)}/records/${encodeURIComponent(validRecordId)}`,
+  );
 }
 
 /**
@@ -368,32 +274,25 @@ export async function updateSharedNote(
   recordId: string,
   input: UpdateSharedNoteInput,
 ): Promise<SharedMaterialRecord> {
-  const { tenantId } = await getRequiredTenantAndMembership();
+  await requireTenant();
   const validTargetId = assertValidShareUuid(targetAppId, "Mã ứng dụng đích");
   const validShareId = assertValidShareUuid(shareId, "Mã chia sẻ");
   const validRecordId = assertValidShareUuid(recordId, "Mã vật tư");
   const idempotencyKey = (input.idempotencyKey || "").trim() || randomUUID();
 
-  if (getAppConfigApiMode() === "api") {
-    return apiCall<SharedMaterialRecord>(
-      `/v1/apps/${encodeURIComponent(validTargetId)}/shares/${encodeURIComponent(validShareId)}/records/${encodeURIComponent(validRecordId)}/actions/update_note`,
-      {
-        method: "POST",
-        headers: {
-          "Idempotency-Key": idempotencyKey,
-        },
-        body: {
-          note: input.note,
-          expectedVersion: input.expectedVersion,
-        },
+  return apiCall<SharedMaterialRecord>(
+    `/v1/apps/${encodeURIComponent(validTargetId)}/shares/${encodeURIComponent(validShareId)}/records/${encodeURIComponent(validRecordId)}/actions/update_note`,
+    {
+      method: "POST",
+      headers: {
+        "Idempotency-Key": idempotencyKey,
       },
-    );
-  }
-
-  return updateMockSharedNote(tenantId, validTargetId, validShareId, validRecordId, {
-    ...input,
-    idempotencyKey,
-  });
+      body: {
+        note: input.note,
+        expectedVersion: input.expectedVersion,
+      },
+    },
+  );
 }
 
 interface RawIncomingShareItem {
@@ -438,48 +337,27 @@ function normalizeIncomingShare(raw: RawIncomingShareItem): IncomingAppShare {
 
 /**
  * GET /v1/apps/:targetAppId/incoming-shares
- * Chế độ API: gọi route thật của B12 (#137), chuẩn hóa cả mảng trực tiếp hoặc `{ items }`.
- * Chế độ mẫu: đọc từ mock store cùng cấu trúc #137.
+ * Gọi route thật của B12 (#137), chuẩn hóa cả mảng trực tiếp hoặc `{ items }`.
  */
 export async function listIncomingShares(
   targetAppId: string,
 ): Promise<ListIncomingSharesResult> {
-  const { tenantId } = await getRequiredTenantAndMembership();
+  await requireTenant();
   const validTargetId = assertValidShareUuid(targetAppId, "Mã ứng dụng đích");
 
-  if (getAppConfigApiMode() === "api") {
-    const res = await apiCall<
-      RawIncomingShareItem[] | { items?: RawIncomingShareItem[] }
-    >(`/v1/apps/${encodeURIComponent(validTargetId)}/incoming-shares`);
-    const rawItems = Array.isArray(res)
-      ? res
-      : Array.isArray(res?.items)
-        ? res.items
-        : [];
-
-    return {
-      isMock: false,
-      items: rawItems
-        .map(normalizeIncomingShare)
-        .filter((item) => Boolean(item.shareId)),
-    };
-  }
-
-  let appNameById = new Map<string, string>();
-  try {
-    const apps = await listApps();
-    appNameById = new Map(apps.map((a) => [a.appId, a.name]));
-  } catch {
-    // Fallback to generic label
-  }
-
-  const items = listMockIncomingShares(tenantId, validTargetId, (id) =>
-    appNameById.get(id),
-  );
+  const res = await apiCall<
+    RawIncomingShareItem[] | { items?: RawIncomingShareItem[] }
+  >(`/v1/apps/${encodeURIComponent(validTargetId)}/incoming-shares`);
+  const rawItems = Array.isArray(res)
+    ? res
+    : Array.isArray(res?.items)
+      ? res.items
+      : [];
 
   return {
-    isMock: true,
-    items,
+    items: rawItems
+      .map(normalizeIncomingShare)
+      .filter((item) => Boolean(item.shareId)),
   };
 }
 
@@ -564,16 +442,12 @@ export async function inspectTargetAppForSharing(
 export async function listSourceMaterialsForSharing(
   sourceAppId: string,
 ): Promise<SharedMaterialRecord[]> {
-  const { tenantId } = await getRequiredTenantAndMembership();
+  await requireTenant();
   const validSourceId = assertValidShareUuid(sourceAppId, "Mã ứng dụng nguồn");
 
-  if (getAppConfigApiMode() === "api") {
-    const res = await apiCall<
-      SharedMaterialRecord[] | { items?: SharedMaterialRecord[] }
-    >(`/v1/apps/${encodeURIComponent(validSourceId)}/materials`);
-    if (Array.isArray(res)) return res;
-    return Array.isArray(res?.items) ? res.items : [];
-  }
-
-  return listMockMaterialsForSharing(tenantId);
+  const res = await apiCall<
+    SharedMaterialRecord[] | { items?: SharedMaterialRecord[] }
+  >(`/v1/apps/${encodeURIComponent(validSourceId)}/materials`);
+  if (Array.isArray(res)) return res;
+  return Array.isArray(res?.items) ? res.items : [];
 }

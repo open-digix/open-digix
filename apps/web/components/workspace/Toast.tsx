@@ -18,7 +18,7 @@
 
 import { useState } from "react";
 
-export function useMockToast() {
+export function useToast() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (message: string) => {

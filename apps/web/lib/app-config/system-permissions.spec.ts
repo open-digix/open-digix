@@ -17,7 +17,7 @@
 import { describe, it, expect, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
-import { MOCK_CATALOG_FEATURES } from "./catalog-mock";
+import { CATALOG_FIXTURE_FEATURES } from "./__fixtures__/catalog";
 import {
   isRoleAutoPreset,
   presetPermissions,
@@ -29,8 +29,8 @@ import {
   SYSTEM_PERMISSIONS,
 } from "./system-permissions";
 
-const erpFull = MOCK_CATALOG_FEATURES.filter((f) => f.domain === "erp");
-const erpNoInventory = MOCK_CATALOG_FEATURES.filter(
+const erpFull = CATALOG_FIXTURE_FEATURES.filter((f) => f.domain === "erp");
+const erpNoInventory = CATALOG_FIXTURE_FEATURES.filter(
   (f) => f.id === "erp.materials" || f.id === "erp.purchase_requests",
 );
 

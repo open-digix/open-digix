@@ -14,13 +14,13 @@
  * limitations under the License.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import fixtureData from "./__fixtures__/catalog-api-2026-11-27.json";
 import {
-  MOCK_CATALOG_FEATURES,
-  MOCK_CATALOG_PRESETS,
-  MOCK_CATALOG_VERSION,
-} from "./catalog-mock";
+  CATALOG_FIXTURE_FEATURES,
+  CATALOG_FIXTURE_PRESETS,
+  CATALOG_FIXTURE_VERSION,
+} from "./__fixtures__/catalog";
 import type { CatalogResponse, PresetsResponse } from "./types";
 import { getCatalogFeatures, getPresets } from "./client";
 import { createAppWithFeaturesAction } from "./actions";
@@ -39,14 +39,9 @@ vi.mock("../api/server", async (importOriginal) => {
 });
 
 describe("Catalog & API v2.5 Contract Verification", () => {
-  const originalEnv = process.env.APP_CONFIG_API_MODE;
 
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  afterEach(() => {
-    process.env.APP_CONFIG_API_MODE = originalEnv;
   });
 
   describe("Live API Gateway Fixture (2026-11-27)", () => {
@@ -100,11 +95,11 @@ describe("Catalog & API v2.5 Contract Verification", () => {
   describe("Mock Catalog Conformance to v2.5 Interfaces", () => {
     it("features mock complies with CatalogResponse structure and matches live permission format", () => {
       const catalog: CatalogResponse = {
-        catalogVersion: MOCK_CATALOG_VERSION,
-        features: MOCK_CATALOG_FEATURES,
+        catalogVersion: CATALOG_FIXTURE_VERSION,
+        features: CATALOG_FIXTURE_FEATURES,
       };
 
-      expect(catalog.catalogVersion).toBe(MOCK_CATALOG_VERSION);
+      expect(catalog.catalogVersion).toBe(CATALOG_FIXTURE_VERSION);
       expect(catalog.features.length).toBe(5);
 
       for (const feat of catalog.features) {
@@ -122,11 +117,11 @@ describe("Catalog & API v2.5 Contract Verification", () => {
 
     it("presets mock complies with PresetsResponse structure", () => {
       const presets: PresetsResponse = {
-        catalogVersion: MOCK_CATALOG_VERSION,
-        presets: MOCK_CATALOG_PRESETS,
+        catalogVersion: CATALOG_FIXTURE_VERSION,
+        presets: CATALOG_FIXTURE_PRESETS,
       };
 
-      expect(presets.catalogVersion).toBe(MOCK_CATALOG_VERSION);
+      expect(presets.catalogVersion).toBe(CATALOG_FIXTURE_VERSION);
       expect(presets.presets.length).toBe(3);
 
       for (const p of presets.presets) {
@@ -140,7 +135,6 @@ describe("Catalog & API v2.5 Contract Verification", () => {
 
   describe("Client in API Mode", () => {
     it("returns real catalog features when backend returns 200", async () => {
-      process.env.APP_CONFIG_API_MODE = "api";
       const { apiCall } = await import("../api/server");
       const { getCatalogFeatures: catalogFeat } = fixtureData.endpoints;
       vi.mocked(apiCall).mockResolvedValueOnce(catalogFeat.response);
@@ -151,7 +145,6 @@ describe("Catalog & API v2.5 Contract Verification", () => {
     });
 
     it("returns real catalog presets when backend returns 200", async () => {
-      process.env.APP_CONFIG_API_MODE = "api";
       const { apiCall } = await import("../api/server");
       const { getCatalogPresets: presets } = fixtureData.endpoints;
       vi.mocked(apiCall).mockResolvedValueOnce(presets.response);
@@ -161,20 +154,7 @@ describe("Catalog & API v2.5 Contract Verification", () => {
       expect(res.presets).toHaveLength(3);
     });
 
-    it("gracefully falls back to mock catalog when backend returns 404 for /v1/catalog/features", async () => {
-      process.env.APP_CONFIG_API_MODE = "api";
-      const { apiCall } = await import("../api/server");
-      vi.mocked(apiCall).mockRejectedValueOnce(
-        new ApiError(404, "NOT_FOUND", "Cannot GET /v1/catalog/features"),
-      );
-
-      const res = await getCatalogFeatures();
-      expect(res.features).toHaveLength(5);
-      expect(res.catalogVersion).toBe(MOCK_CATALOG_VERSION);
-    });
-
     it("rethrows non-404 errors in API mode", async () => {
-      process.env.APP_CONFIG_API_MODE = "api";
       const { apiCall } = await import("../api/server");
       vi.mocked(apiCall).mockRejectedValueOnce(
         new ApiError(500, "INTERNAL_ERROR", "Internal server error"),
@@ -186,7 +166,6 @@ describe("Catalog & API v2.5 Contract Verification", () => {
 
   describe("API v2.5 Error Translation in createAppWithFeaturesAction", () => {
     it("formats 400 INVALID_APP_INPUT with clear Vietnamese labels and backend v2.5 notice", async () => {
-      process.env.APP_CONFIG_API_MODE = "api";
       const { apiCall } = await import("../api/server");
       const { postAppsV25 } = fixtureData.endpoints;
 

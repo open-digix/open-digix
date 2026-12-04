@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import { clearSessionMockStoreCache } from "./data-source";
 import { clearAssistantSessionForApp } from "../assistant/client";
 
 const FILTER_PREFIXES = [
@@ -27,17 +26,13 @@ const FILTER_PREFIXES = [
 
 /**
  * Xóa toàn bộ trạng thái cục bộ gắn với ứng dụng cũ khi người dùng chuyển ứng dụng (F07):
- * 1. Kho dữ liệu mẫu phiên (RAM cache + sessionStorage `digix_mock_runtime:...`)
+ * 1. Dữ liệu xem trước cũ trong sessionStorage (`digix_mock_runtime:...`) và bộ lọc / tìm kiếm
  * 2. Hội thoại / nguồn trợ lý của app cũ (`lib/assistant`)
- * 3. Bộ lọc / từ khóa tìm kiếm lưu tạm trong sessionStorage
  */
 export function clearAppScopedState(oldAppId?: string | null): void {
   const normalizedId = (oldAppId || "").trim();
 
-  // 1. Xóa RAM cache của MockDataSource
-  clearSessionMockStoreCache();
-
-  // 2. Xóa sessionStorage dữ liệu mẫu + bộ lọc / tìm kiếm của app cũ
+  // 1. Xóa sessionStorage dữ liệu xem trước + bộ lọc / tìm kiếm của app cũ
   if (typeof window !== "undefined" && window.sessionStorage) {
     try {
       const keysToRemove: string[] = [];
@@ -67,6 +62,6 @@ export function clearAppScopedState(oldAppId?: string | null): void {
     }
   }
 
-  // 3. Xóa hội thoại / nguồn trợ lý của app cũ
+  // 2. Xóa hội thoại / nguồn trợ lý của app cũ
   clearAssistantSessionForApp(normalizedId || null);
 }

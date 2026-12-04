@@ -38,12 +38,20 @@ vi.mock("../../lib/app-runtime/app-switch", () => ({
   clearAppScopedState: (...args: unknown[]) => mockClearAppScopedState(...args),
 }));
 
+const { mockApiCall } = vi.hoisted(() => ({ mockApiCall: vi.fn() }));
+
 vi.mock("../../lib/api/server", () => ({
   getTenantContext: vi.fn().mockResolvedValue({
     roles: ["buyer"],
     currentTenant: { id: "t1", name: "Alpha" },
     currentMembership: { id: "m1" },
   }),
+  apiCall: (...args: unknown[]) => mockApiCall(...args),
+  ApiError: class ApiError extends Error {},
+}));
+
+vi.mock("../../lib/app-sharing/client", () => ({
+  listIncomingShares: vi.fn().mockResolvedValue({ items: [] }),
 }));
 
 import AppSelect from "./AppSelect";
@@ -130,9 +138,12 @@ describe("F07 AppSelect & Deep Link UI", () => {
   });
 
   it("Deep link tới đường dẫn trang không tồn tại hiện màn an toàn + nút Về trang đầu tiên", async () => {
+    const { FIXTURE_ERP_A } = await import("../../lib/app-runtime/fixtures");
+    const APP_ID = "44444444-4444-4444-8444-444444444444";
+    mockApiCall.mockResolvedValueOnce({ ...FIXTURE_ERP_A, appId: APP_ID });
     const jsx = await AppPageContent({
       params: Promise.resolve({
-        appId: "11111111-1111-4111-8111-111111111111",
+        appId: APP_ID,
         page: ["khong-ton-tai"],
       }),
     });
@@ -144,7 +155,7 @@ describe("F07 AppSelect & Deep Link UI", () => {
     ).toBeTruthy();
     const backBtn = screen.getByTestId("btn-back-to-first-page");
     expect(backBtn.getAttribute("href")).toContain(
-      "/app/11111111-1111-4111-8111-111111111111/",
+      "/app/44444444-4444-4444-8444-444444444444/",
     );
   });
 });

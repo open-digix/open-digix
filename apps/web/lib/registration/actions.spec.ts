@@ -13,8 +13,7 @@ describe("registerTenantAction", () => {
     vi.restoreAllMocks();
   });
 
-  it("defaults to api mode when REGISTRATION_API_MODE is unset", async () => {
-    delete process.env.REGISTRATION_API_MODE;
+  it("calls the public tenant registration API", async () => {
     process.env.API_INTERNAL_URL = "http://localhost:3001";
 
     const mockFetch = vi.fn().mockResolvedValue({
@@ -46,37 +45,10 @@ describe("registerTenantAction", () => {
       expect(res.tenantId).toBe("tenant-donga");
       expect(res.tenantSlug).toBe("donga");
       expect(res.username).toBe("an.nguyen");
-      expect(res.mock).toBeUndefined();
-    }
-  });
-
-  it("uses mock mode only when explicitly set to 'mock'", async () => {
-    process.env.REGISTRATION_API_MODE = "mock";
-    const mockFetch = vi.fn();
-    vi.stubGlobal("fetch", mockFetch);
-
-    const res = await registerTenantAction({
-      tenantName: "Công ty Mẫu Thử",
-      tenantSlug: "mau-thu-slug",
-      admin: {
-        firstName: "Bình",
-        lastName: "Trần",
-        email: "binh@example.com",
-        username: "binh.tran",
-        password: "Password123!",
-      },
-    });
-
-    expect(mockFetch).not.toHaveBeenCalled();
-    expect(res.ok).toBe(true);
-    if (res.ok) {
-      expect(res.mock).toBe(true);
-      expect(res.tenantSlug).toBe("mau-thu-slug");
     }
   });
 
   it("maps backend TENANT_SLUG_TAKEN (409) to correct field and Vietnamese message", async () => {
-    delete process.env.REGISTRATION_API_MODE;
     const mockFetch = vi.fn().mockResolvedValue({
       ok: false,
       status: 409,
@@ -110,7 +82,6 @@ describe("registerTenantAction", () => {
   });
 
   it("maps backend EMAIL_TAKEN (409) to correct field and Vietnamese message", async () => {
-    delete process.env.REGISTRATION_API_MODE;
     const mockFetch = vi.fn().mockResolvedValue({
       ok: false,
       status: 409,
@@ -144,7 +115,6 @@ describe("registerTenantAction", () => {
   });
 
   it("maps backend USERNAME_TAKEN (409) to correct field and Vietnamese message", async () => {
-    delete process.env.REGISTRATION_API_MODE;
     const mockFetch = vi.fn().mockResolvedValue({
       ok: false,
       status: 409,
@@ -178,7 +148,6 @@ describe("registerTenantAction", () => {
   });
 
   it("maps backend VALIDATION_FAILED with issues including /admin to fieldErrors and Vietnamese message", async () => {
-    delete process.env.REGISTRATION_API_MODE;
     const mockFetch = vi.fn().mockResolvedValue({
       ok: false,
       status: 400,
@@ -229,7 +198,6 @@ describe("registerTenantAction", () => {
   });
 
   it("maps HTTP 429 to RATE_LIMITED with Vietnamese message", async () => {
-    delete process.env.REGISTRATION_API_MODE;
     const mockFetch = vi.fn().mockResolvedValue({
       ok: false,
       status: 429,
@@ -263,7 +231,6 @@ describe("registerTenantAction", () => {
   });
 
   it("maps HTTP 5xx or server errors to UNAVAILABLE with Vietnamese message", async () => {
-    delete process.env.REGISTRATION_API_MODE;
     const mockFetch = vi.fn().mockResolvedValue({
       ok: false,
       status: 503,
@@ -297,7 +264,6 @@ describe("registerTenantAction", () => {
   });
 
   it("handles network failure gracefully returning UNAVAILABLE", async () => {
-    delete process.env.REGISTRATION_API_MODE;
     const mockFetch = vi.fn().mockRejectedValue(new Error("Connection refused"));
     vi.stubGlobal("fetch", mockFetch);
 

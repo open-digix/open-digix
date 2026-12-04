@@ -65,7 +65,6 @@ export interface AppDesignerV25Props {
   initialSnapshotChecksum?: string;
   initialLatestPublished?: PublishedAppV25 | null;
   catalogFeatures: CatalogFeature[];
-  isMockMode?: boolean;
   canEdit?: boolean;
   canPublish?: boolean;
   isTenantAdmin?: boolean;
@@ -88,7 +87,6 @@ export default function AppDesignerV25({
   initialSnapshotChecksum,
   initialLatestPublished = null,
   catalogFeatures,
-  isMockMode = true,
   canEdit = true,
   canPublish = false,
   isTenantAdmin = false,
@@ -621,13 +619,6 @@ export default function AppDesignerV25({
 
   return (
     <div className="page app-designer-v25" data-testid="app-designer-v25">
-      {/* Banner MẪU THỬ */}
-      {isMockMode && (
-        <div className="info-banner" role="status" style={{ marginBottom: 16 }}>
-          <strong>MẪU THỬ</strong> – Dữ liệu mô phỏng đang chạy ở chế độ thử nghiệm.
-        </div>
-      )}
-
       {/* Cảnh báo chưa lưu chức năng từ bước tạo mới */}
       {showWarning && (
         <div
@@ -1072,7 +1063,6 @@ export default function AppDesignerV25({
             isTenantAdmin={isTenantAdmin}
             missingPublisherRole={missingPublisherRole}
             onJumpToPublishTab={() => setActiveTab("publish")}
-            isMockMode={isMockMode}
           />
         )}
 
@@ -1096,7 +1086,6 @@ export default function AppDesignerV25({
             appName={draft.name}
             currentMembershipId={currentMembershipId}
             onJumpToPublishTab={() => setActiveTab("publish")}
-            isMockMode={isMockMode}
           />
         )}
       </div>
@@ -1183,7 +1172,6 @@ export default function AppDesignerV25({
         isApplying={isApplyingAiSuggest}
         applyError={aiSuggestError}
         isApplyConflict={aiSuggestApplyConflict}
-        isMockMode={isMockMode}
       />
     </div>
   );

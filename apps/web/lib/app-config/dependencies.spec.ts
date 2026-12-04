@@ -19,27 +19,27 @@ import {
   getMissingDependencies,
   getAffectedDependents,
 } from "./dependencies";
-import { MOCK_CATALOG_FEATURES } from "./catalog-mock";
+import { CATALOG_FIXTURE_FEATURES } from "./__fixtures__/catalog";
 
 describe("dependencies helper (pure functions)", () => {
   describe("getMissingDependencies", () => {
     it("returns empty array when no features are selected", () => {
-      expect(getMissingDependencies([], MOCK_CATALOG_FEATURES)).toEqual([]);
+      expect(getMissingDependencies([], CATALOG_FIXTURE_FEATURES)).toEqual([]);
     });
 
     it("returns empty array when feature has no dependencies", () => {
       expect(
-        getMissingDependencies(["erp.materials"], MOCK_CATALOG_FEATURES),
+        getMissingDependencies(["erp.materials"], CATALOG_FIXTURE_FEATURES),
       ).toEqual([]);
       expect(
-        getMissingDependencies(["crm.customers"], MOCK_CATALOG_FEATURES),
+        getMissingDependencies(["crm.customers"], CATALOG_FIXTURE_FEATURES),
       ).toEqual([]);
     });
 
     it("detects missing erp.materials when erp.inventory is selected alone", () => {
       const missing = getMissingDependencies(
         ["erp.inventory"],
-        MOCK_CATALOG_FEATURES,
+        CATALOG_FIXTURE_FEATURES,
       );
       expect(missing).toEqual(["erp.materials"]);
     });
@@ -47,7 +47,7 @@ describe("dependencies helper (pure functions)", () => {
     it("detects missing erp.materials when erp.purchase_requests is selected alone", () => {
       const missing = getMissingDependencies(
         ["erp.purchase_requests"],
-        MOCK_CATALOG_FEATURES,
+        CATALOG_FIXTURE_FEATURES,
       );
       expect(missing).toEqual(["erp.materials"]);
     });
@@ -55,7 +55,7 @@ describe("dependencies helper (pure functions)", () => {
     it("detects missing crm.customers when crm.opportunities is selected alone", () => {
       const missing = getMissingDependencies(
         ["crm.opportunities"],
-        MOCK_CATALOG_FEATURES,
+        CATALOG_FIXTURE_FEATURES,
       );
       expect(missing).toEqual(["crm.customers"]);
     });
@@ -64,14 +64,14 @@ describe("dependencies helper (pure functions)", () => {
       expect(
         getMissingDependencies(
           ["erp.materials", "erp.inventory", "erp.purchase_requests"],
-          MOCK_CATALOG_FEATURES,
+          CATALOG_FIXTURE_FEATURES,
         ),
       ).toEqual([]);
 
       expect(
         getMissingDependencies(
           ["crm.customers", "crm.opportunities"],
-          MOCK_CATALOG_FEATURES,
+          CATALOG_FIXTURE_FEATURES,
         ),
       ).toEqual([]);
     });
@@ -82,7 +82,7 @@ describe("dependencies helper (pure functions)", () => {
       const affected = getAffectedDependents(
         "erp.inventory",
         ["erp.materials", "erp.purchase_requests", "erp.inventory"],
-        MOCK_CATALOG_FEATURES,
+        CATALOG_FIXTURE_FEATURES,
       );
       expect(affected).toEqual([]);
     });
@@ -91,7 +91,7 @@ describe("dependencies helper (pure functions)", () => {
       const affected = getAffectedDependents(
         "erp.materials",
         ["erp.materials", "erp.purchase_requests", "erp.inventory"],
-        MOCK_CATALOG_FEATURES,
+        CATALOG_FIXTURE_FEATURES,
       );
       expect(affected).toContain("erp.purchase_requests");
       expect(affected).toContain("erp.inventory");
@@ -101,7 +101,7 @@ describe("dependencies helper (pure functions)", () => {
       const affected = getAffectedDependents(
         "crm.customers",
         ["crm.customers", "crm.opportunities"],
-        MOCK_CATALOG_FEATURES,
+        CATALOG_FIXTURE_FEATURES,
       );
       expect(affected).toEqual(["crm.opportunities"]);
     });
@@ -110,7 +110,7 @@ describe("dependencies helper (pure functions)", () => {
       const affected = getAffectedDependents(
         "crm.customers",
         ["crm.customers", "erp.materials"],
-        MOCK_CATALOG_FEATURES,
+        CATALOG_FIXTURE_FEATURES,
       );
       expect(affected).toEqual([]);
     });

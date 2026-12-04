@@ -34,7 +34,6 @@ export interface MembersTabProps {
   appName: string;
   currentMembershipId?: string;
   onJumpToPublishTab?: () => void;
-  isMockMode?: boolean;
 }
 
 function resolveRoleDisplayName(
@@ -53,7 +52,6 @@ export default function MembersTab({
   appName,
   currentMembershipId,
   onJumpToPublishTab,
-  isMockMode = false,
 }: MembersTabProps) {
   const [roles, setRoles] = useState<AppRoleItem[]>([]);
   const [memberships, setMemberships] = useState<AppMembershipItem[]>([]);
@@ -255,7 +253,7 @@ export default function MembersTab({
           </h2>
           <p style={{ margin: 0, fontSize: 13, color: "var(--ws-muted)" }}>
             Gán vai trò nghiệp vụ hoặc quyền thiết kế cho thành viên trong doanh nghiệp để sử dụng ứng dụng.
-            {isMockMode ? " (Dữ liệu MẪU THỬ)" : ""}
+            
           </p>
         </div>
         <button

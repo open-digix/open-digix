@@ -23,7 +23,6 @@ import { usePathname } from "next/navigation";
 import { getRuntimeMetaAction } from "../../lib/app-config/actions";
 import type { PublishedAppV25 } from "../../lib/app-runtime/types";
 import { normalizeApp } from "../../lib/app-runtime/normalize";
-import { isPageVisible } from "../../lib/app-runtime/visibility";
 
 interface SidebarProps {
   roles: string[];
@@ -72,40 +71,34 @@ export default function Sidebar({
   const [runtimeState, setRuntimeState] = useState<{
     appId: string | null;
     app: PublishedAppV25 | null;
-    isApiMode: boolean;
-  }>({ appId: null, app: null, isApiMode: false });
+  }>({ appId: null, app: null });
 
   useEffect(() => {
     if (!currentAppId) return;
     let isMounted = true;
-    getRuntimeMetaAction(currentAppId, { userRoles: roles })
+    getRuntimeMetaAction(currentAppId)
       .then((res) => {
         if (isMounted) {
           setRuntimeState({
             appId: currentAppId,
             app: res.app,
-            isApiMode: res.isApiMode,
           });
         }
       })
       .catch(() => {
         if (isMounted) {
-          setRuntimeState({ appId: currentAppId, app: null, isApiMode: false });
+          setRuntimeState({ appId: currentAppId, app: null });
         }
       });
     return () => {
       isMounted = false;
     };
-  }, [currentAppId, roles]);
+  }, [currentAppId]);
 
   const currentApp =
     currentAppId && runtimeState.appId === currentAppId
       ? runtimeState.app
       : null;
-  const isRuntimeApiMode =
-    currentAppId && runtimeState.appId === currentAppId
-      ? runtimeState.isApiMode
-      : false;
 
   const [isSpinning, setIsSpinning] = useState(false);
   const markRef = useRef<SVGSVGElement | null>(null);
@@ -217,26 +210,8 @@ export default function Sidebar({
             </div>
             {(() => {
               const normalized = normalizeApp(currentApp);
-              const matchingRole = (normalized.roles || []).find(
-                (r) =>
-                  roles.includes(r.id) ||
-                  (roles.includes("employee") &&
-                    (r.id === "buyer" || r.id === "sales")) ||
-                  (roles.includes("manager") &&
-                    (r.id === "approver" || r.id === "manager")) ||
-                  roles.some((userRole) =>
-                    ["admin", "owner", "tenant_admin", "designer"].includes(
-                      userRole,
-                    ),
-                  ),
-              );
-              const activeRoleId = matchingRole?.id || roles[0];
-              // Ở chế độ API thật, server B11 đã lọc sẵn trang theo vai trò nên không lọc lại ở client
-              const menuPages = isRuntimeApiMode
-                ? normalized.pages
-                : normalized.pages.filter((page) =>
-                    isPageVisible(page, normalized, activeRoleId),
-                  );
+              // Server B11 đã lọc sẵn trang theo vai trò nên không lọc lại ở client
+              const menuPages = normalized.pages;
               return menuPages.map((page, index) => {
                 const pageSlug = page.path || page.id;
                 const pageHref = `/app/${currentAppId}/${pageSlug}`;

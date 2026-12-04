@@ -629,7 +629,7 @@ export default function RecordDetailView({
       (dataSource.isMock && requesterId === "membership-dung")
   );
 
-  // Role permissions from app config (applies to both mock and API modes)
+  // Role permissions from app config (runtime API và xem trước)
   const hasSubmitPerm = hasPermission(currentRole, {
     featureId: "erp.purchase_requests",
     resource: "requests",

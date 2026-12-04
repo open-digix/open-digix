@@ -18,8 +18,6 @@ import { listRuntimeAppsAction } from "../app-config/actions";
 import type {
   AiAppOption,
   AiCitation,
-  AiHistoryItem,
-  MockAiSource,
 } from "./types";
 import { ASSISTANT_MAX_QUESTION_LENGTH } from "./types";
 
@@ -88,71 +86,6 @@ export function formatSourceTypeVi(type: AiCitation["sourceType"]): string {
   return type === "shared" ? "Nguồn được chia sẻ" : "Nguồn ứng dụng";
 }
 
-export const MOCK_APPS: AiAppOption[] = [
-  {
-    id: "11111111-1111-4111-8111-111111111111",
-    name: "Vật tư và mua hàng",
-    version: 1,
-    key: "erp",
-    hasSources: true,
-  },
-  {
-    id: "22222222-2222-4222-8222-222222222222",
-    name: "Khách hàng của đội kinh doanh",
-    version: 1,
-    key: "crm",
-    hasSources: false,
-  },
-];
-
-export const MOCK_ERP_SOURCES: MockAiSource[] = [
-  {
-    id: "src-1",
-    number: 1,
-    name: "Quy chế mua sắm nội bộ (MẪU THỬ)",
-    type: "Tệp",
-    version: "phiên bản 3",
-    updatedAt: "12/11/2026",
-    status: "active",
-    snippet:
-      "Mục 4.2: Yêu cầu trên 50.000.000 đ do trưởng bộ phận và kế toán trưởng lần lượt duyệt. (Nội dung MẪU THỬ)",
-  },
-  {
-    id: "src-2",
-    number: 2,
-    name: "Cấu hình ứng dụng đã xuất bản (MẪU THỬ)",
-    type: "Cấu hình ứng dụng",
-    version: "phiên bản 1",
-    status: "active",
-  },
-  {
-    id: "src-4",
-    number: 3,
-    name: "Hướng dẫn kiểm kê cuối năm (MẪU THỬ)",
-    type: "Tệp",
-    status: "scanning",
-  },
-];
-
-export const MOCK_INITIAL_HISTORY: AiHistoryItem[] = [
-  {
-    id: "hist-1",
-    appId: "11111111-1111-4111-8111-111111111111",
-    appName: "Vật tư và mua hàng",
-    title: "Duyệt yêu cầu mua trên 50 triệu",
-    timestamp: "15:40",
-    group: "today",
-  },
-  {
-    id: "hist-2",
-    appId: "11111111-1111-4111-8111-111111111111",
-    appName: "Vật tư và mua hàng",
-    title: "Nhập kho khi đã duyệt một phần",
-    timestamp: "10:12",
-    group: "today",
-  },
-];
-
 /**
  * Lấy danh sách ứng dụng hỏi được qua GET /v1/runtime/apps (F08).
  */
@@ -163,23 +96,5 @@ export async function listAiApps(): Promise<AiAppOption[]> {
     name: app.name,
     version: app.version,
     key: app.appKey,
-    hasSources:
-      app.appId === "11111111-1111-4111-8111-111111111111" ||
-      app.startingPoint === "erp",
   }));
-}
-
-/**
- * Danh sách nguồn chỉ dùng cho cột phải ở chế độ mẫu (mock).
- * Không gọi route `/ai/sources` ở chế độ API.
- */
-export function getMockSourcesForApp(appId: string): MockAiSource[] {
-  if (
-    appId === "11111111-1111-4111-8111-111111111111" ||
-    appId === "app-erp" ||
-    appId === "erp"
-  ) {
-    return MOCK_ERP_SOURCES;
-  }
-  return [];
 }

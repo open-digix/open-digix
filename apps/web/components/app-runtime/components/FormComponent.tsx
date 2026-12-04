@@ -114,7 +114,7 @@ export default function FormComponent({
     };
   }, [resource, dataSource]);
 
-  // ERP: Load material options if creating request (unified for mock & API)
+  // ERP: Load material options if creating request (dùng chung cho runtime API và xem trước)
   useEffect(() => {
     let isMounted = true;
     if (isRequestResource) {
@@ -243,7 +243,7 @@ export default function FormComponent({
     try {
       let payload: Record<string, unknown> = { ...formData };
 
-      // ERP: Custom payload for Requests (unified for mock & API)
+      // ERP: Custom payload for Requests (dùng chung cho runtime API và xem trước)
       if (isRequestResource) {
         if (requestLines.length === 0) {
           setFeedbackType("error");
@@ -413,7 +413,7 @@ export default function FormComponent({
       )}
 
       <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        {/* Resource: Requests (Unified B07 Contract for Mock and API) */}
+        {/* Resource: Requests (hợp đồng B07, dùng chung cho runtime API và xem trước) */}
         {isRequestResource && (
           <>
             <div>

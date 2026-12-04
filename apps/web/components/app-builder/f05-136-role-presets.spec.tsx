@@ -34,7 +34,7 @@ vi.mock("../../lib/app-config/actions", () => ({
 }));
 
 import AppDesignerV25 from "./AppDesignerV25";
-import { MOCK_CATALOG_FEATURES } from "../../lib/app-config/catalog-mock";
+import { CATALOG_FIXTURE_FEATURES } from "../../lib/app-config/__fixtures__/catalog";
 import type { AppDraftDefinitionV25 } from "../../lib/app-config/types";
 
 function makeDraft(overrides?: Partial<AppDraftDefinitionV25>): AppDraftDefinitionV25 {
@@ -66,7 +66,7 @@ describe("F05 Issue #136 – Thứ tự thẻ và vai trò tự động điền 
       <AppDesignerV25
         initialDraft={makeDraft()}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
         canEdit={true}
         canPublish={true}
       />,
@@ -89,7 +89,7 @@ describe("F05 Issue #136 – Thứ tự thẻ và vai trò tự động điền 
       <AppDesignerV25
         initialDraft={makeDraft()}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
         canEdit={true}
         canPublish={true}
       />,
@@ -137,7 +137,7 @@ describe("F05 Issue #136 – Thứ tự thẻ và vai trò tự động điền 
           roles: [{ id: "buyer", permissions: ["erp.materials.materials.read"] }],
         })}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
         canEdit={true}
       />,
     );

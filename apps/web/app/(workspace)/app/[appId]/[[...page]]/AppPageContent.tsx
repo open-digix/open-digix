@@ -18,14 +18,12 @@ import Link from "next/link";
 import { getTenantContext } from "@/lib/api/server";
 import {
   getRuntimeDetailed,
-  getAppConfigApiMode,
   listApps,
 } from "@/lib/app-config/client";
 import { groupAppVersions } from "@/lib/app-config/app-list";
 import { listIncomingShares } from "@/lib/app-sharing/client";
 import type { ListIncomingSharesResult } from "@/lib/app-sharing/types";
 import { normalizeApp } from "@/lib/app-runtime/normalize";
-import { isPageVisible } from "@/lib/app-runtime/visibility";
 import {
   isCrmSeedSlug as checkCrmSeedSlug,
   isErpSeedSlug as checkErpSeedSlug,
@@ -39,88 +37,85 @@ interface AppPageContentProps {
 
 export default async function AppPageContent({ params }: AppPageContentProps) {
   const { appId, page } = await params;
-  const isApiMode = getAppConfigApiMode() === "api";
   const crmAppId = process.env.RUNTIME_CRM_APP_ID?.trim();
   const erpAppId = process.env.RUNTIME_ERP_APP_ID?.trim();
 
   const isErpSeedSlug = checkErpSeedSlug(appId);
   const isCrmSeedSlug = checkCrmSeedSlug(appId);
 
-  // If in API mode and a sample seed slug is requested without env config
-  if (isApiMode) {
-    if (isErpSeedSlug && !erpAppId) {
-      return (
-        <div className="page" data-testid="app-not-configured-page">
+  // Slug ứng dụng thử (erp-a, crm-a) cần biến môi trường trỏ tới app thật trong cơ sở dữ liệu
+  if (isErpSeedSlug && !erpAppId) {
+    return (
+      <div className="page" data-testid="app-not-configured-page">
+        <div
+          className="panel"
+          style={{
+            maxWidth: 540,
+            margin: "40px auto",
+            textAlign: "center",
+            padding: 36,
+          }}
+        >
           <div
-            className="panel"
+            className="info-banner"
+            style={{ marginBottom: 16 }}
+            role="status"
+          >
+            <strong>Chưa cấu hình ứng dụng thử</strong>
+          </div>
+          <p
             style={{
-              maxWidth: 540,
-              margin: "40px auto",
-              textAlign: "center",
-              padding: 36,
+              color: "var(--ws-muted)",
+              marginBottom: 24,
+              fontSize: 13,
+              lineHeight: 1.6,
             }}
           >
-            <div
-              className="info-banner"
-              style={{ marginBottom: 16 }}
-              role="status"
-            >
-              <strong>Chưa cấu hình ứng dụng thử</strong>
-            </div>
-            <p
-              style={{
-                color: "var(--ws-muted)",
-                marginBottom: 24,
-                fontSize: 13,
-                lineHeight: 1.6,
-              }}
-            >
-              Hệ thống đang chạy ở chế độ API thật (<code>APP_CONFIG_API_MODE=api</code>) nhưng chưa cấu hình biến môi trường <code>RUNTIME_ERP_APP_ID</code> để kết nối ứng dụng ERP trong cơ sở dữ liệu. Vui lòng cấu hình <code>RUNTIME_ERP_APP_ID</code> trong tệp <code>.env</code>.
-            </p>
-            <Link href="/apps" className="button secondary">
-              ← Quay lại danh mục ứng dụng
-            </Link>
-          </div>
+            Hệ thống chưa cấu hình biến môi trường <code>RUNTIME_ERP_APP_ID</code> để kết nối ứng dụng ERP trong cơ sở dữ liệu. Vui lòng cấu hình <code>RUNTIME_ERP_APP_ID</code> trong tệp <code>.env</code>.
+          </p>
+          <Link href="/apps" className="button secondary">
+            ← Quay lại danh mục ứng dụng
+          </Link>
         </div>
-      );
-    }
+      </div>
+    );
+  }
 
-    if (isCrmSeedSlug && !crmAppId) {
-      return (
-        <div className="page" data-testid="app-not-configured-page">
+  if (isCrmSeedSlug && !crmAppId) {
+    return (
+      <div className="page" data-testid="app-not-configured-page">
+        <div
+          className="panel"
+          style={{
+            maxWidth: 540,
+            margin: "40px auto",
+            textAlign: "center",
+            padding: 36,
+          }}
+        >
           <div
-            className="panel"
+            className="info-banner"
+            style={{ marginBottom: 16 }}
+            role="status"
+          >
+            <strong>Chưa cấu hình ứng dụng thử</strong>
+          </div>
+          <p
             style={{
-              maxWidth: 540,
-              margin: "40px auto",
-              textAlign: "center",
-              padding: 36,
+              color: "var(--ws-muted)",
+              marginBottom: 24,
+              fontSize: 13,
+              lineHeight: 1.6,
             }}
           >
-            <div
-              className="info-banner"
-              style={{ marginBottom: 16 }}
-              role="status"
-            >
-              <strong>Chưa cấu hình ứng dụng thử</strong>
-            </div>
-            <p
-              style={{
-                color: "var(--ws-muted)",
-                marginBottom: 24,
-                fontSize: 13,
-                lineHeight: 1.6,
-              }}
-            >
-              Hệ thống đang chạy ở chế độ API thật (<code>APP_CONFIG_API_MODE=api</code>) nhưng chưa cấu hình biến môi trường <code>RUNTIME_CRM_APP_ID</code> để kết nối ứng dụng CRM trong cơ sở dữ liệu. Vui lòng cấu hình <code>RUNTIME_CRM_APP_ID</code> trong tệp <code>.env</code>.
-            </p>
-            <Link href="/apps" className="button secondary">
-              ← Quay lại danh mục ứng dụng
-            </Link>
-          </div>
+            Hệ thống chưa cấu hình biến môi trường <code>RUNTIME_CRM_APP_ID</code> để kết nối ứng dụng CRM trong cơ sở dữ liệu. Vui lòng cấu hình <code>RUNTIME_CRM_APP_ID</code> trong tệp <code>.env</code>.
+          </p>
+          <Link href="/apps" className="button secondary">
+            ← Quay lại danh mục ứng dụng
+          </Link>
         </div>
-      );
-    }
+      </div>
+    );
   }
 
   const context = await getTenantContext();
@@ -129,7 +124,7 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
     ["designer", "publisher", "tenant_admin"].includes(r),
   );
 
-  const runtimeRes = await getRuntimeDetailed(appId, { userRoles: roles });
+  const runtimeRes = await getRuntimeDetailed(appId);
 
   if (!runtimeRes.ok) {
     let isUnpublishedDraft = runtimeRes.reason === "unpublished";
@@ -248,12 +243,8 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
   );
   const activeRoleId = matchingRole?.id || normalized.roles?.[0]?.id;
 
-  // Chế độ API thật: server B11 đã lọc sẵn trang/thành phần theo vai trò -> không lọc lại ở client
-  const visiblePages = isApiMode
-    ? normalized.pages
-    : normalized.pages.filter((p) =>
-        isPageVisible(p, normalized, activeRoleId),
-      );
+  // Server B11 đã lọc sẵn trang/thành phần theo vai trò -> không lọc lại ở client
+  const visiblePages = normalized.pages;
 
 
   const currentMembershipId = context?.currentMembership?.id;
@@ -261,7 +252,7 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
   const targetAppId = resolveRuntimeTargetAppId({
     appId,
     runtimeAppId: app.appId,
-    isApiMode,
+    isApiMode: true,
     erpAppId,
     crmAppId,
   });
@@ -350,7 +341,6 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
       activePageId={activePageId}
       recordId={recordId}
       roleId={activeRoleId}
-      isApiMode={isApiMode}
       initialIncomingShares={initialIncomingShares}
     />
   );

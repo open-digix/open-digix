@@ -35,7 +35,6 @@ import ConfirmDialog from "../common/ConfirmDialog";
 
 export interface TenantMembersPanelProps {
   currentMembershipId?: string | null;
-  isMockMode?: boolean;
 }
 
 type PendingAction =
@@ -119,7 +118,6 @@ function actionCopy(action: PendingAction): {
 
 export default function TenantMembersPanel({
   currentMembershipId,
-  isMockMode = false,
 }: TenantMembersPanelProps) {
   const [members, setMembers] = useState<TenantMemberItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -330,7 +328,7 @@ export default function TenantMembersPanel({
           <p>
             Thêm người dùng mới với mật khẩu tạm, tạm khóa, gỡ hoặc đặt lại mật
             khẩu. Gán vai trò ứng dụng ở thẻ Thành viên của từng ứng dụng.
-            {isMockMode ? " (Dữ liệu MẪU THỬ)" : ""}
+            
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>

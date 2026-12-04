@@ -36,7 +36,7 @@ export function isCrmSeedSlug(appId: string): boolean {
 
 /**
  * Xác định targetAppId gửi xuống API dữ liệu nghiệp vụ cho runtime:
- * - Chế độ mock: dùng runtimeAppId từ snapshot.
+ * - Xem trước (isApiMode=false): dùng runtimeAppId từ snapshot.
  * - Chế độ API: chỉ đổi sang RUNTIME_ERP_APP_ID / RUNTIME_CRM_APP_ID đối với slug mẫu;
  *   các UUID ứng dụng thật tạo từ Builder luôn giữ nguyên appId của chính nó.
  */

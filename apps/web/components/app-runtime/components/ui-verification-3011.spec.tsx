@@ -31,6 +31,16 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+// Sidebar đọc app đang mở từ API runtime (B11 đã lọc trang theo vai trò).
+vi.mock("@/lib/app-config/actions", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/app-config/actions")>();
+  const { FIXTURE_ERP_A } = await import("@/lib/app-runtime/fixtures");
+  return {
+    ...actual,
+    getRuntimeMetaAction: vi.fn().mockResolvedValue({ app: FIXTURE_ERP_A }),
+  };
+});
+
 describe("Kiem tra sua giao dien 30/11", () => {
   describe("1. Sidebar theme Toi: chi 1 muc duoc to active khi trong app", () => {
     it("khi o trang /app/[appId]/purchase, chi muc trang con co class active, muc Ung dung co class in-app", async () => {

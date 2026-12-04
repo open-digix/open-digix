@@ -19,7 +19,6 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { getTenantContext } from "../../../lib/api/server";
-import { getAppConfigApiMode } from "../../../lib/app-config/client";
 import SettingsView from "./SettingsView";
 
 export const metadata: Metadata = {
@@ -29,19 +28,14 @@ export const metadata: Metadata = {
 async function SettingsPageContent() {
   await connection();
   const context = await getTenantContext();
-  const isMockMode = getAppConfigApiMode() === "mock";
-  if (!context && !isMockMode) {
+  if (!context) {
     redirect("/login");
   }
-  const roles = context?.roles ?? (isMockMode ? ["tenant_admin"] : []);
+  const roles = context.roles ?? [];
   return (
     <SettingsView
       isTenantAdmin={roles.includes("tenant_admin")}
-      currentMembershipId={
-        context?.currentMembership?.id ??
-        (isMockMode ? "mock-membership-default" : null)
-      }
-      isMockMode={isMockMode}
+      currentMembershipId={context.currentMembership?.id ?? null}
     />
   );
 }

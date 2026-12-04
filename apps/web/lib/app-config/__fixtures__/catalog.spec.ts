@@ -15,13 +15,13 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { MOCK_CATALOG_FEATURES, MOCK_CATALOG_PRESETS } from "./catalog-mock";
-import { formatFeatureActionsByResource } from "./feature-labels";
+import { CATALOG_FIXTURE_FEATURES, CATALOG_FIXTURE_PRESETS } from "./catalog";
+import { formatFeatureActionsByResource } from "../feature-labels";
 
-describe("catalog-mock v2.5 new permission contract", () => {
+describe("catalog fixture v2.5 new permission contract", () => {
   it("contains 5 supported business features", () => {
-    expect(MOCK_CATALOG_FEATURES).toHaveLength(5);
-    const ids = MOCK_CATALOG_FEATURES.map((f) => f.id);
+    expect(CATALOG_FIXTURE_FEATURES).toHaveLength(5);
+    const ids = CATALOG_FIXTURE_FEATURES.map((f) => f.id);
     expect(ids).toContain("erp.materials");
     expect(ids).toContain("erp.purchase_requests");
     expect(ids).toContain("erp.inventory");
@@ -30,7 +30,7 @@ describe("catalog-mock v2.5 new permission contract", () => {
   });
 
   it("every action in every feature conforms to { resource, action, permission }", () => {
-    for (const feat of MOCK_CATALOG_FEATURES) {
+    for (const feat of CATALOG_FIXTURE_FEATURES) {
       expect(feat.actions.length).toBeGreaterThan(0);
       for (const act of feat.actions) {
         expect(act).toHaveProperty("resource");
@@ -44,7 +44,7 @@ describe("catalog-mock v2.5 new permission contract", () => {
   });
 
   it("separates erp.inventory into receipts and stock permissions without legacy format", () => {
-    const inv = MOCK_CATALOG_FEATURES.find((f) => f.id === "erp.inventory");
+    const inv = CATALOG_FIXTURE_FEATURES.find((f) => f.id === "erp.inventory");
     expect(inv).toBeDefined();
 
     const perms = inv!.permissions;
@@ -57,14 +57,14 @@ describe("catalog-mock v2.5 new permission contract", () => {
   });
 
   it("formats actions grouped by resource accurately", () => {
-    const inv = MOCK_CATALOG_FEATURES.find((f) => f.id === "erp.inventory")!;
+    const inv = CATALOG_FIXTURE_FEATURES.find((f) => f.id === "erp.inventory")!;
     const formatted = formatFeatureActionsByResource(inv.actions);
     expect(formatted).toBe("Phiếu nhập: nhận, xem · Tồn kho: xem");
   });
 
   it("provides 3 presets (erp, crm, blank)", () => {
-    expect(MOCK_CATALOG_PRESETS).toHaveLength(3);
-    const presetKeys = MOCK_CATALOG_PRESETS.map((p) => p.id);
+    expect(CATALOG_FIXTURE_PRESETS).toHaveLength(3);
+    const presetKeys = CATALOG_FIXTURE_PRESETS.map((p) => p.id);
     expect(presetKeys).toEqual(["erp", "crm", "blank"]);
   });
 });

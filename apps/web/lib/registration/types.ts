@@ -53,7 +53,6 @@ export interface TenantRegistrationSuccess {
   tenantSlug: string;
   tenantName: string;
   username: string;
-  mock?: boolean;
 }
 
 export interface TenantRegistrationFailure {

@@ -24,7 +24,7 @@ import {
 } from "../../lib/builder/actions";
 import { getStoredBuilderApps } from "../../lib/builder/storage";
 import { formatApiErrorVi, type FormattedApiError } from "../../lib/api/errors";
-import { useMockToast } from "../workspace/MockToast";
+import { useToast } from "../workspace/Toast";
 
 interface SourceEditorProps {
   appId: string;
@@ -69,7 +69,7 @@ export default function SourceEditor({
   version,
 }: SourceEditorProps) {
   const router = useRouter();
-  const { showToast, ToastContainer } = useMockToast();
+  const { showToast, ToastContainer } = useToast();
 
   const storageKey = `ws_source_${tenantId}_${appId}`;
 
@@ -362,7 +362,7 @@ export default function SourceEditor({
               >
                 <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" />
               </svg>
-              <span>Điền ví dụ (MẪU THỬ)</span>
+              <span>Điền nội dung ví dụ</span>
             </button>
           </div>
 

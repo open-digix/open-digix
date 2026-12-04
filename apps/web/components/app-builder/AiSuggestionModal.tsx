@@ -35,7 +35,6 @@ export interface AiSuggestionModalProps {
   isApplying: boolean;
   applyError: string | null;
   isApplyConflict: boolean;
-  isMockMode?: boolean;
 }
 
 export default function AiSuggestionModal({
@@ -48,7 +47,6 @@ export default function AiSuggestionModal({
   isApplying,
   applyError,
   isApplyConflict,
-  isMockMode = false,
 }: AiSuggestionModalProps) {
   return (
     <ConfirmDialog
@@ -61,12 +59,6 @@ export default function AiSuggestionModal({
         style={{ display: "flex", flexDirection: "column", gap: 14 }}
         data-testid="ai-suggestion-modal"
       >
-        {isMockMode && (
-          <div className="info-banner" role="status" style={{ margin: 0, fontSize: 12 }}>
-            <strong>MẪU THỬ</strong> – Đề xuất cấu hình mô phỏng theo hợp đồng B13b.
-          </div>
-        )}
-
         {applyError && (
           <div
             className="info-banner"

@@ -98,7 +98,6 @@ export interface IncomingAppShare {
 }
 
 export interface ListIncomingSharesResult {
-  isMock: boolean;
   items: IncomingAppShare[];
 }
 

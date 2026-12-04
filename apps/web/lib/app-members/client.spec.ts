@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const mockApiCall = vi.fn();
@@ -45,21 +45,14 @@ const APP_ID = "5e843f69-13b6-4905-a36c-58361a4d8c63";
 const MEMBERSHIP_ID = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d";
 
 describe("lib/app-members/client (PR #149 API mode)", () => {
-  const origMode = process.env.APP_CONFIG_API_MODE;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.APP_CONFIG_API_MODE = "api";
     mockGetTenantContext.mockResolvedValue({
       currentTenant: { id: TENANT_ID, name: "T1", slug: "t1", status: "active" },
       currentMembership: { id: MEMBERSHIP_ID, roles: ["tenant_admin"] },
       roles: ["tenant_admin"],
     });
-  });
-
-  afterEach(() => {
-    if (origMode === undefined) delete process.env.APP_CONFIG_API_MODE;
-    else process.env.APP_CONFIG_API_MODE = origMode;
   });
 
   it("gọi đúng route, method, body và encode cho listAppRoles, listAppMemberships, assign và revoke", async () => {
@@ -142,55 +135,3 @@ describe("lib/app-members/client (PR #149 API mode)", () => {
   });
 });
 
-describe("lib/app-members/client (Mock mode)", () => {
-  const origMode = process.env.APP_CONFIG_API_MODE;
-  let tenantId = "";
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    process.env.APP_CONFIG_API_MODE = "mock";
-    tenantId = `mock-members-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    mockGetMeCached.mockResolvedValue({ ok: false });
-    mockGetTenantContext.mockResolvedValue({
-      currentTenant: { id: tenantId, name: "Mock", slug: "mock", status: "active" },
-      currentMembership: { id: MEMBERSHIP_ID, roles: ["tenant_admin"] },
-      roles: ["tenant_admin"],
-    });
-  });
-
-  afterEach(() => {
-    if (origMode === undefined) delete process.env.APP_CONFIG_API_MODE;
-    else process.env.APP_CONFIG_API_MODE = origMode;
-  });
-
-  it("tải vai trò từ bản xuất bản mẫu, gán / gỡ thành công và chặn người không phải tenant_admin", async () => {
-    const erpId = "11111111-1111-4111-8111-111111111111";
-    const roles = await listAppRoles(erpId);
-    expect(roles.some((r) => r.code === "designer" && r.isSystem)).toBe(true);
-    expect(roles.some((r) => r.code === "buyer" && !r.isSystem)).toBe(true);
-
-    const members = await listAppMemberships(erpId);
-    const target = members.find((m) => m.email === "nam.mau@digix.local");
-    expect(target).toBeTruthy();
-
-    await assignAppMemberRole(erpId, target!.membershipId, "buyer");
-    const afterAssign = await listAppMemberships(erpId);
-    expect(
-      afterAssign.find((m) => m.membershipId === target!.membershipId)?.roles,
-    ).toContain("buyer");
-
-    await revokeAppRole(erpId, target!.membershipId, "buyer");
-    const afterRevoke = await listAppMemberships(erpId);
-    expect(
-      afterRevoke.find((m) => m.membershipId === target!.membershipId)?.roles,
-    ).not.toContain("buyer");
-
-    // Non-tenant_admin bị 403
-    mockGetTenantContext.mockResolvedValueOnce({
-      currentTenant: { id: tenantId, name: "Mock", slug: "mock", status: "active" },
-      currentMembership: { id: MEMBERSHIP_ID, roles: ["employee"] },
-      roles: ["employee"],
-    });
-    await expect(listAppRoles(erpId)).rejects.toThrow(/quản trị doanh nghiệp/i);
-  });
-});

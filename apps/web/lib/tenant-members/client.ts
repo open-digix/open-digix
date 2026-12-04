@@ -15,19 +15,7 @@
  */
 
 import "server-only";
-import {
-  apiCall,
-  ApiError,
-  getMeCached,
-  getTenantContext,
-} from "../api/server";
-import { getAppConfigApiMode } from "../app-config/client";
-import {
-  createMockTenantMember,
-  listMockTenantMembers,
-  resetMockTenantMemberPassword,
-  updateMockTenantMemberStatus,
-} from "./mock-store";
+import { apiCall, ApiError } from "../api/server";
 import type {
   CreatedTenantMember,
   CreateTenantMemberInput,
@@ -59,53 +47,6 @@ function assertMembershipId(value: string): string {
   return trimmed;
 }
 
-async function getMockActor(): Promise<{
-  tenantId: string;
-  membershipId: string;
-  roles: readonly string[];
-  name: string | null;
-  email: string | null;
-}> {
-  const ctx = await getTenantContext();
-  let name: string | null = null;
-  let email: string | null = null;
-  try {
-    const me = await getMeCached();
-    if (me.ok && me.me?.user) {
-      name = me.me.user.displayName ?? null;
-      email = me.me.user.email ?? null;
-    }
-  } catch {
-    // Bỏ qua: dùng dữ liệu MẪU THỬ.
-  }
-  if (!ctx?.currentTenant?.id) {
-    return {
-      tenantId: "mock-tenant-default",
-      membershipId: "mock-membership-default",
-      roles: ["tenant_admin"],
-      name,
-      email,
-    };
-  }
-  return {
-    tenantId: ctx.currentTenant.id,
-    membershipId: ctx.currentMembership?.id || "mock-membership-default",
-    roles: ctx.roles ?? [],
-    name,
-    email,
-  };
-}
-
-function requireMockAdmin(roles: readonly string[]): void {
-  if (!roles.includes("tenant_admin")) {
-    throw new ApiError(
-      403,
-      "ROLE_REQUIRED",
-      "Chỉ quản trị doanh nghiệp mới quản lý được thành viên.",
-    );
-  }
-}
-
 function normalizeMember(raw: Partial<TenantMemberItem>): TenantMemberItem {
   return {
     membershipId: String(raw.membershipId ?? ""),
@@ -119,17 +60,12 @@ function normalizeMember(raw: Partial<TenantMemberItem>): TenantMemberItem {
 
 /** GET /v1/tenant/memberships */
 export async function listTenantMembers(): Promise<TenantMemberItem[]> {
-  if (getAppConfigApiMode() === "api") {
-    const res = await apiCall<{ memberships?: Partial<TenantMemberItem>[] }>(
-      BASE_PATH,
-    );
-    return Array.isArray(res?.memberships)
-      ? res.memberships.map(normalizeMember)
-      : [];
-  }
-  const actor = await getMockActor();
-  requireMockAdmin(actor.roles);
-  return listMockTenantMembers(actor.tenantId, actor);
+  const res = await apiCall<{ memberships?: Partial<TenantMemberItem>[] }>(
+    BASE_PATH,
+  );
+  return Array.isArray(res?.memberships)
+    ? res.memberships.map(normalizeMember)
+    : [];
 }
 
 /** POST /v1/tenant/memberships */
@@ -155,20 +91,15 @@ export async function createTenantMember(
     );
   }
 
-  if (getAppConfigApiMode() === "api") {
-    const res = await apiCall<CreatedTenantMember>(BASE_PATH, {
-      method: "POST",
-      body,
-    });
-    return {
-      member: normalizeMember(res.member),
-      username: res.username,
-      temporaryPassword: res.temporaryPassword,
-    };
-  }
-  const actor = await getMockActor();
-  requireMockAdmin(actor.roles);
-  return createMockTenantMember(actor.tenantId, actor, body);
+  const res = await apiCall<CreatedTenantMember>(BASE_PATH, {
+    method: "POST",
+    body,
+  });
+  return {
+    member: normalizeMember(res.member),
+    username: res.username,
+    temporaryPassword: res.temporaryPassword,
+  };
 }
 
 /** PATCH /v1/tenant/memberships/:membershipId */
@@ -180,18 +111,13 @@ export async function updateTenantMemberStatus(
   if (!["active", "suspended", "removed"].includes(status)) {
     throw invalid("Trạng thái không hợp lệ.");
   }
-  if (getAppConfigApiMode() === "api") {
-    return apiCall<TenantMemberStatusResult>(
-      `${BASE_PATH}/${encodeURIComponent(id)}`,
-      {
-        method: "PATCH",
-        body: { status },
-      },
-    );
-  }
-  const actor = await getMockActor();
-  requireMockAdmin(actor.roles);
-  return updateMockTenantMemberStatus(actor.tenantId, actor, id, status);
+  return apiCall<TenantMemberStatusResult>(
+    `${BASE_PATH}/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      body: { status },
+    },
+  );
 }
 
 /** POST /v1/tenant/memberships/:membershipId/reset-password */
@@ -199,15 +125,10 @@ export async function resetTenantMemberPassword(
   membershipId: string,
 ): Promise<TenantMemberPasswordResult> {
   const id = assertMembershipId(membershipId);
-  if (getAppConfigApiMode() === "api") {
-    return apiCall<TenantMemberPasswordResult>(
-      `${BASE_PATH}/${encodeURIComponent(id)}/reset-password`,
-      { method: "POST" },
-    );
-  }
-  const actor = await getMockActor();
-  requireMockAdmin(actor.roles);
-  return resetMockTenantMemberPassword(actor.tenantId, actor, id);
+  return apiCall<TenantMemberPasswordResult>(
+    `${BASE_PATH}/${encodeURIComponent(id)}/reset-password`,
+    { method: "POST" },
+  );
 }
 
 const CODE_MESSAGES: Record<string, string> = {

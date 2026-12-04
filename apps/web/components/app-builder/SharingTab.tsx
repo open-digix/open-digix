@@ -47,7 +47,6 @@ export interface SharingTabProps {
   isTenantAdmin?: boolean;
   missingPublisherRole?: boolean;
   onJumpToPublishTab?: () => void;
-  isMockMode?: boolean;
 }
 
 const FALLBACK_SUGGESTED_TARGET_ROLES = [
@@ -79,7 +78,6 @@ export default function SharingTab({
   isTenantAdmin = false,
   missingPublisherRole = false,
   onJumpToPublishTab,
-  isMockMode = true,
 }: SharingTabProps) {
   const [shares, setShares] = useState<AppShare[]>([]);
   const [apps, setApps] = useState<AppSummary[]>([]);
@@ -480,7 +478,7 @@ export default function SharingTab({
           </h2>
           <p style={{ margin: 0, fontSize: 13, color: "var(--ws-muted)" }}>
             Cấp quyền đọc hoặc cập nhật ghi chú cho các ứng dụng khác trong cùng doanh nghiệp theo danh sách vật tư cụ thể.
-            {isMockMode ? " (Dữ liệu MẪU THỬ)" : ""}
+            
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

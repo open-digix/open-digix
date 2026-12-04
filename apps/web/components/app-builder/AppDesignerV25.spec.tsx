@@ -18,7 +18,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import AppDesignerV25 from "./AppDesignerV25";
-import { MOCK_CATALOG_FEATURES } from "../../lib/app-config/catalog-mock";
+import { CATALOG_FIXTURE_FEATURES } from "../../lib/app-config/__fixtures__/catalog";
 import * as actions from "../../lib/app-config/actions";
 import type { AppDraftDefinitionV25 } from "../../lib/app-config/types";
 
@@ -93,7 +93,7 @@ describe("AppDesignerV25 (F05 Trinh thiet ke & Xem truoc)", () => {
         initialDraft={sampleDraft}
         initialLockVersion={1}
         initialSnapshotChecksum="chk123"
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
       />,
     );
 
@@ -111,7 +111,7 @@ describe("AppDesignerV25 (F05 Trinh thiet ke & Xem truoc)", () => {
       <AppDesignerV25
         initialDraft={sampleDraft}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
       />,
     );
 
@@ -136,7 +136,7 @@ describe("AppDesignerV25 (F05 Trinh thiet ke & Xem truoc)", () => {
       <AppDesignerV25
         initialDraft={sampleDraft}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
       />,
     );
 
@@ -168,7 +168,7 @@ describe("AppDesignerV25 (F05 Trinh thiet ke & Xem truoc)", () => {
       <AppDesignerV25
         initialDraft={sampleDraft}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
       />,
     );
 
@@ -203,7 +203,7 @@ describe("AppDesignerV25 (F05 Trinh thiet ke & Xem truoc)", () => {
       <AppDesignerV25
         initialDraft={sampleDraft}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
       />,
     );
 
@@ -256,7 +256,7 @@ describe("AppDesignerV25 (F05 Trinh thiet ke & Xem truoc)", () => {
       <AppDesignerV25
         initialDraft={sampleDraft}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
       />,
     );
 
@@ -314,7 +314,7 @@ describe("AppDesignerV25 (F05 Trinh thiet ke & Xem truoc)", () => {
       <AppDesignerV25
         initialDraft={draftWithRequestComp}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
       />,
     );
 
@@ -369,7 +369,7 @@ describe("AppDesignerV25 (F05 Trinh thiet ke & Xem truoc)", () => {
       <AppDesignerV25
         initialDraft={draftWithOrphanPerms}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
       />,
     );
 

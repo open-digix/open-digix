@@ -94,7 +94,7 @@ export async function createShareAction(input: CreateAppShareInput): Promise<{
     if (!ctx) {
       return { ok: false, status: 401, code: "UNAUTHENTICATED", error: "Yêu cầu đăng nhập." };
     }
-    // Không tự chặn theo vai trò doanh nghiệp; để API (hoặc mock theo app-role) quyết định
+    // Không tự chặn theo vai trò doanh nghiệp; để API quyết định
     const share = await createShare(input);
     return { ok: true, share };
   } catch (err: unknown) {

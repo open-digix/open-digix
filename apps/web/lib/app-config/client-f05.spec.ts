@@ -14,9 +14,8 @@
  * limitations under the License.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
-  createApp,
   getDraft,
   patchDraft,
   previewDraft,
@@ -84,20 +83,12 @@ const baseDefinition: AppDraftDefinitionV25 = {
 };
 
 describe("app-config F05 client & mock contract (B09/B10)", () => {
-  const originalEnv = process.env.APP_CONFIG_API_MODE;
 
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  afterEach(() => {
-    process.env.APP_CONFIG_API_MODE = originalEnv;
-  });
-
   describe("API mode contract", () => {
-    beforeEach(() => {
-      process.env.APP_CONFIG_API_MODE = "api";
-    });
 
     it("patchDraft gui body { lockVersion, definition } day du kem header Idempotency-Key", async () => {
       const { apiCall } = await import("../api/server");
@@ -183,101 +174,4 @@ describe("app-config F05 client & mock contract (B09/B10)", () => {
     });
   });
 
-  describe("Mock mode parity (422 validation & preview role filter)", () => {
-    beforeEach(() => {
-      process.env.APP_CONFIG_API_MODE = "mock";
-    });
-
-    it("tra 422 DRAFT_VALIDATION_FAILED voi path khi thanh phan dung chuc nang chua bat hoac trung path", async () => {
-      const created = await createApp({
-        schemaVersion: "2.5",
-        name: "Mock Validation Test",
-        appKey: `mock_val_${Date.now()}`,
-      });
-
-      const invalidDef: AppDraftDefinitionV25 = {
-        ...created.definition,
-        features: [{ id: "erp.materials", version: 1 }],
-        roles: [{ id: "buyer", permissions: ["erp.materials.materials.read", "invalid.perm.here"] }],
-        pages: [
-          {
-            id: "p_one",
-            label: "Trang 1",
-            path: "trung_path",
-            layout: "single",
-            menuOrder: 0,
-            components: [
-              {
-                id: "c_one",
-                type: "table",
-                featureId: "erp.inventory", // chưa bật!
-                resource: "stock",
-                zone: "main",
-                order: 0,
-              },
-            ],
-          },
-          {
-            id: "p_two",
-            label: "Trang 2",
-            path: "trung_path", // trùng path!
-            layout: "single",
-            menuOrder: 1,
-            visibleToRoles: ["ghost_role"], // vai trò không tồn tại!
-            components: [],
-          },
-        ],
-      };
-
-      await expect(
-        patchDraft(created.appId, {
-          lockVersion: 1,
-          definition: invalidDef,
-        }),
-      ).rejects.toMatchObject({
-        status: 422,
-        code: "DRAFT_VALIDATION_FAILED",
-        issues: expect.arrayContaining([
-          expect.objectContaining({ code: "COMPONENT_FEATURE_DISABLED", path: "/pages/0/components/0/featureId" }),
-          expect.objectContaining({ code: "UNKNOWN_PERMISSION", path: "/roles/0/permissions/1" }),
-          expect.objectContaining({ code: "DUPLICATE_PATH", path: "/pages/1/path" }),
-          expect.objectContaining({ code: "UNKNOWN_ROLE", path: "/pages/1/visibleToRoles/0" }),
-        ]),
-      });
-    });
-
-    it("previewDraft trong che do mock loc snapshot.pages dung theo quyen vai tro", async () => {
-      const created = await createApp({
-        schemaVersion: "2.5",
-        name: "Mock Preview Filter",
-        appKey: `mock_prev_${Date.now()}`,
-      });
-
-      await patchDraft(created.appId, {
-        lockVersion: 1,
-        definition: {
-          ...baseDefinition,
-          appId: created.appId,
-          tenantId: created.definition.tenantId,
-        },
-      });
-
-      // buyer chỉ có quyền read -> chỉ thấy bảng, không thấy form tạo
-      const buyerPrev = await previewDraft(created.appId, {
-        roleId: "buyer",
-        viewport: "desktop",
-      });
-      expect(buyerPrev.snapshot.pages).toHaveLength(1);
-      expect(buyerPrev.snapshot.pages[0].components).toHaveLength(1);
-      expect(buyerPrev.snapshot.pages[0].components[0].type).toBe("table");
-
-      // admin_kho có cả read + create -> thấy cả 2 thành phần
-      const adminPrev = await previewDraft(created.appId, {
-        roleId: "admin_kho",
-        viewport: "mobile",
-      });
-      expect(adminPrev.snapshot.pages).toHaveLength(1);
-      expect(adminPrev.snapshot.pages[0].components).toHaveLength(2);
-    });
-  });
 });

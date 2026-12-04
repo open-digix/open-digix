@@ -33,7 +33,6 @@ interface TopbarProps {
   activeMemberships: MeMembership[];
   currentTenantId: string | null;
   roles: string[];
-  isApiMode?: boolean;
   isSidebarOpen: boolean;
   onToggleSidebar: () => void;
 }
@@ -52,7 +51,6 @@ export default function Topbar({
   activeMemberships,
   currentTenantId,
   roles,
-  isApiMode = false,
   isSidebarOpen,
   onToggleSidebar,
 }: TopbarProps) {
@@ -99,31 +97,29 @@ export default function Topbar({
   const [runtimeState, setRuntimeState] = useState<{
     appId: string | null;
     app: PublishedAppV25 | null;
-    isApiMode: boolean;
-  }>({ appId: null, app: null, isApiMode: false });
+  }>({ appId: null, app: null });
 
   useEffect(() => {
     if (!currentAppId) return;
     let isMounted = true;
-    getRuntimeMetaAction(currentAppId, { userRoles: roles })
+    getRuntimeMetaAction(currentAppId)
       .then((res) => {
         if (isMounted) {
           setRuntimeState({
             appId: currentAppId,
             app: res.app,
-            isApiMode: res.isApiMode,
           });
         }
       })
       .catch(() => {
         if (isMounted) {
-          setRuntimeState({ appId: currentAppId, app: null, isApiMode: false });
+          setRuntimeState({ appId: currentAppId, app: null });
         }
       });
     return () => {
       isMounted = false;
     };
-  }, [currentAppId, roles]);
+  }, [currentAppId]);
 
   const currentApp =
     currentAppId && runtimeState.appId === currentAppId ? runtimeState.app : null;
@@ -170,20 +166,6 @@ export default function Topbar({
   const currentTenant = activeMemberships.find((m) => m.tenant.id === currentTenantId)?.tenant;
   const tenantName = currentTenant?.name || "Doanh nghiệp";
 
-  // Determine if this is a sample data screen (ẩn pill DỮ LIỆU MẪU khi đang chạy API thật)
-  const isSampleDataPage =
-    !isApiMode &&
-    !(currentAppId && runtimeState.isApiMode) &&
-    [
-      "/apps",
-      "/tasks",
-      "/records",
-      "/reports",
-      "/assistant",
-      "/settings",
-      "/app",
-    ].some((p) => pathname.startsWith(p));
-
   // User display name & avatar initial
   const displayName = user.displayName || user.email || "Người dùng";
   const initials = displayName
@@ -224,18 +206,6 @@ export default function Topbar({
       </div>
 
       <div className="top-actions">
-        {isSampleDataPage && (
-          <span
-            className="demo-pill"
-            tabIndex={0}
-            role="status"
-            data-tooltip="Đang dùng dữ liệu mẫu, chưa nối dữ liệu thật"
-            aria-label="Đang dùng dữ liệu mẫu, chưa nối dữ liệu thật"
-          >
-            <span /> DỮ LIỆU MẪU
-          </span>
-        )}
-
         <TenantSelect
           activeMemberships={activeMemberships}
           currentTenantId={currentTenantId}

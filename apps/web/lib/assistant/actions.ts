@@ -16,33 +16,19 @@
 
 "use server";
 
-import {
-  askAiServer,
-  getAssistantServerApiMode,
-  suggestWorkflowServer,
-} from "./server";
-import type {
-  AiMockSimulationMode,
-  AskActionResult,
-  SuggestActionResult,
-} from "./types";
+import { askAiServer, suggestWorkflowServer } from "./server";
+import type { AskActionResult, SuggestActionResult } from "./types";
 
 export async function askAction(
   appId: string,
   question: string,
-  options?: { mockMode?: AiMockSimulationMode },
 ): Promise<AskActionResult> {
-  return askAiServer(appId, question, options);
+  return askAiServer(appId, question);
 }
 
 export async function suggestAction(
   appId: string,
   version: number,
-  options?: { mockMode?: AiMockSimulationMode },
 ): Promise<SuggestActionResult> {
-  return suggestWorkflowServer(appId, version, options);
-}
-
-export async function getAssistantModeAction(): Promise<"mock" | "api"> {
-  return getAssistantServerApiMode();
+  return suggestWorkflowServer(appId, version);
 }
