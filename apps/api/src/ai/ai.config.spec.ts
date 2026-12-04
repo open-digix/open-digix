@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { loadAiConfig } from './ai.config';
 
 describe('third-party AI config', () => {
@@ -57,5 +60,47 @@ describe('third-party AI config', () => {
       loadAiConfig({ AI_CHUNK_CHARACTERS: '100', AI_CHUNK_OVERLAP: '100' }),
     ).toThrow();
     expect(() => loadAiConfig({ AI_INDEX_REVISION: 'bad revision' })).toThrow();
+  });
+
+  it('requires explicit 1024 dimensions for Cloudflare bge-m3 when enabled', () => {
+    const base = {
+      AI_ENABLED: 'true',
+      AI_PROVIDER: 'cloudflare',
+      AI_PROVIDER_APPROVED: 'true',
+      AI_API_KEY: 'synthetic-key',
+      AI_CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
+      AI_EMBEDDING_MODEL: '@cf/baai/bge-m3',
+      AI_INFERENCE_MODEL: '@cf/aisingapore/gemma-sea-lion-v4-27b-it',
+    };
+    expect(() => loadAiConfig(base)).toThrow('dimensions');
+    expect(() =>
+      loadAiConfig({ ...base, AI_EMBEDDING_DIMENSIONS: '' }),
+    ).toThrow('dimensions');
+    expect(() =>
+      loadAiConfig({ ...base, AI_EMBEDDING_DIMENSIONS: '384' }),
+    ).toThrow('AI_EMBEDDING_DIMENSIONS');
+    expect(
+      loadAiConfig({ ...base, AI_EMBEDDING_DIMENSIONS: '1024' }).dimensions,
+    ).toBe(1024);
+    expect(loadAiConfig({ AI_EMBEDDING_DIMENSIONS: '' }).enabled).toBe(false);
+  });
+
+  it('reads a Docker secret without requiring AI_API_KEY in environment', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'digix-ai-secret-'));
+    try {
+      const path = join(directory, 'key');
+      writeFileSync(path, 'synthetic-key\n');
+      expect(loadAiConfig({ AI_API_KEY_FILE: path }).apiKey).toBe(
+        'synthetic-key',
+      );
+      expect(() =>
+        loadAiConfig({ AI_API_KEY: 'other', AI_API_KEY_FILE: path }),
+      ).toThrow('only one');
+      expect(() =>
+        loadAiConfig({ AI_API_KEY_FILE: join(directory, 'missing') }),
+      ).toThrow('Cannot read AI_API_KEY_FILE');
+    } finally {
+      rmSync(directory, { recursive: true });
+    }
   });
 });

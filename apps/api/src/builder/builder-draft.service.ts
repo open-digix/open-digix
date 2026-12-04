@@ -382,6 +382,7 @@ export class BuilderDraftService {
     if (draft.schemaVersion === '2.5') {
       const result = this.appV2Validator.validate(draft.definition, {
         target: 'draft',
+        scope: { tenantId, appId: applicationId, version },
         catalog: this.catalog.getFeatures(),
         ...this.publishContext.getContext(),
       });
@@ -436,6 +437,7 @@ export class BuilderDraftService {
     const definition = draft.definition as unknown as AppV2Definition;
     const validation = this.appV2Validator.validate(definition, {
       target: 'draft',
+      scope: { tenantId, appId: applicationId, version },
       catalog: this.catalog.getFeatures(),
       ...this.publishContext.getContext(),
     });

@@ -20,7 +20,13 @@ describe('workflow suggestions', () => {
   const generate = jest.fn();
   const validate = jest.fn();
   const record = jest.fn();
-  const definition = { appId: 'app', version: 2, schemaVersion: '2.5' };
+  const definition = {
+    appId: 'app',
+    version: 2,
+    schemaVersion: '2.5',
+    tenantId: 'tenant',
+    name: 'Synthetic app',
+  };
   const draft = {
     definition,
     versionStatus: 'draft',
@@ -92,6 +98,17 @@ describe('workflow suggestions', () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
+  it('uses the draft name in the retrieval query', async () => {
+    getDraft.mockResolvedValue({
+      ...draft,
+      definition: { ...definition, name: 'Quy trình nghỉ phép' },
+    });
+    await suggest();
+    expect(embed).toHaveBeenCalledWith([
+      expect.stringContaining('Quy trình nghỉ phép'),
+    ]);
+  });
+
   it('validates a complete proposal without writing the draft', async () => {
     expect(await suggest()).toEqual({
       status: 'suggested',
@@ -112,6 +129,13 @@ describe('workflow suggestions', () => {
     });
     expect(getDraft).toHaveBeenCalledTimes(2);
     expect(validate).toHaveBeenCalledTimes(1);
+    expect(validate).toHaveBeenCalledWith(
+      definition,
+      expect.objectContaining({
+        target: 'draft',
+        scope: { tenantId: 'tenant', appId: 'app', version: 2 },
+      }),
+    );
     expect(record).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'ai.suggest_workflow',
@@ -143,6 +167,30 @@ describe('workflow suggestions', () => {
       citations: [],
     });
   });
+
+  it.each([
+    { tenantId: 'another-tenant' },
+    { name: 'Renamed app' },
+    { schemaVersion: '2.4' },
+    { version: 3 },
+  ])(
+    'rejects a model that changes an immutable draft field: %p',
+    async (change) => {
+      generate.mockResolvedValueOnce(
+        JSON.stringify({
+          suggestion: { ...definition, ...change },
+          citationIndexes: [1],
+        }),
+      );
+      expect(await suggest()).toEqual({
+        status: 'unavailable',
+        reason: 'temporarily_unavailable',
+        retryable: true,
+        citations: [],
+      });
+      expect(validate).not.toHaveBeenCalled();
+    },
+  );
 
   it('drops proposal if a source is revoked while the model runs', async () => {
     canRead.mockResolvedValueOnce(true).mockResolvedValueOnce(false);

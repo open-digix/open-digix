@@ -129,6 +129,26 @@ describe('AppV2Validator', () => {
     );
   });
 
+  it.each(['tenantId', 'appId', 'version'] as const)(
+    'rejects a draft whose %s differs from the server-owned scope',
+    (field) => {
+      const value = load('crm-a-app-v2.5.json');
+      const result = validate(value, {
+        ...draft,
+        scope: {
+          tenantId: value.tenantId!,
+          appId: value.appId,
+          version: value.version,
+          [field]: field === 'version' ? value.version + 1 : 'different',
+        },
+      });
+      expect(result.valid).toBe(false);
+      expect(result.issues).toContainEqual(
+        expect.objectContaining({ code: 'SCOPE_MISMATCH', path: `/${field}` }),
+      );
+    },
+  );
+
   it('accepts ERP without inventory, CRM with materials and blank after selection', () => {
     const erp = load('erp-a-app-v2.5.json');
     erp.features = erp.features.filter((f) => f.id !== 'erp.inventory');

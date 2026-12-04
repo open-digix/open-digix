@@ -1,0 +1,64 @@
+{
+  "scope": "synthetic-only, isolated Compose project b14a-manual-d2-01",
+  "runUtc": "2026-12-04T06:27:06Z/2026-12-04T06:27:09Z",
+  "sourceCommit": "d1f2aa5",
+  "runtimeSourceCommit": "ee2a512",
+  "images": {
+    "api": "sha256:a92ad5bb5202cc2125f371daff90691641c74b3e0fa046b2665ea7ac91a3dfdf",
+    "worker": "sha256:f04df66fb686c0683cd53f149ae8755b2c80638d47fa36a8028a4222fd49b092",
+    "keycloak": "sha256:c68e286cacd87b942ac1939a0a1481461109d6acd3a57dc496969a319a76bbf0",
+    "apisix": "sha256:c5c7a55ebb5c07abc210dbb963a37f41030e12c91d23bacedbaa168fec633bd7",
+    "clamav": "sha256:ac15046e610610347c459afabea6683a52cd041c7a10adf5f050ebb05525d62d",
+    "seaweedfs": "sha256:ccad23e18639c8b98cee17e7100b95830a06077b56d8e5b006d6dcf8ec5e94a0",
+    "pgvectorPostgres": "sha256:40b404964359299eefdd5f8518facf1886c562848cf4de13b6eaf91cb70c2b87",
+    "egressNode": "sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530"
+  },
+  "gateway": "APISIX via 127.0.0.1:3901 loopback-only proxy inside isolated API container",
+  "fixture": "two synthetic tenants; three temporary Keycloak users and client deleted; ERP/CRM apps and published versions inserted directly into isolated DB; text/plain allowlisted only on this stack",
+  "builderPublishE2E": "not_run",
+  "readOnly": {
+    "status": "PASS",
+    "count": 9,
+    "tests": [
+      ["gateway.health", 200],
+      ["gateway.auth.missing", 401],
+      ["gateway.auth.invalid", 401],
+      ["gateway.auth.valid", 200],
+      ["runtime.apps", 200],
+      ["runtime.published", 200],
+      ["erp.materials.list", 200],
+      ["crm.customers.list", 200],
+      ["tenant.isolation", 404, "APP_NOT_FOUND"]
+    ]
+  },
+  "disposable": {
+    "status": "PASS",
+    "count": 22,
+    "tests": [
+      ["gateway.health", 200],
+      ["gateway.auth.missing", 401],
+      ["gateway.auth.invalid", 401],
+      ["gateway.auth.valid", 200],
+      ["runtime.apps", 200],
+      ["runtime.published", 200],
+      ["erp.materials.list", 200],
+      ["crm.customers.list", 200],
+      ["tenant.isolation", 404, "APP_NOT_FOUND"],
+      ["erp.materials.create", 201],
+      ["erp.materials.get", 200],
+      ["share.no_grant", 404, "SHARED_RESOURCE_NOT_FOUND"],
+      ["share.grant", 201],
+      ["share.read", 200],
+      ["share.cross_tenant", 404, "SHARED_RESOURCE_NOT_FOUND"],
+      ["clamav.clean", 201],
+      ["file.signed_url", 200],
+      ["file.content", 200],
+      ["clamav.eicar", 201],
+      ["file.quarantined", 404, "FILE_NOT_FOUND"],
+      ["share.revoke", 201],
+      ["share.after_revoke", 404, "SHARED_RESOURCE_NOT_FOUND"]
+    ]
+  },
+  "redaction": "Only labels/status/error codes and image/source identifiers; no JWT, API token, Account ID, prompt, response body, file content or signed URL",
+  "reviewerWitness": "pending"
+}

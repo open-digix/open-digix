@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 export const AI_CONFIG = Symbol('AI_CONFIG');
 
 export interface AiConfig {
@@ -51,7 +53,17 @@ export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
     env.AI_INFERENCE_URL !== undefined
   )
     throw new Error('Legacy AI configuration is not supported');
-  const apiKey = env.AI_API_KEY ?? '';
+  if (env.AI_API_KEY_FILE && env.AI_API_KEY)
+    throw new Error('Set only one of AI_API_KEY and AI_API_KEY_FILE');
+  let apiKey = env.AI_API_KEY ?? '';
+  if (env.AI_API_KEY_FILE) {
+    try {
+      // Docker secret files typically end with a single newline.
+      apiKey = readFileSync(env.AI_API_KEY_FILE, 'utf8').replace(/\r?\n$/, '');
+    } catch {
+      throw new Error('Cannot read AI_API_KEY_FILE');
+    }
+  }
   if (apiKey && (!/^[\x21-\x7e]+$/.test(apiKey) || apiKey.length > 4096))
     throw new Error('Invalid AI_API_KEY');
   const accountId = env.AI_CLOUDFLARE_ACCOUNT_ID ?? '';
@@ -83,6 +95,17 @@ export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
   const indexRevision = env.AI_INDEX_REVISION ?? '1';
   if (!/^[a-zA-Z0-9._-]{1,64}$/.test(indexRevision))
     throw new Error('Invalid AI_INDEX_REVISION');
+  const dimensions =
+    !enabled && env.AI_EMBEDDING_DIMENSIONS === ''
+      ? 384
+      : integer(env, 'AI_EMBEDDING_DIMENSIONS', 384, 1, 4096);
+  if (
+    enabled &&
+    provider === 'cloudflare' &&
+    env.AI_EMBEDDING_MODEL === '@cf/baai/bge-m3' &&
+    dimensions !== 1024
+  )
+    throw new Error('Invalid AI_EMBEDDING_DIMENSIONS for bge-m3');
   return {
     enabled,
     provider: provider as AiConfig['provider'],
@@ -91,7 +114,7 @@ export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
     inferenceUrl: baseUrl,
     embeddingModel: env.AI_EMBEDDING_MODEL ?? 'unconfigured',
     inferenceModel: env.AI_INFERENCE_MODEL ?? 'unconfigured',
-    dimensions: integer(env, 'AI_EMBEDDING_DIMENSIONS', 384, 1, 4096),
+    dimensions,
     timeoutMs: integer(env, 'AI_TIMEOUT_MS', 30000, 100, 120000),
     maxSourceBytes: integer(env, 'AI_MAX_SOURCE_BYTES', 262144, 1024, 1048576),
     chunkCharacters,

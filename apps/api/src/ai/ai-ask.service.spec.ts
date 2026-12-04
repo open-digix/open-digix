@@ -172,6 +172,23 @@ describe('AiAskService authorization and evidence', () => {
     ).toBe(1);
   });
 
+  it('accepts a JSON answer wrapped in a single Markdown fence', async () => {
+    generate.mockResolvedValue(
+      '```json\n{"segments":[{"text":"Result.","citationIndexes":[1]}]}\n```',
+    );
+    expect(await ask()).toEqual(
+      expect.objectContaining({
+        status: 'answered',
+        answer: 'Result.',
+      }),
+    );
+  });
+
+  it('returns no_evidence when the model abstains with no segments', async () => {
+    generate.mockResolvedValue('{"segments":[]}');
+    expect(await ask()).toEqual({ status: 'no_evidence', citations: [] });
+  });
+
   it('drops all generated text when a source is revoked during inference', async () => {
     canRead.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     expect(await ask()).toEqual({ status: 'no_evidence', citations: [] });

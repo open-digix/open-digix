@@ -1,9 +1,9 @@
 import { NestFactory } from '@nestjs/core';
-import { AiModule } from './ai.module';
+import { AiWorkerModule } from './ai-worker.module';
 import { AiIndexWorker } from './ai-index.worker';
 
 async function main(): Promise<void> {
-  const app = await NestFactory.createApplicationContext(AiModule, {
+  const app = await NestFactory.createApplicationContext(AiWorkerModule, {
     logger: ['error', 'warn'],
     abortOnError: false,
   });

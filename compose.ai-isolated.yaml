@@ -1,0 +1,34 @@
+# Opt-in ONLY for a disposable, dedicated Compose project. Never apply to a shared stack.
+# All application services share an internal-only network; the proxy alone has a
+# second, outbound network. Docker network isolation must be verified at runtime.
+services:
+  api:
+    environment:
+      NODE_USE_ENV_PROXY: "1"
+      HTTPS_PROXY: http://ai-egress:8080
+      HTTP_PROXY: http://ai-egress:8080
+      NO_PROXY: localhost,127.0.0.1,db,keycloak,workflow-engine,object-storage,antivirus,gateway
+  ai-index-worker:
+    environment:
+      NODE_USE_ENV_PROXY: "1"
+      HTTPS_PROXY: http://ai-egress:8080
+      HTTP_PROXY: http://ai-egress:8080
+      NO_PROXY: localhost,127.0.0.1,db,keycloak,workflow-engine,object-storage,antivirus,gateway
+  ai-egress:
+    image: node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
+    user: node
+    command: ["node", "/opt/ai-egress/allow-cloudflare.mjs"]
+    volumes:
+      - ./infra/ai/allow-cloudflare.mjs:/opt/ai-egress/allow-cloudflare.mjs:ro
+    networks:
+      - default
+      - ai-provider-outbound
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+networks:
+  default:
+    internal: true
+  ai-provider-outbound: {}
