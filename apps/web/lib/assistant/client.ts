@@ -20,6 +20,16 @@ import { ASSISTANT_MAX_QUESTION_LENGTH } from "./types";
 
 const ASSISTANT_STORAGE_PREFIX = "digix_assistant:";
 
+const AI_ROLE_LABELS_VI: Readonly<Record<string, string>> = {
+  buyer: "người mua hàng",
+  warehouse: "thủ kho",
+  manager: "quản lý",
+  approver: "người duyệt",
+  sales: "kinh doanh",
+  designer: "người thiết kế",
+  publisher: "người xuất bản",
+};
+
 /**
  * Xóa hội thoại và bộ nhớ đệm nguồn trợ lý gắn với ứng dụng cũ khi người dùng đổi app (F07).
  */
@@ -113,10 +123,29 @@ const AI_PERMISSION_LABELS_VI: Readonly<Record<string, string>> = {
  * Không dùng hàm này cho kiểm quyền hoặc dữ liệu gửi lên API.
  */
 export function formatAiAnswerText(text: string): string {
-  return Object.entries(AI_PERMISSION_LABELS_VI).reduce(
+  let result = Object.entries(AI_PERMISSION_LABELS_VI).reduce(
     (result, [permission, label]) => result.split(permission).join(label),
     text,
   );
+
+  result = Object.entries(AI_ROLE_LABELS_VI).reduce(
+    (current, [role, label]) =>
+      current
+        .split(`'${role}'`)
+        .join(`'${label}'`)
+        .split(`"${role}"`)
+        .join(`"${label}"`),
+    result,
+  );
+
+  return result
+    .replace(/The application has roles including/gi, "Ứng dụng có các vai trò gồm")
+    .replace(
+      /The ['"]([^'"]+)['"] role has permissions for/gi,
+      "Vai trò '$1' có các quyền",
+    )
+    .replace(/The provided data includes/gi, "Dữ liệu hiện có gồm")
+    .replace(/, and /gi, ", và ");
 }
 
 /**
