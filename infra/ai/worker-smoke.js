@@ -193,6 +193,148 @@ async function checkIndexed(pool) {
     throw new Error('Indexed assertion failed');
 }
 
+async function checkProviderFailures(pool) {
+  const ids = loadState();
+  const app = await NestFactory.createApplicationContext(AiModule, {
+    logger: ['error'],
+    abortOnError: false,
+  });
+  try {
+    const ask = app.get(AiAskService);
+    const model = ask.model;
+    const originalRequest = model.request;
+    const originalTimeout = model.config.timeoutMs;
+    const results = [];
+    try {
+      model.request = async () =>
+        new Response('synthetic upstream error', { status: 429 });
+      results.push(
+        await ask.ask(ids.tenant, ids.application, ids.membership, question),
+      );
+      model.config.timeoutMs = 100;
+      model.request = (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init.signal.addEventListener(
+            'abort',
+            () => reject(new Error('synthetic private upstream body')),
+            { once: true },
+          );
+        });
+      results.push(
+        await ask.ask(ids.tenant, ids.application, ids.membership, question),
+      );
+    } finally {
+      model.request = originalRequest;
+      model.config.timeoutMs = originalTimeout;
+    }
+    const healthStatus = await health();
+    const auditText = JSON.stringify(
+      (
+        await pool.query(
+          `SELECT metadata FROM audit_logs
+           WHERE tenant_id = $1 AND action = 'ai.ask'
+           ORDER BY occurred_at DESC LIMIT 2`,
+          [ids.tenant],
+        )
+      ).rows,
+    );
+    console.log(
+      'injected_provider_429',
+      results[0].status,
+      results[0].reason,
+    );
+    console.log(
+      'injected_provider_timeout',
+      results[1].status,
+      results[1].reason,
+      'health',
+      healthStatus,
+    );
+    if (
+      results.some(
+        (result) =>
+          result.status !== 'unavailable' ||
+          result.reason !== 'temporarily_unavailable' ||
+          result.citations.length !== 0,
+      ) ||
+      healthStatus !== 200 ||
+      auditText.includes('synthetic private upstream body') ||
+      auditText.includes(question)
+    )
+      throw new Error('Provider failure assertion failed');
+  } finally {
+    await app.close();
+  }
+}
+
+async function checkInFlightRevocation(pool) {
+  const ids = loadState();
+  const app = await NestFactory.createApplicationContext(AiModule, {
+    logger: ['error'],
+    abortOnError: false,
+  });
+  try {
+    const ask = app.get(AiAskService);
+    const generate = ask.model.generate.bind(ask.model);
+    async function assertRevoked(label, revoke) {
+      let startedInference = false;
+      ask.model.generate = async (...args) => {
+        startedInference = true;
+        // Start the real provider call, then mutate live DB policy before
+        // inference completes. The model response itself is not mocked.
+        const pending = generate(...args);
+        await revoke();
+        return pending;
+      };
+      const answer = await ask.ask(
+        ids.tenant,
+        ids.application,
+        ids.membership,
+        question,
+      );
+      console.log(
+        label,
+        startedInference,
+        'answer',
+        answer.status,
+        'citations',
+        answer.citations?.length || 0,
+      );
+      if (
+        !startedInference ||
+        answer.status !== 'no_evidence' ||
+        answer.citations.length !== 0 ||
+        'answer' in answer
+      )
+        throw new Error(`${label} assertion failed`);
+    }
+    await assertRevoked('role_revoked_during_inference', () =>
+      pool.query(
+        `DELETE FROM application_role_permissions
+         WHERE tenant_id = $1 AND application_id = $2
+           AND role_id = $3 AND permission = 'ai.ask'`,
+        [ids.tenant, ids.application, ids.role],
+      ),
+    );
+    await pool.query(
+      `INSERT INTO application_role_permissions
+         (tenant_id, application_id, role_id, permission)
+       VALUES ($1, $2, $3, 'ai.ask')`,
+      [ids.tenant, ids.application, ids.role],
+    );
+    await assertRevoked('source_revoked_during_inference', () =>
+      pool.query(
+        `UPDATE knowledge_sources
+         SET status = 'revoked', auth_revision = auth_revision + 1
+         WHERE tenant_id = $1 AND application_id = $2 AND id = $3`,
+        [ids.tenant, ids.application, ids.source],
+      ),
+    );
+  } finally {
+    await app.close();
+  }
+}
+
 async function cleanup(pool) {
   const ids = loadState();
   await pool.query(
@@ -251,6 +393,8 @@ async function main() {
     if (command === 'seed') await seed(pool);
     else if (command === 'check-pending') await checkPending(pool);
     else if (command === 'check-indexed') await checkIndexed(pool);
+    else if (command === 'check-failures') await checkProviderFailures(pool);
+    else if (command === 'check-revocation') await checkInFlightRevocation(pool);
     else if (command === 'cleanup') await cleanup(pool);
     else throw new Error(`Unknown command: ${command}`);
   } finally {

@@ -27,7 +27,9 @@ describe('AI HTTP scope', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('requires verified tenant context on every AI route', () => {
-    expect(Reflect.getMetadata(TENANT_CONTEXT_REQUIRED, AiController)).toBe(true);
+    expect(Reflect.getMetadata(TENANT_CONTEXT_REQUIRED, AiController)).toBe(
+      true,
+    );
   });
 
   it('takes tenant and member only from verified context', async () => {
