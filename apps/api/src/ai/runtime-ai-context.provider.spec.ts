@@ -93,6 +93,81 @@ describe('RuntimeAiContextProvider', () => {
     ]);
   });
 
+  it('reads all supported business domains with bounded, version-scoped queries', async () => {
+    query.mockImplementation(async (sql: string) => {
+      if (sql.includes('SELECT version')) return { rows: [{ version: 2 }] };
+      if (sql.includes('FROM purchase_requests')) {
+        return {
+          rows: [
+            {
+              request_id: 'request-1',
+              status: 'submitted',
+              sku: 'MAT-001',
+              name: 'Laptop',
+              quantity: 3,
+              created_at: new Date('2026-12-05T10:00:00.000Z'),
+            },
+          ],
+        };
+      }
+      if (sql.includes('FROM inventory_receipts')) {
+        return {
+          rows: [
+            {
+              receipt_id: 'receipt-1',
+              purchase_request_id: 'request-1',
+              sku: 'MAT-001',
+              name: 'Laptop',
+              quantity: 3,
+              created_at: new Date('2026-12-05T11:00:00.000Z'),
+            },
+          ],
+        };
+      }
+      if (sql.includes('FROM materials m')) {
+        return {
+          rows: [{ sku: 'MAT-001', name: 'Laptop', unit: 'cai', quantity: 12 }],
+        };
+      }
+      return {
+        rows: [{ sku: 'MAT-001', name: 'Laptop', unit: 'cai', note: null }],
+      };
+    });
+
+    const result = await provider.resolve(
+      scope,
+      'product code inventory purchase approval receipt',
+    );
+
+    expect(result.map((item) => item.domain)).toEqual([
+      'materials',
+      'inventory',
+      'purchase_requests',
+      'receipts',
+    ]);
+    expect(result).toHaveLength(4);
+    expect(result.every((item) => item.sourceId === 'version-id')).toBe(true);
+    expect(result.every((item) => item.sourceVersion === 2)).toBe(true);
+    expect(result.map((item) => item.content)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('MAT-001'),
+        expect.stringContaining('request-1'),
+        expect.stringContaining('receipt-1'),
+      ]),
+    );
+
+    expect(requirePermission.mock.calls.map((call) => call[1])).toEqual([
+      'erp.materials.materials.read',
+      'erp.inventory.stock.read',
+      'erp.purchase_requests.requests.read',
+      'erp.inventory.receipts.read',
+    ]);
+    for (const call of query.mock.calls.slice(1)) {
+      expect(call[0]).toContain('LIMIT 25');
+      expect(call[1]).toEqual(['tenant-id', 'application-id', 'version-id']);
+    }
+  });
+
   it('fails closed when the role lacks the domain permission', async () => {
     query.mockResolvedValueOnce({ rows: [{ version: 2 }] });
     requirePermission.mockRejectedValueOnce(new ForbiddenException());
