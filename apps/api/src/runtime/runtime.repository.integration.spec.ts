@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-﻿import { randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { ForbiddenException } from '@nestjs/common';
 import { Pool } from 'pg';
 import { CatalogService } from '../catalog/catalog.service';
