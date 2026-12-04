@@ -49,6 +49,15 @@ describe('RuntimeAiContextProvider', () => {
     expect(classifyRuntimeDomains('Chào bạn')).toEqual([]);
   });
 
+  it('classifies product-code questions as material queries', () => {
+    expect(
+      classifyRuntimeDomains('Cho tôi thông tin về mã sản phẩm VT-UUY29-e'),
+    ).toEqual(['materials']);
+    expect(classifyRuntimeDomains('Tìm mã hàng đang có trong kho')).toEqual([
+      'materials',
+    ]);
+  });
+
   it('returns version-scoped inventory evidence with live permission', async () => {
     query
       .mockResolvedValueOnce({ rows: [{ version: 2 }] })

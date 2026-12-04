@@ -317,7 +317,11 @@ export function classifyRuntimeDomains(
 ): readonly RuntimeAiDomain[] {
   const value = question.toLocaleLowerCase('vi-VN');
   const domains: RuntimeAiDomain[] = [];
-  if (/(vật tư|vat tu|material|sku|danh mục)/i.test(value)) {
+  if (
+    /(vật tư|vat tu|material|sku|danh mục|sản phẩm|san pham|mã sản phẩm|ma san pham|mã hàng|ma hang|product code)/i.test(
+      value,
+    )
+  ) {
     domains.push('materials');
   }
   if (/(tồn kho|ton kho|stock|inventory)/i.test(value)) {
