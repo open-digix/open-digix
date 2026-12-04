@@ -29,10 +29,12 @@ services:
     volumes:
       - ./apps/web:/app
       - web_dev_node_modules:/app/node_modules
-      - web_dev_next:/app/.next
+    # Next dev route manifests must be rebuilt after source updates; a persistent
+    # .next volume can serve stale routes (e.g. /builder/new as /builder/[appId]).
+    tmpfs:
+      - /app/.next:mode=1777
 
 volumes:
   api_dev_node_modules:
   api_dev_build:
   web_dev_node_modules:
-  web_dev_next:
