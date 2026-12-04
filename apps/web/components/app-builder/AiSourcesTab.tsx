@@ -65,6 +65,13 @@ function newKey(): string {
   return `ai-source-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+/** Tên vai trò trong ACL thường là mã (buyer, approver...) nên ưu tiên nhãn tiếng Việt. */
+function roleLabel(r: AiReaderRole): string {
+  const vi = getRoleLabel(r.code);
+  if (vi && vi !== r.code) return vi;
+  return r.name && r.name !== r.code ? r.name : r.code;
+}
+
 function storageKey(appId: string): string {
   return `digix_ai_sources:${appId}`;
 }
@@ -121,7 +128,8 @@ export default function AiSourcesTab({
           setRoles([]);
           return;
         }
-        const list = (res.data ?? []).filter((r) => !r.isSystem);
+        // Giữ cả vai trò hệ thống (ví dụ Xuất bản): người quản trị thường mang vai trò này khi hỏi thử.
+        const list = res.data ?? [];
         setRoles(list);
         setSelectedRoleIds(list.map((r) => r.id));
       })
@@ -162,7 +170,7 @@ export default function AiSourcesTab({
       }
       const roleNames = roles
         .filter((r) => selectedRoleIds.includes(r.id))
-        .map((r) => r.name || getRoleLabel(r.code));
+        .map((r) => roleLabel(r));
       const item: AddedSource = {
         sourceId: res.data.sourceId,
         version: publishedVersion,
@@ -231,7 +239,13 @@ export default function AiSourcesTab({
         style={{ display: "flex", flexDirection: "column", gap: 16 }}
       >
         <ol
-          style={{ margin: 0, paddingLeft: 20, fontSize: 13, lineHeight: 1.8 }}
+          style={{
+            listStyle: "decimal",
+            margin: 0,
+            paddingLeft: 20,
+            fontSize: 13,
+            lineHeight: 1.8,
+          }}
           data-testid="ai-setup-steps"
         >
           <li>
@@ -388,7 +402,7 @@ export default function AiSourcesTab({
                         onChange={() => toggleRole(r.id)}
                         data-testid={`ai-reader-role-${r.code}`}
                       />
-                      {r.name || getRoleLabel(r.code)}
+                      {roleLabel(r)}
                     </label>
                   ))}
                 </div>

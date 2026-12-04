@@ -36,6 +36,7 @@ import { presetPermissions } from "../../lib/app-config/role-presets";
 const APP_ID = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d";
 const BUYER_ROLE_ID = "a1000000-0000-4000-8000-000000000001";
 const APPROVER_ROLE_ID = "a1000000-0000-4000-8000-000000000002";
+const PUBLISHER_ROLE_ID = "a1000000-0000-4000-8000-000000000003";
 const erpFull = MOCK_CATALOG_FEATURES.filter((f) => f.domain === "erp");
 
 describe("RolesTab – Quyền hệ thống", () => {
@@ -104,9 +105,9 @@ describe("AiSourcesTab", () => {
           isSystem: false,
         },
         {
-          id: "a1000000-0000-4000-8000-000000000003",
-          code: "tenant_admin",
-          name: "Quản trị",
+          id: PUBLISHER_ROLE_ID,
+          code: "publisher",
+          name: "publisher",
           isSystem: true,
         },
       ],
@@ -154,14 +155,17 @@ describe("AiSourcesTab", () => {
     );
 
     await screen.findByTestId("ai-reader-role-buyer");
-    expect(screen.queryByTestId("ai-reader-role-tenant_admin")).toBeNull();
+    // Vai trò hệ thống Xuất bản vẫn được chọn (quản trị hay mang vai trò này khi hỏi thử)
+    expect(
+      screen.getByTestId("ai-reader-role-publisher").closest("label"),
+    ).toHaveTextContent("Xuất bản");
     fireEvent.click(screen.getByTestId("ai-reader-role-approver"));
     fireEvent.click(screen.getByTestId("btn-add-published-config-source"));
 
     await waitFor(() => expect(mockSelect).toHaveBeenCalledTimes(1));
     const [appId, roleIds, key] = mockSelect.mock.calls[0];
     expect(appId).toBe(APP_ID);
-    expect(roleIds).toEqual([BUYER_ROLE_ID]);
+    expect(roleIds).toEqual([BUYER_ROLE_ID, PUBLISHER_ROLE_ID]);
     expect(String(key).length).toBeGreaterThanOrEqual(8);
     expect(await screen.findByTestId("ai-sources-success")).toBeInTheDocument();
     expect(screen.getByTestId("ai-source-row-0")).toHaveTextContent(

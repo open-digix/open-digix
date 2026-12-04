@@ -1080,7 +1080,11 @@ export default function AppDesignerV25({
           <AiSourcesTab
             appId={draft.appId}
             appName={draft.name}
-            publishedVersion={latestPublishedApp?.version ?? null}
+            publishedVersion={
+              draftStatus === "published"
+                ? draft.version
+                : (latestPublishedApp?.version ?? null)
+            }
             isTenantAdmin={isTenantAdmin}
             onJumpToTab={(tab) => setActiveTab(tab)}
           />
