@@ -135,6 +135,14 @@ Nếu chỉ chứng minh AI-off, ghi rõ FR-AI-05 còn thiếu và trình quyế
     `no_evidence`, 0 citation; resolver không còn trả nguồn, audit không lộ
     nội dung. Đây là smoke service-level của nguồn shared với fixture grant
     DB, **không phải** ca cấp/revoke AI grant qua HTTP.
+  - **Review Dũng #178:** các assertion revoke trước đây chưa chứng minh
+    chính lượt inference bị thu hồi đã sinh câu trả lời. Bản smoke sửa kiểm
+    output JSON không rỗng, nội dung có căn cứ và citation index hợp lệ trước
+    khi xác nhận response sau revoke `no_evidence`; rerun trên image mới:
+    owner role, owner source, shared grant đều `grounded_inference true`,
+    `no_evidence`, 0 citation. Đây là bằng chứng kỹ thuật synthetic,
+    **chưa có reviewer D4 ký**. Image mới và giới hạn xem
+    [báo cáo D2/D3/D4](B14a-d2-live-smoke-20261204.md).
   - `AI_ENABLED=false`: ask `unavailable/disabled`, 0 provider call, Builder
     read và `/health` vẫn hoạt động.
   - audit không chứa nội dung câu hỏi/câu trả lời.

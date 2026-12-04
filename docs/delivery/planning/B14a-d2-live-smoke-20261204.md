@@ -233,3 +233,55 @@ and AI grant fixtures were inserted directly into the isolated DB, **not**
 through Builder publish or an AI-grant HTTP lifecycle. This is technical
 evidence only: independent D0/D1/D2/D4 sign-off, token/account/data terms,
 model revision/license/SBOM and production firewall review remain open.
+
+## Reviewer follow-up (#178/#179)
+
+- **D0:** Owner đã báo xác nhận thu hồi token cũ và token thay thế bị giới hạn
+  theo account trong hồ sơ private; đây là xác nhận của **owner**, không phải
+  bằng chứng reviewer đã tự đối chiếu quyền/scope/revocation trên dashboard.
+  Hai ô D0 trong #179 được tick theo báo cáo owner; **loại dữ liệu được gửi
+  tới Cloudflare và điều khoản vẫn chờ người có thẩm quyền ký**.
+- **D2:** Kết quả chặn egress API/worker trên stack thử và quyết định
+  host-only `api.cloudflare.com:443` có điều kiện đã có; Dũng đã review
+  phạm vi D2 host-only. Reviewer hạ tầng vẫn phải đối chiếu độc lập điều
+  kiện token giới hạn account, **đúng build/network policy và firewall dự
+  kiến triển khai** trước khi ký D2, không lấy smoke stack thay firewall.
+- **D3:** Chọn **một bộ để đối chiếu**: [JSON đã che dữ liệu của lượt
+  `pr178-final`](../evidence/B14a-d3-pr178-20261204.json), source label
+  `d1f2aa5`, runtime image build từ `ee2a512`; local
+  `/tmp/opencode/b14a-d3-pr178-final/` chỉ là bản raw status/duration cùng
+  lượt. Bỏ `pr178-repro` làm tham chiếu ký (đó là lượt trước). Manifest ghi
+  full local image IDs và 9/9 + 22/22; không chứa token, Account ID, body
+  hay signed URL. **Builder publish E2E chưa thử.** Reviewer chưa chứng kiến
+  độc lập, và label source không được nhầm với image build từ toàn bộ PR head.
+- **D4:** Lượt smoke cũ chỉ kiểm `no_evidence` sau revoke, **không chứng minh**
+  model đã tạo câu trả lời hợp lệ; giữ owner-role, owner-source và shared-grant
+  ở trạng thái **chờ xác minh lại** cho tới khi chạy script sửa theo review
+  (kiểm đúng output lượt inference đó và citation index trước khi quan sát
+  hệ thống loại bỏ). HTTP lifecycle AI grant và provider-side 429/timeout
+  thực chưa thử, tách riêng khỏi fault injection.
+
+### Rerun sau review Dũng — build mới (04/12/2026)
+
+Đã rebuild trên workspace chứa bản sửa review (nhánh #178 tại
+`868d90f6`, **có thay đổi chưa commit**), image IDs local API
+`sha256:ee92623995462de073c3d2caf9f2ab40609f1672c256f2dc812487ad5868d493`
+và worker
+`sha256:ab40dcedd56d3ca1eb8a47857c9d4073b20c53487c07420df711c8eb1232c240`.
+`worker-smoke.sh` PASS: mỗi lượt owner-role và owner-source đều ghi
+`grounded_inference true`, sau revoke trả `no_evidence`, 0 citation.
+`d3-shared-smoke.sh` PASS Gateway 9/9 + 22/22 và shared grant:
+`grounded_inference true`, `no_evidence`, 0 citation, audit không lộ nội
+dung. Script đã sửa chỉ set cờ khi **chính model response đó** có segment
+không rỗng, nội dung “12 ngày” và citation index trỏ tới evidence; kiểm
+DB mutation đúng một dòng và inference chưa hoàn thành tại thời điểm
+mutation. Không lưu raw prompt/answer vào evidence. JSON Gateway của
+lượt rebuild ở `/tmp/opencode/b14a-d3-review-rerun/` chỉ là evidence
+local tham khảo; bộ D3 đã chọn để reviewer ký vẫn là manifest `pr178-final`
+bên trên. **Reviewer D4 chưa chứng kiến/ký.**
+
+Trên cùng build mới, `sh infra/ai/check-egress.sh` PASS cho **API và
+worker**: chặn host không duyệt và route trực tiếp, Cloudflare qua proxy
+không token trả 405, DB nội bộ vẫn tới được. Đây là **stack thử**, không
+thay kiểm firewall/secret/account của deployment dự kiến; D2 vẫn chờ
+reviewer hạ tầng ký.

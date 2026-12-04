@@ -34,6 +34,47 @@ DB `_test` mới dùng test doubles; test đó không thay live shared-source qu
 Gateway. Chưa lấy SBOM/notices đúng image digest, chưa có rà license độc
 lập hay model revision; D1 tiếp tục mở.
 
+### D1 bổ sung theo review #178 — inventory theo image thực chạy
+
+Các digest dưới đây là **local image IDs** ghi nhận từ build smoke, không
+phải registry manifest digest, chữ ký phát hành hay bằng chứng license. Không
+suy rằng image mới ở môi trường triển khai có cùng thành phần:
+
+| Thành phần | Image ID `sha256:` (rút gọn; đầy đủ trong [manifest D3](../evidence/B14a-d3-pr178-20261204.json)) | Cơ sở license | Còn thiếu trước khi ký D1 |
+| --- | --- | --- | --- |
+| API / AI worker | `a92ad5bb5202` / `f04df66fb686` | Dockerfile + lockfile của repo; `npm sbom --sbom-format cyclonedx --omit dev` trên workspace API tạo CycloneDX 1.5, 32 components **trực tiếp** (file cục bộ `/tmp/opencode/b14a-api-deps-sbom.json`) | Chưa có **SBOM image-level** và license của toàn bộ dependencies/transitives + base layers tương ứng hai image IDs; 32 components không phải SBOM đầy đủ của image |
+| Keycloak 26.8.2 | `c68e286cacd8` | Upstream Keycloak, Apache-2.0; [repository](https://github.com/keycloak/keycloak) | Chưa đối chiếu NOTICE/SBOM theo digest |
+| APISIX 3.13.0 Debian | `c5c7a55ebb5c` | Upstream APISIX, Apache-2.0; [repository](https://github.com/apache/apisix) | Chưa đối chiếu NOTICE/SBOM theo digest |
+| ClamAV runtime 1.4.7 | `ac15046e6106` | Upstream ClamAV, GPL-2.0-or-later kèm ngoại lệ OpenSSL nêu trong [COPYING](https://github.com/Cisco-Talos/clamav/blob/clamav-1.4.0/COPYING.txt); cần đối chiếu lại bản 1.4.7 | Chưa đối chiếu nghĩa vụ phân phối/license phụ thuộc image (tag 1.4 không phải version runtime 1.4.0) |
+| SeaweedFS 4.53 | `ccad23e18639` | Upstream SeaweedFS, Apache-2.0; [repository](https://github.com/seaweedfs/seaweedfs) | Chưa đối chiếu NOTICE/SBOM theo digest |
+| pgvector/PostgreSQL 17 | `40b404964359` | [pgvector PostgreSQL License](https://github.com/pgvector/pgvector/blob/master/LICENSE), [PostgreSQL License](https://www.postgresql.org/about/licence/) | Chưa có SBOM/NOTICE image-level |
+| Node 24 Bookworm (egress proxy) | `873f586f3794` | [Node.js license](https://github.com/nodejs/node/blob/main/LICENSE) và [Debian copyright](https://www.debian.org/doc/debian-policy/ch-docs.html#copyright-information) | Chưa có SBOM/NOTICE image-level |
+
+**Model revision:** tài liệu Cloudflare hiện công bố
+[`@cf/baai/bge-m3`](https://developers.cloudflare.com/workers-ai/models/bge-m3/)
+và [`@cf/aisingapore/gemma-sea-lion-v4-27b-it`](https://developers.cloudflare.com/workers-ai/models/gemma-sea-lion-v4-27b-it/)
+dưới dạng **model ID**, không thấy immutable revision trong trang công khai
+đã kiểm. Quyết định đề xuất cho người duyệt D1: hoặc chấp nhận rủi ro provider
+có thể đổi revision dưới cùng ID, với monitoring/regression + rollback/AI-off,
+hoặc giữ D1 **chưa đạt** cho dữ liệu thật cho tới khi có cơ chế pin/xác minh
+revision. **Chưa có người có thẩm quyền ký quyết định này.** Các trang model
+ghi “zero data retention”; điều khoản áp dụng account/loại dữ liệu và license
+model vẫn phải được owner/pháp chế xác minh riêng, không tự suy từ model card.
+
+Sau sửa review #178, rebuild API/worker trên workspace thử tạo local image
+IDs `sha256:ee92623995462de073c3d2caf9f2ab40609f1672c256f2dc812487ad5868d493`
+và `sha256:ab40dcedd56d3ca1eb8a47857c9d4073b20c53487c07420df711c8eb1232c240`.
+Đây là **build mới, không phải hai image D3 `pr178-final`** trong bảng.
+Đã chạy Syft v1.57.2 (binary kiểm checksum release) trên **tám image
+thực chạy**, gồm API/worker mới: manifest
+[CycloneDX/image IDs/checksum](../evidence/B14a-image-sbom-pr178-20261204.json).
+SBOM đầy đủ theo image nằm cục bộ tại
+`/tmp/opencode/b14a-<name>-image.cdx.json`; chưa đưa raw artifacts lên
+GitHub trước khi kiểm đường dẫn/metadata nhạy cảm. Nhiều component không
+có license được scanner nhận diện: cần reviewer đối chiếu SBOM, notices,
+nghĩa vụ phân phối và registry digest **của đúng build triển khai**. D1
+tiếp tục mở, không coi quét tự động là legal sign-off.
+
 ## Mẫu quyết định nhà cung cấp và model
 
 | Vai trò | Provider/model | Tài khoản/điều khoản/region/retention | Kích thước vector/API contract | Benchmark tiếng Việt | Duyệt bởi |

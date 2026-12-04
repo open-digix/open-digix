@@ -1,0 +1,16 @@
+{
+  "scope": "synthetic isolated stack; locally built API/worker after Dung review",
+  "scanner": "Syft v1.57.2, checksum-verified Linux amd64 release, CycloneDX JSON",
+  "note": "Image IDs are local Docker IDs, not registry manifest digests. Full SBOMs are local reviewer artifacts at /tmp/opencode/b14a-<name>-image.cdx.json; never publish before checking paths/metadata for sensitive data. Counts include packages without discovered licenses. License compliance and NOTICE obligations require independent review.",
+  "images": [
+    {"name": "api", "imageId": "sha256:ee92623995462de073c3d2caf9f2ab40609f1672c256f2dc812487ad5868d493", "components": 3669, "componentsWithLicense": 378, "sbomSha256": "2b960963860dc846b86fb8611079b07f8d29bc3d60fd062b9a5ef47ce8276bb9"},
+    {"name": "worker", "imageId": "sha256:ab40dcedd56d3ca1eb8a47857c9d4073b20c53487c07420df711c8eb1232c240", "components": 3669, "componentsWithLicense": 378, "sbomSha256": "ad8cdb1767cd9f6b0c9f214571ff1c7901678cef31e07eee8bf397a44485bb3a"},
+    {"name": "keycloak", "imageId": "sha256:c68e286cacd87b942ac1939a0a1481461109d6acd3a57dc496969a319a76bbf0", "components": 4571, "componentsWithLicense": 354, "sbomSha256": "c3b69cb36aac9aab4194a212bab4fba1f1d103eff0d5ea1357a87d0d5164a23b"},
+    {"name": "apisix", "imageId": "sha256:c5c7a55ebb5c07abc210dbb963a37f41030e12c91d23bacedbaa168fec633bd7", "components": 8044, "componentsWithLicense": 171, "sbomSha256": "60d38237d4c5391f090a14a1dd8610f3ee22c27b1d8fb8a27cb4de21ea1105a1"},
+    {"name": "clamav", "imageId": "sha256:ac15046e610610347c459afabea6683a52cd041c7a10adf5f050ebb05525d62d", "components": 785, "componentsWithLicense": 39, "sbomSha256": "bd9b513307e8df3b7c2243c673988e9261c68c15e584863f29cef9a256da514f"},
+    {"name": "seaweedfs", "imageId": "sha256:ccad23e18639c8b98cee17e7100b95830a06077b56d8e5b006d6dcf8ec5e94a0", "components": 376, "componentsWithLicense": 30, "sbomSha256": "10235b232bd3b67f39e541d8d06673f96c3464da115b8dc7f3a9005465c3a930"},
+    {"name": "pgvector", "imageId": "sha256:40b404964359299eefdd5f8518facf1886c562848cf4de13b6eaf91cb70c2b87", "components": 7845, "componentsWithLicense": 148, "sbomSha256": "d2a1d33088791fcad1a86c9e398ae690d49c4ba499ab313ae04ff45142768bff"},
+    {"name": "node", "imageId": "sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530", "components": 3371, "componentsWithLicense": 234, "sbomSha256": "604cec9c284af79f2c75857f52985786f1a7fabfbe32cb3f56f70ea0507085a3"}
+  ],
+  "reviewerLicenseSignoff": "pending"
+}
