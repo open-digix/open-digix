@@ -31,6 +31,7 @@
   --danger: var(--ws-danger);
   --warning: var(--ws-warning);
   --shadow: var(--ws-shadow);
+  --ws-pin-hover: rgb(255 255 255 / 12%);
 }
 
 .ws-root,
@@ -309,12 +310,12 @@
 }
 
 .ws-root .pin-btn:hover {
-  background: rgb(255 255 255 / 12%);
+  background: var(--ws-pin-hover);
   color: white;
 }
 
 .ws-root .pin-btn:focus-visible {
-  background: rgb(255 255 255 / 12%);
+  background: var(--ws-pin-hover);
 }
 
 .ws-root .pin-btn svg {
