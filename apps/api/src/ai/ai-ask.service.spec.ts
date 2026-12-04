@@ -27,6 +27,7 @@ import type {
 import type { ResolvedSharedSource } from './ai.types';
 import type { OwnSourceAccess } from './own-source-access';
 import type { RuntimeAiContextProvider } from './runtime-ai-context.provider';
+import type { AiConversationRepository } from './ai-conversation.repository';
 
 const chunk: SearchChunk = {
   id: 'chunk-id',
@@ -72,6 +73,12 @@ describe('AiAskService authorization and evidence', () => {
   const searchShared = jest.fn();
   const isCurrentSharedChunk = jest.fn();
   const audit = jest.fn();
+  const conversationRepository = {
+    create: jest.fn(),
+    list: jest.fn(),
+    get: jest.fn(),
+    addMessage: jest.fn(),
+  };
   const config = { enabled: true } as AiConfig;
   let service: AiAskService;
 
@@ -96,6 +103,16 @@ describe('AiAskService authorization and evidence', () => {
     searchShared.mockResolvedValue([]);
     isCurrentSharedChunk.mockResolvedValue(true);
     audit.mockResolvedValue({});
+    conversationRepository.create.mockResolvedValue({
+      id: 'conversation-id',
+      applicationId: 'app',
+      title: 'Cuộc trò chuyện mới',
+      createdAt: '2026-12-05T00:00:00.000Z',
+      updatedAt: '2026-12-05T00:00:00.000Z',
+    });
+    conversationRepository.list.mockResolvedValue([]);
+    conversationRepository.get.mockResolvedValue(null);
+    conversationRepository.addMessage.mockResolvedValue(undefined);
     service = new AiAskService(
       { requirePermission: authorize } as unknown as AppAuthorizationService,
       {
@@ -117,6 +134,7 @@ describe('AiAskService authorization and evidence', () => {
       } as unknown as RuntimeAiContextProvider,
       { record: audit } as unknown as AuditService,
       config,
+      conversationRepository as unknown as AiConversationRepository,
     );
   });
 

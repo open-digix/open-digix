@@ -17,6 +17,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
@@ -29,7 +30,12 @@ import {
 } from '../identity/tenant-context.decorator';
 import type { TenantContext } from '../identity/identity.types';
 import { parseAppId } from '../identity/app-role.input';
-import type { AskAiResponse, SuggestWorkflowResponse } from './ai-api.contract';
+import type {
+  AiConversationDetail,
+  AiConversationSummary,
+  AskAiResponse,
+  SuggestWorkflowResponse,
+} from './ai-api.contract';
 import { AiAskService } from './ai-ask.service';
 import { AiSuggestionService } from './ai-suggestion.service';
 import { parseDraftVersion } from '../builder/normalize-draft.input';
@@ -49,22 +55,87 @@ export class AiController {
     @CurrentTenantContext() context: TenantContext,
     @Body() body: unknown,
   ): Promise<AskAiResponse> {
+    const payload = body as {
+      question?: unknown;
+      conversationId?: unknown;
+    };
     if (
       !body ||
       typeof body !== 'object' ||
       Array.isArray(body) ||
-      Object.keys(body).length !== 1 ||
-      typeof (body as Record<string, unknown>).question !== 'string'
+      Object.keys(body).some(
+        (key) => key !== 'question' && key !== 'conversationId',
+      ) ||
+      Object.keys(body).length < 1 ||
+      typeof payload.question !== 'string' ||
+      (payload.conversationId !== undefined &&
+        typeof payload.conversationId !== 'string')
     ) {
       throw new UnprocessableEntityException({
         error: { code: 'INVALID_INPUT', message: 'Only question is required.' },
       });
     }
-    return this.askService.ask(
+    const conversationId = payload.conversationId as string | undefined;
+    const args = [
       context.membership.tenant.id,
       parseAppId(appId),
       context.membership.id,
-      (body as { question: string }).question,
+      payload.question as string,
+    ] as const;
+    return conversationId === undefined
+      ? this.askService.ask(...args)
+      : this.askService.ask(...args, conversationId);
+  }
+
+  @Post(':appId/ai/conversations')
+  @HttpCode(HttpStatus.CREATED)
+  createConversation(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+    @Body() body: unknown,
+  ): Promise<AiConversationSummary> {
+    if (
+      body !== undefined &&
+      (!body || typeof body !== 'object' || Array.isArray(body) ||
+        Object.keys(body).some((key) => key !== 'title') ||
+        (body as Record<string, unknown>).title !== undefined &&
+          typeof (body as Record<string, unknown>).title !== 'string')
+    ) {
+      throw new UnprocessableEntityException({
+        error: { code: 'INVALID_INPUT', message: 'Only title is allowed.' },
+      });
+    }
+    return this.askService.createConversation(
+      context.membership.tenant.id,
+      parseAppId(appId),
+      context.membership.id,
+      (body as { title?: string } | undefined)?.title,
+    );
+  }
+
+  @Get(':appId/ai/conversations')
+  listConversations(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ): Promise<AiConversationSummary[]> {
+    return this.askService.listConversations(
+      context.membership.tenant.id,
+      parseAppId(appId),
+      context.membership.id,
+    );
+  }
+
+  @Get(':appId/ai/conversations/:conversationId')
+  getConversation(
+    @Param('appId') appId: string,
+    @Param('conversationId') conversationId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ): Promise<AiConversationDetail> {
+    return this.askService.getConversation(
+      context.membership.tenant.id,
+      parseAppId(appId),
+      context.membership.id,
+      conversationId,
     );
   }
 

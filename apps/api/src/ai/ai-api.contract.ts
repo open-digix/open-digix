@@ -19,6 +19,29 @@
 export interface AskAiRequest {
   /** Server resolves the latest published application version; clients cannot select it. */
   readonly question: string;
+  /** Optional persistent conversation created by the same authenticated member. */
+  readonly conversationId?: string;
+}
+
+export interface AiConversationSummary {
+  readonly id: string;
+  readonly applicationId: string;
+  readonly title: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface AiConversationMessage {
+  readonly id: string;
+  readonly role: 'user' | 'assistant';
+  readonly status: 'answered' | 'no_evidence' | 'unavailable' | 'error' | null;
+  readonly content: string;
+  readonly response: unknown | null;
+  readonly createdAt: string;
+}
+
+export interface AiConversationDetail extends AiConversationSummary {
+  readonly messages: readonly AiConversationMessage[];
 }
 
 export interface AiCitation {
@@ -47,22 +70,26 @@ export type AskAiResponse =
       readonly answer: string;
       readonly segments: readonly [AiAnswerSegment, ...AiAnswerSegment[]];
       readonly citations: readonly [AiCitation, ...AiCitation[]];
+      readonly conversationId?: string;
     }
   | {
       readonly status: 'no_evidence';
       readonly citations: readonly [];
+      readonly conversationId?: string;
     }
   | {
       readonly status: 'unavailable';
       readonly reason: 'disabled';
       readonly retryable: false;
       readonly citations: readonly [];
+      readonly conversationId?: string;
     }
   | {
       readonly status: 'unavailable';
       readonly reason: 'temporarily_unavailable';
       readonly retryable: true;
       readonly citations: readonly [];
+      readonly conversationId?: string;
     };
 
 /** POST /v1/apps/{appId}/drafts/{version}/ai-suggestions has no body.

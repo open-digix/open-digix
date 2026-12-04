@@ -24,7 +24,7 @@ export interface AssistantHistoryProps {
   onClose: () => void;
   historyItems: AiHistoryItem[];
   selectedId: string | null;
-  onSelectHistory: (item: AiHistoryItem) => void;
+  onSelectHistory: (item: AiHistoryItem) => void | Promise<void>;
   onNewChat: () => void;
 }
 

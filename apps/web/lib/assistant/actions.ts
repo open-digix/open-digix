@@ -16,14 +16,47 @@
 
 "use server";
 
-import { askAiServer, suggestWorkflowServer } from "./server";
-import type { AskActionResult, SuggestActionResult } from "./types";
+import {
+  askAiServer,
+  createAiConversationServer,
+  getAiConversationServer,
+  listAiConversationsServer,
+  suggestWorkflowServer,
+} from "./server";
+import type {
+  AiConversationDetail,
+  AiConversationSummary,
+  AskActionResult,
+  ConversationActionResult,
+  SuggestActionResult,
+} from "./types";
 
 export async function askAction(
   appId: string,
   question: string,
+  conversationId?: string,
 ): Promise<AskActionResult> {
-  return askAiServer(appId, question);
+  return askAiServer(appId, question, conversationId);
+}
+
+export async function createConversationAction(
+  appId: string,
+  title?: string,
+): Promise<ConversationActionResult<AiConversationSummary>> {
+  return createAiConversationServer(appId, title);
+}
+
+export async function listConversationsAction(
+  appId: string,
+): Promise<ConversationActionResult<AiConversationSummary[]>> {
+  return listAiConversationsServer(appId);
+}
+
+export async function getConversationAction(
+  appId: string,
+  conversationId: string,
+): Promise<ConversationActionResult<AiConversationDetail>> {
+  return getAiConversationServer(appId, conversationId);
 }
 
 export async function suggestAction(

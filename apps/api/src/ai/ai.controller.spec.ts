@@ -28,8 +28,16 @@ describe('AI HTTP scope', () => {
   const suggest = jest
     .fn()
     .mockResolvedValue({ status: 'no_evidence', citations: [] });
+  const createConversation = jest.fn();
+  const listConversations = jest.fn();
+  const getConversation = jest.fn();
   const controller = new AiController(
-    { ask } as unknown as AiAskService,
+    {
+      ask,
+      createConversation,
+      listConversations,
+      getConversation,
+    } as unknown as AiAskService,
     { suggest } as unknown as AiSuggestionService,
   );
   const appId = '22222222-2222-4222-8222-222222222222';
@@ -63,6 +71,29 @@ describe('AI HTTP scope', () => {
       }),
     ).toThrow(UnprocessableEntityException);
     expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes a conversation id only when the client supplies one', async () => {
+    await controller.ask(appId, context, {
+      question: 'Why?',
+      conversationId: '33333333-3333-4333-8333-333333333333',
+    });
+    expect(ask).toHaveBeenCalledWith(
+      'verified-tenant',
+      appId,
+      'member',
+      'Why?',
+      '33333333-3333-4333-8333-333333333333',
+    );
+  });
+
+  it('rejects non-string conversation ids', () => {
+    expect(() =>
+      controller.ask(appId, context, {
+        question: 'Why?',
+        conversationId: 123,
+      }),
+    ).toThrow(UnprocessableEntityException);
   });
 
   it('binds draft version and scope from the path and context', async () => {

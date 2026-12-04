@@ -19,6 +19,9 @@ import { apiCall, ApiError, getTenantContext } from "../api/server";
 import type {
   AskActionResult,
   AskAiResponse,
+  AiConversationDetail,
+  AiConversationSummary,
+  ConversationActionResult,
   SuggestActionResult,
   SuggestWorkflowResponse,
 } from "./types";
@@ -47,6 +50,7 @@ function makeTemporarilyUnavailable(): AskAiResponse & SuggestWorkflowResponse {
 export async function askAiServer(
   appId: string,
   question: string,
+  conversationId?: string,
 ): Promise<AskActionResult> {
   const trimmed = (question ?? "").trim();
   if (trimmed.length === 0) {
@@ -91,7 +95,10 @@ export async function askAiServer(
       `/v1/apps/${encodeURIComponent(normalizedAppId)}/ai/ask`,
       {
         method: "POST",
-        body: { question: trimmed },
+        body: {
+          question: trimmed,
+          ...(conversationId ? { conversationId } : {}),
+        },
       },
     );
     return { ok: true, response };
@@ -145,6 +152,82 @@ export async function askAiServer(
       ok: true,
       response: makeTemporarilyUnavailable(),
     };
+  }
+}
+
+function conversationError(err: unknown): { status?: number; code: string; error: string } {
+  if (err instanceof ApiError) {
+    return {
+      status: err.status,
+      code: err.code || "AI_CONVERSATION_ERROR",
+      error:
+        err.status === 403
+          ? "Bạn không có quyền xem cuộc trò chuyện này."
+          : err.status === 404
+            ? "Không tìm thấy cuộc trò chuyện này."
+            : "Không thể tải lịch sử trò chuyện.",
+    };
+  }
+  return {
+    code: "AI_CONVERSATION_UNAVAILABLE",
+    error: "Không thể tải lịch sử trò chuyện.",
+  };
+}
+
+export async function createAiConversationServer(
+  appId: string,
+  title?: string,
+): Promise<ConversationActionResult<AiConversationSummary>> {
+  const normalizedAppId = (appId || "").trim();
+  if (!isValidUuid(normalizedAppId)) {
+    return { ok: false, status: 404, code: "APP_NOT_FOUND", error: "Không tìm thấy ứng dụng này." };
+  }
+  try {
+    const data = await apiCall<AiConversationSummary>(
+      `/v1/apps/${encodeURIComponent(normalizedAppId)}/ai/conversations`,
+      { method: "POST", body: title ? { title } : {} },
+    );
+    return { ok: true, data };
+  } catch (err: unknown) {
+    return { ok: false, ...conversationError(err) };
+  }
+}
+
+export async function listAiConversationsServer(
+  appId: string,
+): Promise<ConversationActionResult<AiConversationSummary[]>> {
+  const normalizedAppId = (appId || "").trim();
+  if (!isValidUuid(normalizedAppId)) {
+    return { ok: false, status: 404, code: "APP_NOT_FOUND", error: "Không tìm thấy ứng dụng này." };
+  }
+  try {
+    const data = await apiCall<AiConversationSummary[]>(
+      `/v1/apps/${encodeURIComponent(normalizedAppId)}/ai/conversations`,
+      { method: "GET" },
+    );
+    return { ok: true, data };
+  } catch (err: unknown) {
+    return { ok: false, ...conversationError(err) };
+  }
+}
+
+export async function getAiConversationServer(
+  appId: string,
+  conversationId: string,
+): Promise<ConversationActionResult<AiConversationDetail>> {
+  const normalizedAppId = (appId || "").trim();
+  const normalizedConversationId = (conversationId || "").trim();
+  if (!isValidUuid(normalizedAppId) || !isValidUuid(normalizedConversationId)) {
+    return { ok: false, status: 404, code: "AI_CONVERSATION_NOT_FOUND", error: "Không tìm thấy cuộc trò chuyện này." };
+  }
+  try {
+    const data = await apiCall<AiConversationDetail>(
+      `/v1/apps/${encodeURIComponent(normalizedAppId)}/ai/conversations/${encodeURIComponent(normalizedConversationId)}`,
+      { method: "GET" },
+    );
+    return { ok: true, data };
+  } catch (err: unknown) {
+    return { ok: false, ...conversationError(err) };
   }
 }
 

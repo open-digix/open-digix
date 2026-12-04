@@ -27,6 +27,11 @@ import { AppAuthorizationService } from '../identity/app-authorization.service';
 import { AI_CONFIG, type AiConfig } from './ai.config';
 import type { AiCitation, AskAiResponse } from './ai-api.contract';
 import {
+  AiConversationRepository,
+  type AiConversationDetail,
+  type AiConversationSummary,
+} from './ai-conversation.repository';
+import {
   AiIndexRepository,
   type SearchChunk,
   type SharedSearchChunk,
@@ -72,6 +77,9 @@ type EvidenceChunk =
       reference: ResolvedSharedSource;
     }
   | { kind: 'runtime'; chunk: RuntimeAiEvidence };
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function parseSegments(
   raw: string,
@@ -135,13 +143,70 @@ export class AiAskService {
     private readonly runtime: RuntimeAiContextProvider,
     private readonly audit: AuditService,
     @Inject(AI_CONFIG) private readonly config: AiConfig,
+    private readonly conversations: AiConversationRepository,
   ) {}
+
+  async createConversation(
+    tenantId: string,
+    applicationId: string,
+    membershipId: string,
+    title?: string,
+  ): Promise<AiConversationSummary> {
+    await this.requireAskPermission(tenantId, applicationId, membershipId);
+    const normalizedTitle = title?.trim() || 'Cuộc trò chuyện mới';
+    if (normalizedTitle.length > 200) {
+      throw new UnprocessableEntityException({
+        error: { code: 'INVALID_INPUT', message: 'Title is too long.' },
+      });
+    }
+    return this.conversations.create(
+      tenantId,
+      applicationId,
+      membershipId,
+      normalizedTitle,
+    );
+  }
+
+  async listConversations(
+    tenantId: string,
+    applicationId: string,
+    membershipId: string,
+  ): Promise<AiConversationSummary[]> {
+    await this.requireAskPermission(tenantId, applicationId, membershipId);
+    return this.conversations.list(tenantId, applicationId, membershipId);
+  }
+
+  async getConversation(
+    tenantId: string,
+    applicationId: string,
+    membershipId: string,
+    conversationId: string,
+  ): Promise<AiConversationDetail> {
+    await this.requireAskPermission(tenantId, applicationId, membershipId);
+    this.validateConversationId(conversationId);
+    const conversation = await this.conversations.get(
+      tenantId,
+      applicationId,
+      membershipId,
+      conversationId,
+    );
+    if (!conversation) {
+      throw new NotFoundException({
+        error: {
+          code: 'AI_CONVERSATION_NOT_FOUND',
+          message: 'AI conversation not found.',
+        },
+      });
+    }
+    return conversation;
+  }
 
   async ask(
     tenantId: string,
     applicationId: string,
     membershipId: string,
     question: string,
+    conversationId?: string,
   ): Promise<AskAiResponse> {
     if (
       typeof question !== 'string' ||
@@ -154,6 +219,7 @@ export class AiAskService {
           message: 'Question must contain 1–4000 characters.',
         },
       });
+    if (conversationId !== undefined) this.validateConversationId(conversationId);
     const started = Date.now();
     let outcome: AskAiResponse['status'] | 'denied' = 'denied';
     let citations = 0;
@@ -162,9 +228,34 @@ export class AiAskService {
         { tenantId, applicationId, membershipId },
         'ai.ask',
       );
+      if (conversationId !== undefined) {
+        const conversation = await this.conversations.get(
+          tenantId,
+          applicationId,
+          membershipId,
+          conversationId,
+        );
+        if (!conversation) {
+          throw new NotFoundException({
+            error: {
+              code: 'AI_CONVERSATION_NOT_FOUND',
+              message: 'AI conversation not found.',
+            },
+          });
+        }
+        await this.conversations.addMessage({
+          tenantId,
+          applicationId,
+          membershipId,
+          conversationId,
+          role: 'user',
+          status: null,
+          content: question.trim(),
+        });
+      }
       if (!this.config.enabled) {
         outcome = 'unavailable';
-        return disabled;
+        return this.withConversation(disabled, conversationId);
       }
       const version = await this.index.publishedVersion(
         tenantId,
@@ -186,7 +277,15 @@ export class AiAskService {
       const result = await this.generate(scope, question.trim());
       outcome = result.status;
       citations = result.citations.length;
-      return result;
+      const response = this.withConversation(result, conversationId);
+      await this.persistAssistantMessage(
+        tenantId,
+        applicationId,
+        membershipId,
+        conversationId,
+        response,
+      );
+      return response;
     } catch (error) {
       if (!(
         error instanceof ForbiddenException ||
@@ -195,7 +294,15 @@ export class AiAskService {
         error instanceof ConflictException
       )) {
         outcome = 'unavailable';
-        return unavailable;
+        const response = this.withConversation(unavailable, conversationId);
+        await this.persistAssistantMessage(
+          tenantId,
+          applicationId,
+          membershipId,
+          conversationId,
+          response,
+        );
+        return response;
       }
       throw error;
     } finally {
@@ -218,6 +325,60 @@ export class AiAskService {
         },
       });
     }
+  }
+
+  private async requireAskPermission(
+    tenantId: string,
+    applicationId: string,
+    membershipId: string,
+  ): Promise<void> {
+    await this.authorization.requirePermission(
+      { tenantId, applicationId, membershipId },
+      'ai.ask',
+    );
+  }
+
+  private validateConversationId(conversationId: string): void {
+    if (!UUID_PATTERN.test(conversationId)) {
+      throw new UnprocessableEntityException({
+        error: { code: 'INVALID_INPUT', message: 'Invalid conversationId.' },
+      });
+    }
+  }
+
+  private withConversation<T extends AskAiResponse>(
+    response: T,
+    conversationId?: string,
+  ): T {
+    return conversationId
+      ? ({ ...response, conversationId } as T)
+      : response;
+  }
+
+  private async persistAssistantMessage(
+    tenantId: string,
+    applicationId: string,
+    membershipId: string,
+    conversationId: string | undefined,
+    response: AskAiResponse,
+  ): Promise<void> {
+    if (!conversationId) return;
+    const content =
+      response.status === 'answered'
+        ? response.answer
+        : response.status === 'no_evidence'
+          ? 'Chưa tìm thấy bằng chứng phù hợp trong nguồn hiện tại.'
+          : 'Trợ lý tạm thời không thể trả lời.';
+    await this.conversations.addMessage({
+      tenantId,
+      applicationId,
+      membershipId,
+      conversationId,
+      role: 'assistant',
+      status: response.status === 'answered' ? 'answered' : response.status,
+      content,
+      response,
+    });
   }
 
   private async generate(

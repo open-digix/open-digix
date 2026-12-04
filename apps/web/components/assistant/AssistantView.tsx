@@ -20,7 +20,12 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import Link from "next/link";
 import AssistantHistory from "./AssistantHistory";
 import ConfirmDialog from "../common/ConfirmDialog";
-import { askAction } from "../../lib/assistant/actions";
+import {
+  askAction,
+  createConversationAction,
+  getConversationAction,
+  listConversationsAction,
+} from "../../lib/assistant/actions";
 import { getAiSourceDetailAction } from "../../lib/ai-sources/actions";
 import {
   clearAssistantSessionForApp,
@@ -33,6 +38,7 @@ import type {
   AiAppOption,
   AiChatMessage,
   AiCitation,
+  AiConversationDetail,
   AiHistoryItem,
 } from "../../lib/assistant/types";
 import type { AiSourceDetail } from "../../lib/ai-sources/types";
@@ -67,6 +73,68 @@ export interface AssistantViewProps {
   userName?: string;
 }
 
+function historyGroup(timestamp: string): AiHistoryItem["group"] {
+  const age = Date.now() - new Date(timestamp).getTime();
+  return age <= 7 * 24 * 60 * 60 * 1000 ? "today" : "past_7_days";
+}
+
+function toHistoryItem(
+  conversation: {
+    id: string;
+    appId: string;
+    title: string;
+    updatedAt: string;
+  },
+  appName: string,
+): AiHistoryItem {
+  return {
+    id: conversation.id,
+    appId: conversation.appId,
+    appName,
+    title: conversation.title,
+    timestamp: conversation.updatedAt,
+    group: historyGroup(conversation.updatedAt),
+  };
+}
+
+function toChatMessages(conversation: AiConversationDetail): AiChatMessage[] {
+  return conversation.messages.map((message) => {
+    if (message.role === "user") {
+      return {
+        id: message.id,
+        role: "user",
+        question: message.content,
+      };
+    }
+
+    const response = message.response;
+    if (response?.status === "answered") {
+      return {
+        id: message.id,
+        role: "assistant",
+        status: "answered",
+        answer: response.answer,
+        segments: response.segments,
+        citations: response.citations,
+      };
+    }
+    if (response?.status === "unavailable") {
+      return {
+        id: message.id,
+        role: "assistant",
+        status: "unavailable",
+        unavailableReason: response.reason,
+        retryable: response.retryable,
+      };
+    }
+    return {
+      id: message.id,
+      role: "assistant",
+      status: "no_evidence",
+    };
+  });
+}
+
 export default function AssistantView({
   initialApps,
   initialSelectedAppId,
@@ -80,7 +148,8 @@ export default function AssistantView({
   const [currentAppId, setCurrentAppId] = useState<string>(
     initialSelectedAppId || resolvedInitialApps[0]?.id || "",
   );
-  const [history] = useState<AiHistoryItem[]>(resolvedInitialHistory);
+  const [history, setHistory] = useState<AiHistoryItem[]>(resolvedInitialHistory);
+  const [conversationId, setConversationId] = useState<string | null>(null);
   const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
 
   // Hội thoại trong bộ nhớ RAM (không bao giờ lưu câu hỏi vào localStorage)
@@ -121,6 +190,7 @@ export default function AssistantView({
   useEffect(() => {
     const onCleared = () => {
       setMessages([]);
+      setConversationId(null);
       setSelectedHistoryId(null);
       setActiveCitation(null);
       setInputError(null);
@@ -132,17 +202,44 @@ export default function AssistantView({
     };
   }, []);
 
+  const refreshHistory = async (appId: string = currentAppId) => {
+    if (!appId) return;
+    const result = await listConversationsAction(appId);
+    if (!result.ok) return;
+    const appName = apps.find((app) => app.id === appId)?.name || "Ứng dụng";
+    setHistory(result.data.map((item) => toHistoryItem(item, appName)));
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    void listConversationsAction(currentAppId).then((result) => {
+      if (cancelled || !result.ok) return;
+      const appName =
+        apps.find((app) => app.id === currentAppId)?.name || "Ứng dụng";
+      setHistory(result.data.map((item) => toHistoryItem(item, appName)));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [apps, currentAppId]);
+
   const currentApp = apps.find((a) => a.id === currentAppId) || apps[0];
 
-  const handleSelectHistory = (item: AiHistoryItem) => {
+  const handleSelectHistory = async (item: AiHistoryItem) => {
     setSelectedHistoryId(item.id);
     if (item.appId !== currentAppId) {
       executeAppSwitch(item.appId);
     }
+    const result = await getConversationAction(item.appId, item.id);
+    if (!result.ok) return;
+    setConversationId(result.data.id);
+    setMessages(toChatMessages(result.data));
+    setIsDisabledForApp(false);
   };
 
   const handleNewChat = () => {
     setMessages([]);
+    setConversationId(null);
     setSelectedHistoryId(null);
     setActiveCitation(null);
     setInput("");
@@ -168,6 +265,7 @@ export default function AssistantView({
     clearAssistantSessionForApp(currentAppId);
     setCurrentAppId(newAppId);
     setMessages([]);
+    setConversationId(null);
     setSelectedHistoryId(null);
     setActiveCitation(null);
     setInput("");
@@ -219,7 +317,16 @@ export default function AssistantView({
     abortRef.current = false;
 
     try {
-      const result = await askAction(currentAppId, textToSend);
+      let activeConversationId = conversationId || undefined;
+      if (!activeConversationId && !options?.isRetry) {
+        const created = await createConversationAction(currentAppId, textToSend.slice(0, 120));
+        if (created.ok) {
+          activeConversationId = created.data.id;
+          setConversationId(created.data.id);
+        }
+      }
+
+      const result = await askAction(currentAppId, textToSend, activeConversationId);
 
       if (abortRef.current) return;
 
@@ -245,6 +352,10 @@ export default function AssistantView({
       }
 
       const res = result.response;
+      if (res.conversationId) {
+        setConversationId(res.conversationId);
+      }
+      void refreshHistory(currentAppId);
       if (res.status === "unavailable") {
         if (res.reason === "disabled") {
           setIsDisabledForApp(true);

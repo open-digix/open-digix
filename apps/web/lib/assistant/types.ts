@@ -18,6 +18,7 @@
 
 export interface AskAiRequest {
   readonly question: string;
+  readonly conversationId?: string;
 }
 
 export interface AiCitation {
@@ -44,22 +45,26 @@ export type AskAiResponse =
       readonly answer: string;
       readonly segments: readonly [AiAnswerSegment, ...AiAnswerSegment[]];
       readonly citations: readonly [AiCitation, ...AiCitation[]];
+      readonly conversationId?: string;
     }
   | {
       readonly status: "no_evidence";
       readonly citations: readonly [];
+      readonly conversationId?: string;
     }
   | {
       readonly status: "unavailable";
       readonly reason: "disabled";
       readonly retryable: false;
       readonly citations: readonly [];
+      readonly conversationId?: string;
     }
   | {
       readonly status: "unavailable";
       readonly reason: "temporarily_unavailable";
       readonly retryable: true;
       readonly citations: readonly [];
+      readonly conversationId?: string;
     };
 
 export type SuggestWorkflowResponse =
@@ -118,6 +123,32 @@ export interface AiChatMessage {
   errorMessage?: string;
   feedback?: "helpful" | "incorrect" | null;
 }
+
+export interface AiConversationSummary {
+  readonly id: string;
+  readonly appId: string;
+  readonly membershipId: string;
+  readonly title: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface AiConversationMessage {
+  readonly id: string;
+  readonly role: "user" | "assistant";
+  readonly status: "answered" | "no_evidence" | "unavailable";
+  readonly content: string;
+  readonly response?: AskAiResponse;
+  readonly createdAt: string;
+}
+
+export interface AiConversationDetail extends AiConversationSummary {
+  readonly messages: readonly AiConversationMessage[];
+}
+
+export type ConversationActionResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; status?: number; code: string; error: string };
 
 export type AskActionResult =
   | {
