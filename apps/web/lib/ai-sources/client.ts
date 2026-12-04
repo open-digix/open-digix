@@ -21,6 +21,7 @@ import {
   AI_SOURCE_UUID_REGEX,
   type AiReaderRole,
   type AiSourceListItem,
+  type AiSourceDetail,
   type AiSourceRevokeResult,
   type AiSourceSelection,
 } from "./types";
@@ -68,6 +69,18 @@ export async function listAiSources(
     `/v1/apps/${encodeURIComponent(id)}/ai/sources`,
   );
   return Array.isArray(res?.items) ? res.items : [];
+}
+
+/** GET /v1/apps/:appId/ai/sources/:sourceId — metadata và preview chunk giới hạn. */
+export async function getAiSourceDetail(
+  appId: string,
+  sourceId: string,
+): Promise<AiSourceDetail> {
+  const id = assertUuid(appId, "Mã ứng dụng");
+  const sid = assertUuid(sourceId, "Mã nguồn");
+  return apiCall<AiSourceDetail>(
+    `/v1/apps/${encodeURIComponent(id)}/ai/sources/${encodeURIComponent(sid)}`,
+  );
 }
 
 /** POST /v1/apps/:appId/ai/sources — dùng cấu hình đã xuất bản mới nhất làm nguồn AI. */

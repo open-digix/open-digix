@@ -53,6 +53,20 @@ export class AiSourceController {
     return this.sources.list(actor(context), parseAppId(appId));
   }
 
+  @Get(':appId/ai/sources/:sourceId')
+  @TenantScoped()
+  detail(
+    @Param('appId') appId: string,
+    @Param('sourceId') sourceId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.sources.detail(
+      actor(context),
+      parseAppId(appId),
+      parseAiSourceId(sourceId),
+    );
+  }
+
   @Post(':appId/ai/sources')
   @TenantScoped()
   select(

@@ -171,4 +171,57 @@ describe('AiIndexRepository shared retrieval', () => {
     const [, params] = query.mock.calls[0] as [string, unknown[]];
     expect(params).toEqual(['tenant-a', 'target-app']);
   });
+
+  it('returns source metadata and bounded chunk previews for the owner app', async () => {
+    const createdAt = new Date('2026-12-05T10:00:00.000Z');
+    const updatedAt = new Date('2026-12-05T10:01:00.000Z');
+    const query = jest.fn().mockResolvedValue({
+      rows: [
+        {
+          source_id: 'source-a',
+          application_version_id: 'version-a',
+          kind: 'file',
+          stored_file_id: 'file-a',
+          version: 2,
+          status: 'active',
+          auth_revision: 3,
+          selected_by_membership_id: 'member-a',
+          content_hash: 'a'.repeat(64),
+          created_at: createdAt,
+          updated_at: updatedAt,
+          reader_roles: [{ id: 'role-a', code: 'buyer', name: 'Buyer' }],
+          job_status: 'succeeded',
+          job_generation: 2,
+          job_attempts: 1,
+          job_error_code: null,
+          chunk_count: 2,
+          chunks: [
+            {
+              id: 'chunk-a',
+              ordinal: 0,
+              contentHash: 'b'.repeat(64),
+              preview: 'first chunk',
+            },
+          ],
+        },
+      ],
+    });
+    const repository = new AiIndexRepository({ query } as unknown as Pool);
+
+    await expect(
+      repository.getSourceDetail('tenant-a', 'target-app', 'source-a'),
+    ).resolves.toMatchObject({
+      sourceId: 'source-a',
+      storedFileId: 'file-a',
+      chunkCount: 2,
+      chunks: [{ id: 'chunk-a', preview: 'first chunk' }],
+    });
+    expect(query.mock.calls[0][1]).toEqual([
+      'tenant-a',
+      'target-app',
+      'source-a',
+    ]);
+    expect(String(query.mock.calls[0][0])).toContain('LIMIT 100');
+    expect(String(query.mock.calls[0][0])).toContain('s.status = \'active\'');
+  });
 });

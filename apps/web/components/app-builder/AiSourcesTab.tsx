@@ -20,11 +20,16 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   listAiReaderRolesAction,
+  getAiSourceDetailAction,
   listAiSourcesAction,
   revokeAiSourceAction,
   selectPublishedConfigSourceAction,
 } from "../../lib/ai-sources/actions";
-import type { AiReaderRole, AiSourceListItem } from "../../lib/ai-sources/types";
+import type {
+  AiReaderRole,
+  AiSourceDetail,
+  AiSourceListItem,
+} from "../../lib/ai-sources/types";
 import type { BuilderTabId } from "../../lib/app-config/issue-messages";
 import { getRoleLabel } from "../../lib/tenant/types";
 import ConfirmDialog from "../common/ConfirmDialog";
@@ -124,6 +129,8 @@ export default function AiSourcesTab({
   );
   const [pendingRevoke, setPendingRevoke] = useState<AddedSource | null>(null);
   const [isRevoking, setIsRevoking] = useState(false);
+  const [sourceDetail, setSourceDetail] = useState<AiSourceDetail | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
 
   useEffect(() => {
     if (!canLoadRoles) return;
@@ -266,6 +273,23 @@ export default function AiSourcesTab({
     } finally {
       setIsRevoking(false);
       setPendingRevoke(null);
+    }
+  };
+
+  const handleDetail = async (sourceId: string) => {
+    setLoadingDetail(true);
+    setError(null);
+    try {
+      const res = await getAiSourceDetailAction(appId, sourceId);
+      if (!res.ok || !res.data) {
+        setError(res.error || "Không thể tải chi tiết nguồn AI.");
+        return;
+      }
+      setSourceDetail(res.data);
+    } catch {
+      setError("Không thể kết nối máy chủ để tải chi tiết nguồn AI.");
+    } finally {
+      setLoadingDetail(false);
     }
   };
 
@@ -527,6 +551,21 @@ export default function AiSourcesTab({
                       </span>
                     </td>
                     <td>
+                      <button
+                        type="button"
+                        className="button secondary"
+                        style={{
+                          padding: "4px 10px",
+                          height: "auto",
+                          fontSize: 12,
+                          marginRight: 6,
+                        }}
+                        onClick={() => void handleDetail(a.sourceId)}
+                        disabled={loadingDetail}
+                        data-testid={`btn-detail-ai-source-${idx}`}
+                      >
+                        {loadingDetail ? "Đang tải..." : "Chi tiết"}
+                      </button>
                       {a.status !== "revoked" && (
                         <button
                           type="button"
@@ -548,6 +587,93 @@ export default function AiSourcesTab({
                 ))}
               </tbody>
             </table>
+          </section>
+        )}
+
+        {sourceDetail && (
+          <section
+            data-testid="ai-source-detail"
+            style={{
+              padding: 14,
+              borderRadius: 10,
+              border: "1px solid var(--ws-border)",
+              background: "var(--ws-bg-surface-2)",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 12,
+              }}
+            >
+              <strong style={{ fontSize: 14 }}>Chi tiết nguồn AI</strong>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setSourceDetail(null)}
+                style={{ padding: "4px 10px", height: "auto", fontSize: 12 }}
+              >
+                Đóng
+              </button>
+            </div>
+            <dl
+              style={{
+                display: "grid",
+                gridTemplateColumns: "max-content 1fr",
+                gap: "6px 16px",
+                margin: "12px 0",
+                fontSize: 13,
+              }}
+            >
+              <dt>Loại</dt>
+              <dd style={{ margin: 0 }}>
+                {sourceDetail.kind === "file"
+                  ? "Tệp nguồn"
+                  : "Cấu hình đã xuất bản"}
+              </dd>
+              <dt>Phiên bản</dt>
+              <dd style={{ margin: 0 }}>v{sourceDetail.version}</dd>
+              <dt>Trạng thái</dt>
+              <dd style={{ margin: 0 }}>{sourceDetail.status}</dd>
+              <dt>Số chunk</dt>
+              <dd style={{ margin: 0 }}>{sourceDetail.chunkCount}</dd>
+              <dt>Content hash</dt>
+              <dd style={{ margin: 0, wordBreak: "break-all" }}>
+                {sourceDetail.contentHash}
+              </dd>
+            </dl>
+            {sourceDetail.status === "revoked" ? (
+              <p style={{ margin: 0, color: "var(--ws-muted)", fontSize: 13 }}>
+                Nguồn đã thu hồi nên không hiển thị nội dung chunk.
+              </p>
+            ) : sourceDetail.chunks.length === 0 ? (
+              <p style={{ margin: 0, color: "var(--ws-muted)", fontSize: 13 }}>
+                Chưa có chunk được lập chỉ mục.
+              </p>
+            ) : (
+              <div style={{ display: "grid", gap: 8 }}>
+                {sourceDetail.chunks.map((chunk) => (
+                  <article
+                    key={chunk.id}
+                    style={{
+                      padding: 10,
+                      border: "1px solid var(--ws-border)",
+                      borderRadius: 8,
+                      background: "var(--ws-bg-surface)",
+                    }}
+                  >
+                    <div style={{ fontSize: 12, color: "var(--ws-muted)" }}>
+                      Chunk {chunk.ordinal + 1} · {chunk.contentHash}
+                    </div>
+                    <p style={{ margin: "6px 0 0", whiteSpace: "pre-wrap" }}>
+                      {chunk.preview}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            )}
           </section>
         )}
       </div>

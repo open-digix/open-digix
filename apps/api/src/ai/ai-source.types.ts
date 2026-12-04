@@ -44,6 +44,18 @@ export interface AiSourceListItem {
   } | null;
 }
 
+export interface AiSourceDetail extends AiSourceListItem {
+  readonly storedFileId: string | null;
+  readonly contentHash: string;
+  readonly chunkCount: number;
+  readonly chunks: ReadonlyArray<{
+    readonly id: string;
+    readonly ordinal: number;
+    readonly contentHash: string;
+    readonly preview: string;
+  }>;
+}
+
 export interface AiSourceGrant {
   readonly id: string;
   readonly tenantId: string;

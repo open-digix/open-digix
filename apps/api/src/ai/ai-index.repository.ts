@@ -22,7 +22,7 @@ import { AiUnavailableError } from './ai.types';
 import type { IndexSource } from './knowledge-source.reader';
 import type { TextChunk } from './chunk-text';
 import { validateVectors } from './third-party-ai.adapter';
-import type { AiSourceListItem } from './ai-source.types';
+import type { AiSourceDetail, AiSourceListItem } from './ai-source.types';
 
 export interface IndexJob {
   id: string;
@@ -168,6 +168,132 @@ export class AiIndexRepository {
             }
           : null,
     }));
+  }
+
+  async getSourceDetail(
+    tenantId: string,
+    applicationId: string,
+    sourceId: string,
+  ): Promise<AiSourceDetail | null> {
+    const result = await this.pool.query<{
+      source_id: string;
+      application_version_id: string;
+      kind: AiSourceDetail['kind'];
+      stored_file_id: string | null;
+      version: number;
+      status: AiSourceDetail['status'];
+      auth_revision: number;
+      selected_by_membership_id: string;
+      content_hash: string;
+      created_at: Date;
+      updated_at: Date;
+      reader_roles: unknown;
+      job_status:
+        'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | null;
+      job_generation: number | null;
+      job_attempts: number | null;
+      job_error_code: string | null;
+      chunk_count: number;
+      chunks: unknown;
+    }>(
+      `SELECT s.id AS source_id, s.application_version_id, s.kind,
+              s.stored_file_id, s.version, s.status, s.auth_revision,
+              s.selected_by_membership_id, s.content_hash,
+              s.created_at, s.updated_at,
+              COALESCE(
+                jsonb_agg(
+                  jsonb_build_object('id', r.id, 'code', r.code, 'name', r.name)
+                  ORDER BY r.code
+                ) FILTER (WHERE r.id IS NOT NULL),
+                '[]'::jsonb
+              ) AS reader_roles,
+              job.status AS job_status, job.generation AS job_generation,
+              job.attempts AS job_attempts, job.error_code AS job_error_code,
+              COALESCE(stats.chunk_count, 0)::int AS chunk_count,
+              COALESCE(previews.chunks, '[]'::jsonb) AS chunks
+       FROM knowledge_sources s
+       LEFT JOIN knowledge_source_roles sr
+         ON sr.tenant_id = s.tenant_id
+        AND sr.application_id = s.application_id
+        AND sr.source_id = s.id
+       LEFT JOIN application_roles r
+         ON r.tenant_id = sr.tenant_id
+        AND r.application_id = sr.application_id
+        AND r.id = sr.role_id
+       LEFT JOIN LATERAL (
+         SELECT j.status, j.generation, j.attempts, j.error_code
+         FROM index_jobs j
+         WHERE j.tenant_id = s.tenant_id
+           AND j.application_id = s.application_id
+           AND j.source_id = s.id
+         ORDER BY j.generation DESC, j.created_at DESC
+         LIMIT 1
+       ) job ON true
+       LEFT JOIN LATERAL (
+         SELECT count(*)::int AS chunk_count
+         FROM knowledge_chunks c
+         WHERE s.status = 'active'
+           AND c.tenant_id = s.tenant_id
+           AND c.application_id = s.application_id
+           AND c.source_id = s.id
+           AND c.generation_id = s.current_generation_id
+       ) stats ON true
+       LEFT JOIN LATERAL (
+         SELECT jsonb_agg(
+           jsonb_build_object(
+             'id', preview.id,
+             'ordinal', preview.ordinal,
+             'contentHash', preview.content_hash,
+             'preview', preview.preview
+           ) ORDER BY preview.ordinal
+         ) AS chunks
+         FROM (
+           SELECT c.id, c.ordinal, c.content_hash,
+                  substring(c.content FROM 1 FOR 320) AS preview
+           FROM knowledge_chunks c
+           WHERE s.status = 'active'
+             AND c.tenant_id = s.tenant_id
+             AND c.application_id = s.application_id
+             AND c.source_id = s.id
+             AND c.generation_id = s.current_generation_id
+           ORDER BY c.ordinal
+           LIMIT 100
+         ) preview
+       ) previews ON true
+       WHERE s.tenant_id = $1 AND s.application_id = $2 AND s.id = $3
+       GROUP BY s.id, job.status, job.generation, job.attempts,
+                job.error_code, stats.chunk_count, previews.chunks`,
+      [tenantId, applicationId, sourceId],
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      sourceId: row.source_id,
+      applicationVersionId: row.application_version_id,
+      kind: row.kind,
+      version: row.version,
+      status: row.status,
+      authRevision: row.auth_revision,
+      selectedByMembershipId: row.selected_by_membership_id,
+      createdAt: row.created_at.toISOString(),
+      updatedAt: row.updated_at.toISOString(),
+      readerRoles: Array.isArray(row.reader_roles) ? row.reader_roles : [],
+      latestJob:
+        row.job_status &&
+        row.job_generation !== null &&
+        row.job_attempts !== null
+          ? {
+              status: row.job_status,
+              generation: row.job_generation,
+              attempts: row.job_attempts,
+              errorCode: row.job_error_code,
+            }
+          : null,
+      storedFileId: row.stored_file_id,
+      contentHash: row.content_hash,
+      chunkCount: row.chunk_count,
+      chunks: Array.isArray(row.chunks) ? row.chunks : [],
+    };
   }
 
   async publishedVersion(

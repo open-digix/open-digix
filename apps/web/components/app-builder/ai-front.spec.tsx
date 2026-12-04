@@ -21,11 +21,13 @@ vi.mock("server-only", () => ({}));
 
 const mockListRoles = vi.fn();
 const mockListSources = vi.fn();
+const mockDetail = vi.fn();
 const mockSelect = vi.fn();
 const mockRevoke = vi.fn();
 vi.mock("../../lib/ai-sources/actions", () => ({
   listAiReaderRolesAction: (...a: unknown[]) => mockListRoles(...a),
   listAiSourcesAction: (...a: unknown[]) => mockListSources(...a),
+  getAiSourceDetailAction: (...a: unknown[]) => mockDetail(...a),
   selectPublishedConfigSourceAction: (...a: unknown[]) => mockSelect(...a),
   revokeAiSourceAction: (...a: unknown[]) => mockRevoke(...a),
 }));
@@ -91,6 +93,7 @@ describe("AiSourcesTab", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockListSources.mockResolvedValue({ ok: true, data: [] });
+    mockDetail.mockResolvedValue({ ok: true, data: null });
     window.sessionStorage.clear();
     mockListRoles.mockResolvedValue({
       ok: true,
@@ -208,5 +211,82 @@ describe("AiSourcesTab", () => {
     expect(await screen.findByTestId("ai-sources-error")).toHaveTextContent(
       "Quản lý nguồn AI",
     );
+  });
+
+  it("xem chi tiết nguồn và các chunk đã lập chỉ mục", async () => {
+    const sourceId = "b2000000-0000-4000-8000-000000000001";
+    mockListSources.mockResolvedValueOnce({
+      ok: true,
+      data: [
+        {
+          sourceId,
+          applicationVersionId: "v",
+          kind: "file",
+          version: 3,
+          status: "active",
+          authRevision: 1,
+          selectedByMembershipId: "m",
+          createdAt: "2026-12-05T10:00:00.000Z",
+          updatedAt: "2026-12-05T10:00:00.000Z",
+          readerRoles: [{ id: BUYER_ROLE_ID, code: "buyer", name: "Buyer" }],
+          latestJob: {
+            status: "succeeded",
+            generation: 1,
+            attempts: 1,
+            errorCode: null,
+          },
+        },
+      ],
+    });
+    mockDetail.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        sourceId,
+        applicationVersionId: "v",
+        kind: "file",
+        version: 3,
+        status: "active",
+        authRevision: 1,
+        selectedByMembershipId: "m",
+        createdAt: "2026-12-05T10:00:00.000Z",
+        updatedAt: "2026-12-05T10:00:00.000Z",
+        readerRoles: [{ id: BUYER_ROLE_ID, code: "buyer", name: "Buyer" }],
+        latestJob: {
+          status: "succeeded",
+          generation: 1,
+          attempts: 1,
+          errorCode: null,
+        },
+        storedFileId: "file-a",
+        contentHash: "a".repeat(64),
+        chunkCount: 1,
+        chunks: [
+          {
+            id: "chunk-a",
+            ordinal: 0,
+            contentHash: "b".repeat(64),
+            preview: "Nội dung chunk thử nghiệm",
+          },
+        ],
+      },
+    });
+
+    render(
+      <AiSourcesTab
+        appId={APP_ID}
+        appName="ERP"
+        publishedVersion={3}
+        isTenantAdmin
+        onJumpToTab={vi.fn()}
+      />,
+    );
+
+    await screen.findByTestId("ai-source-row-0");
+    fireEvent.click(screen.getByTestId("btn-detail-ai-source-0"));
+
+    expect(await screen.findByTestId("ai-source-detail")).toHaveTextContent(
+      "Nội dung chunk thử nghiệm",
+    );
+    expect(mockDetail).toHaveBeenCalledWith(APP_ID, sourceId);
   });
 });

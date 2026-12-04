@@ -26,6 +26,7 @@ function makeService() {
   const index = {
     publishedVersion: jest.fn().mockResolvedValue('version-a'),
     listSources: jest.fn().mockResolvedValue([]),
+    getSourceDetail: jest.fn().mockResolvedValue(null),
   };
   const sources = {
     selectPublishedConfig: jest
@@ -89,6 +90,42 @@ describe('AiSourceService', () => {
       'ai.sources.manage',
     );
     expect(index.listSources).toHaveBeenCalledWith(actor.tenantId, 'app-a');
+  });
+
+  it('returns source details only with source-management permission', async () => {
+    const { service, index, authorization } = makeService();
+    const detail = {
+      sourceId: 'source-a',
+      status: 'active',
+      chunkCount: 1,
+      chunks: [{ id: 'chunk-a', preview: 'preview' }],
+    };
+    index.getSourceDetail.mockResolvedValueOnce(detail);
+
+    await expect(service.detail(actor, 'app-a', 'source-a')).resolves.toEqual(
+      detail,
+    );
+    expect(authorization.requirePermission).toHaveBeenCalledWith(
+      {
+        tenantId: actor.tenantId,
+        applicationId: 'app-a',
+        membershipId: actor.membershipId,
+      },
+      'ai.sources.manage',
+    );
+    expect(index.getSourceDetail).toHaveBeenCalledWith(
+      actor.tenantId,
+      'app-a',
+      'source-a',
+    );
+  });
+
+  it('does not expose details for a source outside the app scope', async () => {
+    const { service } = makeService();
+    await expect(service.detail(actor, 'app-a', 'source-missing')).rejects.toMatchObject({
+      status: 404,
+      response: { error: { code: 'AI_SOURCE_NOT_FOUND' } },
+    });
   });
 
   it('requires both source management and material read before linking', async () => {

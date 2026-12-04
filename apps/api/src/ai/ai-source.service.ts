@@ -41,6 +41,7 @@ import { AiUnavailableError } from './ai.types';
 import type { AiGrantInput, AiSourceSelectionInput } from './ai-source.input';
 import type {
   AiSourceGrant,
+  AiSourceDetail,
   AiSourceListItem,
   AiSourceMutationResult,
 } from './ai-source.types';
@@ -78,6 +79,35 @@ export class AiSourceService {
     return {
       items: await this.index.listSources(actor.tenantId, applicationId),
     };
+  }
+
+  async detail(
+    actor: AiSourceActor,
+    applicationId: string,
+    sourceId: string,
+  ): Promise<AiSourceDetail> {
+    await this.authorization.requirePermission(
+      {
+        tenantId: actor.tenantId,
+        applicationId,
+        membershipId: actor.membershipId,
+      },
+      'ai.sources.manage',
+    );
+    const source = await this.index.getSourceDetail(
+      actor.tenantId,
+      applicationId,
+      sourceId,
+    );
+    if (!source) {
+      throw new NotFoundException({
+        error: {
+          code: 'AI_SOURCE_NOT_FOUND',
+          message: 'AI source was not found in this application.',
+        },
+      });
+    }
+    return source;
   }
 
   async select(

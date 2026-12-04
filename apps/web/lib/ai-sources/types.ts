@@ -56,6 +56,18 @@ export interface AiSourceListItem {
   } | null;
 }
 
+export interface AiSourceDetail extends AiSourceListItem {
+  storedFileId: string | null;
+  contentHash: string;
+  chunkCount: number;
+  chunks: Array<{
+    id: string;
+    ordinal: number;
+    contentHash: string;
+    preview: string;
+  }>;
+}
+
 export interface AiSourceActionResult<T> {
   ok: boolean;
   data?: T;
