@@ -58,7 +58,6 @@ interface AppSummaryViewProps {
   initialDraft: AppDraftDefinitionV25;
   initialLockVersion: number;
   catalogFeatures: CatalogFeature[];
-  isMockMode?: boolean;
   canEdit?: boolean;
   canhBao?: string;
 }
@@ -67,7 +66,6 @@ export default function AppSummaryView({
   initialDraft,
   initialLockVersion,
   catalogFeatures,
-  isMockMode = true,
   canEdit = true,
   canhBao,
 }: AppSummaryViewProps) {
@@ -202,15 +200,6 @@ export default function AppSummaryView({
 
   return (
     <div className="page app-summary-view">
-      {/* Banner Mock mode */}
-      {isMockMode && (
-        <div className="info-banner" role="status" style={{ marginBottom: 20 }}>
-          <div>
-            <strong>MẪU THỬ</strong> – Dữ liệu được lưu trong bộ nhớ máy chủ và sẽ mất khi khởi động lại máy chủ.
-          </div>
-        </div>
-      )}
-
       {/* Banner Cảnh báo chưa lưu chức năng */}
       {showWarning && (
         <div

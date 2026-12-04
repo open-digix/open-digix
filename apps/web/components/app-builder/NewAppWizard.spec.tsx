@@ -17,7 +17,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import NewAppWizard from "./NewAppWizard";
-import { MOCK_CATALOG_FEATURES, MOCK_CATALOG_PRESETS } from "../../lib/app-config/catalog-mock";
+import { CATALOG_FIXTURE_FEATURES, CATALOG_FIXTURE_PRESETS } from "../../lib/app-config/__fixtures__/catalog";
 import * as actions from "../../lib/app-config/actions";
 
 const mockPush = vi.fn();
@@ -39,8 +39,8 @@ describe("NewAppWizard Component (TC-START)", () => {
   it("renders 3 steps in stepper and starts at step 1", () => {
     render(
       <NewAppWizard
-        initialFeatures={MOCK_CATALOG_FEATURES}
-        initialPresets={MOCK_CATALOG_PRESETS}
+        initialFeatures={CATALOG_FIXTURE_FEATURES}
+        initialPresets={CATALOG_FIXTURE_PRESETS}
         tenantName="Doanh nghiệp Demo"
       />,
     );
@@ -59,8 +59,8 @@ describe("NewAppWizard Component (TC-START)", () => {
 
     render(
       <NewAppWizard
-        initialFeatures={MOCK_CATALOG_FEATURES}
-        initialPresets={MOCK_CATALOG_PRESETS}
+        initialFeatures={CATALOG_FIXTURE_FEATURES}
+        initialPresets={CATALOG_FIXTURE_PRESETS}
       />,
     );
 
@@ -108,8 +108,8 @@ describe("NewAppWizard Component (TC-START)", () => {
   it("TC-START-02: CRM -> thêm erp.materials: không tự bật mua hàng/kho", async () => {
     render(
       <NewAppWizard
-        initialFeatures={MOCK_CATALOG_FEATURES}
-        initialPresets={MOCK_CATALOG_PRESETS}
+        initialFeatures={CATALOG_FIXTURE_FEATURES}
+        initialPresets={CATALOG_FIXTURE_PRESETS}
       />,
     );
 
@@ -143,8 +143,8 @@ describe("NewAppWizard Component (TC-START)", () => {
 
     render(
       <NewAppWizard
-        initialFeatures={MOCK_CATALOG_FEATURES}
-        initialPresets={MOCK_CATALOG_PRESETS}
+        initialFeatures={CATALOG_FIXTURE_FEATURES}
+        initialPresets={CATALOG_FIXTURE_PRESETS}
       />,
     );
 
@@ -181,8 +181,8 @@ describe("NewAppWizard Component (TC-START)", () => {
   it("TC-START-04: Bỏ crm.customers khi còn crm.opportunities -> cảnh báo phụ thuộc", async () => {
     render(
       <NewAppWizard
-        initialFeatures={MOCK_CATALOG_FEATURES}
-        initialPresets={MOCK_CATALOG_PRESETS}
+        initialFeatures={CATALOG_FIXTURE_FEATURES}
+        initialPresets={CATALOG_FIXTURE_PRESETS}
       />,
     );
 
@@ -212,8 +212,8 @@ describe("NewAppWizard Component (TC-START)", () => {
   it("TC-START-05: Đổi lối vào sau khi đã sửa -> hỏi trước, không ghi đè im lặng", async () => {
     render(
       <NewAppWizard
-        initialFeatures={MOCK_CATALOG_FEATURES}
-        initialPresets={MOCK_CATALOG_PRESETS}
+        initialFeatures={CATALOG_FIXTURE_FEATURES}
+        initialPresets={CATALOG_FIXTURE_PRESETS}
       />,
     );
 
@@ -253,8 +253,8 @@ describe("NewAppWizard Component (TC-START)", () => {
 
     render(
       <NewAppWizard
-        initialFeatures={MOCK_CATALOG_FEATURES}
-        initialPresets={MOCK_CATALOG_PRESETS}
+        initialFeatures={CATALOG_FIXTURE_FEATURES}
+        initialPresets={CATALOG_FIXTURE_PRESETS}
       />,
     );
 
@@ -275,8 +275,8 @@ describe("NewAppWizard Component (TC-START)", () => {
   it("closes dialog on Escape key without changing choices", async () => {
     render(
       <NewAppWizard
-        initialFeatures={MOCK_CATALOG_FEATURES}
-        initialPresets={MOCK_CATALOG_PRESETS}
+        initialFeatures={CATALOG_FIXTURE_FEATURES}
+        initialPresets={CATALOG_FIXTURE_PRESETS}
       />,
     );
 
@@ -312,8 +312,8 @@ describe("NewAppWizard Component (TC-START)", () => {
 
     render(
       <NewAppWizard
-        initialFeatures={MOCK_CATALOG_FEATURES}
-        initialPresets={MOCK_CATALOG_PRESETS}
+        initialFeatures={CATALOG_FIXTURE_FEATURES}
+        initialPresets={CATALOG_FIXTURE_PRESETS}
       />,
     );
 

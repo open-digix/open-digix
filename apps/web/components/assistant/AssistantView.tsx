@@ -19,16 +19,12 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import Link from "next/link";
 import AssistantHistory from "./AssistantHistory";
-import AssistantSources from "./AssistantSources";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { askAction } from "../../lib/assistant/actions";
 import {
   clearAssistantSessionForApp,
   formatSourceKindVi,
   formatSourceTypeVi,
-  getMockSourcesForApp,
-  MOCK_APPS,
-  MOCK_INITIAL_HISTORY,
   validateQuestionInput,
 } from "../../lib/assistant/client";
 import type {
@@ -36,8 +32,6 @@ import type {
   AiChatMessage,
   AiCitation,
   AiHistoryItem,
-  AiMockSimulationMode,
-  MockAiSource,
 } from "../../lib/assistant/types";
 import { ASSISTANT_MAX_QUESTION_LENGTH } from "../../lib/assistant/types";
 
@@ -46,117 +40,32 @@ export interface AssistantViewProps {
   initialSelectedAppId?: string;
   initialHistory?: AiHistoryItem[];
   userName?: string;
-  canManageSources?: boolean;
-  isApiMode?: boolean;
 }
-
-const DEMO_INITIAL_MESSAGES: AiChatMessage[] = [
-  {
-    id: "msg-1",
-    role: "user",
-    question: "Yêu cầu mua vật tư trên 50 triệu cần những ai duyệt?",
-  },
-  {
-    id: "msg-2",
-    role: "assistant",
-    status: "answered",
-    answer:
-      "Với ứng dụng Mua sắm – Kho (MẪU THỬ), yêu cầu mua có tổng giá trị trên 50.000.000 đ cần qua hai bước duyệt:\n1. Trưởng bộ phận đề xuất duyệt nhu cầu và số lượng.\n2. Kế toán trưởng duyệt ngân sách trước khi chuyển kho.\n3. Người tạo yêu cầu không được tự duyệt yêu cầu của chính mình.",
-    segments: [
-      {
-        text: "Với ứng dụng Mua sắm – Kho (MẪU THỬ), yêu cầu mua có tổng giá trị trên 50.000.000 đ cần qua hai bước duyệt:\n1. Trưởng bộ phận đề xuất duyệt nhu cầu và số lượng.",
-        citationIndexes: [1],
-      },
-      {
-        text: "\n2. Kế toán trưởng duyệt ngân sách trước khi chuyển kho.",
-        citationIndexes: [1],
-      },
-      {
-        text: "\n3. Người tạo yêu cầu không được tự duyệt yêu cầu của chính mình.",
-        citationIndexes: [2],
-      },
-    ],
-    citations: [
-      {
-        sourceType: "own",
-        sourceKind: "file",
-        sourceId: "src-1",
-        sourceVersion: 3,
-        chunkRef: "sec-4.2",
-        appId: "11111111-1111-4111-8111-111111111111",
-        title: "Quy chế mua sắm nội bộ (MẪU THỬ)",
-        fileId: "file-mock-001",
-      },
-      {
-        sourceType: "own",
-        sourceKind: "published_config",
-        sourceId: "src-2",
-        sourceVersion: 1,
-        chunkRef: "workflow-approval",
-        appId: "11111111-1111-4111-8111-111111111111",
-        title: "Cấu hình ứng dụng đã xuất bản (MẪU THỬ)",
-      },
-    ],
-  },
-  {
-    id: "msg-3",
-    role: "user",
-    question: "Kiểm kê cuối năm làm vào ngày nào?",
-  },
-  {
-    id: "msg-4",
-    role: "assistant",
-    status: "no_evidence",
-  },
-];
 
 export default function AssistantView({
   initialApps,
   initialSelectedAppId,
   initialHistory,
   userName = "Dung",
-  canManageSources = true,
-  isApiMode = false,
 }: AssistantViewProps) {
-  const resolvedInitialApps = useMemo(
-    () => (initialApps !== undefined ? initialApps : isApiMode ? [] : MOCK_APPS),
-    [initialApps, isApiMode],
-  );
-  const resolvedInitialHistory = useMemo(
-    () =>
-      initialHistory !== undefined
-        ? initialHistory
-        : isApiMode
-          ? []
-          : MOCK_INITIAL_HISTORY,
-    [initialHistory, isApiMode],
-  );
+  const resolvedInitialApps = useMemo(() => initialApps ?? [], [initialApps]);
+  const resolvedInitialHistory = useMemo(() => initialHistory ?? [], [initialHistory]);
 
   const [apps] = useState<AiAppOption[]>(resolvedInitialApps);
   const [currentAppId, setCurrentAppId] = useState<string>(
     initialSelectedAppId || resolvedInitialApps[0]?.id || "",
   );
-  const [selectedSourceId, setSelectedSourceId] = useState<string | null>(
-    isApiMode ? null : "src-1",
-  );
   const [history] = useState<AiHistoryItem[]>(resolvedInitialHistory);
-  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(
-    isApiMode ? null : "hist-1",
-  );
+  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
 
   // Hội thoại trong bộ nhớ RAM (không bao giờ lưu câu hỏi vào localStorage)
-  const [messages, setMessages] = useState<AiChatMessage[]>(() =>
-    isApiMode ? [] : DEMO_INITIAL_MESSAGES,
-  );
+  const [messages, setMessages] = useState<AiChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   // Trạng thái disabled khóa ô nhập (không có nút Thử lại)
   const [isDisabledForApp, setIsDisabledForApp] = useState(false);
-
-  // Công tắc mô phỏng trạng thái (chỉ hiển thị ở chế độ mock)
-  const [mockSimMode, setMockSimMode] = useState<AiMockSimulationMode>("auto");
 
   // Thẻ chi tiết nguồn khi bấm số [n] hoặc chip nguồn
   const [activeCitation, setActiveCitation] = useState<{
@@ -167,7 +76,6 @@ export default function AssistantView({
 
   // Drawer states
   const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState(false);
-  const [isSourcesDrawerOpen, setIsSourcesDrawerOpen] = useState(false);
 
   // App switch confirmation
   const [pendingSwitchAppId, setPendingSwitchAppId] = useState<string | null>(null);
@@ -197,14 +105,6 @@ export default function AssistantView({
   }, []);
 
   const currentApp = apps.find((a) => a.id === currentAppId) || apps[0];
-
-  // Cột "Nguồn đang dùng" ẩn hoàn toàn ở chế độ API (chỉ giữ ở mock)
-  const mockSources: MockAiSource[] = useMemo(
-    () => (isApiMode ? [] : getMockSourcesForApp(currentAppId)),
-    [isApiMode, currentAppId],
-  );
-  const showMockSourcesPanel = !isApiMode && Boolean(currentApp?.hasSources);
-  const isMockAppWithoutSources = !isApiMode && Boolean(currentApp) && !currentApp?.hasSources;
 
   const handleSelectHistory = (item: AiHistoryItem) => {
     setSelectedHistoryId(item.id);
@@ -241,7 +141,6 @@ export default function AssistantView({
     setCurrentAppId(newAppId);
     setMessages([]);
     setSelectedHistoryId(null);
-    setSelectedSourceId(null);
     setActiveCitation(null);
     setInput("");
     setInputError(null);
@@ -292,11 +191,7 @@ export default function AssistantView({
     abortRef.current = false;
 
     try {
-      const result = await askAction(
-        currentAppId,
-        textToSend,
-        isApiMode ? undefined : { mockMode: mockSimMode },
-      );
+      const result = await askAction(currentAppId, textToSend);
 
       if (abortRef.current) return;
 
@@ -447,18 +342,7 @@ export default function AssistantView({
         ? null
         : { messageId, index: oneBasedIndex, citation },
     );
-
-    if (!isApiMode) {
-      const matchedMock = mockSources.find(
-        (s) => s.id === citation.sourceId || s.number === oneBasedIndex,
-      );
-      if (matchedMock) {
-        setSelectedSourceId(matchedMock.id);
-      }
-    }
   };
-
-  const activeSourcesCount = mockSources.filter((s) => s.status === "active").length;
 
   return (
     <div className="assistant-view" data-testid="assistant-view">
@@ -499,11 +383,6 @@ export default function AssistantView({
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <div className="assistant-center-title">Trợ lý AI</div>
-                {!isApiMode && (
-                  <span className="badge" style={{ fontSize: 10 }}>
-                    MẪU THỬ
-                  </span>
-                )}
               </div>
               <div className="assistant-center-subtitle">
                 Trả lời từ nguồn quản trị đã chọn cho ứng dụng. Không tự thực hiện thao tác.
@@ -531,54 +410,6 @@ export default function AssistantView({
               </label>
             )}
 
-            {/* Công tắc mô phỏng trạng thái — CHỈ hiển thị ở chế độ mẫu */}
-            {!isApiMode && (
-              <label className="assistant-app-select-label">
-                <span>Mô phỏng (mẫu)</span>
-                <select
-                  className="assistant-app-select"
-                  value={mockSimMode}
-                  onChange={(e) => {
-                    const nextMode = e.target.value as AiMockSimulationMode;
-                    setMockSimMode(nextMode);
-                    setIsDisabledForApp(false);
-                  }}
-                  aria-label="Mô phỏng trạng thái trợ lý"
-                  data-testid="mock-ai-status-select"
-                >
-                  <option value="auto">Tự động (mẫu)</option>
-                  <option value="answered">Trả lời có trích dẫn</option>
-                  <option value="no_evidence">Không đủ bằng chứng</option>
-                  <option value="disabled">Chưa bật (disabled)</option>
-                  <option value="temporarily_unavailable">
-                    Tạm lỗi (temporarily_unavailable)
-                  </option>
-                  <option value="version_unavailable">Chưa xuất bản (409)</option>
-                </select>
-              </label>
-            )}
-
-            {showMockSourcesPanel && (
-              <button
-                type="button"
-                className="assistant-btn-drawer-trigger assistant-sources-trigger"
-                onClick={() => setIsSourcesDrawerOpen(true)}
-                aria-label={`Xem ${activeSourcesCount} nguồn`}
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.9"
-                  aria-hidden="true"
-                >
-                  <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 4.5A2.5 2.5 0 0 1 6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15z" />
-                </svg>
-                <span>Nguồn ({activeSourcesCount})</span>
-              </button>
-            )}
           </div>
         </div>
 
@@ -605,55 +436,6 @@ export default function AssistantView({
                   Xem danh mục ứng dụng
                 </Link>
               </div>
-            ) : isMockAppWithoutSources ? (
-              /* TRẠNG THÁI C (chế độ mẫu): Ứng dụng chưa có nguồn */
-              <div className="assistant-state-box assistant-no-sources-box">
-                <div
-                  className="assistant-state-icon yellow"
-                  aria-hidden="true"
-                >
-                  <svg
-                    width="22"
-                    height="22"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <path d="M4 5a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
-                    <path d="M14 3v5h5" />
-                  </svg>
-                </div>
-                <h2 className="assistant-state-title">
-                  Ứng dụng này chưa có nguồn cho trợ lý
-                </h2>
-                <p className="assistant-state-desc">
-                  Trợ lý chỉ trả lời từ tài liệu được quản trị viên chọn, nên hiện chưa
-                  hỏi được trong <strong>{currentApp?.name}</strong>.
-                </p>
-
-                <div className="assistant-no-sources-cards">
-                  <div className="assistant-card-panel">
-                    <div className="assistant-card-panel-title">
-                      Nếu bạn là quản trị viên ứng dụng
-                    </div>
-                    <Link
-                      href="/settings"
-                      className="assistant-btn-primary"
-                    >
-                      Chọn nguồn cho trợ lý
-                    </Link>
-                  </div>
-
-                  <div className="assistant-card-panel">
-                    <div className="assistant-card-panel-title">Nếu không</div>
-                    <div className="assistant-card-panel-desc">
-                      Chuyển sang ứng dụng khác ở ô “Hỏi trong ứng dụng”, hoặc báo quản
-                      trị viên.
-                    </div>
-                  </div>
-                </div>
-              </div>
             ) : messages.length === 0 ? (
               /* Màn bắt đầu */
               <div className="assistant-state-box assistant-start-screen">
@@ -677,9 +459,7 @@ export default function AssistantView({
                 </h2>
                 <p className="assistant-state-desc">
                   Đang hỏi trong <strong>{currentApp?.name}</strong>.{" "}
-                  {isApiMode
-                    ? "Trợ lý chỉ trả lời khi có căn cứ từ nguồn bạn được phép xem."
-                    : `Trợ lý dùng ${activeSourcesCount} nguồn MẪU THỬ và luôn ghi rõ nguồn.`}
+                  Trợ lý chỉ trả lời khi có căn cứ từ nguồn bạn được phép xem.
                 </p>
 
                 <div className="assistant-start-suggestions">
@@ -1031,8 +811,8 @@ export default function AssistantView({
         {/* Khung nhập dính đáy */}
         <div className="assistant-center-input-wrap">
           <div className="assistant-input-inner">
-            {/* Hàng câu gợi ý pill (chỉ khi có app, không disabled, không thiếu nguồn mock) */}
-            {apps.length > 0 && !isMockAppWithoutSources && !isDisabledForApp && (
+            {/* Hàng câu gợi ý pill (chỉ khi có app và không disabled) */}
+            {apps.length > 0 && !isDisabledForApp && (
               <div className="assistant-prompt-pills">
                 <button
                   type="button"
@@ -1106,7 +886,7 @@ export default function AssistantView({
                   onChange={handleTextareaInput}
                   onKeyDown={handleKeyDown}
                   disabled={
-                    isLoading || apps.length === 0 || isMockAppWithoutSources
+                    isLoading || apps.length === 0
                   }
                   data-testid="assistant-query-input"
                 />
@@ -1115,7 +895,7 @@ export default function AssistantView({
                   className={`assistant-btn-send ${input.trim() ? "has-text" : ""}`}
                   onClick={() => void handleSend()}
                   disabled={
-                    isLoading || apps.length === 0 || isMockAppWithoutSources
+                    isLoading || apps.length === 0
                   }
                   aria-label="Gửi câu hỏi"
                   data-testid="assistant-send-btn"
@@ -1142,18 +922,6 @@ export default function AssistantView({
           </div>
         </div>
       </main>
-
-      {/* Cột phải: Nguồn đang dùng — CHỈ hiện ở chế độ mẫu (ẩn ở chế độ API) */}
-      {showMockSourcesPanel && (
-        <AssistantSources
-          isOpen={isSourcesDrawerOpen}
-          onClose={() => setIsSourcesDrawerOpen(false)}
-          sources={mockSources}
-          selectedSourceId={selectedSourceId}
-          onSelectSource={(id) => setSelectedSourceId(id)}
-          canManageSources={canManageSources}
-        />
-      )}
 
       {/* Hộp thoại xác nhận đổi app */}
       <ConfirmDialog

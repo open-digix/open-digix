@@ -19,8 +19,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import {
   MockDataSource,
-  getSessionMockDataSource,
-  clearSessionMockStoreCache,
+  buildMockStorageKey,
 } from "@/lib/app-runtime/data-source";
 import { formatHistoryResultVi, formatHistoryActionVi } from "@/lib/app-runtime/display";
 import RecordDetailView from "./RecordDetailView";
@@ -42,13 +41,14 @@ const warehouseRole = erpApp.roles.find((r) => r.id === "warehouse") as AppRole;
 
 describe("Kiem tra sua 6 loi F04 (01/12)", () => {
   beforeEach(() => {
-    clearSessionMockStoreCache();
     window.sessionStorage.clear();
   });
 
   describe("1. Kho du lieu mau dung chung trong phien & nut Dat lai du lieu mau", () => {
     it("giu du lieu sau khi chuyen trang va tai lai (sessionStorage), resetData dua ve ban dau", async () => {
-      const ds1 = getSessionMockDataSource("tenant-a", "app-erp", {
+      const storageKey = buildMockStorageKey("tenant-a", "app-erp");
+      const ds1 = new MockDataSource({
+        storageKey,
         currentRole: approverRole,
         currentMembershipId: "membership-approver",
       });
@@ -57,16 +57,17 @@ describe("Kiem tra sua 6 loi F04 (01/12)", () => {
       expect(res.success).toBe(true);
 
       // Lay lai instance cung phien
-      const ds2 = getSessionMockDataSource("tenant-a", "app-erp", {
+      const ds2 = new MockDataSource({
+        storageKey,
         currentRole: approverRole,
         currentMembershipId: "membership-approver",
       });
       const rec = await ds2.get("requests", "PR-2026-002");
       expect(rec?.status).toBe("approved");
 
-      // Mo phong F5: xoa cache RAM, giu nguyen sessionStorage
-      clearSessionMockStoreCache();
-      const dsAfterF5 = getSessionMockDataSource("tenant-a", "app-erp", {
+      // Mo phong F5: tao instance moi, giu nguyen sessionStorage
+      const dsAfterF5 = new MockDataSource({
+        storageKey,
         currentRole: approverRole,
         currentMembershipId: "membership-approver",
       });

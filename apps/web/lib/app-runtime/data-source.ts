@@ -37,37 +37,8 @@ export interface MockDataSourceOptions {
   currentMembershipId?: string;
 }
 
-const sessionMockStoreCache = new Map<string, MockDataSource>();
-
 export function buildMockStorageKey(tenantId?: string, appId?: string): string {
   return `digix_mock_runtime:${(tenantId || "default").trim()}:${(appId || "default").trim()}`;
-}
-
-export function getSessionMockDataSource(
-  tenantId?: string,
-  appId?: string,
-  options?: { currentRole?: AppRole; currentMembershipId?: string }
-): MockDataSource {
-  const storageKey = buildMockStorageKey(tenantId, appId);
-  let instance = sessionMockStoreCache.get(storageKey);
-  if (!instance) {
-    instance = new MockDataSource({
-      storageKey,
-      currentRole: options?.currentRole,
-      currentMembershipId: options?.currentMembershipId,
-    });
-    sessionMockStoreCache.set(storageKey, instance);
-  } else {
-    instance.setContext({
-      currentRole: options?.currentRole,
-      currentMembershipId: options?.currentMembershipId,
-    });
-  }
-  return instance;
-}
-
-export function clearSessionMockStoreCache(): void {
-  sessionMockStoreCache.clear();
 }
 
 export function encodeCursor(offset: number): string {

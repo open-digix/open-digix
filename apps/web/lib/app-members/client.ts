@@ -15,14 +15,8 @@
  */
 
 import "server-only";
-import { apiCall, ApiError, getMeCached, getTenantContext } from "../api/server";
-import { assignAppRole, getAppConfigApiMode } from "../app-config/client";
-import {
-  assignMockMemberRole,
-  listMockAppMemberships,
-  listMockAppRoles,
-  revokeMockMemberRole,
-} from "./mock-store";
+import { apiCall, ApiError, getTenantContext } from "../api/server";
+import { assignAppRole } from "../app-config/client";
 import type {
   AppMembershipItem,
   AppRoleItem,
@@ -45,52 +39,15 @@ export function assertValidMemberUuid(value: string, label = "Mã định danh")
   return trimmed;
 }
 
-async function getTenantAndCurrentUser(): Promise<{
-  tenantId: string;
-  membershipId: string;
-  roles: readonly string[];
-  displayName?: string | null;
-  email?: string | null;
-}> {
+async function requireTenant(): Promise<void> {
   const ctx = await getTenantContext();
   if (!ctx?.currentTenant?.id) {
-    if (getAppConfigApiMode() === "mock") {
-      return {
-        tenantId: "mock-tenant-default",
-        membershipId: "mock-membership-default",
-        roles: ["tenant_admin"],
-        displayName: "Quản trị viên",
-        email: "admin.mau@digix.local",
-      };
-    }
     throw new ApiError(
       401,
       "AUTHENTICATION_REQUIRED",
       "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
     );
   }
-
-  let displayName: string | null = null;
-  let email: string | null = null;
-  if (getAppConfigApiMode() === "mock") {
-    try {
-      const me = await getMeCached();
-      if (me.ok && me.me?.user) {
-        displayName = me.me.user.displayName ?? null;
-        email = me.me.user.email ?? null;
-      }
-    } catch {
-      // Ignore fallback
-    }
-  }
-
-  return {
-    tenantId: ctx.currentTenant.id,
-    membershipId: ctx.currentMembership?.id || "mock-membership-default",
-    roles: ctx.roles ?? [],
-    displayName,
-    email,
-  };
 }
 
 export function mapAppMemberErrorVi(
@@ -161,25 +118,14 @@ export function mapAppMemberErrorVi(
  * GET /v1/apps/:appId/roles
  */
 export async function listAppRoles(appId: string): Promise<AppRoleItem[]> {
-  const { tenantId, roles } = await getTenantAndCurrentUser();
+  await requireTenant();
 
-  if (getAppConfigApiMode() === "api") {
-    const validAppId = assertValidMemberUuid(appId, "Mã ứng dụng");
-    const res = await apiCall<{ roles?: AppRoleItem[] } | AppRoleItem[]>(
-      `/v1/apps/${encodeURIComponent(validAppId)}/roles`,
-    );
-    if (Array.isArray(res)) return res;
-    return Array.isArray(res?.roles) ? res.roles : [];
-  }
-
-  if (!roles.includes("tenant_admin")) {
-    throw new ApiError(
-      403,
-      "FORBIDDEN",
-      "Chỉ quản trị doanh nghiệp mới có quyền xem vai trò ứng dụng.",
-    );
-  }
-  return listMockAppRoles(tenantId, appId);
+  const validAppId = assertValidMemberUuid(appId, "Mã ứng dụng");
+  const res = await apiCall<{ roles?: AppRoleItem[] } | AppRoleItem[]>(
+    `/v1/apps/${encodeURIComponent(validAppId)}/roles`,
+  );
+  if (Array.isArray(res)) return res;
+  return Array.isArray(res?.roles) ? res.roles : [];
 }
 
 /**
@@ -188,30 +134,14 @@ export async function listAppRoles(appId: string): Promise<AppRoleItem[]> {
 export async function listAppMemberships(
   appId: string,
 ): Promise<AppMembershipItem[]> {
-  const { tenantId, membershipId, roles, displayName, email } =
-    await getTenantAndCurrentUser();
+  await requireTenant();
 
-  if (getAppConfigApiMode() === "api") {
-    const validAppId = assertValidMemberUuid(appId, "Mã ứng dụng");
-    const res = await apiCall<
-      { memberships?: AppMembershipItem[] } | AppMembershipItem[]
-    >(`/v1/apps/${encodeURIComponent(validAppId)}/memberships`);
-    if (Array.isArray(res)) return res;
-    return Array.isArray(res?.memberships) ? res.memberships : [];
-  }
-
-  if (!roles.includes("tenant_admin")) {
-    throw new ApiError(
-      403,
-      "FORBIDDEN",
-      "Chỉ quản trị doanh nghiệp mới có quyền xem thành viên ứng dụng.",
-    );
-  }
-  return listMockAppMemberships(tenantId, appId, {
-    membershipId,
-    name: displayName,
-    email,
-  });
+  const validAppId = assertValidMemberUuid(appId, "Mã ứng dụng");
+  const res = await apiCall<
+    { memberships?: AppMembershipItem[] } | AppMembershipItem[]
+  >(`/v1/apps/${encodeURIComponent(validAppId)}/memberships`);
+  if (Array.isArray(res)) return res;
+  return Array.isArray(res?.memberships) ? res.memberships : [];
 }
 
 /**
@@ -228,24 +158,7 @@ export async function assignAppMemberRole(
     throw new ApiError(422, "INVALID_INPUT", "Vui lòng chọn vai trò cần gán.");
   }
 
-  if (getAppConfigApiMode() === "api") {
-    return assignAppRole(appId, membershipId, normalizedRole);
-  }
-
-  const { tenantId, membershipId: currentMemId, roles, displayName, email } =
-    await getTenantAndCurrentUser();
-  if (!roles.includes("tenant_admin")) {
-    throw new ApiError(
-      403,
-      "FORBIDDEN",
-      "Chỉ quản trị doanh nghiệp mới có quyền gán vai trò ứng dụng.",
-    );
-  }
-  return assignMockMemberRole(tenantId, appId, membershipId, normalizedRole, {
-    membershipId: currentMemId,
-    name: displayName,
-    email,
-  });
+  return assignAppRole(appId, membershipId, normalizedRole);
 }
 
 /**
@@ -261,33 +174,16 @@ export async function revokeAppRole(
     throw new ApiError(422, "INVALID_INPUT", "Vui lòng chọn vai trò cần gỡ.");
   }
 
-  if (getAppConfigApiMode() === "api") {
-    const validAppId = assertValidMemberUuid(appId, "Mã ứng dụng");
-    const validMembershipId = assertValidMemberUuid(
-      membershipId,
-      "Mã thành viên",
-    );
-    return apiCall<ManagedAppRoleResult>(
-      `/v1/apps/${encodeURIComponent(validAppId)}/memberships/${encodeURIComponent(validMembershipId)}/roles`,
-      {
-        method: "DELETE",
-        body: { roleCode: normalizedRole },
-      },
-    );
-  }
-
-  const { tenantId, membershipId: currentMemId, roles, displayName, email } =
-    await getTenantAndCurrentUser();
-  if (!roles.includes("tenant_admin")) {
-    throw new ApiError(
-      403,
-      "FORBIDDEN",
-      "Chỉ quản trị doanh nghiệp mới có quyền gỡ vai trò ứng dụng.",
-    );
-  }
-  return revokeMockMemberRole(tenantId, appId, membershipId, normalizedRole, {
-    membershipId: currentMemId,
-    name: displayName,
-    email,
-  });
+  const validAppId = assertValidMemberUuid(appId, "Mã ứng dụng");
+  const validMembershipId = assertValidMemberUuid(
+    membershipId,
+    "Mã thành viên",
+  );
+  return apiCall<ManagedAppRoleResult>(
+    `/v1/apps/${encodeURIComponent(validAppId)}/memberships/${encodeURIComponent(validMembershipId)}/roles`,
+    {
+      method: "DELETE",
+      body: { roleCode: normalizedRole },
+    },
+  );
 }

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const mockApiCall = vi.fn();
@@ -40,7 +40,6 @@ import {
   updateSharedNote,
 } from "./client";
 import { createShareAction } from "./actions";
-import { assignMockAppRole } from "../app-config/mock-store";
 import { ApiError } from "../api/server";
 
 const TENANT_ID = "11111111-1111-4111-8111-111111111110";
@@ -50,22 +49,15 @@ const SHARE_ID = "e2000000-0000-4000-8000-000000000001";
 const MAT_1 = "d1000000-0000-4000-8000-000000000001";
 const MAT_2 = "d1000000-0000-4000-8000-000000000002";
 
-describe("lib/app-sharing/client (API mode)", () => {
-  const origMode = process.env.APP_CONFIG_API_MODE;
+describe("lib/app-sharing/client", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.APP_CONFIG_API_MODE = "api";
     mockGetTenantContext.mockResolvedValue({
       currentTenant: { id: TENANT_ID, name: "T1", slug: "t1", status: "active" },
       currentMembership: { id: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d", roles: ["tenant_admin"] },
       roles: ["tenant_admin"],
     });
-  });
-
-  afterEach(() => {
-    if (origMode === undefined) delete process.env.APP_CONFIG_API_MODE;
-    else process.env.APP_CONFIG_API_MODE = origMode;
   });
 
   it("gọi đúng route/query/body/headers cho listShares, createShare, updateShare, revokeShare", async () => {
@@ -186,7 +178,6 @@ describe("lib/app-sharing/client (API mode)", () => {
     expect(mockApiCall).toHaveBeenLastCalledWith(
       `/v1/apps/${encodeURIComponent(TARGET_APP_ID)}/incoming-shares`,
     );
-    expect(incomingWrapped.isMock).toBe(false);
     expect(incomingWrapped.items).toHaveLength(1);
     expect(incomingWrapped.items[0].shareId).toBe(SHARE_ID);
     expect(incomingWrapped.items[0].sourceApplicationName).toBe("ERP Vật tư");
@@ -282,109 +273,5 @@ describe("lib/app-sharing/client (API mode)", () => {
     expect(forbiddenRes.ok).toBe(false);
     expect(forbiddenRes.status).toBe(403);
     expect(forbiddenRes.error).toContain("Bạn không có quyền quản lý chia sẻ của ứng dụng này");
-  });
-});
-
-describe("lib/app-sharing/client (Mock mode lifecycle)", () => {
-  const origMode = process.env.APP_CONFIG_API_MODE;
-  let mockTenantId = "";
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    process.env.APP_CONFIG_API_MODE = "mock";
-    mockTenantId = `mock-tenant-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    mockGetTenantContext.mockResolvedValue({
-      currentTenant: { id: mockTenantId, name: "Mock", slug: "mock", status: "active" },
-      currentMembership: { id: "mock-mem-1", roles: ["tenant_admin"] },
-      roles: ["tenant_admin"],
-    });
-  });
-
-  afterEach(() => {
-    if (origMode === undefined) delete process.env.APP_CONFIG_API_MODE;
-    else process.env.APP_CONFIG_API_MODE = origMode;
-  });
-
-  it("chặn theo app-role trong mock: chưa có publisher ở app nguồn -> 403, tự cấp xong -> tạo/sửa/thu hồi đạt", async () => {
-    // Chưa cấp app-role publisher -> 403
-    await expect(
-      createShare({
-        sourceAppId: SOURCE_APP_ID,
-        targetAppId: TARGET_APP_ID,
-        allowedActions: ["read"],
-        recordIds: [MAT_1],
-        targetRoles: ["sales"],
-      }),
-    ).rejects.toThrow(/không có quyền quản lý chia sẻ/i);
-
-    // Tự cấp app-role publisher như ở thẻ Xuất bản F06
-    assignMockAppRole(mockTenantId, SOURCE_APP_ID, "mock-mem-1", "publisher");
-
-    const created = await createShare({
-      sourceAppId: SOURCE_APP_ID,
-      targetAppId: TARGET_APP_ID,
-      allowedActions: ["read", "write"],
-      writeActions: ["update_note"],
-      recordIds: [MAT_1, MAT_2],
-      targetRoles: ["sales"],
-    });
-    expect(created.revision).toBe(1);
-    expect(created.status).toBe("active");
-
-    // Sửa revision 1 -> 2
-    const updated = await updateShare(created.id, {
-      allowedActions: ["read", "write"],
-      writeActions: ["update_note"],
-      recordIds: [MAT_1],
-      targetRoles: ["sales"],
-      expectedRevision: 1,
-    });
-    expect(updated.revision).toBe(2);
-    expect(updated.recordScope.ids).toEqual([MAT_1]);
-
-    // Sửa với revision cũ -> 409
-    await expect(
-      updateShare(created.id, {
-        allowedActions: ["read"],
-        recordIds: [MAT_1],
-        targetRoles: ["sales"],
-        expectedRevision: 1,
-      }),
-    ).rejects.toThrow(/sửa ở nơi khác/i);
-
-    // Kiểm tra listIncomingShares ở chế độ mẫu trả đúng hợp đồng #137 (recordSummaries)
-    const incomingMock = await listIncomingShares(TARGET_APP_ID);
-    expect(incomingMock.isMock).toBe(true);
-    expect(incomingMock.items.some((s) => s.shareId === created.id)).toBe(true);
-    const matchedIncoming = incomingMock.items.find((s) => s.shareId === created.id);
-    expect(matchedIncoming?.recordSummaries).toHaveLength(1);
-    expect(matchedIncoming?.recordSummaries[0].sku).toBe("THEP-H150");
-
-    // Đọc & sửa ghi chú ở app đích
-    const mat = await readSharedMaterial(TARGET_APP_ID, created.id, MAT_1);
-    expect(mat.sku).toBe("THEP-H150");
-    const matUpdated = await updateSharedNote(TARGET_APP_ID, created.id, MAT_1, {
-      note: "Ghi chú từ CRM",
-      expectedVersion: mat.version,
-    });
-    expect(matUpdated.note).toBe("Ghi chú từ CRM");
-    expect(matUpdated.version).toBe(mat.version + 1);
-
-    // Lệch version ghi chú -> 409
-    await expect(
-      updateSharedNote(TARGET_APP_ID, created.id, MAT_1, {
-        note: "Ghi đè cũ",
-        expectedVersion: mat.version,
-      }),
-    ).rejects.toThrow(/Ghi chú đã bị sửa ở nơi khác/i);
-
-    // Thu hồi -> đọc lại phải 404
-    const revoked = await revokeShare(created.id, 2);
-    expect(revoked.status).toBe("revoked");
-    expect(revoked.revision).toBe(3);
-
-    await expect(
-      readSharedMaterial(TARGET_APP_ID, created.id, MAT_1),
-    ).rejects.toThrow(/không còn được chia sẻ/i);
   });
 });

@@ -17,7 +17,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import AppSummaryView from "./AppSummaryView";
-import { MOCK_CATALOG_FEATURES } from "../../lib/app-config/catalog-mock";
+import { CATALOG_FIXTURE_FEATURES } from "../../lib/app-config/__fixtures__/catalog";
 import * as actions from "../../lib/app-config/actions";
 import type { AppDraftDefinitionV25 } from "../../lib/app-config/types";
 
@@ -59,7 +59,7 @@ describe("AppSummaryView Component (v2.5 draft summary)", () => {
       <AppSummaryView
         initialDraft={sampleDraft}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
       />,
     );
 
@@ -80,7 +80,7 @@ describe("AppSummaryView Component (v2.5 draft summary)", () => {
       <AppSummaryView
         initialDraft={draftWithoutSp}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
       />,
     );
 
@@ -97,7 +97,7 @@ describe("AppSummaryView Component (v2.5 draft summary)", () => {
       <AppSummaryView
         initialDraft={emptyDraft}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
       />,
     );
 
@@ -123,7 +123,7 @@ describe("AppSummaryView Component (v2.5 draft summary)", () => {
       <AppSummaryView
         initialDraft={sampleDraft}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
       />,
     );
 
@@ -151,7 +151,7 @@ describe("AppSummaryView Component (v2.5 draft summary)", () => {
       <AppSummaryView
         initialDraft={sampleDraft}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
       />,
     );
 
@@ -171,7 +171,7 @@ describe("AppSummaryView Component (v2.5 draft summary)", () => {
       <AppSummaryView
         initialDraft={sampleDraft}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
       />,
     );
 
@@ -199,7 +199,7 @@ describe("AppSummaryView Component (v2.5 draft summary)", () => {
       <AppSummaryView
         initialDraft={sampleDraft}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
       />,
     );
 
@@ -231,7 +231,7 @@ describe("AppSummaryView Component (v2.5 draft summary)", () => {
       <AppSummaryView
         initialDraft={sampleDraft}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
         canEdit={false}
       />,
     );
@@ -244,7 +244,7 @@ describe("AppSummaryView Component (v2.5 draft summary)", () => {
       <AppSummaryView
         initialDraft={sampleDraft}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
         canhBao="chua-luu-chuc-nang"
       />,
     );
@@ -266,7 +266,7 @@ describe("AppSummaryView Component (v2.5 draft summary)", () => {
       <AppSummaryView
         initialDraft={sampleDraft}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
       />,
     );
 
@@ -286,7 +286,7 @@ describe("AppSummaryView Component (v2.5 draft summary)", () => {
       <AppSummaryView
         initialDraft={sampleDraft}
         initialLockVersion={1}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
       />,
     );
 

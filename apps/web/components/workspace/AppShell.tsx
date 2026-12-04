@@ -29,7 +29,6 @@ interface AppShellProps {
   currentTenantId: string | null;
   roles: string[];
   initialTheme?: DigiXTheme;
-  isApiMode?: boolean;
   children: React.ReactNode;
 }
 
@@ -39,7 +38,6 @@ export default function AppShell({
   currentTenantId,
   roles,
   initialTheme = "light",
-  isApiMode = false,
   children,
 }: AppShellProps) {
   const [currentTheme, setCurrentTheme] = useState<DigiXTheme>(initialTheme);
@@ -180,7 +178,6 @@ export default function AppShell({
           activeMemberships={activeMemberships}
           currentTenantId={currentTenantId}
           roles={roles}
-          isApiMode={isApiMode}
           isSidebarOpen={isSidebarOpen}
           onToggleSidebar={() => setIsSidebarOpen((v) => !v)}
         />

@@ -32,8 +32,25 @@ vi.mock("next/navigation", () => ({
   redirect: vi.fn(),
 }));
 
-describe("Sample Data Workspace Pages", () => {
-  it("AppsPage renders applications from mock store", async () => {
+vi.mock("../../lib/app-config/actions", () => ({
+  listRuntimeAppsAction: vi.fn().mockResolvedValue([
+    {
+      appId: "11111111-1111-4111-8111-111111111111",
+      version: 1,
+      schemaVersion: "2.5",
+      name: "Vật tư và mua hàng",
+    },
+    {
+      appId: "22222222-2222-4222-8222-222222222222",
+      version: 1,
+      schemaVersion: "2.5",
+      name: "Khách hàng của đội kinh doanh",
+    },
+  ]),
+}));
+
+describe("Workspace Pages", () => {
+  it("AppsPage renders applications from GET /v1/runtime/apps", async () => {
     render(<AppsPage />);
 
     await waitFor(() => {

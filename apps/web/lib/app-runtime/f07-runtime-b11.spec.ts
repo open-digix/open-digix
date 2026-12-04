@@ -37,12 +37,10 @@ const CRM_UUID = "5e843f69-13b6-4905-a36c-58361a4d8c63";
 const TENANT_ID = "11111111-2222-4333-8444-555555555555";
 
 describe("F07 getRuntime gọi B11 thật ở chế độ API (không trả fixture CRM)", () => {
-  const origMode = process.env.APP_CONFIG_API_MODE;
   const origCrmId = process.env.RUNTIME_CRM_APP_ID;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.APP_CONFIG_API_MODE = "api";
     process.env.RUNTIME_CRM_APP_ID = CRM_UUID;
     mockGetTenantContext.mockResolvedValue({
       currentTenant: { id: TENANT_ID, name: "T1", slug: "t1", status: "active" },
@@ -52,8 +50,6 @@ describe("F07 getRuntime gọi B11 thật ở chế độ API (không trả fixt
   });
 
   afterEach(() => {
-    if (origMode === undefined) delete process.env.APP_CONFIG_API_MODE;
-    else process.env.APP_CONFIG_API_MODE = origMode;
     if (origCrmId === undefined) delete process.env.RUNTIME_CRM_APP_ID;
     else process.env.RUNTIME_CRM_APP_ID = origCrmId;
   });

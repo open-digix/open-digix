@@ -41,7 +41,7 @@ vi.mock("@/lib/app-config/actions", () => ({
 
 import PublishTab from "./PublishTab";
 import BuilderListView from "../../app/(workspace)/builder/BuilderListView";
-import { MOCK_CATALOG_FEATURES } from "../../lib/app-config/catalog-mock";
+import { CATALOG_FIXTURE_FEATURES } from "../../lib/app-config/__fixtures__/catalog";
 import type { AppDraftDefinitionV25, AppSummary } from "../../lib/app-config/types";
 
 function makeDraft(): AppDraftDefinitionV25 {
@@ -95,7 +95,7 @@ describe("PublishTab (F06)", () => {
         issues={[]}
         validationValid={null}
         latestPublishedApp={null}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
         canEdit={true}
         canPublish={true}
         isCreatingNewDraft={false}
@@ -131,7 +131,7 @@ describe("PublishTab (F06)", () => {
         issues={[]}
         validationValid={true}
         latestPublishedApp={null}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
         canEdit={true}
         canPublish={false}
         isCreatingNewDraft={false}
@@ -192,7 +192,7 @@ describe("PublishTab (F06)", () => {
         issues={[]}
         validationValid={true}
         latestPublishedApp={null}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
         canEdit={true}
         canPublish={true}
         isCreatingNewDraft={false}
@@ -266,7 +266,7 @@ describe("PublishTab (F06)", () => {
         issues={[]}
         validationValid={true}
         latestPublishedApp={null}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
         canEdit={true}
         canPublish={true}
         isCreatingNewDraft={false}
@@ -312,7 +312,7 @@ describe("PublishTab (F06)", () => {
         issues={[]}
         validationValid={true}
         latestPublishedApp={null}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
         canEdit={true}
         canPublish={true}
         isTenantAdmin={true}

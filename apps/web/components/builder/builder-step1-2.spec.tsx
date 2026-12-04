@@ -16,7 +16,6 @@
 
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import CreateAppForm, { generateAppKey } from "./CreateAppForm";
 import SourceEditor, { SAMPLE_SOURCE_SECTIONS } from "./SourceEditor";
 import { saveDescriptionsAction } from "../../lib/builder/actions";
 import { apiCall } from "../../lib/api/server";
@@ -55,42 +54,7 @@ vi.mock("../../lib/api/server", () => ({
   },
 }));
 
-describe("Builder Step 01 & 02 Components", () => {
-  it("generateAppKey correctly converts Vietnamese names into valid slugs", () => {
-    expect(generateAppKey("Đề nghị mua sắm")).toBe("de-nghi-mua-sam");
-    expect(generateAppKey("Đăng ký nghỉ phép năm 2026")).toBe(
-      "dang-ky-nghi-phep-nam-2026",
-    );
-    expect(generateAppKey(" Quy trình IT   ")).toBe("quy-trinh-it");
-  });
-
-  it("CreateAppForm auto-generates appKey and fills sample data", () => {
-    render(<CreateAppForm tenantId="tenant-test" />);
-
-    const fillButton = screen.getByText("Điền ví dụ (MẪU THỬ)");
-    fireEvent.click(fillButton);
-
-    const nameInput = screen.getByLabelText(/Tên ứng dụng \*/) as HTMLInputElement;
-    const keyInput = screen.getByLabelText(/Mã ứng dụng \(appKey\) \*/) as HTMLInputElement;
-
-    expect(nameInput.value).toBe("Đề nghị mua sắm");
-    expect(keyInput.value).toBe("de-nghi-mua-sam");
-  });
-
-  it("CreateAppForm detects invalid appKey starting with number", () => {
-    render(<CreateAppForm tenantId="tenant-test" />);
-
-    const keyInput = screen.getByLabelText(/Mã ứng dụng \(appKey\) \*/) as HTMLInputElement;
-    fireEvent.change(keyInput, { target: { value: "1invalid-key" } });
-
-    const submitBtn = screen.getByText("Tạo bản nháp & tiếp tục →");
-    fireEvent.click(submitBtn);
-
-    expect(
-      screen.getByText(/Mã ứng dụng phải bắt đầu bằng chữ thường/),
-    ).toBeInTheDocument();
-  });
-
+describe("Builder Step 02 Components", () => {
   it("SourceEditor renders goal as read-only from stored app and fills only 6 editable sections", () => {
     saveStoredBuilderApp("tenant-test", {
       appId: "3fa85f64-5717-4562-b3fc-2c963f66afa6",
@@ -121,7 +85,7 @@ describe("Builder Step 01 & 02 Components", () => {
     expect(goalArea.readOnly).toBe(true);
     expect(goalArea.value).toBe("Mục tiêu mua sắm ban đầu");
 
-    const fillBtn = screen.getByText("Điền ví dụ (MẪU THỬ)");
+    const fillBtn = screen.getByText("Điền nội dung ví dụ");
     fireEvent.click(fillBtn);
 
     // Goal remains unchanged
@@ -280,7 +244,7 @@ describe("Builder Step 01 & 02 Components", () => {
       />,
     );
 
-    const fillBtn = screen.getByText("Điền ví dụ (MẪU THỬ)");
+    const fillBtn = screen.getByText("Điền nội dung ví dụ");
     fireEvent.click(fillBtn);
 
     const saveBtn = screen.getByText("Lưu mô tả");

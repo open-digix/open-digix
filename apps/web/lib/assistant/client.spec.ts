@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const mockApiCall = vi.fn();
@@ -41,25 +41,14 @@ import { ApiError } from "../api/server";
 const APP_ID = "5e843f69-13b6-4905-a36c-58361a4d8c63";
 const TENANT_ID = "11111111-1111-4111-8111-111111111110";
 
-describe("lib/assistant/server (B13b API mode)", () => {
-  const origAppConfigMode = process.env.APP_CONFIG_API_MODE;
-  const origAssistMode = process.env.NEXT_PUBLIC_ASSISTANT_API_MODE;
-
+describe("lib/assistant/server (B13b)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.APP_CONFIG_API_MODE = "api";
     mockGetTenantContext.mockResolvedValue({
       currentTenant: { id: TENANT_ID, name: "T1", slug: "t1", status: "active" },
       currentMembership: { id: "m1", roles: ["tenant_admin"] },
       roles: ["tenant_admin"],
     });
-  });
-
-  afterEach(() => {
-    if (origAppConfigMode === undefined) delete process.env.APP_CONFIG_API_MODE;
-    else process.env.APP_CONFIG_API_MODE = origAppConfigMode;
-    if (origAssistMode === undefined) delete process.env.NEXT_PUBLIC_ASSISTANT_API_MODE;
-    else process.env.NEXT_PUBLIC_ASSISTANT_API_MODE = origAssistMode;
   });
 
   it("askAiServer gửi đúng route và body CHỈ chứa { question }, chặn rỗng và > 4000 ký tự", async () => {
@@ -157,17 +146,9 @@ describe("lib/assistant/server (B13b API mode)", () => {
   });
 });
 
-describe("lib/assistant (Mock mode & client helpers)", () => {
-  const origAppConfigMode = process.env.APP_CONFIG_API_MODE;
-
+describe("lib/assistant (client helpers)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.APP_CONFIG_API_MODE = "mock";
-  });
-
-  afterEach(() => {
-    if (origAppConfigMode === undefined) delete process.env.APP_CONFIG_API_MODE;
-    else process.env.APP_CONFIG_API_MODE = origAppConfigMode;
   });
 
   it("listAiApps dùng listRuntimeAppsAction (F08)", async () => {
@@ -185,51 +166,5 @@ describe("lib/assistant (Mock mode & client helpers)", () => {
     expect(validateQuestionInput("   ")).toBeTruthy();
     expect(validateQuestionInput("a".repeat(4001))).toBeTruthy();
     expect(validateQuestionInput("Câu hỏi hợp lệ")).toBeNull();
-  });
-
-  it("mock hỗ trợ đủ 4 trạng thái + 409 theo hợp đồng B13b", async () => {
-    const answered = await askAiServer("11111111-1111-4111-8111-111111111111", "Hỏi", {
-      mockMode: "answered",
-    });
-    expect(answered.ok).toBe(true);
-    if (answered.ok && answered.response.status === "answered") {
-      expect(answered.response.segments.length).toBeGreaterThanOrEqual(1);
-      expect(answered.response.citations.length).toBeGreaterThanOrEqual(1);
-      expect(answered.response.answer).toBe(
-        answered.response.segments.map((s) => s.text).join(""),
-      );
-    }
-
-    const disabled = await askAiServer(APP_ID, "Hỏi", { mockMode: "disabled" });
-    expect(disabled.ok).toBe(true);
-    if (disabled.ok) {
-      expect(disabled.response).toEqual({
-        status: "unavailable",
-        reason: "disabled",
-        retryable: false,
-        citations: [],
-      });
-    }
-
-    const tempErr = await askAiServer(APP_ID, "Hỏi", {
-      mockMode: "temporarily_unavailable",
-    });
-    expect(tempErr.ok).toBe(true);
-    if (tempErr.ok) {
-      expect(tempErr.response).toEqual({
-        status: "unavailable",
-        reason: "temporarily_unavailable",
-        retryable: true,
-        citations: [],
-      });
-    }
-
-    const noEv = await askAiServer(APP_ID, "Hỏi", { mockMode: "no_evidence" });
-    expect(noEv.ok).toBe(true);
-    if (noEv.ok) expect(noEv.response.status).toBe("no_evidence");
-
-    const v409 = await askAiServer(APP_ID, "Hỏi", { mockMode: "version_unavailable" });
-    expect(v409.ok).toBe(false);
-    if (!v409.ok) expect(v409.status).toBe(409);
   });
 });

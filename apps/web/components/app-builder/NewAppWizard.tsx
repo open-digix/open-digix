@@ -45,7 +45,6 @@ interface NewAppWizardProps {
   initialFeatures: CatalogFeature[];
   initialPresets: CatalogPreset[];
   tenantName?: string;
-  isMockMode?: boolean;
 }
 
 type WizardStep = 1 | 2 | 3;
@@ -70,7 +69,6 @@ export default function NewAppWizard({
   initialFeatures,
   initialPresets,
   tenantName = "Doanh nghiệp hiện tại",
-  isMockMode = true,
 }: NewAppWizardProps) {
   const router = useRouter();
 
@@ -288,15 +286,6 @@ export default function NewAppWizard({
 
   return (
     <div className="new-app-wizard">
-      {/* Banner chế độ mock */}
-      {isMockMode && (
-        <div className="info-banner" role="status" style={{ marginBottom: 24 }}>
-          <div>
-            <strong>MẪU THỬ</strong> – Dữ liệu được lưu trong bộ nhớ máy chủ và sẽ mất khi khởi động lại máy chủ.
-          </div>
-        </div>
-      )}
-
       {/* Stepper */}
       <nav className="flow-stepper" aria-label="Các bước tạo ứng dụng" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
         <div

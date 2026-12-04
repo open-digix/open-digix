@@ -24,9 +24,7 @@ import { getDraftAction } from "../../../../lib/builder/actions";
 import {
   getDraft as getDraftV25,
   getCatalogFeatures,
-  getAppConfigApiMode,
   getPublishedVersion,
-  hasMockAppPublisherRole,
   listApps,
 } from "../../../../lib/app-config/client";
 import { groupAppVersions } from "../../../../lib/app-config/app-list";
@@ -109,7 +107,6 @@ export default async function BuilderAppPageContent({
   let v25CatalogFeatures: Awaited<ReturnType<typeof getCatalogFeatures>>["features"] = [];
   let v25DraftStatus: string = "draft";
   let v25LatestPublished: PublishedAppV25 | null = null;
-  const isMockMode = getAppConfigApiMode() === "mock";
 
   const parsedVersionParam = resolvedSearchParams.version
     ? Number.parseInt(resolvedSearchParams.version, 10)
@@ -157,13 +154,6 @@ export default async function BuilderAppPageContent({
   }
 
   if (v25Draft?.definition?.schemaVersion === "2.5") {
-    let initialMissingPublisherRole = false;
-    if (isMockMode && isTenantAdmin && !roles.includes("publisher")) {
-      const membershipId = currentMembership?.id || "mock-membership-default";
-      const hasPublisher = await hasMockAppPublisherRole(appId, membershipId);
-      initialMissingPublisherRole = !hasPublisher;
-    }
-
     return (
       <AppDesignerV25
         initialDraft={v25Draft.definition}
@@ -172,12 +162,10 @@ export default async function BuilderAppPageContent({
         initialSnapshotChecksum={v25Draft.snapshotChecksum}
         initialLatestPublished={v25LatestPublished}
         catalogFeatures={v25CatalogFeatures}
-        isMockMode={isMockMode}
         canEdit={canEdit}
         canPublish={canPublish}
         isTenantAdmin={isTenantAdmin}
         currentMembershipId={currentMembership?.id}
-        initialMissingPublisherRole={initialMissingPublisherRole}
         canhBao={canhBao}
       />
     );

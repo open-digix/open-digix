@@ -26,7 +26,7 @@ import {
   groupAppVersions,
   type GroupedAppSummary,
 } from "@/lib/app-config/app-list";
-import { useMockToast } from "@/components/workspace/MockToast";
+import { useToast } from "@/components/workspace/Toast";
 import { getAppInitials } from "@/lib/app-runtime/initials";
 
 export function resolveBuilderAppStatus(statusRaw?: string): {
@@ -95,7 +95,7 @@ export default function BuilderListView() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [reconcilingAppId, setReconcilingAppId] = useState<string | null>(null);
-  const { showToast, ToastContainer } = useMockToast();
+  const { showToast, ToastContainer } = useToast();
 
   useEffect(() => {
     document.title = "Thiết kế ứng dụng · DigiX";

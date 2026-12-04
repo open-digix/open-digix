@@ -43,7 +43,6 @@ export default function SharedDataSection({
   targetAppId,
 }: SharedDataSectionProps) {
   const [loading, setLoading] = useState(true);
-  const [isMock, setIsMock] = useState(false);
   const [groups, setGroups] = useState<LoadedShareGroup[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [revokedNotice, setRevokedNotice] = useState<string | null>(null);
@@ -65,7 +64,6 @@ export default function SharedDataSection({
     if (!listRes.ok || !listRes.result) {
       return {
         error: listRes.error || "Không thể tải danh sách dữ liệu được chia sẻ.",
-        isMock: false,
         groups: [] as LoadedShareGroup[],
       };
     }
@@ -102,7 +100,6 @@ export default function SharedDataSection({
 
     return {
       error: null as string | null,
-      isMock: result.isMock,
       groups: loadedGroups,
     };
   }, [targetAppId]);
@@ -113,7 +110,6 @@ export default function SharedDataSection({
     setRevokedNotice(null);
     try {
       const res = await fetchSharedData();
-      setIsMock(res.isMock);
       setError(res.error);
       setGroups(res.groups);
     } catch {
@@ -129,8 +125,7 @@ export default function SharedDataSection({
     fetchSharedData()
       .then((res) => {
         if (!active) return;
-        setIsMock(res.isMock);
-        setError(res.error);
+          setError(res.error);
         setGroups(res.groups);
       })
       .catch(() => {
@@ -297,7 +292,7 @@ export default function SharedDataSection({
           </h3>
           <p style={{ margin: 0, fontSize: 13, color: "var(--ws-muted)" }}>
             Danh sách vật tư được chia sẻ từ các ứng dụng khác trong doanh nghiệp.
-            {isMock ? " (Dữ liệu MẪU THỬ)" : ""}
+            
           </p>
         </div>
         <button
@@ -395,11 +390,6 @@ export default function SharedDataSection({
                   >
                     Chia sẻ từ {incoming.sourceApplicationName} · {permLabel}
                   </span>
-                  {isMock && (
-                    <span className="badge" style={{ fontSize: 11 }}>
-                      MẪU THỬ
-                    </span>
-                  )}
                 </div>
               </div>
 

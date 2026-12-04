@@ -35,28 +35,7 @@ import type {
   PublishDraftResponse,
   ValidateDraftResponse,
 } from "./types";
-import {
-  MOCK_CATALOG_FEATURES,
-  MOCK_CATALOG_PRESETS,
-  MOCK_CATALOG_VERSION,
-} from "./catalog-mock";
-import {
-  assignMockAppRole,
-  createMockApp,
-  createMockDraftVersion,
-  getMockDraft,
-  getMockPublishedVersion,
-  getMockRuntime,
-  hasMockAppRole,
-  listMockApps,
-  patchMockDraft,
-  previewMockDraft,
-  publishMockDraft,
-  validateMockDraft,
-} from "./mock-store";
 import { sanitizeDraftDefinitionV25 } from "./issue-messages";
-import { groupAppVersions } from "./app-list";
-import { getRuntimeSync } from "../app-runtime/fixtures";
 import { resolveRuntimeTargetAppId } from "../app-runtime/target-app-id";
 import type { PublishedAppV25 } from "../app-runtime/types";
 
@@ -111,123 +90,59 @@ function assertValidVersion(version: number): number {
   return version;
 }
 
-export function getAppConfigApiMode(): "mock" | "api" {
-  const mode = process.env.APP_CONFIG_API_MODE?.trim().toLowerCase();
-  return mode === "api" ? "api" : "mock";
-}
-
-async function getRequiredTenantId(): Promise<string> {
+async function requireTenant(): Promise<void> {
   const ctx = await getTenantContext();
   if (!ctx?.currentTenant?.id) {
-    if (getAppConfigApiMode() === "mock") {
-      return "mock-tenant-default";
-    }
     throw new Error("Vui lòng chọn doanh nghiệp trước khi thao tác.");
   }
-  return ctx.currentTenant.id;
 }
 
 /**
  * GET /v1/catalog/features
  */
 export async function getCatalogFeatures(): Promise<CatalogResponse> {
-  if (getAppConfigApiMode() === "api") {
-    try {
-      return await apiCall<CatalogResponse>("/v1/catalog/features");
-    } catch (err: unknown) {
-      if (err instanceof ApiError && err.status === 404) {
-        return {
-          catalogVersion: MOCK_CATALOG_VERSION,
-          features: MOCK_CATALOG_FEATURES,
-        };
-      }
-      throw err;
-    }
-  }
-
-  return {
-    catalogVersion: MOCK_CATALOG_VERSION,
-    features: MOCK_CATALOG_FEATURES,
-  };
+  return apiCall<CatalogResponse>("/v1/catalog/features");
 }
 
 /**
  * GET /v1/catalog/presets
  */
 export async function getPresets(): Promise<PresetsResponse> {
-  if (getAppConfigApiMode() === "api") {
-    try {
-      return await apiCall<PresetsResponse>("/v1/catalog/presets");
-    } catch (err: unknown) {
-      if (err instanceof ApiError && err.status === 404) {
-        return {
-          catalogVersion: MOCK_CATALOG_VERSION,
-          presets: MOCK_CATALOG_PRESETS,
-        };
-      }
-      throw err;
-    }
-  }
-
-  return {
-    catalogVersion: MOCK_CATALOG_VERSION,
-    presets: MOCK_CATALOG_PRESETS,
-  };
+  return apiCall<PresetsResponse>("/v1/catalog/presets");
 }
 
 /**
  * GET /v1/apps
  */
 export async function listApps(): Promise<AppSummary[]> {
-  const tenantId = await getRequiredTenantId();
+  await requireTenant();
 
-  if (getAppConfigApiMode() === "api") {
-    return apiCall<AppSummary[]>("/v1/apps");
-  }
-
-  return listMockApps(tenantId);
+  return apiCall<AppSummary[]>("/v1/apps");
 }
 
 /**
  * GET /v1/runtime/apps (B11, #142): app đã xuất bản mới nhất mà người dùng chạy được,
  * kể cả người dùng nghiệp vụ không có `app.draft.read`.
- * Chế độ mẫu: các app mẫu đã xuất bản.
  */
 export async function listRuntimeApps(): Promise<RuntimeAppSummary[]> {
-  const tenantId = await getRequiredTenantId();
+  await requireTenant();
 
-  if (getAppConfigApiMode() === "api") {
-    const res = await apiCall<
-      RuntimeAppSummary[] | { items?: RuntimeAppSummary[] }
-    >("/v1/runtime/apps");
-    const items = Array.isArray(res)
-      ? res
-      : Array.isArray(res?.items)
-        ? res.items
-        : [];
-    return items.filter((item) => Boolean(item?.appId));
-  }
-
-  const grouped = groupAppVersions(listMockApps(tenantId));
-  return grouped
-    .filter((a) => Boolean(a.published))
-    .map((a) => ({
-      appId: a.appId,
-      version: a.published!.version,
-      schemaVersion: a.schemaVersion,
-      name: a.name,
-      pinnedCatalogVersion: null,
-      appKey: a.appKey,
-      startingPoint: a.startingPoint,
-    }));
+  const res = await apiCall<
+    RuntimeAppSummary[] | { items?: RuntimeAppSummary[] }
+  >("/v1/runtime/apps");
+  const items = Array.isArray(res)
+    ? res
+    : Array.isArray(res?.items)
+      ? res.items
+      : [];
+  return items.filter((item) => Boolean(item?.appId));
 }
 
 export type RuntimeLoadResult =
-  | { ok: true; app: PublishedAppV25; isApiMode: boolean }
+  | { ok: true; app: PublishedAppV25 }
   | {
       ok: false;
       reason: "not_found" | "forbidden" | "unpublished";
-      isApiMode: boolean;
     };
 
 /**
@@ -235,119 +150,37 @@ export type RuntimeLoadResult =
  */
 export async function getRuntimeDetailed(
   appId: string,
-  options?: { userRoles?: string[] },
 ): Promise<RuntimeLoadResult> {
-  const tenantId = await getRequiredTenantId();
-  const isApiMode = getAppConfigApiMode() === "api";
+  await requireTenant();
 
-  if (isApiMode) {
-    const targetAppId = resolveRuntimeTargetAppId({
-      appId,
-      runtimeAppId: appId,
-      isApiMode: true,
-      erpAppId: process.env.RUNTIME_ERP_APP_ID?.trim(),
-      crmAppId: process.env.RUNTIME_CRM_APP_ID?.trim(),
-    });
+  const targetAppId = resolveRuntimeTargetAppId({
+    appId,
+    runtimeAppId: appId,
+    isApiMode: true,
+    erpAppId: process.env.RUNTIME_ERP_APP_ID?.trim(),
+    crmAppId: process.env.RUNTIME_CRM_APP_ID?.trim(),
+  });
 
-    if (!isValidAppUuid(targetAppId)) {
-      return { ok: false, reason: "not_found", isApiMode: true };
-    }
+  if (!isValidAppUuid(targetAppId)) {
+    return { ok: false, reason: "not_found" };
+  }
 
-    try {
-      const app = await apiCall<PublishedAppV25>(
-        `/v1/apps/${encodeURIComponent(targetAppId)}/runtime`,
-      );
-      return { ok: true, app, isApiMode: true };
-    } catch (err: unknown) {
-      if (err instanceof ApiError) {
-        if (err.status === 403) {
-          return { ok: false, reason: "forbidden", isApiMode: true };
-        }
-        if (err.status === 409) {
-          return { ok: false, reason: "unpublished", isApiMode: true };
-        }
+  try {
+    const app = await apiCall<PublishedAppV25>(
+      `/v1/apps/${encodeURIComponent(targetAppId)}/runtime`,
+    );
+    return { ok: true, app };
+  } catch (err: unknown) {
+    if (err instanceof ApiError) {
+      if (err.status === 403) {
+        return { ok: false, reason: "forbidden" };
       }
-      return { ok: false, reason: "not_found", isApiMode: true };
+      if (err.status === 409) {
+        return { ok: false, reason: "unpublished" };
+      }
     }
+    return { ok: false, reason: "not_found" };
   }
-
-  // Mock implementation with role filtering
-  const roles = options?.userRoles;
-
-  // ERP A
-  if (
-    appId === "11111111-1111-4111-8111-111111111111" ||
-    appId === "erp-a" ||
-    appId === "erp"
-  ) {
-    if (
-      roles &&
-      roles.length > 0 &&
-      !roles.some((r) =>
-        [
-          "buyer",
-          "approver",
-          "warehouse",
-          "admin",
-          "owner",
-          "tenant_admin",
-          "manager",
-          "employee",
-        ].includes(r)
-      )
-    ) {
-      return { ok: false, reason: "forbidden", isApiMode: false };
-    }
-    const found =
-      getMockRuntime(tenantId, "11111111-1111-4111-8111-111111111111") ??
-      getRuntimeSync("erp-a");
-    return found
-      ? { ok: true, app: found, isApiMode: false }
-      : { ok: false, reason: "not_found", isApiMode: false };
-  }
-
-  // CRM A
-  if (
-    appId === "22222222-2222-4222-8222-222222222222" ||
-    appId === "crm-a" ||
-    appId === "crm"
-  ) {
-    if (
-      roles &&
-      roles.length > 0 &&
-      !roles.some((r) =>
-        [
-          "sales",
-          "sales_rep",
-          "admin",
-          "owner",
-          "tenant_admin",
-          "designer",
-          "employee",
-          "manager",
-        ].includes(r)
-      )
-    ) {
-      return { ok: false, reason: "forbidden", isApiMode: false };
-    }
-    const found =
-      getMockRuntime(tenantId, "22222222-2222-4222-8222-222222222222") ??
-      getRuntimeSync("crm-a");
-    return found
-      ? { ok: true, app: found, isApiMode: false }
-      : { ok: false, reason: "not_found", isApiMode: false };
-  }
-
-  // Dynamic published apps in mock store (NEVER returns an unpublished draft)
-  const published = getMockRuntime(tenantId, appId);
-  if (published) {
-    return { ok: true, app: published, isApiMode: false };
-  }
-
-  const syncFound = getRuntimeSync(appId);
-  return syncFound
-    ? { ok: true, app: syncFound, isApiMode: false }
-    : { ok: false, reason: "not_found", isApiMode: false };
 }
 
 /**
@@ -355,9 +188,8 @@ export async function getRuntimeDetailed(
  */
 export async function getRuntime(
   appId: string,
-  options?: { userRoles?: string[] },
 ): Promise<PublishedAppV25 | null> {
-  const res = await getRuntimeDetailed(appId, options);
+  const res = await getRuntimeDetailed(appId);
   return res.ok ? res.app : null;
 }
 
@@ -368,16 +200,12 @@ export async function getRuntime(
 export async function createApp(
   req: CreateAppRequest,
 ): Promise<CreateAppResponse> {
-  const tenantId = await getRequiredTenantId();
+  await requireTenant();
 
-  if (getAppConfigApiMode() === "api") {
-    return apiCall<CreateAppResponse>("/v1/apps", {
-      method: "POST",
-      body: req,
-    });
-  }
-
-  return createMockApp(tenantId, req);
+  return apiCall<CreateAppResponse>("/v1/apps", {
+    method: "POST",
+    body: req,
+  });
 }
 
 /**
@@ -389,43 +217,35 @@ export async function createDraftVersion(
   baseVersion: number,
   idempotencyKey?: string,
 ): Promise<CreateDraftVersionResponse> {
-  const tenantId = await getRequiredTenantId();
+  await requireTenant();
   const validBase = assertValidVersion(baseVersion);
 
-  if (getAppConfigApiMode() === "api") {
-    const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
-    const key = (idempotencyKey || "").trim() || randomUUID();
-    return apiCall<CreateDraftVersionResponse>(`/v1/apps/${safeAppId}/drafts`, {
-      method: "POST",
-      headers: {
-        "Idempotency-Key": key,
-      },
-      body: {
-        baseVersion: validBase,
-      },
-    });
-  }
-
-  return createMockDraftVersion(tenantId, appId, validBase);
+  const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
+  const key = (idempotencyKey || "").trim() || randomUUID();
+  return apiCall<CreateDraftVersionResponse>(`/v1/apps/${safeAppId}/drafts`, {
+    method: "POST",
+    headers: {
+      "Idempotency-Key": key,
+    },
+    body: {
+      baseVersion: validBase,
+    },
+  });
 }
 
 /**
  * GET /v1/apps/:appId/drafts/:version
- * Version defaults to 1 for API mode, or latest version in mock mode when omitted.
+ * Version defaults to 1 when omitted.
  */
 export async function getDraft(
   appId: string,
   version?: number,
 ): Promise<DraftResponseV25> {
-  const tenantId = await getRequiredTenantId();
+  await requireTenant();
 
-  if (getAppConfigApiMode() === "api") {
-    const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
-    const safeVer = encodeURIComponent(String(assertValidVersion(version ?? 1)));
-    return apiCall<DraftResponseV25>(`/v1/apps/${safeAppId}/drafts/${safeVer}`);
-  }
-
-  return getMockDraft(tenantId, appId, version);
+  const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
+  const safeVer = encodeURIComponent(String(assertValidVersion(version ?? 1)));
+  return apiCall<DraftResponseV25>(`/v1/apps/${safeAppId}/drafts/${safeVer}`);
 }
 
 /**
@@ -437,59 +257,55 @@ export async function patchDraft(
   patch: PatchDraftRequest,
   version = 1,
 ): Promise<DraftResponseV25> {
-  const tenantId = await getRequiredTenantId();
+  await requireTenant();
 
-  if (getAppConfigApiMode() === "api") {
-    const validAppId = assertValidApiAppId(appId);
-    const safeAppId = encodeURIComponent(validAppId);
-    const safeVer = encodeURIComponent(String(assertValidVersion(version)));
+  const validAppId = assertValidApiAppId(appId);
+  const safeAppId = encodeURIComponent(validAppId);
+  const safeVer = encodeURIComponent(String(assertValidVersion(version)));
 
-    let fullDefinition: AppDraftDefinitionV25;
-    if (patch.definition) {
-      fullDefinition = sanitizeDraftDefinitionV25(patch.definition);
-    } else {
-      const current = await apiCall<DraftResponseV25>(
-        `/v1/apps/${safeAppId}/drafts/${safeVer}`,
-      );
-      fullDefinition = sanitizeDraftDefinitionV25({
-        ...current.definition,
-        ...(patch.name !== undefined ? { name: patch.name } : {}),
-        ...(patch.startingPoint !== undefined ? { startingPoint: patch.startingPoint } : {}),
-        ...(patch.features !== undefined ? { features: patch.features } : {}),
-        ...(patch.roles !== undefined ? { roles: patch.roles } : {}),
-        ...(patch.pages !== undefined ? { pages: patch.pages } : {}),
-        ...(patch.workflows !== undefined ? { workflows: patch.workflows } : {}),
-      });
-    }
-
-    const idempotencyKey = (patch.idempotencyKey || "").trim() || randomUUID();
-    const patched = await apiCall<{
-      revisionId?: string;
-      revisionNo?: number;
-      lockVersion: number;
-      snapshotChecksum?: string;
-      createdAt?: string;
-    }>(`/v1/apps/${safeAppId}/drafts/${safeVer}`, {
-      method: "PATCH",
-      headers: {
-        "Idempotency-Key": idempotencyKey,
-      },
-      body: {
-        lockVersion: patch.lockVersion,
-        definition: fullDefinition,
-      },
+  let fullDefinition: AppDraftDefinitionV25;
+  if (patch.definition) {
+    fullDefinition = sanitizeDraftDefinitionV25(patch.definition);
+  } else {
+    const current = await apiCall<DraftResponseV25>(
+      `/v1/apps/${safeAppId}/drafts/${safeVer}`,
+    );
+    fullDefinition = sanitizeDraftDefinitionV25({
+      ...current.definition,
+      ...(patch.name !== undefined ? { name: patch.name } : {}),
+      ...(patch.startingPoint !== undefined ? { startingPoint: patch.startingPoint } : {}),
+      ...(patch.features !== undefined ? { features: patch.features } : {}),
+      ...(patch.roles !== undefined ? { roles: patch.roles } : {}),
+      ...(patch.pages !== undefined ? { pages: patch.pages } : {}),
+      ...(patch.workflows !== undefined ? { workflows: patch.workflows } : {}),
     });
-
-    return {
-      appId: validAppId,
-      definition: fullDefinition,
-      lockVersion: patched.lockVersion,
-      snapshotChecksum: patched.snapshotChecksum,
-      updatedAt: patched.createdAt,
-    };
   }
 
-  return patchMockDraft(tenantId, appId, patch, version);
+  const idempotencyKey = (patch.idempotencyKey || "").trim() || randomUUID();
+  const patched = await apiCall<{
+    revisionId?: string;
+    revisionNo?: number;
+    lockVersion: number;
+    snapshotChecksum?: string;
+    createdAt?: string;
+  }>(`/v1/apps/${safeAppId}/drafts/${safeVer}`, {
+    method: "PATCH",
+    headers: {
+      "Idempotency-Key": idempotencyKey,
+    },
+    body: {
+      lockVersion: patch.lockVersion,
+      definition: fullDefinition,
+    },
+  });
+
+  return {
+    appId: validAppId,
+    definition: fullDefinition,
+    lockVersion: patched.lockVersion,
+    snapshotChecksum: patched.snapshotChecksum,
+    updatedAt: patched.createdAt,
+  };
 }
 
 /**
@@ -499,20 +315,16 @@ export async function validateDraft(
   appId: string,
   version = 1,
 ): Promise<ValidateDraftResponse> {
-  const tenantId = await getRequiredTenantId();
+  await requireTenant();
 
-  if (getAppConfigApiMode() === "api") {
-    const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
-    const safeVer = encodeURIComponent(String(assertValidVersion(version)));
-    return apiCall<ValidateDraftResponse>(
-      `/v1/apps/${safeAppId}/drafts/${safeVer}/validate`,
-      {
-        method: "POST",
-      },
-    );
-  }
-
-  return validateMockDraft(tenantId, appId, version);
+  const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
+  const safeVer = encodeURIComponent(String(assertValidVersion(version)));
+  return apiCall<ValidateDraftResponse>(
+    `/v1/apps/${safeAppId}/drafts/${safeVer}/validate`,
+    {
+      method: "POST",
+    },
+  );
 }
 
 /**
@@ -523,24 +335,20 @@ export async function previewDraft(
   input: PreviewDraftRequest,
   version = 1,
 ): Promise<PreviewDraftResponse> {
-  const tenantId = await getRequiredTenantId();
+  await requireTenant();
 
-  if (getAppConfigApiMode() === "api") {
-    const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
-    const safeVer = encodeURIComponent(String(assertValidVersion(version)));
-    return apiCall<PreviewDraftResponse>(
-      `/v1/apps/${safeAppId}/drafts/${safeVer}/preview`,
-      {
-        method: "POST",
-        body: {
-          roleId: input.roleId.trim().toLowerCase(),
-          viewport: input.viewport,
-        },
+  const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
+  const safeVer = encodeURIComponent(String(assertValidVersion(version)));
+  return apiCall<PreviewDraftResponse>(
+    `/v1/apps/${safeAppId}/drafts/${safeVer}/preview`,
+    {
+      method: "POST",
+      body: {
+        roleId: input.roleId.trim().toLowerCase(),
+        viewport: input.viewport,
       },
-    );
-  }
-
-  return previewMockDraft(tenantId, appId, input, version);
+    },
+  );
 }
 
 /**
@@ -551,28 +359,24 @@ export async function publishDraft(
   input: PublishDraftRequest,
   version = 1,
 ): Promise<PublishDraftResponse> {
-  const tenantId = await getRequiredTenantId();
+  await requireTenant();
 
-  if (getAppConfigApiMode() === "api") {
-    const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
-    const safeVer = encodeURIComponent(String(assertValidVersion(version)));
-    const idempotencyKey = (input.idempotencyKey || "").trim() || randomUUID();
-    return apiCall<PublishDraftResponse>(
-      `/v1/apps/${safeAppId}/drafts/${safeVer}/publish`,
-      {
-        method: "POST",
-        headers: {
-          "Idempotency-Key": idempotencyKey,
-        },
-        body: {
-          expectedChecksum: input.expectedChecksum,
-          lockVersion: input.lockVersion,
-        },
+  const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
+  const safeVer = encodeURIComponent(String(assertValidVersion(version)));
+  const idempotencyKey = (input.idempotencyKey || "").trim() || randomUUID();
+  return apiCall<PublishDraftResponse>(
+    `/v1/apps/${safeAppId}/drafts/${safeVer}/publish`,
+    {
+      method: "POST",
+      headers: {
+        "Idempotency-Key": idempotencyKey,
       },
-    );
-  }
-
-  return publishMockDraft(tenantId, appId, input, version);
+      body: {
+        expectedChecksum: input.expectedChecksum,
+        lockVersion: input.lockVersion,
+      },
+    },
+  );
 }
 
 /**
@@ -583,33 +387,19 @@ export async function reconcilePublish(
   idempotencyKey?: string,
   version = 1,
 ): Promise<PublishDraftResponse> {
-  const tenantId = await getRequiredTenantId();
+  await requireTenant();
 
-  if (getAppConfigApiMode() === "api") {
-    const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
-    const safeVer = encodeURIComponent(String(assertValidVersion(version)));
-    const key = (idempotencyKey || "").trim() || randomUUID();
-    return apiCall<PublishDraftResponse>(
-      `/v1/apps/${safeAppId}/drafts/${safeVer}/publish/reconcile`,
-      {
-        method: "POST",
-        headers: {
-          "Idempotency-Key": key,
-        },
-      },
-    );
-  }
-
-  const draft = getMockDraft(tenantId, appId, version);
-  return publishMockDraft(
-    tenantId,
-    appId,
+  const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
+  const safeVer = encodeURIComponent(String(assertValidVersion(version)));
+  const key = (idempotencyKey || "").trim() || randomUUID();
+  return apiCall<PublishDraftResponse>(
+    `/v1/apps/${safeAppId}/drafts/${safeVer}/publish/reconcile`,
     {
-      expectedChecksum: draft.snapshotChecksum || "",
-      lockVersion: draft.lockVersion,
-      idempotencyKey,
+      method: "POST",
+      headers: {
+        "Idempotency-Key": key,
+      },
     },
-    version,
   );
 }
 
@@ -620,24 +410,20 @@ export async function getPublishedVersion(
   appId: string,
   version: number,
 ): Promise<PublishedAppV25 | null> {
-  const tenantId = await getRequiredTenantId();
+  await requireTenant();
 
-  if (getAppConfigApiMode() === "api") {
-    const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
-    const safeVer = encodeURIComponent(String(assertValidVersion(version)));
-    try {
-      return await apiCall<PublishedAppV25>(
-        `/v1/apps/${safeAppId}/versions/${safeVer}`,
-      );
-    } catch (err: unknown) {
-      if (err instanceof ApiError && err.status === 404) {
-        return null;
-      }
-      throw err;
+  const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
+  const safeVer = encodeURIComponent(String(assertValidVersion(version)));
+  try {
+    return await apiCall<PublishedAppV25>(
+      `/v1/apps/${safeAppId}/versions/${safeVer}`,
+    );
+  } catch (err: unknown) {
+    if (err instanceof ApiError && err.status === 404) {
+      return null;
     }
+    throw err;
   }
-
-  return getMockPublishedVersion(tenantId, appId, version);
 }
 
 /**
@@ -649,49 +435,33 @@ export async function assignAppRole(
   membershipId: string,
   roleCode: string,
 ): Promise<ManagedAppRoleResponse> {
-  const tenantId = await getRequiredTenantId();
+  await requireTenant();
   const normalizedRole = roleCode.trim();
 
-  if (getAppConfigApiMode() === "api") {
-    const validAppId = assertValidApiAppId(appId);
-    const validMembershipId = assertValidApiMembershipId(membershipId);
-    const safeAppId = encodeURIComponent(validAppId);
-    const safeMembershipId = encodeURIComponent(validMembershipId);
-    try {
-      return await apiCall<ManagedAppRoleResponse>(
-        `/v1/apps/${safeAppId}/memberships/${safeMembershipId}/roles`,
-        {
-          method: "PUT",
-          body: { roleCode: normalizedRole },
-        },
-      );
-    } catch (err: unknown) {
-      if (
-        err instanceof ApiError &&
-        (err.status === 409 || err.code === "APP_ROLE_ALREADY_ASSIGNED")
-      ) {
-        return {
-          appId: validAppId,
-          membershipId: validMembershipId,
-          roleCode: normalizedRole,
-          status: "assigned",
-        };
-      }
-      throw err;
+  const validAppId = assertValidApiAppId(appId);
+  const validMembershipId = assertValidApiMembershipId(membershipId);
+  const safeAppId = encodeURIComponent(validAppId);
+  const safeMembershipId = encodeURIComponent(validMembershipId);
+  try {
+    return await apiCall<ManagedAppRoleResponse>(
+      `/v1/apps/${safeAppId}/memberships/${safeMembershipId}/roles`,
+      {
+        method: "PUT",
+        body: { roleCode: normalizedRole },
+      },
+    );
+  } catch (err: unknown) {
+    if (
+      err instanceof ApiError &&
+      (err.status === 409 || err.code === "APP_ROLE_ALREADY_ASSIGNED")
+    ) {
+      return {
+        appId: validAppId,
+        membershipId: validMembershipId,
+        roleCode: normalizedRole,
+        status: "assigned",
+      };
     }
+    throw err;
   }
-
-  return assignMockAppRole(tenantId, appId, membershipId, normalizedRole);
-}
-
-/**
- * Kiểm tra quyền cấp ứng dụng trong chế độ mock.
- */
-export async function hasMockAppPublisherRole(
-  appId: string,
-  membershipId: string,
-): Promise<boolean> {
-  if (getAppConfigApiMode() !== "mock") return false;
-  const tenantId = await getRequiredTenantId();
-  return hasMockAppRole(tenantId, appId, membershipId, "publisher");
 }

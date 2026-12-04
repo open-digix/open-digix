@@ -55,7 +55,6 @@ describe("AssistantView Component (F09 B13b)", () => {
   it("render answered bằng segments + [n] không thực thi HTML, bấm [n] mở thẻ nguồn đúng thông tin", async () => {
     mockAskAction.mockResolvedValueOnce({
       ok: true,
-      isMock: false,
       response: {
         status: "answered",
         answer: "<b>Không render HTML</b>\nDòng 2",
@@ -78,8 +77,7 @@ describe("AssistantView Component (F09 B13b)", () => {
 
     const { container } = render(
       <AssistantView
-        isApiMode={true}
-        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1, hasSources: true }]}
+        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
       />,
     );
 
@@ -114,7 +112,6 @@ describe("AssistantView Component (F09 B13b)", () => {
   it("hiển thị đúng trạng thái unavailable/disabled (khóa ô nhập, không nút Thử lại)", async () => {
     mockAskAction.mockResolvedValueOnce({
       ok: true,
-      isMock: false,
       response: {
         status: "unavailable",
         reason: "disabled",
@@ -125,8 +122,7 @@ describe("AssistantView Component (F09 B13b)", () => {
 
     render(
       <AssistantView
-        isApiMode={true}
-        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1, hasSources: true }]}
+        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
       />,
     );
 
@@ -148,7 +144,6 @@ describe("AssistantView Component (F09 B13b)", () => {
     mockAskAction
       .mockResolvedValueOnce({
         ok: true,
-        isMock: false,
         response: {
           status: "unavailable",
           reason: "temporarily_unavailable",
@@ -158,7 +153,6 @@ describe("AssistantView Component (F09 B13b)", () => {
       })
       .mockResolvedValueOnce({
         ok: true,
-        isMock: false,
         response: {
           status: "no_evidence",
           citations: [],
@@ -167,8 +161,7 @@ describe("AssistantView Component (F09 B13b)", () => {
 
     render(
       <AssistantView
-        isApiMode={true}
-        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1, hasSources: true }]}
+        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
       />,
     );
 
@@ -189,7 +182,6 @@ describe("AssistantView Component (F09 B13b)", () => {
         2,
         ERP_ID,
         "Câu hỏi cần thử lại",
-        undefined,
       );
       expect(screen.getByTestId("assistant-no-evidence-card")).toBeTruthy();
     });
@@ -202,10 +194,9 @@ describe("AssistantView Component (F09 B13b)", () => {
     const clearSpy = vi.spyOn(assistantClient, "clearAssistantSessionForApp");
     render(
       <AssistantView
-        isApiMode={false}
         initialApps={[
-          { id: ERP_ID, name: "Vật tư và mua hàng", version: 1, hasSources: true },
-          { id: CRM_ID, name: "Khách hàng", version: 1, hasSources: false },
+          { id: ERP_ID, name: "Vật tư và mua hàng", version: 1 },
+          { id: CRM_ID, name: "Khách hàng", version: 1 },
         ]}
       />,
     );
@@ -223,11 +214,10 @@ describe("AssistantView Component (F09 B13b)", () => {
     expect(screen.getByTestId("assistant-input-error").textContent).toContain("4000");
     expect(mockAskAction).not.toHaveBeenCalled();
 
-    // Đổi app gọi clearAssistantSessionForApp
+    // Đổi app khi chưa có hội thoại: đổi ngay và gọi clearAssistantSessionForApp
     fireEvent.change(screen.getByTestId("assistant-app-select"), {
       target: { value: CRM_ID },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Đổi ứng dụng" }));
     expect(clearSpy).toHaveBeenCalledWith(ERP_ID);
   });
 });

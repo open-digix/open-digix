@@ -35,7 +35,6 @@ vi.mock("./client", () => ({
   getDraft: vi.fn(),
   validateDraft: vi.fn(),
   previewDraft: vi.fn(),
-  getAppConfigApiMode: vi.fn().mockReturnValue("mock"),
   getCatalogFeatures: vi.fn(),
   getPresets: vi.fn(),
 }));
@@ -172,7 +171,6 @@ describe("app-config Server Actions role enforcement", () => {
 
   describe("validateDraftAction", () => {
     it("che do API goi thang POST .../validate (khong vong PATCH -> preview) va tra ve issues", async () => {
-      vi.mocked(client.getAppConfigApiMode).mockReturnValueOnce("api");
       vi.mocked(client.validateDraft).mockResolvedValueOnce({
         valid: false,
         snapshotChecksum: "chk-api-1",
@@ -201,7 +199,6 @@ describe("app-config Server Actions role enforcement", () => {
     });
 
     it("che do API tra valid=true khi POST .../validate khong co loi", async () => {
-      vi.mocked(client.getAppConfigApiMode).mockReturnValueOnce("api");
       vi.mocked(client.validateDraft).mockResolvedValueOnce({
         valid: true,
         snapshotChecksum: "chk-api-ok",

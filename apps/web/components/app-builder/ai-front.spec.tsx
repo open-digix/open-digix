@@ -30,14 +30,14 @@ vi.mock("../../lib/ai-sources/actions", () => ({
 
 import RolesTab from "./RolesTab";
 import AiSourcesTab from "./AiSourcesTab";
-import { MOCK_CATALOG_FEATURES } from "../../lib/app-config/catalog-mock";
+import { CATALOG_FIXTURE_FEATURES } from "../../lib/app-config/__fixtures__/catalog";
 import { presetPermissions } from "../../lib/app-config/role-presets";
 
 const APP_ID = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d";
 const BUYER_ROLE_ID = "a1000000-0000-4000-8000-000000000001";
 const APPROVER_ROLE_ID = "a1000000-0000-4000-8000-000000000002";
 const PUBLISHER_ROLE_ID = "a1000000-0000-4000-8000-000000000003";
-const erpFull = MOCK_CATALOG_FEATURES.filter((f) => f.domain === "erp");
+const erpFull = CATALOG_FIXTURE_FEATURES.filter((f) => f.domain === "erp");
 
 describe("RolesTab – Quyền hệ thống", () => {
   it("bật Dùng trợ lý AI cho vai trò mẫu đang tự động, không coi là quyền mồ côi", () => {
@@ -50,7 +50,7 @@ describe("RolesTab – Quyền hệ thống", () => {
       <RolesTab
         roles={[role]}
         enabledFeatures={erpFull.map((f) => ({ id: f.id, version: f.version }))}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
         pages={[]}
         canEdit
         onChangeRoles={onChangeRoles}
@@ -73,7 +73,7 @@ describe("RolesTab – Quyền hệ thống", () => {
       <RolesTab
         roles={[{ id: "buyer", permissions: [] }]}
         enabledFeatures={[]}
-        catalogFeatures={MOCK_CATALOG_FEATURES}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
         pages={[]}
         canEdit={false}
         onChangeRoles={vi.fn()}

@@ -343,7 +343,7 @@ describe("AppRenderer tab Dữ liệu được chia sẻ (F08 review fix)", () =
   };
 
   const dummyDataSource: DataSource = {
-    isMock: true,
+    isMock: false,
     list: vi.fn(async () => ({ items: [] })),
     get: vi.fn(async () => null),
     submit: vi.fn(async () => ({ success: true })),
@@ -360,7 +360,7 @@ describe("AppRenderer tab Dữ liệu được chia sẻ (F08 review fix)", () =
         app={sampleApp}
         roleId="sales"
         dataSource={dummyDataSource}
-        initialIncomingShares={{ isMock: true, items: [] }}
+        initialIncomingShares={{ items: [] }}
       />,
     );
     expect(screen.queryByTestId("tab-shared-data")).toBeNull();
@@ -380,7 +380,6 @@ describe("AppRenderer tab Dữ liệu được chia sẻ (F08 review fix)", () =
     mockListIncomingSharesAction.mockResolvedValue({
       ok: true,
       result: {
-        isMock: true,
         items: [SAMPLE_INCOMING_SHARE],
       },
     });
@@ -392,7 +391,6 @@ describe("AppRenderer tab Dữ liệu được chia sẻ (F08 review fix)", () =
         dataSource={dummyDataSource}
         activePageId="customers"
         initialIncomingShares={{
-          isMock: true,
           items: [SAMPLE_INCOMING_SHARE],
         }}
       />,
@@ -412,7 +410,6 @@ describe("AppRenderer tab Dữ liệu được chia sẻ (F08 review fix)", () =
         dataSource={dummyDataSource}
         activePageId={SHARED_DATA_TAB_ID}
         initialIncomingShares={{
-          isMock: true,
           items: [SAMPLE_INCOMING_SHARE],
         }}
       />,
@@ -434,7 +431,6 @@ describe("SharedDataSection (F08 runtime app đích)", () => {
     mockListIncomingSharesAction.mockResolvedValueOnce({
       ok: true,
       result: {
-        isMock: false,
         items: [SAMPLE_INCOMING_SHARE],
       },
     });

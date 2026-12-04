@@ -24,7 +24,7 @@ import {
 } from "../../lib/builder/actions";
 import { formatTransitionToVietnamese } from "../../lib/builder/transitions";
 import EditModal, { type EditableItem } from "./EditModal";
-import { useMockToast } from "../workspace/MockToast";
+import { useToast } from "../workspace/Toast";
 import type {
   BuilderApplicationDefinitionV1,
   BuilderDesignMetadata,
@@ -56,7 +56,7 @@ export default function BuilderView({
   canEdit = true,
 }: BuilderViewProps) {
   const router = useRouter();
-  const { showToast, ToastContainer } = useMockToast();
+  const { showToast, ToastContainer } = useToast();
 
   const [definition, setDefinition] =
     useState<BuilderApplicationDefinitionV1>(() => ({

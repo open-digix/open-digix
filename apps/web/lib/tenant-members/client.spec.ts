@@ -14,12 +14,10 @@
  * limitations under the License.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const mockApiCall = vi.fn();
-const mockGetTenantContext = vi.fn();
-const mockGetMeCached = vi.fn();
 
 vi.mock("../api/server", async () => {
   const actual =
@@ -27,8 +25,6 @@ vi.mock("../api/server", async () => {
   return {
     ...actual,
     apiCall: (...args: unknown[]) => mockApiCall(...args),
-    getTenantContext: (...args: unknown[]) => mockGetTenantContext(...args),
-    getMeCached: (...args: unknown[]) => mockGetMeCached(...args),
   };
 });
 
@@ -50,14 +46,9 @@ const input = {
   role: "member" as const,
 };
 
-describe("lib/tenant-members/client (API mode)", () => {
-  const origMode = process.env.APP_CONFIG_API_MODE;
+describe("lib/tenant-members/client", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.APP_CONFIG_API_MODE = "api";
-  });
-  afterEach(() => {
-    process.env.APP_CONFIG_API_MODE = origMode;
   });
 
   it("lists members from GET /v1/tenant/memberships", async () => {
@@ -147,52 +138,6 @@ describe("lib/tenant-members/client (API mode)", () => {
       ApiError,
     );
     expect(mockApiCall).not.toHaveBeenCalled();
-  });
-});
-
-describe("lib/tenant-members/client (mock mode, MẪU THỬ)", () => {
-  const origMode = process.env.APP_CONFIG_API_MODE;
-  const tenantId = `mock-tenant-${Math.random()}`;
-  beforeEach(() => {
-    vi.clearAllMocks();
-    process.env.APP_CONFIG_API_MODE = "mock";
-    mockGetMeCached.mockResolvedValue({ ok: false });
-    mockGetTenantContext.mockResolvedValue({
-      currentTenant: { id: tenantId },
-      currentMembership: { id: "self-membership" },
-      roles: ["tenant_admin"],
-    });
-  });
-  afterEach(() => {
-    process.env.APP_CONFIG_API_MODE = origMode;
-  });
-
-  it("seeds sample data, creates, suspends and refuses self changes", async () => {
-    const before = await listTenantMembers();
-    expect(before.some((m) => (m.name || "").includes("MẪU THỬ"))).toBe(true);
-
-    const created = await createTenantMember(input);
-    expect(created.temporaryPassword).toMatch(/^Mau-/);
-    await expect(createTenantMember(input)).rejects.toMatchObject({
-      code: "EMAIL_TAKEN",
-    });
-
-    await expect(
-      updateTenantMemberStatus(created.member.membershipId, "suspended"),
-    ).resolves.toMatchObject({ changed: true });
-    const after = await listTenantMembers();
-    expect(
-      after.find((m) => m.membershipId === created.member.membershipId)?.status,
-    ).toBe("suspended");
-  });
-
-  it("requires tenant_admin", async () => {
-    mockGetTenantContext.mockResolvedValue({
-      currentTenant: { id: tenantId },
-      currentMembership: { id: "x" },
-      roles: [],
-    });
-    await expect(listTenantMembers()).rejects.toMatchObject({ status: 403 });
   });
 });
 

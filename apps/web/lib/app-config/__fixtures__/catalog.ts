@@ -14,13 +14,14 @@
  * limitations under the License.
  */
 
-import "server-only";
-import type { CatalogFeature, CatalogPreset } from "./types";
-import { FEATURE_LABELS, PRESET_LABELS } from "./feature-labels";
+// Dữ liệu catalog cố định CHỈ DÙNG CHO TEST (bám hợp đồng GET /v1/catalog/features, /presets).
+// Ứng dụng chạy thật luôn lấy catalog từ API.
+import type { CatalogFeature, CatalogPreset } from "../types";
+import { FEATURE_LABELS, PRESET_LABELS } from "../feature-labels";
 
-export const MOCK_CATALOG_VERSION = "2026-11-v2.5-demo";
+export const CATALOG_FIXTURE_VERSION = "2026-11-v2.5-demo";
 
-export const MOCK_CATALOG_FEATURES: CatalogFeature[] = [
+export const CATALOG_FIXTURE_FEATURES: CatalogFeature[] = [
   {
     id: "erp.materials",
     version: 1,
@@ -134,7 +135,7 @@ export const MOCK_CATALOG_FEATURES: CatalogFeature[] = [
   },
 ];
 
-export const MOCK_CATALOG_PRESETS: CatalogPreset[] = [
+export const CATALOG_FIXTURE_PRESETS: CatalogPreset[] = [
   {
     id: "erp",
     version: 1,

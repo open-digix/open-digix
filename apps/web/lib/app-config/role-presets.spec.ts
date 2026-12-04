@@ -17,7 +17,7 @@
 import { describe, it, expect, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
-import { MOCK_CATALOG_FEATURES } from "./catalog-mock";
+import { CATALOG_FIXTURE_FEATURES } from "./__fixtures__/catalog";
 import {
   isRoleAutoPreset,
   presetPermissions,
@@ -25,11 +25,11 @@ import {
 } from "./role-presets";
 import { getRoleLabel } from "../tenant/types";
 
-const erpFull = MOCK_CATALOG_FEATURES.filter((f) => f.domain === "erp");
-const erpNoInventory = MOCK_CATALOG_FEATURES.filter(
+const erpFull = CATALOG_FIXTURE_FEATURES.filter((f) => f.domain === "erp");
+const erpNoInventory = CATALOG_FIXTURE_FEATURES.filter(
   (f) => f.id === "erp.materials" || f.id === "erp.purchase_requests",
 );
-const crmFull = MOCK_CATALOG_FEATURES.filter((f) => f.domain === "crm");
+const crmFull = CATALOG_FIXTURE_FEATURES.filter((f) => f.domain === "crm");
 
 describe("presetPermissions (Issue #136)", () => {
   it("điền đúng quyền cho 6 vai trò mẫu với ERP đủ 3 chức năng", () => {

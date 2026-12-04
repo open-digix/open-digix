@@ -22,12 +22,10 @@ import {
   assignAppRole,
   createApp,
   createDraftVersion,
-  getAppConfigApiMode,
   getCatalogFeatures,
   getDraft,
   getPresets,
   getPublishedVersion,
-  hasMockAppPublisherRole,
   patchDraft,
   previewDraft,
   publishDraft,
@@ -249,7 +247,7 @@ export async function patchDraftFeaturesAction(
         };
       }
     } catch {
-      // Fallback: let client.patchDraft fetch or apply partial in mock mode
+      // Không đọc được bản hiện tại: để client.patchDraft tự lấy rồi ghép.
     }
 
     const updated = await patchDraft(appId, {
@@ -502,60 +500,13 @@ export async function validateDraftAction(
   error?: string;
 }> {
   try {
-    const mode = getAppConfigApiMode();
     const explicitVersion =
       options?.version ??
       (options?.definition?.version && options.definition.version > 1
         ? options.definition.version
         : undefined);
 
-    // Chế độ API: backend PR #127 đã hỗ trợ AppV2Validator cho nháp v2.5 -> gọi thẳng POST .../validate
-    if (mode === "api") {
-      const res =
-        explicitVersion !== undefined
-          ? await validateDraft(appId, explicitVersion)
-          : await validateDraft(appId);
-      return {
-        ok: true,
-        valid: res.valid,
-        issues: res.issues || [],
-        snapshotChecksum: res.snapshotChecksum,
-      };
-    }
-
-    // Chế độ mock: giữ nguyên hành vi (nếu có thay đổi truyền lên thì lưu trước để lấy lỗi 422 nếu có)
-    let newLockVersion: number | undefined;
-    let snapshotChecksum: string | undefined;
-    if (options?.definition && options?.lockVersion !== undefined) {
-      const saved = await saveDraftV25Action({
-        appId,
-        version: explicitVersion,
-        lockVersion: options.lockVersion,
-        definition: options.definition,
-        idempotencyKey: options.idempotencyKey,
-      });
-      if (!saved.ok) {
-        if (saved.status === 422 && saved.issues && saved.issues.length > 0) {
-          return {
-            ok: true,
-            valid: false,
-            issues: saved.issues,
-            status: 422,
-          };
-        }
-        return {
-          ok: false,
-          valid: false,
-          issues: [],
-          status: saved.status,
-          kind: saved.kind,
-          error: saved.error || "Không thể kiểm tra bản nháp.",
-        };
-      }
-      newLockVersion = saved.newLockVersion;
-      snapshotChecksum = saved.snapshotChecksum;
-    }
-
+    // Backend PR #127 đã hỗ trợ AppV2Validator cho nháp v2.5 -> gọi thẳng POST .../validate
     const res =
       explicitVersion !== undefined
         ? await validateDraft(appId, explicitVersion)
@@ -563,9 +514,8 @@ export async function validateDraftAction(
     return {
       ok: true,
       valid: res.valid,
-      issues: res.issues,
-      newLockVersion,
-      snapshotChecksum: snapshotChecksum ?? res.snapshotChecksum,
+      issues: res.issues || [],
+      snapshotChecksum: res.snapshotChecksum,
     };
   } catch (err: unknown) {
     const issues = extractIssues(err);
@@ -676,26 +626,6 @@ export async function publishDraftAction(input: {
         code: "FORBIDDEN",
         error: "Bạn không có quyền xuất bản ứng dụng này.",
       };
-    }
-
-    // Chế độ mock: mô phỏng phân tách quyền như backend (tenant_admin tạo app chỉ có designer, cần tự cấp publisher)
-    if (
-      getAppConfigApiMode() === "mock" &&
-      !context.roles.includes("publisher") &&
-      context.roles.includes("tenant_admin")
-    ) {
-      const membershipId = context.currentMembership?.id || "mock-membership-default";
-      const hasPublisher = await hasMockAppPublisherRole(input.appId, membershipId);
-      if (!hasPublisher) {
-        return {
-          ok: false,
-          status: 403,
-          kind: "forbidden",
-          code: "APP_PUBLISHER_ROLE_REQUIRED",
-          error:
-            "Bạn là quản trị doanh nghiệp nhưng chưa có vai trò Người xuất bản ở ứng dụng này.",
-        };
-      }
     }
 
     const published = await publishDraft(
@@ -878,9 +808,7 @@ export async function assignSelfPublisherRoleAction(appId: string): Promise<{
       };
     }
 
-    const membershipId =
-      context.currentMembership?.id ||
-      (getAppConfigApiMode() === "mock" ? "mock-membership-default" : "");
+    const membershipId = context.currentMembership?.id || "";
 
     if (!membershipId) {
       return {
@@ -950,16 +878,13 @@ export async function listRuntimeAppsAction(): Promise<RuntimeAppSummary[]> {
 
 export async function getRuntimeAction(
   appId: string,
-  options?: { userRoles?: string[] }
 ): Promise<PublishedAppV25 | null> {
-  return getRuntime(appId, options);
+  return getRuntime(appId);
 }
 
 export async function getRuntimeMetaAction(
   appId: string,
-  options?: { userRoles?: string[] },
-): Promise<{ app: PublishedAppV25 | null; isApiMode: boolean }> {
-  const isApiMode = getAppConfigApiMode() === "api";
-  const app = await getRuntime(appId, options);
-  return { app, isApiMode };
+): Promise<{ app: PublishedAppV25 | null }> {
+  const app = await getRuntime(appId);
+  return { app };
 }

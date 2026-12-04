@@ -23,7 +23,6 @@ import { getTenantContext } from "../../../../lib/api/server";
 import {
   getCatalogFeatures,
   getPresets,
-  getAppConfigApiMode,
 } from "../../../../lib/app-config/client";
 import NewAppWizard from "../../../../components/app-builder/NewAppWizard";
 
@@ -65,7 +64,6 @@ async function NewAppPageContent() {
     );
   }
 
-  const isMockMode = getAppConfigApiMode() === "mock";
   const [catalogRes, presetsRes] = await Promise.all([
     getCatalogFeatures(),
     getPresets(),
@@ -77,7 +75,6 @@ async function NewAppPageContent() {
         initialFeatures={catalogRes.features}
         initialPresets={presetsRes.presets}
         tenantName={currentTenant?.name}
-        isMockMode={isMockMode}
       />
     </div>
   );

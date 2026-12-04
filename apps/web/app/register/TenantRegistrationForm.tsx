@@ -757,35 +757,18 @@ export default function TenantRegistrationForm({ onBackToChoice }: TenantRegistr
                   <circle cx="32" cy="32" r="28" stroke="currentColor" />
                   <path d="M20 33l8 8 16-17" stroke="currentColor" />
                 </svg>
-                <h1 className="title">
-                  {successData.mock ? "Thông tin hợp lệ (bản thử)" : "Đã tạo doanh nghiệp"}
-                </h1>
-                {successData.mock ? (
-                  <p className="lead">
-                    Thông tin doanh nghiệp <b>{successData.tenantName}</b>{" "}
-                    <span style={{ whiteSpace: "nowrap" }}>(<code className="slug-preview">{successData.tenantSlug}</code>)</span> và
-                    tài khoản quản trị <b>{successData.username}</b> đã hợp lệ. Doanh nghiệp{" "}
-                    <b>chưa được tạo thật</b> vì hệ thống đang chờ API (#35).
-                  </p>
-                ) : (
-                  <p className="lead">
-                    Doanh nghiệp <b>{successData.tenantName}</b>{" "}
-                    <span style={{ whiteSpace: "nowrap" }}>(<code className="slug-preview">{successData.tenantSlug}</code>)</span> đã
-                    được khởi tạo thành công. Bạn có thể đăng nhập bằng tài khoản quản trị{" "}
-                    <b>{successData.username}</b>.
-                  </p>
-                )}
+                <h1 className="title">Đã tạo doanh nghiệp</h1>
+                <p className="lead">
+                  Doanh nghiệp <b>{successData.tenantName}</b>{" "}
+                  <span style={{ whiteSpace: "nowrap" }}>(<code className="slug-preview">{successData.tenantSlug}</code>)</span> đã
+                  được khởi tạo thành công. Bạn có thể đăng nhập bằng tài khoản quản trị{" "}
+                  <b>{successData.username}</b>.
+                </p>
 
                 <p className="foot" style={{ marginTop: 24 }}>
-                  {successData.mock ? (
-                    <Link href="/" className="btn btn-ghost">
-                      Về trang giới thiệu
-                    </Link>
-                  ) : (
-                    <Link href="/login" className="btn">
-                      Đăng nhập
-                    </Link>
-                  )}
+                  <Link href="/login" className="btn">
+                    Đăng nhập
+                  </Link>
                 </p>
               </div>
             </div>

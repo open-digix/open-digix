@@ -5,13 +5,11 @@ import TenantMembersPanel from "../../../components/settings/TenantMembersPanel"
 export interface SettingsViewProps {
   isTenantAdmin?: boolean;
   currentMembershipId?: string | null;
-  isMockMode?: boolean;
 }
 
 export default function SettingsView({
   isTenantAdmin = false,
   currentMembershipId = null,
-  isMockMode = false,
 }: SettingsViewProps) {
   return (
     <div className="page">
@@ -26,7 +24,6 @@ export default function SettingsView({
       {isTenantAdmin ? (
         <TenantMembersPanel
           currentMembershipId={currentMembershipId}
-          isMockMode={isMockMode}
         />
       ) : (
         <div

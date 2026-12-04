@@ -38,12 +38,24 @@ describe("Tenant Registration UI (UI-03)", () => {
     const originalEnv = process.env;
 
     beforeEach(() => {
-      process.env = { ...originalEnv, REGISTRATION_API_MODE: "mock" };
+      process.env = { ...originalEnv };
     });
+
+    function stubRegistrationError(status: number, error: Record<string, unknown>) {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue({
+          ok: false,
+          status,
+          json: async () => ({ error }),
+        }),
+      );
+    }
 
     afterEach(() => {
       process.env = originalEnv;
       vi.restoreAllMocks();
+      vi.unstubAllGlobals();
     });
 
     it("validates empty step 1 inputs", () => {
@@ -145,12 +157,16 @@ describe("Tenant Registration UI (UI-03)", () => {
     });
 
     it("handles VALIDATION_FAILED issues correctly and displays Vietnamese error instead of server English", async () => {
+      stubRegistrationError(400, {
+        code: "VALIDATION_FAILED",
+        issues: [{ path: "/tenantSlug", message: "must match pattern" }],
+      });
       const onBackToChoice = vi.fn();
       render(<TenantRegistrationForm onBackToChoice={onBackToChoice} />);
 
-      // Step 1: use "mock-validation-issues"
+      // Step 1
       fireEvent.change(screen.getByLabelText("Tên doanh nghiệp"), { target: { value: "Công ty Test" } });
-      fireEvent.change(screen.getByLabelText("Mã doanh nghiệp"), { target: { value: "mock-validation-issues" } });
+      fireEvent.change(screen.getByLabelText("Mã doanh nghiệp"), { target: { value: "cong-ty-test" } });
       fireEvent.click(screen.getByRole("button", { name: /Tiếp tục/i }));
 
       // Step 2
@@ -187,7 +203,8 @@ describe("Tenant Registration UI (UI-03)", () => {
       expect(screen.getByText("Vui lòng nhập họ và tên đệm.")).toBeInTheDocument();
     });
 
-    it("handles mock error: slug already taken by returning to step 1", async () => {
+    it("handles TENANT_SLUG_TAKEN by returning to step 1", async () => {
+      stubRegistrationError(409, { code: "TENANT_SLUG_TAKEN" });
       const onBackToChoice = vi.fn();
       render(<TenantRegistrationForm onBackToChoice={onBackToChoice} />);
 
@@ -220,7 +237,8 @@ describe("Tenant Registration UI (UI-03)", () => {
       );
     });
 
-    it("handles mock error: email taken and username taken in step 2", async () => {
+    it("handles EMAIL_TAKEN in step 2", async () => {
+      stubRegistrationError(409, { code: "EMAIL_TAKEN" });
       const onBackToChoice = vi.fn();
       render(<TenantRegistrationForm onBackToChoice={onBackToChoice} />);
 
@@ -228,7 +246,7 @@ describe("Tenant Registration UI (UI-03)", () => {
       fireEvent.change(screen.getByLabelText("Tên doanh nghiệp"), { target: { value: "Đông Á" } });
       fireEvent.click(screen.getByRole("button", { name: /Tiếp tục/i }));
 
-      // Step 2 with email starting with trung@
+      // Step 2
       fireEvent.change(screen.getByLabelText("Họ và tên đệm"), { target: { value: "Nguyễn" } });
       fireEvent.change(screen.getByLabelText("Tên"), { target: { value: "An" } });
       fireEvent.change(screen.getByLabelText("Email công việc"), { target: { value: "trung@example.com" } });
@@ -245,33 +263,6 @@ describe("Tenant Registration UI (UI-03)", () => {
         },
         { timeout: 3000 },
       );
-    });
-
-    it("completes registration successfully with mock note", async () => {
-      const onBackToChoice = vi.fn();
-      render(<TenantRegistrationForm onBackToChoice={onBackToChoice} />);
-
-      // Step 1
-      fireEvent.change(screen.getByLabelText("Tên doanh nghiệp"), { target: { value: "Công ty Cổ phần Alpha" } });
-      fireEvent.click(screen.getByRole("button", { name: /Tiếp tục/i }));
-
-      // Step 2
-      fireEvent.change(screen.getByLabelText("Họ và tên đệm"), { target: { value: "Trần" } });
-      fireEvent.change(screen.getByLabelText("Tên"), { target: { value: "Bình" } });
-      fireEvent.change(screen.getByLabelText("Email công việc"), { target: { value: "binh.tran@alpha.vn" } });
-      fireEvent.change(screen.getByLabelText("Tên đăng nhập"), { target: { value: "binh.tran" } });
-      fireEvent.change(screen.getByLabelText("Mật khẩu"), { target: { value: "DigiX@2026!" } });
-      fireEvent.change(screen.getByLabelText("Nhập lại mật khẩu"), { target: { value: "DigiX@2026!" } });
-      fireEvent.click(screen.getByLabelText(/Tôi đồng ý với điều khoản sử dụng/i));
-
-      fireEvent.click(screen.getByRole("button", { name: /Tạo doanh nghiệp/i }));
-
-      await waitFor(() => {
-        expect(screen.getByRole("heading", { name: "Thông tin hợp lệ (bản thử)" })).toBeInTheDocument();
-        expect(screen.getByText("Công ty Cổ phần Alpha")).toBeInTheDocument();
-        expect(screen.getByText(/chưa được tạo thật/i)).toBeInTheDocument();
-        expect(screen.getByRole("link", { name: "Về trang giới thiệu" })).toBeInTheDocument();
-      });
     });
 
     it("validates terms checkbox error: shows error, sets aria-invalid, and error element has no negative marginTop", () => {
@@ -311,8 +302,7 @@ describe("Tenant Registration UI (UI-03)", () => {
       expect(errorStyle.paddingLeft).toBe("28px");
     });
 
-    it("completes registration in api mode with 'Đã tạo doanh nghiệp' and 'Đăng nhập' button", async () => {
-      delete process.env.REGISTRATION_API_MODE;
+    it("completes registration with 'Đã tạo doanh nghiệp' and 'Đăng nhập' button", async () => {
       const mockFetch = vi.fn().mockResolvedValue({
         ok: true,
         status: 201,

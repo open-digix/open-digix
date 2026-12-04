@@ -87,33 +87,11 @@ export type SuggestWorkflowResponse =
       readonly citations: readonly [];
     };
 
-/** Trạng thái mô phỏng chỉ dùng ở chế độ mẫu (mock). */
-export type AiMockSimulationMode =
-  | "auto"
-  | "answered"
-  | "no_evidence"
-  | "disabled"
-  | "temporarily_unavailable"
-  | "version_unavailable";
-
-/** Nguồn mô phỏng chỉ hiển thị ở cột phải khi chạy chế độ mẫu (mock). */
-export interface MockAiSource {
-  id: string;
-  number: number;
-  name: string;
-  type: string;
-  version?: string;
-  updatedAt?: string;
-  status: "active" | "scanning";
-  snippet?: string;
-}
-
 export interface AiAppOption {
   id: string;
   name: string;
   version?: number;
   key?: string;
-  hasSources?: boolean;
 }
 
 export interface AiHistoryItem {
@@ -145,28 +123,24 @@ export type AskActionResult =
   | {
       ok: true;
       response: AskAiResponse;
-      isMock: boolean;
     }
   | {
       ok: false;
       status?: number;
       code: string;
       error: string;
-      isMock: boolean;
     };
 
 export type SuggestActionResult =
   | {
       ok: true;
       response: SuggestWorkflowResponse;
-      isMock: boolean;
     }
   | {
       ok: false;
       status?: number;
       code: string;
       error: string;
-      isMock: boolean;
     };
 
 export const ASSISTANT_MAX_QUESTION_LENGTH = 4000;

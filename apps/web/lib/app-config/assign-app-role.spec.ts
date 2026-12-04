@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const mockApiCall = vi.fn();
@@ -38,24 +38,14 @@ const VALID_MEMBERSHIP_ID = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d";
 const VALID_TENANT_ID = "11111111-2222-4333-8444-555555555555";
 
 describe("assignAppRole & assignSelfPublisherRoleAction (F06 review fix)", () => {
-  const origMode = process.env.APP_CONFIG_API_MODE;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.APP_CONFIG_API_MODE = "api";
     mockGetTenantContext.mockResolvedValue({
       currentTenant: { id: VALID_TENANT_ID, name: "QA F06", slug: "qa-f06", status: "active" },
       currentMembership: { id: VALID_MEMBERSHIP_ID, roles: ["tenant_admin"] },
       roles: ["tenant_admin"],
     });
-  });
-
-  afterEach(() => {
-    if (origMode === undefined) {
-      delete process.env.APP_CONFIG_API_MODE;
-    } else {
-      process.env.APP_CONFIG_API_MODE = origMode;
-    }
   });
 
   it("gọi đúng PUT /v1/apps/:appId/memberships/:membershipId/roles với body { roleCode: 'publisher' }", async () => {
