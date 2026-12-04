@@ -21,6 +21,7 @@ import Link from "next/link";
 import AssistantHistory from "./AssistantHistory";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { askAction } from "../../lib/assistant/actions";
+import { getAiSourceDetailAction } from "../../lib/ai-sources/actions";
 import {
   clearAssistantSessionForApp,
   formatAiAnswerText,
@@ -34,7 +35,30 @@ import type {
   AiCitation,
   AiHistoryItem,
 } from "../../lib/assistant/types";
+import type { AiSourceDetail } from "../../lib/ai-sources/types";
 import { ASSISTANT_MAX_QUESTION_LENGTH } from "../../lib/assistant/types";
+
+function sourceIndexStatusVi(
+  sourceStatus: AiSourceDetail["status"] | undefined,
+  jobStatus: NonNullable<AiSourceDetail["latestJob"]>["status"] | undefined,
+): string {
+  if (sourceStatus === "revoked") return "Nguồn đã thu hồi";
+  if (sourceStatus === "pending") return "Nguồn đang chờ xử lý";
+  switch (jobStatus) {
+    case "queued":
+      return "Chờ lập chỉ mục";
+    case "running":
+      return "Đang lập chỉ mục";
+    case "succeeded":
+      return "Đã lập chỉ mục";
+    case "failed":
+      return "Lập chỉ mục lỗi";
+    case "cancelled":
+      return "Đã hủy lập chỉ mục";
+    default:
+      return "Chưa có trạng thái lập chỉ mục";
+  }
+}
 
 export interface AssistantViewProps {
   initialApps?: AiAppOption[];
@@ -73,6 +97,9 @@ export default function AssistantView({
     messageId: string;
     index: number;
     citation: AiCitation;
+    detail?: AiSourceDetail | null;
+    loading?: boolean;
+    error?: string | null;
   } | null>(null);
 
   // Drawer states
@@ -329,7 +356,7 @@ export default function AssistantView({
     );
   };
 
-  const handleOpenCitation = (
+  const handleOpenCitation = async (
     messageId: string,
     oneBasedIndex: number,
     citations?: readonly AiCitation[],
@@ -338,11 +365,32 @@ export default function AssistantView({
       return;
     }
     const citation = citations[oneBasedIndex - 1];
-    setActiveCitation((prev) =>
-      prev && prev.messageId === messageId && prev.index === oneBasedIndex
-        ? null
-        : { messageId, index: oneBasedIndex, citation },
-    );
+    const isOpen = activeCitation?.messageId === messageId && activeCitation.index === oneBasedIndex;
+    if (isOpen) {
+      setActiveCitation(null);
+      return;
+    }
+
+    const canLoadDetail = citation.sourceKind === "file" || citation.sourceKind === "published_config";
+    setActiveCitation({
+      messageId,
+      index: oneBasedIndex,
+      citation,
+      loading: canLoadDetail,
+      detail: null,
+      error: null,
+    });
+
+    if (!canLoadDetail) return;
+
+    const result = await getAiSourceDetailAction(citation.appId || currentAppId, citation.sourceId);
+    setActiveCitation((prev) => {
+      if (!prev || prev.messageId !== messageId || prev.index !== oneBasedIndex) return prev;
+      if (result.ok && result.data) {
+        return { ...prev, detail: result.data, loading: false };
+      }
+      return { ...prev, loading: false, error: result.error || "Không thể tải chi tiết nguồn." };
+    });
   };
 
   return (
@@ -699,8 +747,50 @@ export default function AssistantView({
                               {formatSourceTypeVi(activeForMsg.citation.sourceType)}
                             </div>
                             <div style={{ color: "var(--ws-muted)", marginTop: 2 }}>
-                              Trạng thái nguồn: Đã được lập chỉ mục
+                              Trạng thái nguồn: {sourceIndexStatusVi(
+                                activeForMsg.detail?.status,
+                                activeForMsg.detail?.latestJob?.status,
+                              )}
                             </div>
+                            {activeForMsg.loading && (
+                              <div style={{ color: "var(--ws-muted)", marginTop: 2 }}>
+                                Đang tải chi tiết chunk...
+                              </div>
+                            )}
+                            {activeForMsg.error && (
+                              <div style={{ color: "var(--ws-danger)", marginTop: 2 }}>
+                                {activeForMsg.error}
+                              </div>
+                            )}
+                            {activeForMsg.citation.sourceKind === "runtime_data" && (
+                              <div style={{ color: "var(--ws-muted)", marginTop: 2 }}>
+                                Nguồn dữ liệu nghiệp vụ trực tiếp, không qua job lập chỉ mục.
+                                <br />Mã tham chiếu: {activeForMsg.citation.chunkRef}
+                              </div>
+                            )}
+                            {activeForMsg.detail && (
+                              <div style={{ marginTop: 8 }} data-testid="citation-chunk-detail">
+                                {(() => {
+                                  const chunk = activeForMsg.detail.chunks.find(
+                                    (item) => item.id === activeForMsg.citation.chunkRef,
+                                  );
+                                  return (
+                                    <>
+                                      <strong>Chunk {chunk?.ordinal ?? "?"}</strong>
+                                      {chunk?.preview ? (
+                                        <div style={{ marginTop: 4, whiteSpace: "pre-wrap" }}>
+                                          {chunk.preview}
+                                        </div>
+                                      ) : (
+                                        <div style={{ color: "var(--ws-muted)", marginTop: 4 }}>
+                                          Không tìm thấy nội dung chunk này trong nguồn hiện tại.
+                                        </div>
+                                      )}
+                                    </>
+                                  );
+                                })()}
+                              </div>
+                            )}
                           </div>
                           <button
                             type="button"

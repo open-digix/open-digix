@@ -19,9 +19,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 const mockAskAction = vi.fn();
+const mockGetAiSourceDetailAction = vi.fn();
 
 vi.mock("../../lib/assistant/actions", () => ({
   askAction: (...args: unknown[]) => mockAskAction(...args),
+}));
+
+vi.mock("../../lib/ai-sources/actions", () => ({
+  getAiSourceDetailAction: (...args: unknown[]) => mockGetAiSourceDetailAction(...args),
 }));
 
 vi.mock("next/link", () => ({
@@ -50,6 +55,38 @@ describe("AssistantView Component (F09 B13b)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    mockGetAiSourceDetailAction.mockResolvedValue({
+      ok: true,
+      data: {
+        sourceId: "src-99",
+        applicationVersionId: "version-4",
+        kind: "file",
+        version: 4,
+        status: "active",
+        authRevision: 1,
+        selectedByMembershipId: "membership-1",
+        createdAt: "2026-12-05T00:00:00.000Z",
+        updatedAt: "2026-12-05T00:00:00.000Z",
+        readerRoles: [],
+        latestJob: {
+          status: "succeeded",
+          generation: 1,
+          attempts: 1,
+          errorCode: null,
+        },
+        storedFileId: "file-1",
+        contentHash: "hash-1",
+        chunkCount: 1,
+        chunks: [
+          {
+            id: "c-1",
+            ordinal: 1,
+            contentHash: "chunk-hash-1",
+            preview: "Nội dung quy trình phê duyệt vật tư.",
+          },
+        ],
+      },
+    });
   });
 
   it("render answered bằng segments + [n] không thực thi HTML, bấm [n] mở thẻ nguồn đúng thông tin", async () => {
@@ -113,6 +150,12 @@ describe("AssistantView Component (F09 B13b)", () => {
     // Bấm [1] mở thẻ nguồn có title, phiên bản 4, loại Tệp
     fireEvent.click(screen.getByTestId("cite-btn-1"));
     const detail = screen.getByTestId("citation-detail-card");
+    await waitFor(() => {
+      expect(screen.getByTestId("citation-chunk-detail").textContent).toContain(
+        "Nội dung quy trình phê duyệt vật tư.",
+      );
+    });
+    expect(mockGetAiSourceDetailAction).toHaveBeenCalledWith(ERP_ID, "src-99");
     expect(detail.textContent).toContain("Quy trình phê duyệt vật tư");
     expect(detail.textContent).toContain("phiên bản 4");
     expect(detail.textContent).toContain("Tệp");
