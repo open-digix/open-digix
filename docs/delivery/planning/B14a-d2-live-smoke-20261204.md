@@ -89,13 +89,14 @@ configuration and the key mounted as a Docker secret at
 container environment, logs or this document. Only synthetic seed data was
 used; no tenant content was sent to the provider.
 
-**Images built from the current working tree:**
+**Images rebuilt from committed source `ee2a512`:**
 
-- `b14a-manual-d2-01-api:latest` — `sha256:87912a7c13e728919ba0c9b297744810ca8ed1b76693320ca7275f8bd1bb2a01`
-- `b14a-manual-d2-01-ai-index-worker:latest` — `sha256:3aaf02018892b52b2f6bf470616364bc0f89239d109e809f14e74551ade19f9a`
+- `b14a-manual-d2-01-api:latest` — `sha256:a92ad5bb5202cc2125f371daff90691641c74b3e0fa046b2665ea7ac91a3dfdf`
+- `b14a-manual-d2-01-ai-index-worker:latest` — `sha256:f04df66fb686c0683cd53f149ae8755b2c80638d47fa36a8028a4222fd49b092`
 
-These are still built from the **uncommitted working tree** based on
-`0fd8d1f`; commit and rebuild before final sign-off if the source changes.
+API and worker containers were recreated from these images before the final
+runs below. The earlier `87912a7c…`/`3aaf0201…` pair came from the
+uncommitted tree and is superseded.
 
 **Live result:** the synthetic E2E seeded a disposable tenant, application,
 role, published version and `published_config` source, then queued one index
@@ -126,9 +127,39 @@ Keycloak port (8280), `POST /v1/apps/:appId/ai/ask` via APISIX returned HTTP
 The Keycloak user and client were deleted after each run. This also found and
 fixed a missing `@TenantScoped()` decorator on `AiController`: previously the
 verified context was never populated, so every authenticated AI route
-returned 403 before reaching the service. The source is still synthetic; the
-test did not use a real tenant identity or test an *expired* token.
+returned 403 before reaching the service.
 
-**Still open:** private verification of token scope; independent review and
-D2/D4 sign-off. Do not treat this synthetic smoke as approval to use real
-tenant data.
+## Final synthetic smoke on committed source `ee2a512` (04/12/2026)
+
+All commands below ran on project `b14a-manual-d2-01` with the images listed
+above, synthetic rows only, and no tenant data. Scripts are in `infra/ai/`;
+see its README for invocation.
+
+- **Gateway / auth (`gateway-smoke.js`):** answered 200 with 1 citation;
+  salary question 200 `no_evidence`; missing token 401; invalid signature 401;
+  **expired JWT 401** (`INVALID_ACCESS_TOKEN`, client lifespan 1 s, waited
+  past the 5 s clock-skew window); wrong tenant 403; wrong app 404; revoked
+  app role 403. A 40-request burst produced 16 HTTP 429 responses at the
+  Gateway. `audit_logs` recorded `answered`/`no_evidence`/`denied` without the
+  question or answer text (`content_leak false`).
+- **Live suggestion (`suggestion-smoke.js`):** v2.5 draft returned
+  `suggested` with 1 citation; `builder_draft_revisions` stayed `0 -> 0` and
+  the version stayed `draft`, so the suggestion did not write or publish.
+  The prompt now requires the model to preserve the draft's `name` and
+  scalar fields; without that, a live response was rejected as invalid.
+- **Worker stop/start (`worker-smoke.sh`):** with the worker stopped, the job
+  stayed `queued` with 0 chunks, `/health` returned 200 and ask returned
+  `no_evidence`; after starting the worker the job succeeded with 1 chunk and
+  ask returned `answered` with 1 citation. Synthetic rows were removed.
+- **AI-off (`ai-off-smoke.js`, `AI_ENABLED=false`):** ask returned
+  `unavailable/disabled` with **zero** provider calls, `/health` stayed 200
+  and a Builder application read still returned the synthetic app. This is
+  the AI-off regression after adding `@TenantScoped()`.
+
+**Still open:** private verification of token scope/revocation/account
+restriction; independent review and D0/D1/D2/D4 sign-off; live shared-source
+cases (B13c resolver is still a stub); live in-flight revocation during
+generation (unit-tested only); timeout/rate-limit/provider-error paths are
+unit-tested and the Gateway 429 path is live, but provider 429/timeout was not
+forced against the real Cloudflare endpoint. Do not treat this synthetic
+smoke as approval to use real tenant data.

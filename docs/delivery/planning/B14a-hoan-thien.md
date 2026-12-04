@@ -59,39 +59,69 @@ Nếu chỉ chứng minh AI-off, ghi rõ FR-AI-05 còn thiếu và trình quyế
   chiều. Bảng [license](B14a-license-inventory.md) vẫn còn image SBOM/notices,
   điều khoản model và benchmark tiếng Việt phải được reviewer rà. Chưa pin
   model revision do provider không cung cấp bằng chứng revision trong kết quả.
-  Unit test `ai.config.spec.ts` + `third-party-ai.adapter.spec.ts`: 19/19 đạt
-  trên mã hiện tại; `apps/api` build đạt; toàn bộ Jest: 119 suite/804 test
-  đạt, 6 suite/33 test bị skip. Test mock không chứng minh model live hay
-  chất lượng.
+  Unit test `ai.config.spec.ts` + `third-party-ai.adapter.spec.ts` (gồm 429,
+  timeout, vector sai, tool-call, output quá lớn): 20/20 đạt trên mã hiện tại;
+  `apps/api` build đạt; toàn bộ Jest: 120 suite/814 test đạt, 6 suite/33 test
+  bị skip. Model đã chạy live với dữ liệu synthetic (embedding 1024 chiều,
+  chat tiếng Việt có citation), nhưng chưa có benchmark tiếng Việt, pin
+  revision hay review license; test mock không chứng minh chất lượng.
 - **D2:** đã thêm `compose.ai-isolated.yaml` (chỉ dùng cùng `compose.yaml` và
   `compose.ai.yaml` trên project Compose **riêng**), mạng mặc định `internal`,
   sidecar CONNECT proxy chỉ cho `api.cloudflare.com:443` và test
   `infra/ai/check-egress.sh` cho cả API/worker. Node 24 `fetch` đã có test xác
-  nhận đi qua proxy; unit test proxy chặn host khác và DNS private. Chưa chạy
-  stack tách biệt để xác nhận chính sách Docker/runtime, nên **chưa đạt D2**.
-  Phép thử Docker tạm với mạng `--internal` xác nhận Node 24 không truy cập
-  trực tiếp `example.com`; phép thử sidecar tách riêng xác nhận chặn
-  `example.com` và tới host Cloudflare (HTTP 405 khi GET không token). DNS
-  Cloudflare trả nhiều IP, có IP không bắt tay TLS được; proxy đã bổ sung thử
-  các IP công khai kế tiếp. Các container/mạng thử đã được xóa. Chưa kiểm từ
-  chính container API/worker hoặc firewall ở môi trường triển khai.
-  Proxy chỉ giới hạn **host**, không nhìn thấy HTTPS path vì CONNECT không
-  giải mã TLS; nếu bắt buộc khóa `/client/v4/accounts/{id}/ai/v1`, cần proxy
-  kiểm path có TLS termination/giải pháp hạ tầng khác. Chỉ dùng token giới hạn
-  account và không dùng sidecar làm căn cứ cho phép dữ liệu thật. Mạng internal
-  mặc định cũng chặn dịch vụ khác cập nhật ra ngoài (ví dụ ClamAV); chuẩn bị
-  signature DB thích hợp trên stack riêng trước Gateway smoke.
+  nhận đi qua proxy; unit test proxy chặn host khác và DNS private.
+  **Cập nhật cuối 04/12:** đã chạy `infra/ai/check-egress.sh` trên project
+  riêng `b14a-manual-d2-01` với API **và** worker: HTTP/HTTPS `example.com`
+  bị chặn, kết nối trực tiếp (kể cả Cloudflare) bị chặn, Cloudflare qua proxy
+  trả 405 khi GET không token, DB nội bộ truy cập được; chỉ sidecar
+  `ai-egress` vào mạng outbound. Người yêu cầu đã chấp nhận **host-only**
+  `api.cloudflare.com:443` (D2) với điều kiện token mới giới hạn đúng
+  account. Đây là bằng chứng kỹ thuật trên stack riêng; **chưa có reviewer
+  độc lập chứng kiến** và chưa xác minh độc lập scope/revocation của token,
+  nên D2 vẫn **chưa ký đạt**. Phép thử Docker tạm với mạng `--internal` xác
+  nhận Node 24 không truy cập trực tiếp `example.com`; phép thử sidecar tách
+  riêng xác nhận chặn `example.com` và tới host Cloudflare (HTTP 405 khi GET
+  không token). DNS Cloudflare trả nhiều IP, có IP không bắt tay TLS được;
+  proxy đã bổ sung thử các IP công khai kế tiếp. Proxy chỉ giới hạn **host**,
+  không nhìn thấy HTTPS path vì CONNECT không giải mã TLS; nếu bắt buộc khóa
+  `/client/v4/accounts/{id}/ai/v1`, cần proxy kiểm path có TLS
+  termination/giải pháp hạ tầng khác. Chỉ dùng token giới hạn account và
+  không dùng sidecar làm căn cứ cho phép dữ liệu thật. Mạng internal mặc định
+  cũng chặn dịch vụ khác cập nhật ra ngoài (ví dụ ClamAV); chuẩn bị signature
+  DB thích hợp trên stack riêng trước Gateway smoke.
 - **D3 (DB):** chạy lại DB disposable bằng
   `sh infra/smoke/b14a-prepare-db.sh`: PASS core migrate/verify + AI migrations
   0200–0202 và lặp idempotent, PostgreSQL/pgvector version tại
   `/tmp/opencode/b14a-db-20261204-sol/` (local, không công bố raw log).
   Manifest: source `0fd8d1f`, 04/12/2026 02:35:54 UTC; script và schema không
-  thay đổi sau lần chạy. Gateway unit runner 4/4 nhưng **chưa chạy Gateway
-  live trên source/stack riêng mới**; kết quả 03/12 không tự gia hạn.
-- **D4/D5:** chưa thử AI-on/Gateway TC-AI, chưa có người độc lập chứng kiến
-  hoặc ký go/no-go. **Đề nghị no-go AI-on ở thời điểm ghi nhận** vì D0/D2
-  chưa đạt; đây không phải quyết định thay người có thẩm quyền. Giữ
-  `AI_ENABLED=false`, `AI_PROVIDER_APPROVED=false` và checklist B14a/R04/R05
+  thay đổi sau lần chạy. Gateway unit runner 4/4. Đã chạy `gateway-smoke.js`
+  live qua APISIX trên stack riêng với Keycloak user/client tạm và dữ liệu
+  synthetic (xem D4), nhưng **chưa chạy runner D3 đầy đủ 9/9 + 22/22** trên
+  source/stack mới; kết quả 03/12 không tự gia hạn.
+- **D4 (synthetic, 04/12):** trên commit `ee2a512`, image API
+  `sha256:a92ad5bb…` và worker `sha256:f04df66f…`, project riêng
+  `b14a-manual-d2-01`, đã chạy các smoke trong `infra/ai/` với dữ liệu
+  synthetic:
+  - service-level và HTTP qua Gateway: hỏi đáp tiếng Việt `answered` + 1
+    citation, câu lương `no_evidence`; thiếu/sai/hết hạn JWT 401; sai
+    tenant/role bị thu hồi 403; sai app 404; Gateway trả 429 khi burst.
+  - gợi ý nháp live trả `suggested` + 1 citation, không ghi revision và
+    version vẫn `draft`.
+  - worker dừng: job `queued`, `/health` 200, ask `no_evidence`; worker chạy
+    lại: job `succeeded`, 1 chunk, ask `answered` + citation.
+  - `AI_ENABLED=false`: ask `unavailable/disabled`, 0 provider call, Builder
+    read và `/health` vẫn hoạt động.
+  - audit không chứa nội dung câu hỏi/câu trả lời.
+  Chi tiết và giới hạn ở
+  [báo cáo D2/AI-on](B14a-d2-live-smoke-20261204.md). **Chưa thử live:**
+  nguồn chia sẻ (B13c còn stub), thu hồi grant **trong khi** sinh, timeout/429
+  thật từ Cloudflare (mới unit test + 429 ở Gateway), và chưa có reviewer
+  độc lập chứng kiến. Vì vậy D4 **chưa ký đạt** và chưa đủ điều kiện dùng dữ
+  liệu thật.
+- **D5:** chưa có người độc lập chứng kiến hoặc ký go/no-go. **Đề nghị no-go
+  dùng dữ liệu thật ở thời điểm ghi nhận** vì D0/D1/D2/D4 chưa ký; đây không
+  phải quyết định thay người có thẩm quyền. Giữ `AI_ENABLED=false`,
+  `AI_PROVIDER_APPROVED=false` ngoài project thử và checklist B14a/R04/R05
   mở.
 
 Để kiểm D2 sau khi có stack tách biệt và secret an toàn: đặt project name
