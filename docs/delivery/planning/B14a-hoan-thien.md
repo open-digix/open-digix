@@ -100,10 +100,15 @@ Nếu chỉ chứng minh AI-off, ghi rõ FR-AI-05 còn thiếu và trình quyế
   `/tmp/opencode/b14a-db-pr178-20261204/`). Bộ `ai-index.integration.spec.ts`
   chạy trên DB `_test` disposable riêng: 20/20 PASS, gồm truy vấn shared
   grant/link/revoke ở tầng DB (model vẫn là test double). Gateway unit runner 4/4.
-  Đã chạy `gateway-smoke.js`
-  live qua APISIX trên stack riêng với Keycloak user/client tạm và dữ liệu
-  synthetic (xem D4), nhưng **chưa chạy runner D3 đầy đủ 9/9 + 22/22** trên
-  source/stack mới; kết quả 03/12 không tự gia hạn.
+  **Cập nhật:** runner `infra/smoke/b14a-gateway.mjs` đã chạy lại trên
+  image API/worker build từ `ee2a512` (runtime source AI không đổi đến
+  `d1f2aa5`), project riêng `b14a-manual-d2-01`: **read-only 9/9,
+  disposable 22/22 PASS** qua APISIX với 2 tenant, 3 Keycloak user
+  synthetic, ERP/CRM, share, upload file sạch và EICAR. Fixture chèn
+  app/role/published version trực tiếp trên DB riêng; **không chứng minh**
+  Builder publish E2E. Keycloak user/client tạm đã xóa; bản ghi DB synthetic
+  còn trên volume project thử. Evidence chỉ status/duration/error code tại
+  `/tmp/opencode/b14a-d3-pr178-repro/`; không chứa token/body.
 - **D4 (synthetic, 04/12):** trên commit `ee2a512`, image API
   `sha256:a92ad5bb…` và worker `sha256:f04df66f…`, project riêng
   `b14a-manual-d2-01`, đã chạy các smoke trong `infra/ai/` với dữ liệu
@@ -122,15 +127,21 @@ Nếu chỉ chứng minh AI-off, ghi rõ FR-AI-05 còn thiếu và trình quyế
   - Bắt đầu inference **Cloudflare thật** rồi lần lượt thu hồi `ai.ask`
     và nguồn own-app trên DB khi mỗi request chưa hoàn thành: cả hai trả
     `no_evidence`, 0 citation, không trả nội dung. Ca thu hồi quyền/nguồn
-    owner-app trong lúc sinh đã đạt ở mức service-level; ca grant chia sẻ
-    vẫn mở.
+    owner-app trong lúc sinh đã đạt ở mức service-level.
+  - File `text/plain` synthetic được upload và scan sạch qua Gateway, liên
+    kết material/share/AI grant trên DB thử; resolver thực tìm thấy 1 nguồn
+    chia sẻ và ask ở target app trả `answered` + citation `shared`. Thu hồi
+    AI grant trong DB sau khi inference Cloudflare đã bắt đầu: trả
+    `no_evidence`, 0 citation; resolver không còn trả nguồn, audit không lộ
+    nội dung. Đây là smoke service-level của nguồn shared với fixture grant
+    DB, **không phải** ca cấp/revoke AI grant qua HTTP.
   - `AI_ENABLED=false`: ask `unavailable/disabled`, 0 provider call, Builder
     read và `/health` vẫn hoạt động.
   - audit không chứa nội dung câu hỏi/câu trả lời.
   Chi tiết và giới hạn ở
-  [báo cáo D2/AI-on](B14a-d2-live-smoke-20261204.md). **Chưa thử live:**
-  nguồn chia sẻ (B13c còn stub), thu hồi **shared grant** trong khi sinh,
-  timeout/429 thật từ Cloudflare (đã fault-inject + 429 ở Gateway), và chưa có reviewer
+  [báo cáo D2/AI-on](B14a-d2-live-smoke-20261204.md). **Còn mở kỹ thuật:**
+  timeout/429 thật từ Cloudflare (đã fault-inject + 429 ở Gateway), HTTP
+  lifecycle AI grant và Builder publish E2E; chưa có reviewer
   độc lập chứng kiến. Vì vậy D4 **chưa ký đạt** và chưa đủ điều kiện dùng dữ
   liệu thật.
 - **D5:** chưa có người độc lập chứng kiến hoặc ký go/no-go. **Đề nghị no-go

@@ -195,3 +195,41 @@ The earlier “unit-tested only” qualification for owner-role in-flight
 revocation is superseded by this follow-up. The complete D3 Gateway runner
 (ERP/CRM/share/file/ClamAV 9/9 + 22/22) remains unrerun on the PR head;
 the focused AI Gateway script is not a substitute.
+
+## D3 full runner + live shared source (04/12/2026, follow-up)
+
+**Supersedes the unrerun D3/shared-grant statements above.** On dedicated
+project `b14a-manual-d2-01`, using API/worker images built from `ee2a512`
+(same runtime source as PR `d1f2aa5`), the reproducible
+`infra/ai/d3-shared-smoke.sh` fixture ran:
+
+- `infra/smoke/b14a-gateway.mjs` read-only **9/9 PASS** and disposable
+  **22/22 PASS** via APISIX. Three temporary Keycloak users, one temporary
+  direct-grant client, two disposable tenants, published ERP/CRM fixture
+  versions and a business record were created. EICAR was rejected; clean
+  `text/plain` upload and signed content retrieval worked. `text/plain`
+  was allowlisted **only** for this disposable stack. The Docker environment
+  did not expose the configured host port, so a loopback-only proxy inside
+  the isolated API container forwarded the runner to `gateway:9080`;
+  APISIX authentication/routing remained in the path.
+- Safe runner output is stored locally at
+  `/tmp/opencode/b14a-d3-pr178-repro/{read-only,disposable}.json`; it
+  contains case labels, HTTP status and duration, **no** JWT, provider
+  token, prompt, response body or account ID. Temporary Keycloak
+  user/client were deleted. Synthetic DB/file rows remain in the dedicated
+  project volume for inspection; no shared stack was touched.
+- A synthetic policy file uploaded through Gateway was scanned clean,
+  selected/indexed by the live worker and linked to the disposable
+  material. A share and explicit AI grant were inserted in the isolated DB.
+  The real `SharedSourceResolverService` discovered one eligible source;
+  ask in the target app returned `answered` with one `shared` citation.
+  A second real Cloudflare inference was started and its **AI grant
+  revoked while generation was in flight**. The result was `no_evidence`,
+  zero citations, no answer text, and the resolver no longer discovered
+  the source; audit metadata contained no question or policy text.
+
+These tests demonstrate synthetic D3 and shared AI behavior. App/role/version
+and AI grant fixtures were inserted directly into the isolated DB, **not**
+through Builder publish or an AI-grant HTTP lifecycle. This is technical
+evidence only: independent D0/D1/D2/D4 sign-off, token/account/data terms,
+model revision/license/SBOM and production firewall review remain open.
