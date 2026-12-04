@@ -1,0 +1,110 @@
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/branding/digix-logo-wordmark-a-dark.svg">
+    <img src="docs/assets/branding/digix-logo-wordmark-a.svg" alt="DigiX Lab" width="300">
+  </picture>
+
+  <p><strong>Nền tảng cấu hình ứng dụng doanh nghiệp và quy trình vận hành.</strong></p>
+  <p><a href="README.md">English</a> · Tiếng Việt</p>
+</div>
+
+## Giới thiệu
+
+DigiX Lab kết hợp ứng dụng web, API có phân quyền theo tenant, hệ thống định danh, workflow và kho tệp trong một môi trường local có thể tái lập. Kho mã cũng chứa đặc tả sản phẩm và thiết kế cho bộ công cụ cấu hình ứng dụng ERP/CRM.
+
+**Đây là môi trường phát triển, không phải bản triển khai production hay khẳng định đã hoàn tất toàn bộ đặc tả sản phẩm.** API có các chức năng draft/publish ứng dụng, runtime, nghiệp vụ và kiểm soát truy cập theo tenant. Web mặc định chạy với `APP_CONFIG_API_MODE=mock`; muốn kết nối runtime với ứng dụng đã publish cần cấu hình và dữ liệu tương ứng. AI bên thứ ba là tùy chọn và mặc định tắt. Xem [mục lục tài liệu](docs/README.md) để biết tài liệu thiết kế và trạng thái triển khai ghi trong từng tài liệu.
+
+### Kiến trúc
+
+```text
+Trình duyệt → Next.js / Auth.js → APISIX Gateway → NestJS API → PostgreSQL
+                       ↘ Keycloak (OIDC)                ↘ Flowable (workflow)
+                                                         ↘ SeaweedFS (tệp S3-compatible)
+                                                         ↘ ClamAV (quét tệp)
+```
+
+- **Web:** giao diện Next.js, đăng nhập, đăng ký, dashboard và màn hình ứng dụng.
+- **Gateway và định danh:** APISIX định tuyến và xác minh token Keycloak; API kiểm tra lại quyền và membership theo tenant.
+- **API và dữ liệu:** dịch vụ NestJS, migration PostgreSQL có phiên bản, dữ liệu nghiệp vụ theo tenant và cấu hình ứng dụng.
+- **Dịch vụ hỗ trợ:** Flowable xử lý quy trình, SeaweedFS lưu tệp riêng tư và ClamAV quét tệp tải lên.
+
+## Bắt đầu nhanh
+
+**Yêu cầu:** Docker Engine và Docker Compose v2, kết nối tới registry/npm khi build lần đầu và đủ dung lượng cho image/volume. Các cổng host mặc định là `3000`, `3001`, `8080`, `8082`, `8333`, `12535`; nếu bị chiếm, đổi các biến `*_PORT` tương ứng trong `.env`.
+
+Tại thư mục gốc của repo:
+
+```sh
+cp .env.example .env
+# Thay mật khẩu và secret mẫu trong .env bằng giá trị riêng cho máy local.
+docker compose up --build --wait
+```
+
+| Dịch vụ | Địa chỉ local | Mục đích |
+| --- | --- | --- |
+| Web | <http://localhost:3000> | Giao diện và đăng nhập |
+| Gateway health | <http://localhost:3001/health> | Kiểm tra API và database |
+| Keycloak | <http://localhost:8080> | Realm OIDC development `digix` |
+| Flowable REST | <http://localhost:8082/flowable-rest> | Tích hợp workflow local |
+| SeaweedFS S3 | <http://localhost:8333> | Kho tệp; truy cập root không có credential có thể trả `AccessDenied` |
+
+API và PostgreSQL **không** mở cổng ra host. Migration DB chạy trước khi API khởi động. Mở <http://localhost:3000/status> để kiểm tra đường đi từ web đến API; Gateway health dự kiến trả `{"status":"ok","database":"ok"}`.
+
+Dừng stack mà vẫn giữ dữ liệu:
+
+```sh
+docker compose down
+```
+
+**Không dùng `docker compose down -v` trừ khi muốn xóa các volume database và kho tệp local của dự án.** Cổng host chỉ bind vào `127.0.0.1` và dùng HTTP local; không công khai stack ra Internet nếu chưa có cấu hình triển khai và bảo mật riêng. Không commit `.env`, mật khẩu hoặc access token.
+
+## Phát triển
+
+Để hot reload, dùng file Compose gốc **và** override dev đúng thứ tự:
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml up --build --wait
+```
+
+Chạy riêng override sẽ thiếu cấu hình và dịch vụ phụ thuộc. Next.js và NestJS theo dõi thay đổi mã nguồn local; lệnh `docker compose up` mặc định phía trên build image kiểu production nhưng **chỉ dùng trên máy local**. `Makefile` mặc định sử dụng cấu hình hot reload:
+
+```sh
+make help
+make up             # khởi động stack dev và chờ healthcheck
+make ps
+make logs SVC=api
+make test           # test API và web trong các container dev đang chạy
+make lint
+make typecheck
+make down           # giữ volumes
+```
+
+`make setup` chỉ tạo `.env` nếu file chưa tồn tại. Đặt `ENV=prod` để Make chỉ dùng `compose.yaml`; đây **không** phải profile triển khai production. Để có tài khoản demo, đặt `DEMO_USER_PASSWORD` riêng trong `.env` rồi chạy `docker compose --profile demo run --rm auth-demo-seed` (hoặc `make seed`).
+
+## Kiểm chứng và xử lý lỗi
+
+Khi stack Compose mặc định đang chạy:
+
+```sh
+sh infra/apisix/smoke-test.sh
+docker compose exec -T api npm run smoke:m1:core
+docker compose ps
+docker compose logs --tail=100 gateway api web db
+```
+
+Gateway smoke test kiểm tra health và ranh giới xác thực; có thể cung cấp `ACCESS_TOKEN` để kiểm tra thêm `/v1/me` với tài khoản hợp lệ. Core smoke test kiểm tra PostgreSQL, kho tệp và tích hợp workflow. Các bài kiểm tra này không thay thế nghiệm thu sản phẩm đầu-cuối.
+
+Nếu khởi động lỗi, kiểm tra Docker Engine, secret trong `.env`, health của container và log dịch vụ. Nếu web không gọi được API, thử <http://localhost:3001/health> trước. Đổi credential database sau khi volume đã tồn tại sẽ không tự khởi tạo lại tài khoản cũ.
+
+## Cấu trúc repo
+
+| Đường dẫn | Nội dung |
+| --- | --- |
+| [`apps/web/`](apps/web/README.md) | Ứng dụng web và hướng dẫn frontend |
+| [`apps/api/`](apps/api/README.md) | API, xác thực, database và tích hợp |
+| [`infra/`](infra/) | Gateway, định danh, tích hợp AI và công cụ smoke test |
+| [`docs/`](docs/README.md) | Tài liệu sản phẩm, kỹ thuật và kế hoạch |
+| [`docs/assets/branding/`](docs/assets/branding/README.md) | Các concept logo và hướng dẫn sử dụng |
+| [`compose.yaml`](compose.yaml), [`compose.dev.yaml`](compose.dev.yaml), [`Makefile`](Makefile) | Stack local và lệnh phát triển |
+
+Wordmark ở đầu trang dùng concept A, hiện là **đề xuất** chứ chưa phải nhận diện đã được duyệt chính thức.
