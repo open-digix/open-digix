@@ -23,6 +23,7 @@ import ConfirmDialog from "../common/ConfirmDialog";
 import { askAction } from "../../lib/assistant/actions";
 import {
   clearAssistantSessionForApp,
+  formatAiAnswerText,
   formatSourceKindVi,
   formatSourceTypeVi,
   validateQuestionInput,
@@ -312,7 +313,7 @@ export default function AssistantView({
           .join(", ");
     }
 
-    navigator.clipboard?.writeText(textToCopy.trim()).catch(() => {
+    navigator.clipboard?.writeText(formatAiAnswerText(textToCopy.trim())).catch(() => {
       // fallback
     });
 
@@ -596,12 +597,12 @@ export default function AssistantView({
                       </div>
                       <div className="assistant-card-response warning">
                         <div className="assistant-response-title-warning">
-                          Chưa tìm thấy trong nguồn đang dùng
+                          Chưa tìm thấy thông tin phù hợp
                         </div>
                         <div style={{ marginTop: 4 }}>
-                          Mình không trả lời khi chưa có căn cứ. Bạn có thể hỏi cụ
-                          thể hơn, hoặc nhờ quản trị viên ứng dụng thêm nguồn ở
-                          Thiết kế ứng dụng → Trợ lý AI.
+                          Các nguồn AI hiện được cấp quyền cho ứng dụng này chưa có dữ liệu phù
+                          hợp để trả lời. Hãy thử hỏi cụ thể hơn hoặc nhờ quản trị viên chọn
+                          thêm nguồn ở Thiết kế ứng dụng → Trợ lý AI.
                         </div>
                       </div>
                     </div>
@@ -644,7 +645,7 @@ export default function AssistantView({
                         {m.segments && m.segments.length > 0 ? (
                           m.segments.map((seg, segIdx) => (
                             <React.Fragment key={segIdx}>
-                              <span>{seg.text}</span>{" "}
+                              <span>{formatAiAnswerText(seg.text)}</span>{" "}
                               {seg.citationIndexes.map((citeIdx) => (
                                 <button
                                   key={`${segIdx}-${citeIdx}`}
@@ -666,7 +667,7 @@ export default function AssistantView({
                             </React.Fragment>
                           ))
                         ) : (
-                          <span>{m.answer || ""}</span>
+                          <span>{formatAiAnswerText(m.answer || "")}</span>
                         )}
                       </div>
 
@@ -696,6 +697,9 @@ export default function AssistantView({
                               {formatSourceKindVi(activeForMsg.citation.sourceKind)} · phiên bản{" "}
                               {activeForMsg.citation.sourceVersion} ·{" "}
                               {formatSourceTypeVi(activeForMsg.citation.sourceType)}
+                            </div>
+                            <div style={{ color: "var(--ws-muted)", marginTop: 2 }}>
+                              Trạng thái nguồn: Đã được lập chỉ mục
                             </div>
                           </div>
                           <button

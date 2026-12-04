@@ -57,9 +57,12 @@ describe("AssistantView Component (F09 B13b)", () => {
       ok: true,
       response: {
         status: "answered",
-        answer: "<b>Không render HTML</b>\nDòng 2",
+        answer: "<b>Không render HTML</b>\nQuyền: erp.purchase_requests.requests.approve",
         segments: [
-          { text: "<b>Không render HTML</b>\nDòng 2", citationIndexes: [1] },
+          {
+            text: "<b>Không render HTML</b>\nQuyền: erp.purchase_requests.requests.approve",
+            citationIndexes: [1],
+          },
         ],
         citations: [
           {
@@ -97,6 +100,12 @@ describe("AssistantView Component (F09 B13b)", () => {
     expect(screen.getByTestId("assistant-answer-segments").textContent).toContain(
       "<b>Không render HTML</b>",
     );
+    expect(screen.getByTestId("assistant-answer-segments").textContent).toContain(
+      "phê duyệt yêu cầu mua hàng",
+    );
+    expect(screen.getByTestId("assistant-answer-segments").textContent).not.toContain(
+      "erp.purchase_requests.requests.approve",
+    );
 
     // Không lưu câu hỏi vào localStorage
     expect(window.localStorage.length).toBe(0);
@@ -107,6 +116,7 @@ describe("AssistantView Component (F09 B13b)", () => {
     expect(detail.textContent).toContain("Quy trình phê duyệt vật tư");
     expect(detail.textContent).toContain("phiên bản 4");
     expect(detail.textContent).toContain("Tệp");
+    expect(detail.textContent).toContain("Đã được lập chỉ mục");
   });
 
   it("hiển thị đúng trạng thái unavailable/disabled (khóa ô nhập, không nút Thử lại)", async () => {
@@ -187,7 +197,7 @@ describe("AssistantView Component (F09 B13b)", () => {
     });
     expect(
       screen.getByTestId("assistant-no-evidence-card").textContent,
-    ).toContain("Chưa tìm thấy trong nguồn đang dùng");
+    ).toContain("Chưa tìm thấy thông tin phù hợp");
   });
 
   it("chặn câu hỏi rỗng / quá 4000 ký tự ở client, giữ Shift+Enter và xóa hội thoại khi đổi app", async () => {

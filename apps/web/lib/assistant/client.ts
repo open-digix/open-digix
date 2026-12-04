@@ -85,6 +85,40 @@ export function formatSourceTypeVi(type: AiCitation["sourceType"]): string {
   return type === "shared" ? "Nguồn được chia sẻ" : "Nguồn ứng dụng";
 }
 
+const AI_PERMISSION_LABELS_VI: Readonly<Record<string, string>> = {
+  "erp.materials.materials.read": "xem vật tư",
+  "erp.materials.materials.create": "tạo vật tư",
+  "erp.materials.materials.update_note": "sửa ghi chú vật tư",
+  "erp.purchase_requests.requests.read": "xem yêu cầu mua hàng",
+  "erp.purchase_requests.requests.create": "tạo yêu cầu mua hàng",
+  "erp.purchase_requests.requests.submit": "gửi yêu cầu mua hàng",
+  "erp.purchase_requests.requests.approve": "phê duyệt yêu cầu mua hàng",
+  "erp.purchase_requests.requests.reject": "từ chối yêu cầu mua hàng",
+  "erp.inventory.receipts.read": "xem phiếu nhập kho",
+  "erp.inventory.receipts.receive": "nhận hàng vào kho",
+  "erp.inventory.stock.read": "xem tồn kho",
+  "erp.inventory.stock.update": "cập nhật tồn kho",
+  "crm.customers.customers.read": "xem khách hàng",
+  "crm.customers.customers.create": "tạo khách hàng",
+  "crm.customers.contacts.read": "xem liên hệ",
+  "crm.opportunities.opportunities.read": "xem cơ hội bán hàng",
+  "crm.opportunities.opportunities.advance": "chuyển giai đoạn cơ hội",
+  "ai.ask": "hỏi trợ lý AI",
+  "ai.sources.manage": "quản lý nguồn AI",
+  "share.manage": "quản lý chia sẻ dữ liệu",
+};
+
+/**
+ * Chỉ đổi mã quyền thành nhãn dễ đọc khi render câu trả lời AI.
+ * Không dùng hàm này cho kiểm quyền hoặc dữ liệu gửi lên API.
+ */
+export function formatAiAnswerText(text: string): string {
+  return Object.entries(AI_PERMISSION_LABELS_VI).reduce(
+    (result, [permission, label]) => result.split(permission).join(label),
+    text,
+  );
+}
+
 /**
  * Lấy danh sách ứng dụng hỏi được qua GET /v1/runtime/apps (F08).
  */
