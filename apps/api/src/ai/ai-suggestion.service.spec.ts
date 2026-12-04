@@ -92,6 +92,17 @@ describe('workflow suggestions', () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
+  it('uses the draft name in the retrieval query', async () => {
+    getDraft.mockResolvedValue({
+      ...draft,
+      definition: { ...definition, name: 'Quy trình nghỉ phép' },
+    });
+    await suggest();
+    expect(embed).toHaveBeenCalledWith([
+      expect.stringContaining('Quy trình nghỉ phép'),
+    ]);
+  });
+
   it('validates a complete proposal without writing the draft', async () => {
     expect(await suggest()).toEqual({
       status: 'suggested',

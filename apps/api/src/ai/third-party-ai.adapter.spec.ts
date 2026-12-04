@@ -100,6 +100,49 @@ describe('ThirdPartyAiAdapter (test-double HTTP, not a real provider)', () => {
     ).rejects.toThrow('ADAPTER_UNAVAILABLE');
   });
 
+  it('maps provider rate limiting to a retryable outage', async () => {
+    request.mockResolvedValue(
+      new Response(JSON.stringify({ error: 'rate limited' }), { status: 429 }),
+    );
+    await expect(
+      new ThirdPartyAiAdapter(config(), request).generate(
+        'policy',
+        'evidence',
+        'question',
+      ),
+    ).rejects.toMatchObject({ code: 'ADAPTER_UNAVAILABLE' });
+  });
+
+  it('aborts a request that exceeds the configured timeout', async () => {
+    request.mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init!.signal!.addEventListener(
+            'abort',
+            () => reject(new Error('upstream body')),
+            { once: true },
+          );
+        }),
+    );
+    const adapter = new ThirdPartyAiAdapter(
+      loadAiConfig({
+        ...process.env,
+        AI_ENABLED: 'true',
+        AI_PROVIDER: 'gemini',
+        AI_PROVIDER_APPROVED: 'true',
+        AI_API_KEY: 'synthetic-key',
+        AI_EMBEDDING_MODEL: 'embedding@weights-sha256',
+        AI_INFERENCE_MODEL: 'inference@weights-sha256',
+        AI_EMBEDDING_DIMENSIONS: '2',
+        AI_TIMEOUT_MS: '100',
+      }),
+      request,
+    );
+    await expect(adapter.embed(['a'])).rejects.toMatchObject({
+      code: 'ADAPTER_UNAVAILABLE',
+    });
+  });
+
   it('forwards cancellation without leaking a partial response', async () => {
     request.mockImplementation(
       (_url, init) =>

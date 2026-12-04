@@ -15,3 +15,30 @@ account/models/data terms; rotated, restricted deployment secret; isolated
 API and worker egress; AI migrations/indexing; and synthetic AI-on tests
 through Gateway with a reviewer. Until then keep `AI_ENABLED=false` and
 `AI_PROVIDER_APPROVED=false`.
+
+## Synthetic smoke scripts
+
+Run these only on the dedicated throwaway Compose project with synthetic
+rows. They create and delete their own tenants/Keycloak users and never print
+the provider token or account ID.
+
+- `gateway-smoke.js` — copy into the API container and run with `node`:
+  seeds a published source, creates a temporary Keycloak user/client, then
+  checks answered/no-evidence, missing/invalid/**expired** JWT, wrong
+  tenant/app, revoked role, Gateway rate limiting, and that audit rows do not
+  contain question or answer text.
+  `docker cp infra/ai/gateway-smoke.js <api>:/tmp/ && docker exec <api> node /tmp/gateway-smoke.js`
+- `suggestion-smoke.js` — same copy/run pattern. Calls the live suggestion
+  service on a v2.5 draft and asserts a suggestion with citation while the
+  draft revision count and `draft` status are unchanged.
+- `worker-smoke.sh` — host-side orchestration:
+  `API_CONTAINER=<api> WORKER_CONTAINER=<worker> infra/ai/worker-smoke.sh`.
+  Stops the worker, seeds a source, checks `/health` and `no_evidence`, then
+  starts the worker and checks a successful index and cited answer. Synthetic
+  rows are removed.
+- `ai-off-smoke.js` — copy into the API container and run with
+  `docker exec -e AI_ENABLED=false <api> node /tmp/ai-off-smoke.js`. Asserts
+  `unavailable/disabled` with zero provider calls while a Builder read and
+  `/health` still work.
+
+These scripts are technical evidence, not D0/D1/D2/D4 approval.
