@@ -149,34 +149,61 @@ export default function Sidebar({
       onFocus={onFocusIn}
       onBlur={onFocusOut}
     >
-      <Link
-        className="brand"
-        href="/apps"
-        aria-label="Về danh mục ứng dụng DigiX Lab"
-        onClick={onClose}
-      >
-        <svg
-          ref={markRef}
-          className={`brand-mark ${isSpinning ? "spin" : ""}`}
-          viewBox="106 106 300 300"
-          aria-hidden="true"
-          onAnimationEnd={() => setIsSpinning(false)}
+      <div className="brand-header">
+        <Link
+          className="brand"
+          href="/apps"
+          aria-label="Về danh mục ứng dụng DigiX Lab"
+          onClick={onClose}
         >
-          <path d="M136 120H200L240 200V232H208L136 160Z" fill="#FFFFFF" />
-          <path d="M376 120V184L296 240H264V208L336 120Z" fill="#2DD4BF" />
-          <path d="M376 392H312L272 312V280H304L376 352Z" fill="#FFFFFF" />
-          <path d="M136 392V328L216 272H248V304L176 392Z" fill="#FFFFFF" />
-        </svg>
-        <Image
-          className="brand-wordmark"
-          src="/brand/digix-wordmark-dark.svg"
-          width={104}
-          height={49}
-          alt=""
-          aria-hidden="true"
-          priority
-        />
-      </Link>
+          <svg
+            ref={markRef}
+            className={`brand-mark ${isSpinning ? "spin" : ""}`}
+            viewBox="106 106 300 300"
+            aria-hidden="true"
+            onAnimationEnd={() => setIsSpinning(false)}
+          >
+            <path d="M136 120H200L240 200V232H208L136 160Z" fill="#FFFFFF" />
+            <path d="M376 120V184L296 240H264V208L336 120Z" fill="#2DD4BF" />
+            <path d="M376 392H312L272 312V280H304L376 352Z" fill="#FFFFFF" />
+            <path d="M136 392V328L216 272H248V304L176 392Z" fill="#FFFFFF" />
+          </svg>
+          <Image
+            className="brand-wordmark"
+            src="/brand/digix-wordmark-dark.svg"
+            width={104}
+            height={49}
+            alt=""
+            aria-hidden="true"
+            priority
+          />
+        </Link>
+        <button
+          type="button"
+          className="pin-btn js-pin"
+          aria-label={isPinned ? "Bỏ ghim thanh bên" : "Ghim thanh bên"}
+          aria-pressed={isPinned}
+          onClick={onTogglePin}
+          title={isPinned ? "Bỏ ghim (tự thu gọn)" : "Ghim thanh bên"}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="3" y="4" width="18" height="16" rx="3" />
+            <path d="M9 4v16" />
+            <path
+              className="pin-btn-arrow"
+              d={isPinned ? "M16 9l-3 3 3 3" : "M14 9l3 3-3 3"}
+            />
+          </svg>
+        </button>
+      </div>
 
       <nav className="side-nav" id="side-nav">
         {/* Nhóm ứng dụng hiện tại (nếu đang trong /app/[appId]) */}
@@ -364,28 +391,6 @@ export default function Sidebar({
       </nav>
 
       <div className="side-bottom">
-        <button
-          type="button"
-          className="collapse-btn pin-btn js-pin"
-          aria-pressed={isPinned}
-          onClick={onTogglePin}
-          title={isPinned ? "Bỏ ghim (tự thu gọn)" : "Ghim thanh bên"}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.9"
-            aria-hidden="true"
-          >
-            <path d="M12 17v5" />
-            <path d="M9 10.76V6h6v4.76a2 2 0 0 0 1.11 1.79l1.78.9A2 2 0 0 1 19 15.24V16H5v-.76a2 2 0 0 1 1.11-1.79l1.78-.9A2 2 0 0 0 9 10.76z" />
-            <path d="M8 2h8" />
-          </svg>
-          <span className="lbl">
-            {isPinned ? "Bỏ ghim (tự thu gọn)" : "Ghim thanh bên"}
-          </span>
-        </button>
         <div className="side-foot">
           DigiX Lab <span>Khung ứng dụng · v2.5</span>
         </div>

@@ -110,12 +110,21 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+.ws-root .brand-header {
+  height: 84px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--ws-sidebar-border);
+  flex: none;
+}
+
 .ws-root .brand {
   height: 84px;
   display: flex;
   align-items: center;
+  flex: 1;
+  min-width: 0;
   padding: 0 18px;
-  border-bottom: 1px solid var(--ws-sidebar-border);
   gap: 10px;
   text-decoration: none;
   overflow: hidden;
@@ -281,34 +290,47 @@
   flex: none;
 }
 
-.ws-root .collapse-btn.pin-btn {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
+.ws-root .pin-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin-right: 12px;
   border: 0;
   background: none;
   color: var(--ws-sidebar-text);
-  padding: 10px 15px;
-  border-radius: 8px;
-  white-space: nowrap;
-  font-size: 13px;
+  padding: 0;
+  border-radius: 10px;
   cursor: pointer;
   transition:
     background 0.15s,
     color 0.15s;
 }
 
-.ws-root .collapse-btn.pin-btn:hover {
-  background: var(--ws-sidebar-hover);
+.ws-root .pin-btn:hover {
+  background: rgb(255 255 255 / 12%);
   color: white;
 }
 
-.ws-root .collapse-btn.pin-btn svg {
-  width: 18px;
-  height: 18px;
+.ws-root .pin-btn:focus-visible {
+  background: rgb(255 255 255 / 12%);
+}
+
+.ws-root .pin-btn svg {
+  width: 23px;
+  height: 23px;
   flex: none;
-  transition: transform 0.28s var(--ws-ease);
+}
+
+.ws-root .pin-btn-arrow {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.ws-root .pin-btn:hover .pin-btn-arrow,
+.ws-root .pin-btn:focus-visible .pin-btn-arrow {
+  opacity: 1;
 }
 
 .ws-root .help-card {
@@ -2272,8 +2294,12 @@
 
   .ws-root.mini .brand,
   .ws-root:not(.pinned):not(.peek) .brand {
-    padding: 0 18px;
+    padding: 0;
     justify-content: center;
+  }
+  .ws-root.mini .pin-btn,
+  .ws-root:not(.pinned):not(.peek) .pin-btn {
+    display: none;
   }
   .ws-root.mini .brand-wordmark,
   .ws-root:not(.pinned):not(.peek) .brand-wordmark {
@@ -2330,20 +2356,6 @@
     top: 10px;
     right: 12px;
     margin-left: 0;
-  }
-  .ws-root.mini .collapse-btn,
-  .ws-root:not(.pinned):not(.peek) .collapse-btn {
-    justify-content: center;
-    padding: 10px 0;
-    gap: 0;
-  }
-  .ws-root.mini .collapse-btn .lbl,
-  .ws-root:not(.pinned):not(.peek) .collapse-btn .lbl {
-    display: none;
-  }
-  .ws-root.mini .collapse-btn svg,
-  .ws-root:not(.pinned):not(.peek) .collapse-btn svg {
-    transform: rotate(180deg);
   }
   .ws-root.mini .side-foot,
   .ws-root:not(.pinned):not(.peek) .side-foot {
@@ -2412,7 +2424,7 @@
     margin-left: 0 !important;
     width: 100%;
   }
-  .ws-root .collapse-btn.pin-btn {
+  .ws-root .pin-btn {
     display: none;
   }
 }

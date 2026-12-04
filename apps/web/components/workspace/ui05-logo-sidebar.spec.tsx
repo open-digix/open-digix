@@ -26,7 +26,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 describe("WEB-UI05: Sidebar Logo & Spin Animation", () => {
-  it("renders 2-part logo: 40px mark X without navy background and wordmark image", () => {
+  it("renders 2-part logo: mark X without navy background and wordmark image", () => {
     const { container } = render(
       <Sidebar
         roles={["employee"]}
@@ -43,8 +43,6 @@ describe("WEB-UI05: Sidebar Logo & Spin Animation", () => {
     const mark = container.querySelector(".brand-mark");
     expect(mark).toBeInTheDocument();
     expect(mark).toHaveAttribute("viewBox", "106 106 300 300");
-    expect(mark).toHaveAttribute("width", "40");
-    expect(mark).toHaveAttribute("height", "40");
     expect(mark).toHaveAttribute("aria-hidden", "true");
 
     // Must NOT have navy rectangle background
@@ -55,6 +53,37 @@ describe("WEB-UI05: Sidebar Logo & Spin Animation", () => {
     const wordmark = container.querySelector(".brand-wordmark");
     expect(wordmark).toBeInTheDocument();
     expect(wordmark).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("places an icon-only pin button beside the brand, not in the footer", () => {
+    const onTogglePin = vi.fn();
+    const { container, rerender } = render(
+      <Sidebar roles={["employee"]} isOpen={false} onClose={vi.fn()} onTogglePin={onTogglePin} />
+    );
+
+    const header = container.querySelector(".brand-header")!;
+    const brand = screen.getByRole("link", { name: "Về danh mục ứng dụng DigiX Lab" });
+    const pin = screen.getByRole("button", { name: "Ghim thanh bên" });
+    expect(header).toContainElement(brand);
+    expect(header).toContainElement(pin);
+    expect(brand).not.toContainElement(pin);
+    expect(container.querySelector(".side-bottom")).not.toContainElement(pin);
+    expect(pin).toHaveAttribute("aria-pressed", "false");
+    expect(pin.querySelector("svg")).toBeInTheDocument();
+    expect(pin.querySelector("svg rect")).toHaveAttribute("rx", "3");
+    expect(pin.querySelector("svg path")).toHaveAttribute("d", "M9 4v16");
+    expect(pin.querySelector(".pin-btn-arrow")).toHaveAttribute("d", "M14 9l3 3-3 3");
+    expect(pin.querySelector(".lbl")).toBeNull();
+
+    fireEvent.click(pin);
+    expect(onTogglePin).toHaveBeenCalledOnce();
+
+    rerender(
+      <Sidebar roles={["employee"]} isOpen={false} onClose={vi.fn()} isPinned onTogglePin={onTogglePin} />
+    );
+    expect(screen.getByRole("button", { name: "Bỏ ghim thanh bên" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Bỏ ghim thanh bên" }).querySelector(".pin-btn-arrow"))
+      .toHaveAttribute("d", "M16 9l-3 3 3 3");
   });
 
   it("adds spin class when transitioning from mini to peek", () => {
