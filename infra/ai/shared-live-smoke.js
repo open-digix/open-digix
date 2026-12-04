@@ -8,6 +8,7 @@ const { AiAskService } = require('/app/dist/ai/ai-ask.service.js');
 const { KnowledgeIndexService } = require('/app/dist/ai/knowledge-index.service.js');
 const { AiSourceGrantRepository } = require('/app/dist/ai/ai-source-grant.repository.js');
 const { SHARED_SOURCE_RESOLVER } = require('/app/dist/ai/ai.types.js');
+const { assertGroundedInference } = require('/tmp/assert-grounded-inference.js');
 
 const state = JSON.parse(readFileSync('/tmp/b14a-d3-fixture.json', 'utf8'));
 const { tenants, apps, tokens } = state;
@@ -168,17 +169,30 @@ async function main() {
 
     const generate = ask.model.generate.bind(ask.model);
     let began = false;
+    let groundedInference = false;
     ask.model.generate = async (...args) => {
       began = true;
       const pending = generate(...args);
-      await pool.query(
+      let settled = false;
+      void pending.then(
+        () => { settled = true; },
+        () => { settled = true; },
+      );
+      const changed = await pool.query(
         `UPDATE knowledge_source_grants
          SET status='revoked', revision=revision+1,
              revoked_at=now(), updated_at=now()
          WHERE tenant_id=$1 AND source_id=$2 AND app_share_id=$3`,
         [tenants.owner, source.sourceId, shareId],
       );
-      return pending;
+      if (changed.rowCount !== 1)
+        throw new Error('Expected one shared grant to be revoked');
+      if (settled)
+        throw new Error('Inference finished before shared grant revocation');
+      const raw = await pending;
+      assertGroundedInference(raw, args[1]);
+      groundedInference = true;
+      return raw;
     };
     const revoked = await ask.ask(
       tenants.owner, apps.crmApp, reader.membership_id, question,
@@ -186,12 +200,14 @@ async function main() {
     console.log(
       'grant_revoked_during_inference',
       began,
+      'grounded_inference',
+      groundedInference,
       revoked.status,
       'citations',
       revoked.citations?.length || 0,
     );
     if (
-      !began || revoked.status !== 'no_evidence' ||
+      !began || !groundedInference || revoked.status !== 'no_evidence' ||
       revoked.citations.length !== 0 || 'answer' in revoked ||
       (await resolver.discover(target)).length !== 0
     ) throw new Error('In-flight shared grant revoke failed');

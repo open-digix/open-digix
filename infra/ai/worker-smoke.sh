@@ -31,6 +31,7 @@ cleanup() {
 trap cleanup EXIT
 
 docker cp infra/ai/worker-smoke.js "$API_CONTAINER:/tmp/worker-smoke.js"
+docker cp infra/ai/assert-grounded-inference.js "$API_CONTAINER:/tmp/assert-grounded-inference.js"
 docker stop "$WORKER_CONTAINER" >/dev/null
 docker exec "$API_CONTAINER" node /tmp/worker-smoke.js seed
 docker exec "$API_CONTAINER" node /tmp/worker-smoke.js check-pending

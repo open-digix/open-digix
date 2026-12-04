@@ -22,6 +22,7 @@ docker cp infra/ai/d3-fixture.js "$api:/tmp/b14a-d3-fixture.js"
 docker cp infra/ai/d3-gateway-run.mjs "$api:/tmp/b14a-d3-run.mjs"
 docker cp infra/smoke/b14a-gateway.mjs "$api:/tmp/b14a-gateway.mjs"
 docker cp infra/ai/shared-live-smoke.js "$api:/tmp/b14a-shared-live.js"
+docker cp infra/ai/assert-grounded-inference.js "$api:/tmp/assert-grounded-inference.js"
 
 fixture_created=false
 cleanup() {

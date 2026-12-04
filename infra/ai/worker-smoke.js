@@ -8,6 +8,7 @@ const { builderJsonChecksum } = require('/app/dist/builder/builder-checksum.js')
 const { NestFactory } = require('/app/node_modules/@nestjs/core');
 const { AiModule } = require('/app/dist/ai/ai.module.js');
 const { AiAskService } = require('/app/dist/ai/ai-ask.service.js');
+const { assertGroundedInference } = require('/tmp/assert-grounded-inference.js');
 
 const statePath = '/tmp/worker-smoke-state.json';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -278,13 +279,26 @@ async function checkInFlightRevocation(pool) {
     const generate = ask.model.generate.bind(ask.model);
     async function assertRevoked(label, revoke) {
       let startedInference = false;
+      let groundedInference = false;
       ask.model.generate = async (...args) => {
         startedInference = true;
         // Start the real provider call, then mutate live DB policy before
         // inference completes. The model response itself is not mocked.
         const pending = generate(...args);
-        await revoke();
-        return pending;
+        let settled = false;
+        void pending.then(
+          () => { settled = true; },
+          () => { settled = true; },
+        );
+        const changed = await revoke();
+        if (changed.rowCount !== 1)
+          throw new Error(`${label}: expected one live policy row to change`);
+        if (settled)
+          throw new Error(`${label}: inference finished before revocation`);
+        const raw = await pending;
+        assertGroundedInference(raw, args[1]);
+        groundedInference = true;
+        return raw;
       };
       const answer = await ask.ask(
         ids.tenant,
@@ -295,6 +309,8 @@ async function checkInFlightRevocation(pool) {
       console.log(
         label,
         startedInference,
+        'grounded_inference',
+        groundedInference,
         'answer',
         answer.status,
         'citations',
@@ -302,6 +318,7 @@ async function checkInFlightRevocation(pool) {
       );
       if (
         !startedInference ||
+        !groundedInference ||
         answer.status !== 'no_evidence' ||
         answer.citations.length !== 0 ||
         'answer' in answer
