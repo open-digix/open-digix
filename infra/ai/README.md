@@ -46,5 +46,20 @@ the disposable DB for inspection. Never run them on a shared stack.
   `docker exec -e AI_ENABLED=false <api> node /tmp/ai-off-smoke.js`. Asserts
   `unavailable/disabled` with zero provider calls while a Builder read and
   `/health` still work.
+- `d3-shared-smoke.sh` — host-side D3 + live shared-source orchestration:
+  `API_CONTAINER=b14a-<project>-api-1 SOURCE_COMMIT=<sha> infra/ai/d3-shared-smoke.sh`.
+  **Only** on a dedicated `b14a-*` stack with healthy Gateway, Keycloak,
+  ClamAV, worker, AI-on and `text/plain` allowed by the upload config.
+  Copies the existing D3 Gateway runner into the API container and uses a
+  loopback-only proxy there for environments with no published host ports.
+  Seeds two tenants/ERP/CRM and temporary Keycloak identities, runs the
+  runner's 9 read-only and 22 disposable cases, then uploads/indexes a
+  synthetic file, binds it to a share/AI grant, checks a cited cross-app
+  answer and revokes the grant **during** live inference. The temporary
+  Keycloak identities are removed; synthetic DB/file rows remain on the
+  dedicated project volume. Evidence JSON files contain safe HTTP
+  statuses/durations only; JWTs are confined to a mode-600 temporary
+  file in the API container and deleted during cleanup. Never publish
+  `docker compose config`, `docker inspect` environment data or raw logs.
 
 These scripts are technical evidence, not D0/D1/D2/D4 approval.
