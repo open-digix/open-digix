@@ -31,7 +31,6 @@
   --danger: var(--ws-danger);
   --warning: var(--ws-warning);
   --shadow: var(--ws-shadow);
-  --ws-pin-hover: rgb(255 255 255 / 12%);
 }
 
 .ws-root,

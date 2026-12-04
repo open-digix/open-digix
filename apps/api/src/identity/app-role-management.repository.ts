@@ -20,6 +20,7 @@ interface RoleRow extends QueryResultRow {
 }
 
 export interface ApplicationRoleListRow extends QueryResultRow {
+  id: string;
   code: string;
   name: string;
   is_system: boolean;
@@ -75,7 +76,7 @@ export class AppRoleManagementRepository {
     applicationId: string,
   ): Promise<ApplicationRoleListRow[]> {
     const result = await this.pool.query<ApplicationRoleListRow>(
-      `SELECT code, name, is_system
+      `SELECT id, code, name, is_system
        FROM application_roles
        WHERE tenant_id = $1 AND application_id = $2
        ORDER BY is_system DESC, name, code`,

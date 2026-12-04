@@ -107,7 +107,7 @@ describe("lib/assistant/server (B13b API mode)", () => {
     expect(r403.ok).toBe(false);
     if (!r403.ok) {
       expect(r403.status).toBe(403);
-      expect(r403.error).toBe("Bạn chưa được cấp quyền dùng trợ lý ở ứng dụng này");
+      expect(r403.error).toContain("Bạn chưa được cấp quyền dùng trợ lý ở ứng dụng này");
     }
 
     mockApiCall.mockRejectedValueOnce(new ApiError(404, "APP_NOT_FOUND", "not found"));

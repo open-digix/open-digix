@@ -37,6 +37,7 @@ import {
   presetPermissions,
 } from "../../lib/app-config/role-presets";
 import { getRoleLabel } from "../../lib/tenant/types";
+import { SYSTEM_PERMISSIONS, isSystemPermission } from "../../lib/app-config/system-permissions";
 import ConfirmDialog from "../common/ConfirmDialog";
 
 export interface RolesTabProps {
@@ -138,12 +139,17 @@ export default function RolesTab({
   const orphanPermissions: Array<{ permission: string; indexInRole: number }> = activeRole
     ? activeRole.permissions
         .map((permission, indexInRole) => ({ permission, indexInRole }))
-        .filter(({ permission }) => !enabledPermissionSet.has(permission))
+        .filter(
+          ({ permission }) =>
+            !enabledPermissionSet.has(permission) && !isSystemPermission(permission),
+        )
     : [];
 
   const handleRemoveAllOrphanPermissions = () => {
     if (!canEdit || safeSelectedIdx < 0 || !activeRole) return;
-    const nextPerms = activeRole.permissions.filter((p) => enabledPermissionSet.has(p));
+    const nextPerms = activeRole.permissions.filter(
+      (p) => enabledPermissionSet.has(p) || isSystemPermission(p),
+    );
     const next = roles.map((r, idx) =>
       idx === safeSelectedIdx ? { ...r, permissions: nextPerms } : r,
     );
@@ -206,6 +212,19 @@ export default function RolesTab({
 
   const handleTogglePermission = (permission: string) => {
     if (!canEditActivePermissions || safeSelectedIdx < 0 || !activeRole) return;
+    const hasPerm = activeRole.permissions.includes(permission);
+    const nextPerms = hasPerm
+      ? activeRole.permissions.filter((p) => p !== permission)
+      : [...activeRole.permissions, permission];
+    const next = roles.map((r, idx) =>
+      idx === safeSelectedIdx ? { ...r, permissions: nextPerms } : r,
+    );
+    onChangeRoles(next);
+  };
+
+  // Quyền hệ thống chọn riêng, kể cả khi vai trò mẫu đang ở chế độ tự động.
+  const handleToggleSystemPermission = (permission: string) => {
+    if (!canEdit || safeSelectedIdx < 0 || !activeRole) return;
     const hasPerm = activeRole.permissions.includes(permission);
     const nextPerms = hasPerm
       ? activeRole.permissions.filter((p) => p !== permission)
@@ -641,6 +660,64 @@ export default function RolesTab({
                   })}
                 </div>
               )}
+
+              <div
+                style={{
+                  marginTop: 14,
+                  padding: 14,
+                  borderRadius: 10,
+                  border: "1px solid var(--ws-border)",
+                  background: "var(--ws-bg-surface-2)",
+                }}
+                data-testid="system-permissions-group"
+              >
+                <strong style={{ fontSize: 14 }}>Quyền hệ thống</strong>
+                <p style={{ margin: "4px 0 10px", fontSize: 12, color: "var(--ws-muted)" }}>
+                  Không thuộc chức năng nào. Có hiệu lực sau khi xuất bản.
+                </p>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
+                    gap: 8,
+                  }}
+                >
+                  {SYSTEM_PERMISSIONS.map((sp) => {
+                    const checked = activeRole.permissions.includes(sp.permission);
+                    return (
+                      <label
+                        key={sp.permission}
+                        style={{
+                          display: "flex",
+                          alignItems: "flex-start",
+                          gap: 8,
+                          padding: "8px 10px",
+                          borderRadius: 6,
+                          background: "var(--ws-bg-surface)",
+                          border: checked
+                            ? "1px solid var(--ws-accent)"
+                            : "1px solid var(--ws-border)",
+                          cursor: canEdit ? "pointer" : "default",
+                          fontSize: 13,
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={!canEdit}
+                          onChange={() => handleToggleSystemPermission(sp.permission)}
+                          data-testid={`sysperm-${activeRole.id}-${sp.permission}`}
+                        />
+                        <span>
+                          <strong>{sp.label}</strong>
+                          <br />
+                          <small style={{ color: "var(--ws-muted)" }}>{sp.description}</small>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
             </>
           )}
         </div>

@@ -41,6 +41,8 @@ export class AppRoleController {
     );
     return {
       roles: roles.map((role) => ({
+        // id dùng cho readerRoleIds khi chọn nguồn AI (POST /v1/apps/:appId/ai/sources)
+        id: role.id,
         code: role.code,
         name: role.name,
         isSystem: role.is_system,

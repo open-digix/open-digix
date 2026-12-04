@@ -1,0 +1,154 @@
+/*
+ * Copyright 2026 DigiX Lab
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { apiCall, ApiError } from "../api/server";
+import {
+  AI_SOURCE_UUID_REGEX,
+  type AiReaderRole,
+  type AiSourceRevokeResult,
+  type AiSourceSelection,
+} from "./types";
+
+function assertUuid(value: string, label: string): string {
+  const trimmed = (value || "").trim();
+  if (!AI_SOURCE_UUID_REGEX.test(trimmed)) {
+    throw new ApiError(422, "INVALID_INPUT", `${label} không đúng định dạng.`);
+  }
+  return trimmed;
+}
+
+/** GET /v1/apps/:appId/roles — cần `id` của từng vai trò để chọn người được đọc nguồn. */
+export async function listAiReaderRoles(
+  appId: string,
+): Promise<AiReaderRole[]> {
+  const id = assertUuid(appId, "Mã ứng dụng");
+  const res = await apiCall<
+    { roles?: Partial<AiReaderRole>[] } | Partial<AiReaderRole>[]
+  >(`/v1/apps/${encodeURIComponent(id)}/roles`);
+  const raw = Array.isArray(res)
+    ? res
+    : Array.isArray(res?.roles)
+      ? res.roles
+      : [];
+  return raw
+    .filter(
+      (r): r is Partial<AiReaderRole> & { id: string } =>
+        typeof r?.id === "string" && AI_SOURCE_UUID_REGEX.test(r.id),
+    )
+    .map((r) => ({
+      id: r.id,
+      code: String(r.code ?? ""),
+      name: String(r.name ?? r.code ?? ""),
+      isSystem: Boolean(r.isSystem),
+    }));
+}
+
+/** POST /v1/apps/:appId/ai/sources — dùng cấu hình đã xuất bản mới nhất làm nguồn AI. */
+export async function selectPublishedConfigSource(
+  appId: string,
+  readerRoleIds: string[],
+  idempotencyKey?: string,
+): Promise<AiSourceSelection> {
+  const id = assertUuid(appId, "Mã ứng dụng");
+  const roles = Array.from(
+    new Set(readerRoleIds.map((r) => assertUuid(r, "Mã vai trò"))),
+  );
+  if (roles.length === 0 || roles.length > 64) {
+    throw new ApiError(
+      422,
+      "INVALID_INPUT",
+      "Chọn ít nhất một vai trò được đọc nguồn.",
+    );
+  }
+  return apiCall<AiSourceSelection>(
+    `/v1/apps/${encodeURIComponent(id)}/ai/sources`,
+    {
+      method: "POST",
+      headers: {
+        "Idempotency-Key": (idempotencyKey || "").trim() || randomUUID(),
+      },
+      body: { kind: "published_config", readerRoleIds: roles },
+    },
+  );
+}
+
+/** POST /v1/apps/:appId/ai/sources/:sourceId/revoke */
+export async function revokeAiSource(
+  appId: string,
+  sourceId: string,
+  idempotencyKey?: string,
+): Promise<AiSourceRevokeResult> {
+  const id = assertUuid(appId, "Mã ứng dụng");
+  const sid = assertUuid(sourceId, "Mã nguồn");
+  return apiCall<AiSourceRevokeResult>(
+    `/v1/apps/${encodeURIComponent(id)}/ai/sources/${encodeURIComponent(sid)}/revoke`,
+    {
+      method: "POST",
+      headers: {
+        "Idempotency-Key": (idempotencyKey || "").trim() || randomUUID(),
+      },
+    },
+  );
+}
+
+const CODE_MESSAGES: Record<string, string> = {
+  APP_PERMISSION_REQUIRED:
+    'Vai trò của bạn trong ứng dụng chưa có quyền "Quản lý nguồn AI". Bật quyền này ở thẻ Vai trò, xuất bản lại rồi gán vai trò cho bạn ở thẻ Thành viên.',
+  ROLE_REQUIRED:
+    "Chỉ quản trị doanh nghiệp mới xem được danh sách vai trò của ứng dụng.",
+  APP_NOT_PUBLISHED: "Ứng dụng chưa có phiên bản đã xuất bản.",
+  INVALID_INPUT: "Thông tin chọn nguồn chưa hợp lệ.",
+  IDEMPOTENCY_CONFLICT:
+    "Yêu cầu trùng lặp với nội dung khác. Vui lòng thử lại.",
+};
+
+export function mapAiSourceErrorVi(
+  err: unknown,
+  fallback: string,
+): { status?: number; code: string; message: string } {
+  const obj = err as { status?: number; code?: string };
+  const status = obj?.status;
+  const code = obj?.code || "AI_SOURCE_ERROR";
+  if (status === 401) {
+    return {
+      status,
+      code: "AUTHENTICATION_REQUIRED",
+      message: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+    };
+  }
+  if (CODE_MESSAGES[code])
+    return { status, code, message: CODE_MESSAGES[code] };
+  if (status === 403)
+    return { status, code, message: CODE_MESSAGES.APP_PERMISSION_REQUIRED };
+  if (status === 409)
+    return {
+      status,
+      code,
+      message:
+        "Ứng dụng chưa có phiên bản đã xuất bản hoặc nguồn đã thay đổi. Tải lại rồi thử lại.",
+    };
+  if (status === 400 || status === 422)
+    return { status, code, message: CODE_MESSAGES.INVALID_INPUT };
+  if (status === 503)
+    return {
+      status,
+      code,
+      message: "Dịch vụ AI tạm thời không phản hồi. Vui lòng thử lại sau.",
+    };
+  return { status, code, message: fallback };
+}

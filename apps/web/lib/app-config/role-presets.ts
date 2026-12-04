@@ -30,6 +30,7 @@
  * | viewer     | mọi hành động read                                                                             |
  */
 
+import { isSystemPermission, splitSystemPermissions } from "./system-permissions";
 import type { AppDraftRole, CatalogFeature, FeatureAction } from "./types";
 import { getRoleLabel } from "../tenant/types";
 
@@ -156,7 +157,9 @@ export function isRoleAutoPreset(
   if (!isPresetRoleId(role.id)) return false;
   if (manuallyUnlockedRoleIds?.has(role.id)) return false;
   const expected = presetPermissions(role.id, enabledFeatures);
-  return samePermissionSet(role.permissions || [], expected);
+  // Quyền hệ thống (ai.ask, share.manage...) chọn riêng, không làm vai trò mất chế độ tự động
+  const featurePerms = (role.permissions || []).filter((p) => !isSystemPermission(p));
+  return samePermissionSet(featurePerms, expected);
 }
 
 /**
@@ -186,9 +189,10 @@ export function syncAutoPresetRolesForFeatures(params: {
 
   return roles.map((role) => {
     if (isRoleAutoPreset(role, prevEnabledFeatures, manuallyUnlockedRoleIds)) {
+      const { system } = splitSystemPermissions(role.permissions || []);
       return {
         ...role,
-        permissions: presetPermissions(role.id, nextEnabledFeatures),
+        permissions: [...presetPermissions(role.id, nextEnabledFeatures), ...system],
       };
     }
     if (disabledFeatureCleanup && removeSet) {

@@ -820,8 +820,8 @@ export default function AssistantView({
                         </div>
                         <div style={{ marginTop: 4 }}>
                           Mình không trả lời khi chưa có căn cứ. Bạn có thể hỏi cụ
-                          thể hơn, hoặc nhờ quản trị viên ứng dụng thêm tài liệu
-                          liên quan vào nguồn.
+                          thể hơn, hoặc nhờ quản trị viên ứng dụng thêm nguồn ở
+                          Thiết kế ứng dụng → Trợ lý AI.
                         </div>
                       </div>
                     </div>
