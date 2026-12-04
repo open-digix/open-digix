@@ -99,9 +99,13 @@ export default function Sidebar({
   }, [currentAppId, roles]);
 
   const currentApp =
-    currentAppId && runtimeState.appId === currentAppId ? runtimeState.app : null;
+    currentAppId && runtimeState.appId === currentAppId
+      ? runtimeState.app
+      : null;
   const isRuntimeApiMode =
-    currentAppId && runtimeState.appId === currentAppId ? runtimeState.isApiMode : false;
+    currentAppId && runtimeState.appId === currentAppId
+      ? runtimeState.isApiMode
+      : false;
 
   const [isSpinning, setIsSpinning] = useState(false);
   const markRef = useRef<SVGSVGElement | null>(null);
@@ -131,9 +135,9 @@ export default function Sidebar({
 
   const handleTipEnter =
     (text: string) =>
-      (e: React.MouseEvent<HTMLElement> | React.FocusEvent<HTMLElement>) => {
-        onShowTip?.(text, e.currentTarget);
-      };
+    (e: React.MouseEvent<HTMLElement> | React.FocusEvent<HTMLElement>) => {
+      onShowTip?.(text, e.currentTarget);
+    };
 
   return (
     <aside
@@ -145,54 +149,86 @@ export default function Sidebar({
       onFocus={onFocusIn}
       onBlur={onFocusOut}
     >
-      <Link
-        className="brand"
-        href="/apps"
-        aria-label="Về danh mục ứng dụng DigiX Lab"
-        onClick={onClose}
-      >
-        <svg
-          ref={markRef}
-          className={`brand-mark ${isSpinning ? "spin" : ""}`}
-          viewBox="106 106 300 300"
-          width="40"
-          height="40"
-          aria-hidden="true"
-          onAnimationEnd={() => setIsSpinning(false)}
+      <div className="brand-header">
+        <Link
+          className="brand"
+          href="/apps"
+          aria-label="Về danh mục ứng dụng DigiX Lab"
+          onClick={onClose}
         >
-          <path d="M136 120H200L240 200V232H208L136 160Z" fill="#FFFFFF" />
-          <path d="M376 120V184L296 240H264V208L336 120Z" fill="#2DD4BF" />
-          <path d="M376 392H312L272 312V280H304L376 352Z" fill="#FFFFFF" />
-          <path d="M136 392V328L216 272H248V304L176 392Z" fill="#FFFFFF" />
-        </svg>
-        <Image
-          className="brand-wordmark"
-          src="/brand/digix-wordmark-dark.svg"
-          width={104}
-          height={49}
-          alt=""
-          aria-hidden="true"
-          priority
-        />
-      </Link>
-      <div className="workspace-tag">
-        <span className="workspace-dot" /> <span className="t">KHÔNG GIAN LÀM VIỆC</span>
+          <svg
+            ref={markRef}
+            className={`brand-mark ${isSpinning ? "spin" : ""}`}
+            viewBox="106 106 300 300"
+            aria-hidden="true"
+            onAnimationEnd={() => setIsSpinning(false)}
+          >
+            <path d="M136 120H200L240 200V232H208L136 160Z" fill="#FFFFFF" />
+            <path d="M376 120V184L296 240H264V208L336 120Z" fill="#2DD4BF" />
+            <path d="M376 392H312L272 312V280H304L376 352Z" fill="#FFFFFF" />
+            <path d="M136 392V328L216 272H248V304L176 392Z" fill="#FFFFFF" />
+          </svg>
+          <Image
+            className="brand-wordmark"
+            src="/brand/digix-wordmark-dark.svg"
+            width={104}
+            height={49}
+            alt=""
+            aria-hidden="true"
+            priority
+          />
+        </Link>
+        <button
+          type="button"
+          className="pin-btn js-pin"
+          aria-label={isPinned ? "Bỏ ghim thanh bên" : "Ghim thanh bên"}
+          aria-pressed={isPinned}
+          onClick={onTogglePin}
+          title={isPinned ? "Bỏ ghim (tự thu gọn)" : "Ghim thanh bên"}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="3" y="4" width="18" height="16" rx="3" />
+            <path d="M9 4v16" />
+            <path
+              className="pin-btn-arrow"
+              d={isPinned ? "M16 9l-3 3 3 3" : "M14 9l3 3-3 3"}
+            />
+          </svg>
+        </button>
       </div>
 
       <nav className="side-nav" id="side-nav">
         {/* Nhóm ứng dụng hiện tại (nếu đang trong /app/[appId]) */}
         {currentAppId && currentApp && (
           <div className="nav-app-group">
-            <div className="nav-group-label" style={{ textTransform: "uppercase" }}>
+            <div
+              className="nav-group-label"
+              style={{ textTransform: "uppercase" }}
+            >
               {currentApp.name}
             </div>
             {(() => {
               const normalized = normalizeApp(currentApp);
-              const matchingRole = (normalized.roles || []).find((r) =>
-                roles.includes(r.id) ||
-                (roles.includes("employee") && (r.id === "buyer" || r.id === "sales")) ||
-                (roles.includes("manager") && (r.id === "approver" || r.id === "manager")) ||
-                roles.some((userRole) => ["admin", "owner", "tenant_admin", "designer"].includes(userRole))
+              const matchingRole = (normalized.roles || []).find(
+                (r) =>
+                  roles.includes(r.id) ||
+                  (roles.includes("employee") &&
+                    (r.id === "buyer" || r.id === "sales")) ||
+                  (roles.includes("manager") &&
+                    (r.id === "approver" || r.id === "manager")) ||
+                  roles.some((userRole) =>
+                    ["admin", "owner", "tenant_admin", "designer"].includes(
+                      userRole,
+                    ),
+                  ),
               );
               const activeRoleId = matchingRole?.id || roles[0];
               // Ở chế độ API thật, server B11 đã lọc sẵn trang theo vai trò nên không lọc lại ở client
@@ -210,36 +246,36 @@ export default function Sidebar({
                   pathname === `/app/${currentAppId}/${page.id}` ||
                   (pathname === `/app/${currentAppId}` && index === 0);
 
-                  return (
-                    <Link
-                      key={page.id}
-                      href={pageHref}
-                      className={`nav-link ${isPageActive ? "active" : ""}`}
-                      aria-current={isPageActive ? "page" : undefined}
-                      data-tip={pageTitle}
-                      onClick={onClose}
-                      onMouseEnter={handleTipEnter(pageTitle)}
-                      onMouseLeave={onHideTip}
-                      onFocus={handleTipEnter(pageTitle)}
-                      onBlur={onHideTip}
+                return (
+                  <Link
+                    key={page.id}
+                    href={pageHref}
+                    className={`nav-link ${isPageActive ? "active" : ""}`}
+                    aria-current={isPageActive ? "page" : undefined}
+                    data-tip={pageTitle}
+                    onClick={onClose}
+                    onMouseEnter={handleTipEnter(pageTitle)}
+                    onMouseLeave={onHideTip}
+                    onFocus={handleTipEnter(pageTitle)}
+                    onBlur={onHideTip}
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      aria-hidden="true"
                     >
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        aria-hidden="true"
-                      >
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                        <polyline points="14 2 14 8 20 8" />
-                        <line x1="16" y1="13" x2="8" y2="13" />
-                        <line x1="16" y1="17" x2="8" y2="17" />
-                        <line x1="10" y1="9" x2="8" y2="9" />
-                      </svg>
-                      <span className="lbl">{pageTitle}</span>
-                    </Link>
-                  );
-                });
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <polyline points="14 2 14 8 20 8" />
+                      <line x1="16" y1="13" x2="8" y2="13" />
+                      <line x1="16" y1="17" x2="8" y2="17" />
+                      <line x1="10" y1="9" x2="8" y2="9" />
+                    </svg>
+                    <span className="lbl">{pageTitle}</span>
+                  </Link>
+                );
+              });
             })()}
           </div>
         )}
@@ -270,7 +306,13 @@ export default function Sidebar({
             <rect x="3" y="14" width="7" height="7" rx="1.5" />
           </svg>
           <span className="lbl">Ứng dụng</span>
-          {isInsideApp && <span className="in-app-indicator" title="Đang mở ứng dụng" aria-hidden="true" />}
+          {isInsideApp && (
+            <span
+              className="in-app-indicator"
+              title="Đang mở ứng dụng"
+              aria-hidden="true"
+            />
+          )}
         </Link>
 
         <Link
@@ -349,29 +391,7 @@ export default function Sidebar({
       </nav>
 
       <div className="side-bottom">
-        <button
-          type="button"
-          className="collapse-btn pin-btn js-pin"
-          aria-pressed={isPinned}
-          onClick={onTogglePin}
-          title={isPinned ? "Bỏ ghim (tự thu gọn)" : "Ghim thanh bên"}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.9"
-            aria-hidden="true"
-          >
-            <path d="M12 17v5" />
-            <path d="M9 10.76V6h6v4.76a2 2 0 0 0 1.11 1.79l1.78.9A2 2 0 0 1 19 15.24V16H5v-.76a2 2 0 0 1 1.11-1.79l1.78-.9A2 2 0 0 0 9 10.76z" />
-            <path d="M8 2h8" />
-          </svg>
-          <span className="lbl">{isPinned ? "Bỏ ghim (tự thu gọn)" : "Ghim thanh bên"}</span>
-        </button>
-        <div className="side-foot">
-          DigiX Lab <span>Khung ứng dụng · v2.5</span>
-        </div>
+        <div className="side-foot">DigiX Lab v0.0.3</div>
       </div>
     </aside>
   );
