@@ -1,0 +1,65 @@
+/*
+ * Copyright 2026 DigiX Lab
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
+ * Quyền hệ thống của ứng dụng (không thuộc chức năng nào trong catalog).
+ * Backend chấp nhận các mã này trong bản nháp (BuilderPublishContextService) và
+ * đồng bộ vào ACL khi xuất bản (#149).
+ */
+export interface SystemPermissionDef {
+  permission: string;
+  label: string;
+  description: string;
+}
+
+export const SYSTEM_PERMISSIONS: readonly SystemPermissionDef[] = [
+  {
+    permission: "ai.ask",
+    label: "Dùng trợ lý AI",
+    description: "Hỏi trợ lý AI về dữ liệu và cấu hình của ứng dụng này.",
+  },
+  {
+    permission: "ai.sources.manage",
+    label: "Quản lý nguồn AI",
+    description: "Chọn hoặc thu hồi nguồn tài liệu mà trợ lý AI được đọc.",
+  },
+  {
+    permission: "share.manage",
+    label: "Quản lý chia sẻ",
+    description: "Cấu hình chia sẻ dữ liệu của ứng dụng sang ứng dụng khác.",
+  },
+];
+
+const SYSTEM_PERMISSION_SET: ReadonlySet<string> = new Set(
+  SYSTEM_PERMISSIONS.map((p) => p.permission),
+);
+
+export function isSystemPermission(permission: string): boolean {
+  return SYSTEM_PERMISSION_SET.has(permission);
+}
+
+/** Tách quyền hệ thống khỏi danh sách quyền theo chức năng. */
+export function splitSystemPermissions(permissions: readonly string[]): {
+  feature: string[];
+  system: string[];
+} {
+  const feature: string[] = [];
+  const system: string[] = [];
+  for (const p of permissions) {
+    (isSystemPermission(p) ? system : feature).push(p);
+  }
+  return { feature, system };
+}

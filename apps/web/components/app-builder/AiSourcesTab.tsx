@@ -1,0 +1,515 @@
+/*
+ * Copyright 2026 DigiX Lab
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  listAiReaderRolesAction,
+  revokeAiSourceAction,
+  selectPublishedConfigSourceAction,
+} from "../../lib/ai-sources/actions";
+import type { AiReaderRole } from "../../lib/ai-sources/types";
+import type { BuilderTabId } from "../../lib/app-config/issue-messages";
+import { getRoleLabel } from "../../lib/tenant/types";
+import ConfirmDialog from "../common/ConfirmDialog";
+
+export interface AiSourcesTabProps {
+  appId: string;
+  appName: string;
+  /** Phiên bản đã xuất bản mới nhất (null nếu chưa xuất bản). */
+  publishedVersion: number | null;
+  isTenantAdmin: boolean;
+  onJumpToTab: (tab: BuilderTabId) => void;
+}
+
+interface AddedSource {
+  sourceId: string;
+  version: number | null;
+  roleNames: string[];
+  addedAt: string;
+  status: "indexing" | "revoked";
+}
+
+const linkButtonStyle: React.CSSProperties = {
+  background: "none",
+  border: "none",
+  padding: 0,
+  color: "var(--ws-accent)",
+  textDecoration: "underline",
+  cursor: "pointer",
+  font: "inherit",
+};
+
+function newKey(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  return `ai-source-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function storageKey(appId: string): string {
+  return `digix_ai_sources:${appId}`;
+}
+
+function loadAdded(appId: string): AddedSource[] {
+  try {
+    const raw = window.sessionStorage.getItem(storageKey(appId));
+    const parsed = raw ? (JSON.parse(raw) as AddedSource[]) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveAdded(appId: string, items: AddedSource[]): void {
+  try {
+    window.sessionStorage.setItem(storageKey(appId), JSON.stringify(items));
+  } catch {
+    // Bỏ qua: chỉ là danh sách tiện tra cứu trong phiên.
+  }
+}
+
+export default function AiSourcesTab({
+  appId,
+  appName,
+  publishedVersion,
+  isTenantAdmin,
+  onJumpToTab,
+}: AiSourcesTabProps) {
+  const isPublished = publishedVersion !== null;
+  const canLoadRoles = isPublished && isTenantAdmin;
+  const [roles, setRoles] = useState<AiReaderRole[]>([]);
+  const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([]);
+  const [loadingRoles, setLoadingRoles] = useState(canLoadRoles);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitKey, setSubmitKey] = useState<string>("");
+  // Thẻ này chỉ hiện sau khi người dùng bấm chọn (chạy ở trình duyệt) nên đọc sessionStorage ngay.
+  const [added, setAdded] = useState<AddedSource[]>(() =>
+    typeof window === "undefined" ? [] : loadAdded(appId),
+  );
+  const [pendingRevoke, setPendingRevoke] = useState<AddedSource | null>(null);
+  const [isRevoking, setIsRevoking] = useState(false);
+
+  useEffect(() => {
+    if (!canLoadRoles) return;
+    let active = true;
+    listAiReaderRolesAction(appId)
+      .then((res) => {
+        if (!active) return;
+        if (!res.ok) {
+          setError(res.error || "Không thể tải vai trò của ứng dụng.");
+          setRoles([]);
+          return;
+        }
+        const list = (res.data ?? []).filter((r) => !r.isSystem);
+        setRoles(list);
+        setSelectedRoleIds(list.map((r) => r.id));
+      })
+      .catch(() => {
+        if (active) setError("Không thể kết nối máy chủ để tải vai trò.");
+      })
+      .finally(() => {
+        if (active) setLoadingRoles(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [appId, canLoadRoles]);
+
+  const toggleRole = (id: string) => {
+    setSubmitKey("");
+    setSelectedRoleIds((prev) =>
+      prev.includes(id) ? prev.filter((r) => r !== id) : [...prev, id],
+    );
+  };
+
+  const handleAdd = async () => {
+    if (isSubmitting || selectedRoleIds.length === 0) return;
+    const key = submitKey || newKey();
+    setSubmitKey(key);
+    setIsSubmitting(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await selectPublishedConfigSourceAction(
+        appId,
+        selectedRoleIds,
+        key,
+      );
+      if (!res.ok || !res.data) {
+        setError(res.error || "Không thể thêm nguồn cho trợ lý AI.");
+        return;
+      }
+      const roleNames = roles
+        .filter((r) => selectedRoleIds.includes(r.id))
+        .map((r) => r.name || getRoleLabel(r.code));
+      const item: AddedSource = {
+        sourceId: res.data.sourceId,
+        version: publishedVersion,
+        roleNames,
+        addedAt: new Date().toISOString(),
+        status: "indexing",
+      };
+      const next = [item, ...added.filter((a) => a.sourceId !== item.sourceId)];
+      setAdded(next);
+      saveAdded(appId, next);
+      setSubmitKey("");
+      setSuccessMsg(
+        "Đã thêm nguồn. Hệ thống đang lập chỉ mục; trợ lý trả lời được sau khi xử lý xong (thường dưới một phút).",
+      );
+    } catch {
+      setError("Không thể kết nối máy chủ để thêm nguồn.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleRevoke = async () => {
+    if (!pendingRevoke || isRevoking) return;
+    setIsRevoking(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await revokeAiSourceAction(
+        appId,
+        pendingRevoke.sourceId,
+        newKey(),
+      );
+      if (!res.ok) {
+        setError(res.error || "Không thể thu hồi nguồn AI.");
+        return;
+      }
+      const next = added.map((a) =>
+        a.sourceId === pendingRevoke.sourceId
+          ? { ...a, status: "revoked" as const }
+          : a,
+      );
+      setAdded(next);
+      saveAdded(appId, next);
+      setSuccessMsg("Đã thu hồi nguồn. Trợ lý không dùng nguồn này nữa.");
+    } catch {
+      setError("Không thể kết nối máy chủ để thu hồi nguồn.");
+    } finally {
+      setIsRevoking(false);
+      setPendingRevoke(null);
+    }
+  };
+
+  return (
+    <div className="panel" data-testid="ai-sources-tab">
+      <div className="panel-head">
+        <div>
+          <h2>Trợ lý AI</h2>
+          <p>
+            Chọn tài liệu mà trợ lý AI của &quot;{appName}&quot; được đọc để trả
+            lời.
+          </p>
+        </div>
+      </div>
+      <div
+        className="panel-body"
+        style={{ display: "flex", flexDirection: "column", gap: 16 }}
+      >
+        <ol
+          style={{ margin: 0, paddingLeft: 20, fontSize: 13, lineHeight: 1.8 }}
+          data-testid="ai-setup-steps"
+        >
+          <li>
+            Ở thẻ{" "}
+            <button
+              type="button"
+              style={linkButtonStyle}
+              onClick={() => onJumpToTab("roles")}
+            >
+              Vai trò
+            </button>
+            , bật <strong>Dùng trợ lý AI</strong> cho vai trò được hỏi và{" "}
+            <strong>Quản lý nguồn AI</strong> cho vai trò quản trị.
+          </li>
+          <li>
+            <button
+              type="button"
+              style={linkButtonStyle}
+              onClick={() => onJumpToTab("publish")}
+            >
+              Xuất bản
+            </button>{" "}
+            để quyền có hiệu lực.
+          </li>
+          <li>
+            Gán các vai trò đó cho người dùng (kể cả bạn) ở thẻ{" "}
+            {isTenantAdmin ? (
+              <button
+                type="button"
+                style={linkButtonStyle}
+                onClick={() => onJumpToTab("members")}
+              >
+                Thành viên
+              </button>
+            ) : (
+              "Thành viên"
+            )}
+            .
+          </li>
+          <li>Chọn nguồn ở bên dưới.</li>
+          <li>
+            Hỏi ở trang <Link href="/assistant">Trợ lý</Link>.
+          </li>
+        </ol>
+
+        {successMsg && (
+          <div
+            className="info-banner"
+            role="status"
+            style={{ margin: 0, borderColor: "var(--ws-success)" }}
+            data-testid="ai-sources-success"
+          >
+            <span style={{ color: "var(--ws-success)" }}>{successMsg}</span>
+          </div>
+        )}
+        {error && (
+          <div
+            className="info-banner"
+            role="alert"
+            style={{ margin: 0, borderColor: "var(--ws-danger)" }}
+            data-testid="ai-sources-error"
+          >
+            <span style={{ color: "var(--ws-danger)" }}>{error}</span>
+          </div>
+        )}
+
+        {!isPublished ? (
+          <div
+            className="info-banner"
+            role="note"
+            style={{ margin: 0 }}
+            data-testid="ai-sources-unpublished"
+          >
+            Ứng dụng chưa có phiên bản đã xuất bản. Hãy xuất bản trước khi chọn
+            nguồn cho trợ lý AI.
+          </div>
+        ) : !isTenantAdmin ? (
+          <div
+            className="info-banner"
+            role="note"
+            style={{ margin: 0 }}
+            data-testid="ai-sources-admin-only"
+          >
+            Chỉ quản trị doanh nghiệp mới chọn được vai trò đọc nguồn.
+          </div>
+        ) : (
+          <section
+            style={{
+              padding: 14,
+              borderRadius: 10,
+              border: "1px solid var(--ws-border)",
+              background: "var(--ws-bg-surface-2)",
+            }}
+            data-testid="ai-source-published-config"
+          >
+            <strong style={{ fontSize: 14 }}>
+              Cấu hình đã xuất bản (phiên bản {publishedVersion})
+            </strong>
+            <p
+              style={{
+                margin: "4px 0 10px",
+                fontSize: 12,
+                color: "var(--ws-muted)",
+              }}
+            >
+              Trợ lý đọc định nghĩa ứng dụng (trang, chức năng, vai trò, quy
+              trình) để trả lời câu hỏi về cách dùng ứng dụng. Chỉ người có vai
+              trò được chọn mới nhận được câu trả lời từ nguồn này.
+            </p>
+            {loadingRoles ? (
+              <p style={{ margin: 0, fontSize: 13, color: "var(--ws-muted)" }}>
+                Đang tải vai trò...
+              </p>
+            ) : roles.length === 0 ? (
+              <p
+                style={{ margin: 0, fontSize: 13, color: "var(--ws-muted)" }}
+                data-testid="ai-sources-no-roles"
+              >
+                Ứng dụng chưa có vai trò nghiệp vụ nào. Thêm vai trò ở thẻ Vai
+                trò rồi xuất bản lại.
+              </p>
+            ) : (
+              <>
+                <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
+                  Vai trò được đọc nguồn
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: 8,
+                    marginBottom: 12,
+                  }}
+                >
+                  {roles.map((r) => (
+                    <label
+                      key={r.id}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 6,
+                        padding: "4px 10px",
+                        borderRadius: 999,
+                        border: selectedRoleIds.includes(r.id)
+                          ? "1px solid var(--ws-accent)"
+                          : "1px solid var(--ws-border)",
+                        fontSize: 13,
+                        cursor: "pointer",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedRoleIds.includes(r.id)}
+                        onChange={() => toggleRole(r.id)}
+                        data-testid={`ai-reader-role-${r.code}`}
+                      />
+                      {r.name || getRoleLabel(r.code)}
+                    </label>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="button primary"
+                  onClick={() => void handleAdd()}
+                  disabled={isSubmitting || selectedRoleIds.length === 0}
+                  data-testid="btn-add-published-config-source"
+                >
+                  {isSubmitting
+                    ? "Đang thêm..."
+                    : "Dùng cấu hình này làm nguồn"}
+                </button>
+              </>
+            )}
+          </section>
+        )}
+
+        {added.length > 0 && (
+          <section data-testid="ai-sources-added">
+            <strong style={{ fontSize: 14 }}>
+              Nguồn đã thêm trong phiên này
+            </strong>
+            <p
+              style={{
+                margin: "4px 0 8px",
+                fontSize: 12,
+                color: "var(--ws-muted)",
+              }}
+            >
+              Máy chủ chưa có API liệt kê nguồn nên danh sách chỉ giữ trong
+              phiên trình duyệt này.
+            </p>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Nguồn</th>
+                  <th>Vai trò được đọc</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {added.map((a, idx) => (
+                  <tr key={a.sourceId} data-testid={`ai-source-row-${idx}`}>
+                    <td>
+                      Cấu hình đã xuất bản{a.version ? ` v${a.version}` : ""}
+                    </td>
+                    <td style={{ fontSize: 13 }}>
+                      {a.roleNames.join(", ") || "—"}
+                    </td>
+                    <td>
+                      <span
+                        className="status"
+                        style={{
+                          color:
+                            a.status === "revoked"
+                              ? "var(--ws-muted)"
+                              : "var(--ws-success)",
+                        }}
+                      >
+                        {a.status === "revoked"
+                          ? "Đã thu hồi"
+                          : "Đã gửi lập chỉ mục"}
+                      </span>
+                    </td>
+                    <td>
+                      {a.status !== "revoked" && (
+                        <button
+                          type="button"
+                          className="button secondary"
+                          style={{
+                            padding: "4px 10px",
+                            height: "auto",
+                            fontSize: 12,
+                            color: "var(--ws-danger)",
+                          }}
+                          onClick={() => setPendingRevoke(a)}
+                          data-testid={`btn-revoke-ai-source-${idx}`}
+                        >
+                          Thu hồi
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+      </div>
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingRevoke)}
+        onClose={() => {
+          if (!isRevoking) setPendingRevoke(null);
+        }}
+        title="Thu hồi nguồn AI"
+        description="Trợ lý sẽ không dùng nguồn này để trả lời nữa, kể cả câu hỏi đang xử lý."
+      >
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => setPendingRevoke(null)}
+            disabled={isRevoking}
+          >
+            Hủy
+          </button>
+          <button
+            type="button"
+            className="button danger"
+            onClick={() => void handleRevoke()}
+            disabled={isRevoking}
+            data-testid="btn-confirm-revoke-ai-source"
+          >
+            {isRevoking ? "Đang thu hồi..." : "Thu hồi"}
+          </button>
+        </div>
+      </ConfirmDialog>
+    </div>
+  );
+}

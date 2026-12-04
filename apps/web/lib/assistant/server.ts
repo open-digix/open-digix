@@ -259,7 +259,8 @@ export async function askAiServer(
           ok: false,
           status: 403,
           code: err.code || "APP_PERMISSION_REQUIRED",
-          error: "Bạn chưa được cấp quyền dùng trợ lý ở ứng dụng này",
+          error:
+            "Bạn chưa được cấp quyền dùng trợ lý ở ứng dụng này. Quản trị cần bật \"Dùng trợ lý AI\" cho vai trò của bạn (Thiết kế ứng dụng → Vai trò), xuất bản lại và gán vai trò cho bạn.",
           isMock: false,
         };
       }
@@ -479,7 +480,8 @@ export async function suggestWorkflowServer(
           ok: false,
           status: 403,
           code: err.code || "APP_PERMISSION_REQUIRED",
-          error: "Bạn chưa được cấp quyền dùng trợ lý ở ứng dụng này",
+          error:
+            "Bạn chưa được cấp quyền dùng trợ lý ở ứng dụng này. Quản trị cần bật \"Dùng trợ lý AI\" cho vai trò của bạn (Thiết kế ứng dụng → Vai trò), xuất bản lại và gán vai trò cho bạn.",
           isMock: false,
         };
       }

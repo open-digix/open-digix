@@ -55,6 +55,7 @@ import RolesTab from "./RolesTab";
 import PreviewTab from "./PreviewTab";
 import PublishTab from "./PublishTab";
 import SharingTab from "./SharingTab";
+import AiSourcesTab from "./AiSourcesTab";
 import MembersTab from "./MembersTab";
 
 export interface AppDesignerV25Props {
@@ -606,6 +607,7 @@ export default function AppDesignerV25({
     { id: "publish", label: "Xuất bản" },
     ...(hasMaterialsFeature ? [{ id: "sharing" as const, label: "Chia sẻ" }] : []),
     ...(isTenantAdmin ? [{ id: "members" as const, label: "Thành viên" }] : []),
+    { id: "ai", label: "Trợ lý AI" },
   ];
 
   const versionStatusLabel =
@@ -1071,6 +1073,16 @@ export default function AppDesignerV25({
             missingPublisherRole={missingPublisherRole}
             onJumpToPublishTab={() => setActiveTab("publish")}
             isMockMode={isMockMode}
+          />
+        )}
+
+        {activeTab === "ai" && (
+          <AiSourcesTab
+            appId={draft.appId}
+            appName={draft.name}
+            publishedVersion={latestPublishedApp?.version ?? null}
+            isTenantAdmin={isTenantAdmin}
+            onJumpToTab={(tab) => setActiveTab(tab)}
           />
         )}
 

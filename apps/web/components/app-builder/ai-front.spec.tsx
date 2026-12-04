@@ -1,0 +1,205 @@
+/*
+ * Copyright 2026 DigiX Lab
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+vi.mock("server-only", () => ({}));
+
+const mockListRoles = vi.fn();
+const mockSelect = vi.fn();
+const mockRevoke = vi.fn();
+vi.mock("../../lib/ai-sources/actions", () => ({
+  listAiReaderRolesAction: (...a: unknown[]) => mockListRoles(...a),
+  selectPublishedConfigSourceAction: (...a: unknown[]) => mockSelect(...a),
+  revokeAiSourceAction: (...a: unknown[]) => mockRevoke(...a),
+}));
+
+import RolesTab from "./RolesTab";
+import AiSourcesTab from "./AiSourcesTab";
+import { MOCK_CATALOG_FEATURES } from "../../lib/app-config/catalog-mock";
+import { presetPermissions } from "../../lib/app-config/role-presets";
+
+const APP_ID = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d";
+const BUYER_ROLE_ID = "a1000000-0000-4000-8000-000000000001";
+const APPROVER_ROLE_ID = "a1000000-0000-4000-8000-000000000002";
+const erpFull = MOCK_CATALOG_FEATURES.filter((f) => f.domain === "erp");
+
+describe("RolesTab – Quyền hệ thống", () => {
+  it("bật Dùng trợ lý AI cho vai trò mẫu đang tự động, không coi là quyền mồ côi", () => {
+    const onChangeRoles = vi.fn();
+    const role = {
+      id: "buyer",
+      permissions: [...presetPermissions("buyer", erpFull), "share.manage"],
+    };
+    render(
+      <RolesTab
+        roles={[role]}
+        enabledFeatures={erpFull.map((f) => ({ id: f.id, version: f.version }))}
+        catalogFeatures={MOCK_CATALOG_FEATURES}
+        pages={[]}
+        canEdit
+        onChangeRoles={onChangeRoles}
+      />,
+    );
+    expect(screen.getByTestId("system-permissions-group")).toBeInTheDocument();
+    expect(screen.queryByTestId("orphan-permissions-group")).toBeNull();
+    expect(
+      (screen.getByTestId("sysperm-buyer-share.manage") as HTMLInputElement)
+        .checked,
+    ).toBe(true);
+
+    fireEvent.click(screen.getByTestId("sysperm-buyer-ai.ask"));
+    expect(onChangeRoles).toHaveBeenCalledTimes(1);
+    expect(onChangeRoles.mock.calls[0][0][0].permissions).toContain("ai.ask");
+  });
+
+  it("chỉ đọc khi không có quyền sửa", () => {
+    render(
+      <RolesTab
+        roles={[{ id: "buyer", permissions: [] }]}
+        enabledFeatures={[]}
+        catalogFeatures={MOCK_CATALOG_FEATURES}
+        pages={[]}
+        canEdit={false}
+        onChangeRoles={vi.fn()}
+      />,
+    );
+    expect(
+      (screen.getByTestId("sysperm-buyer-ai.ask") as HTMLInputElement).disabled,
+    ).toBe(true);
+  });
+});
+
+describe("AiSourcesTab", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.sessionStorage.clear();
+    mockListRoles.mockResolvedValue({
+      ok: true,
+      data: [
+        {
+          id: BUYER_ROLE_ID,
+          code: "buyer",
+          name: "Người mua",
+          isSystem: false,
+        },
+        {
+          id: APPROVER_ROLE_ID,
+          code: "approver",
+          name: "Người duyệt",
+          isSystem: false,
+        },
+        {
+          id: "a1000000-0000-4000-8000-000000000003",
+          code: "tenant_admin",
+          name: "Quản trị",
+          isSystem: true,
+        },
+      ],
+    });
+  });
+
+  it("báo cần xuất bản khi chưa có phiên bản đã xuất bản", () => {
+    render(
+      <AiSourcesTab
+        appId={APP_ID}
+        appName="ERP"
+        publishedVersion={null}
+        isTenantAdmin
+        onJumpToTab={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("ai-sources-unpublished")).toBeInTheDocument();
+    expect(mockListRoles).not.toHaveBeenCalled();
+  });
+
+  it("chọn vai trò đọc, thêm cấu hình đã xuất bản làm nguồn rồi thu hồi", async () => {
+    mockSelect.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        sourceId: "b2000000-0000-4000-8000-000000000001",
+        jobId: "j",
+        applicationVersionId: "v",
+      },
+    });
+    mockRevoke.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        sourceId: "b2000000-0000-4000-8000-000000000001",
+        status: "revoked",
+      },
+    });
+    render(
+      <AiSourcesTab
+        appId={APP_ID}
+        appName="ERP"
+        publishedVersion={3}
+        isTenantAdmin
+        onJumpToTab={vi.fn()}
+      />,
+    );
+
+    await screen.findByTestId("ai-reader-role-buyer");
+    expect(screen.queryByTestId("ai-reader-role-tenant_admin")).toBeNull();
+    fireEvent.click(screen.getByTestId("ai-reader-role-approver"));
+    fireEvent.click(screen.getByTestId("btn-add-published-config-source"));
+
+    await waitFor(() => expect(mockSelect).toHaveBeenCalledTimes(1));
+    const [appId, roleIds, key] = mockSelect.mock.calls[0];
+    expect(appId).toBe(APP_ID);
+    expect(roleIds).toEqual([BUYER_ROLE_ID]);
+    expect(String(key).length).toBeGreaterThanOrEqual(8);
+    expect(await screen.findByTestId("ai-sources-success")).toBeInTheDocument();
+    expect(screen.getByTestId("ai-source-row-0")).toHaveTextContent(
+      "Cấu hình đã xuất bản v3",
+    );
+
+    fireEvent.click(screen.getByTestId("btn-revoke-ai-source-0"));
+    fireEvent.click(await screen.findByTestId("btn-confirm-revoke-ai-source"));
+    await waitFor(() =>
+      expect(mockRevoke).toHaveBeenCalledWith(
+        APP_ID,
+        "b2000000-0000-4000-8000-000000000001",
+        expect.any(String),
+      ),
+    );
+    expect(await screen.findByText("Đã thu hồi")).toBeInTheDocument();
+  });
+
+  it("hiện lỗi thiếu quyền Quản lý nguồn AI", async () => {
+    mockSelect.mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      code: "APP_PERMISSION_REQUIRED",
+      error: 'Vai trò của bạn trong ứng dụng chưa có quyền "Quản lý nguồn AI".',
+    });
+    render(
+      <AiSourcesTab
+        appId={APP_ID}
+        appName="ERP"
+        publishedVersion={1}
+        isTenantAdmin
+        onJumpToTab={vi.fn()}
+      />,
+    );
+    await screen.findByTestId("ai-reader-role-buyer");
+    fireEvent.click(screen.getByTestId("btn-add-published-config-source"));
+    expect(await screen.findByTestId("ai-sources-error")).toHaveTextContent(
+      "Quản lý nguồn AI",
+    );
+  });
+});

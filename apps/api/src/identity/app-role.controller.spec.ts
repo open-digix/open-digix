@@ -31,11 +31,20 @@ describe('AppRoleController', () => {
   let roles: {
     assign: jest.Mock;
     revoke: jest.Mock;
+    listRoles: jest.Mock;
   };
   let controller: AppRoleController;
 
   beforeEach(() => {
     roles = {
+      listRoles: jest.fn().mockResolvedValue([
+        {
+          id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+          code: 'buyer',
+          name: 'Người mua',
+          is_system: false,
+        },
+      ]),
       assign: jest.fn().mockResolvedValue({
         applicationId,
         membershipId,
@@ -52,6 +61,22 @@ describe('AppRoleController', () => {
     controller = new AppRoleController(
       roles as unknown as AppRoleManagementService,
     );
+  });
+
+  it('returns role ids so the web can choose AI source reader roles', async () => {
+    await expect(controller.listRoles(applicationId, context)).resolves.toEqual(
+      {
+        roles: [
+          {
+            id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+            code: 'buyer',
+            name: 'Người mua',
+            isSystem: false,
+          },
+        ],
+      },
+    );
+    expect(roles.listRoles).toHaveBeenCalledWith(tenantId, applicationId);
   });
 
   it('uses the selected tenant context when assigning a role', async () => {

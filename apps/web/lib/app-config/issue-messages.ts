@@ -82,7 +82,8 @@ export type BuilderTabId =
   | "preview"
   | "publish"
   | "sharing"
-  | "members";
+  | "members"
+  | "ai";
 
 export interface ParsedIssueTarget {
   tab: BuilderTabId;
@@ -191,6 +192,7 @@ export function formatPermissionLabelVi(
   }
   if (trimmed === "share.manage") return "Chia sẻ ứng dụng";
   if (trimmed === "ai.sources.manage") return "Quản lý nguồn tri thức AI";
+  if (trimmed === "ai.ask") return "Dùng trợ lý AI";
   return trimmed;
 }
 
