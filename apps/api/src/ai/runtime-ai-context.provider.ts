@@ -26,6 +26,7 @@ export type RuntimeAiDomain =
   | 'inventory'
   | 'purchase_requests'
   | 'receipts'
+  | 'employees'
   | 'builder_records';
 
 export interface RuntimeAiEvidence {
@@ -76,6 +77,17 @@ interface ReceiptRow extends QueryResultRow {
   created_at: Date;
 }
 
+interface EmployeeRow extends QueryResultRow {
+  employee_code: string;
+  full_name: string;
+  work_email: string | null;
+  department_ref: string | null;
+  position_ref: string | null;
+  employment_status: string;
+  effective_from: Date;
+  effective_to: Date | null;
+}
+
 const MAX_ROWS = 25;
 
 const PERMISSIONS = {
@@ -83,6 +95,7 @@ const PERMISSIONS = {
   inventory: 'erp.inventory.stock.read',
   purchase_requests: 'erp.purchase_requests.requests.read',
   receipts: 'erp.inventory.receipts.read',
+  employees: 'hr.employees.employees.read',
 } as const;
 export const RUNTIME_DATA_READ_ALL_PERMISSION = 'ai.runtime_data.read_all';
 
@@ -91,6 +104,7 @@ const FEATURES = {
   inventory: 'erp.inventory',
   purchase_requests: 'erp.purchase_requests',
   receipts: 'erp.inventory',
+  employees: 'hr.employees',
 } as const;
 
 interface PublishedVersion {
@@ -234,6 +248,8 @@ export class RuntimeAiContextProvider {
         return this.readPurchaseRequests(scope, readAll);
       case 'receipts':
         return this.readReceipts(scope, readAll);
+      case 'employees':
+        return this.readEmployees(scope, readAll);
       case 'builder_records':
         return null;
     }
@@ -400,6 +416,45 @@ export class RuntimeAiContextProvider {
       ),
     ].join('\n');
   }
+
+  private async readEmployees(
+    scope: AiScope,
+    readAll: boolean,
+  ): Promise<string | null> {
+    const params: unknown[] = [scope.tenantId, scope.applicationId];
+    const rowScopeClause = readAll
+      ? ''
+      : `AND e.created_by_membership_id = $${params.push(scope.membershipId)}`;
+    const result = await this.pool.query<EmployeeRow>(
+      `
+        SELECT e.employee_code,
+               e.full_name,
+               e.work_email,
+               e.department_ref,
+               e.position_ref,
+               e.employment_status,
+               e.effective_from,
+               e.effective_to
+        FROM employee_records e
+        WHERE e.tenant_id = $1
+          AND e.application_id = $2
+          AND e.effective_from <= now()
+          AND (e.effective_to IS NULL OR e.effective_to >= now())
+          ${rowScopeClause}
+        ORDER BY e.employee_code ASC
+        LIMIT ${MAX_ROWS}
+      `,
+      params,
+    );
+    if (!result.rows.length) return null;
+    return [
+      'Danh sách nhân viên hiện tại:',
+      ...result.rows.map(
+        (row) =>
+          `- ${safe(row.employee_code)}: ${safe(row.full_name)}; phòng ban ${safe(row.department_ref ?? 'chưa có')}; chức danh ${safe(row.position_ref ?? 'chưa có')}; trạng thái ${safe(row.employment_status)}; email công việc ${safe(row.work_email ?? 'chưa có')}`,
+      ),
+    ].join('\n');
+  }
 }
 
 export function classifyRuntimeDomains(
@@ -429,6 +484,13 @@ export function classifyRuntimeDomains(
   ) {
     domains.push('receipts');
   }
+  if (
+    /(nhân sự|nhan su|nhân viên|nhan vien|employee|employees|hồ sơ nhân viên|ho so nhan vien)/i.test(
+      value,
+    )
+  ) {
+    domains.push('employees');
+  }
   return [...new Set(domains)];
 }
 
@@ -450,6 +512,8 @@ function runtimeDomainLabel(domain: RuntimeAiDomain): string {
       return 'yêu cầu mua hàng';
     case 'receipts':
       return 'phiếu nhập kho';
+    case 'employees':
+      return 'nhân viên';
     case 'builder_records':
       return 'dữ liệu tùy biến';
   }

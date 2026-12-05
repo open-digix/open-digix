@@ -1,0 +1,178 @@
+/*
+ * Copyright 2026 DigiX Lab
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import type { IdempotencyService } from '../idempotency/idempotency.service';
+import { EmployeesRepository } from './employees.repository';
+import { EmployeesService } from './employees.service';
+import type { EmployeeRecord } from './employees.types';
+
+const employee: EmployeeRecord = {
+  id: '11111111-1111-4111-8111-111111111111',
+  tenantId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  applicationId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  applicationVersionId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  employeeCode: 'EMP-001',
+  fullName: 'Nguyễn Văn A',
+  workEmail: 'a@example.test',
+  workPhone: null,
+  departmentRef: 'dept-1',
+  positionRef: 'developer',
+  accountMembershipId: null,
+  accountUserId: null,
+  approverMembershipId: null,
+  employmentStatus: 'active',
+  effectiveFrom: new Date('2026-12-01T00:00:00.000Z'),
+  effectiveTo: null,
+  createdByMembershipId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+  lockVersion: 1,
+  createdAt: new Date('2026-12-01T00:00:00.000Z'),
+  updatedAt: new Date('2026-12-01T00:00:00.000Z'),
+};
+
+describe('EmployeesService', () => {
+  let service: EmployeesService;
+  let repository: {
+    getPublishedFeatureStatus: jest.Mock;
+    create: jest.Mock;
+    list: jest.Mock;
+    findById: jest.Mock;
+    updateIfVersionMatches: jest.Mock;
+    currentVersion: jest.Mock;
+  };
+  let idempotency: { claim: jest.Mock; complete: jest.Mock; fail: jest.Mock };
+  let optimisticVersion: { update: jest.Mock };
+
+  beforeEach(() => {
+    repository = {
+      getPublishedFeatureStatus: jest.fn().mockResolvedValue('enabled'),
+      create: jest.fn().mockResolvedValue(employee),
+      list: jest
+        .fn()
+        .mockResolvedValue({ items: [employee], nextCursor: null }),
+      findById: jest.fn().mockResolvedValue(employee),
+      updateIfVersionMatches: jest.fn().mockResolvedValue(employee),
+      currentVersion: jest.fn().mockResolvedValue(1),
+    };
+    idempotency = {
+      claim: jest
+        .fn()
+        .mockResolvedValue({ kind: 'claimed', requestHash: 'hash' }),
+      complete: jest.fn().mockResolvedValue(undefined),
+      fail: jest.fn().mockResolvedValue(undefined),
+    };
+    optimisticVersion = { update: jest.fn().mockResolvedValue(employee) };
+    service = new EmployeesService(
+      repository as unknown as EmployeesRepository,
+      idempotency as unknown as IdempotencyService,
+      optimisticVersion,
+    );
+  });
+
+  it('requires the published HR feature before reading or writing', async () => {
+    repository.getPublishedFeatureStatus.mockResolvedValueOnce('disabled');
+    await expect(
+      service.list({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+        query: { limit: 20 },
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(repository.list).not.toHaveBeenCalled();
+  });
+
+  it('creates with tenant and application idempotency scope', async () => {
+    await expect(
+      service.create({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+        actorMembershipId: employee.createdByMembershipId,
+        idempotencyKey: 'employee-create-1',
+        body: {
+          employeeCode: employee.employeeCode,
+          fullName: employee.fullName,
+          workEmail: employee.workEmail,
+          workPhone: employee.workPhone,
+          departmentRef: employee.departmentRef,
+          positionRef: employee.positionRef,
+          accountMembershipId: employee.accountMembershipId,
+          approverMembershipId: employee.approverMembershipId,
+          employmentStatus: employee.employmentStatus,
+          effectiveFrom: employee.effectiveFrom.toISOString(),
+          effectiveTo: employee.effectiveTo,
+        },
+      }),
+    ).resolves.toBe(employee);
+    expect(idempotency.claim).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+        action: 'hr.employees.employees.create',
+      }),
+      expect.any(Object),
+    );
+  });
+
+  it('uses optimistic locking for updates and preserves tenant scope', async () => {
+    await service.update({
+      tenantId: employee.tenantId,
+      applicationId: employee.applicationId,
+      actorMembershipId: employee.createdByMembershipId,
+      employeeId: employee.id,
+      idempotencyKey: 'employee-update-1',
+      body: {
+        employeeCode: employee.employeeCode,
+        fullName: employee.fullName,
+        workEmail: employee.workEmail,
+        workPhone: employee.workPhone,
+        departmentRef: employee.departmentRef,
+        positionRef: employee.positionRef,
+        accountMembershipId: employee.accountMembershipId,
+        approverMembershipId: employee.approverMembershipId,
+        employmentStatus: employee.employmentStatus,
+        effectiveFrom: employee.effectiveFrom.toISOString(),
+        effectiveTo: employee.effectiveTo,
+        expectedVersion: 1,
+      },
+    });
+    expect(optimisticVersion.update).toHaveBeenCalled();
+    expect(idempotency.complete).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+      }),
+      expect.any(Object),
+      200,
+      employee,
+    );
+  });
+
+  it('returns a scoped not-found error', async () => {
+    repository.findById.mockResolvedValueOnce(null);
+    await expect(
+      service.get({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+        employeeId: employee.id,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(repository.findById).toHaveBeenCalledWith(
+      employee.tenantId,
+      employee.applicationId,
+      employee.id,
+    );
+  });
+});

@@ -21,6 +21,7 @@ trạng thái từ vị trí của tài liệu trong cây thư mục.
 
 - [Kiến trúc database và quy tắc schema](engineering/architecture/database-schema.md).
 - [Thiết kế dữ liệu nhiều app v2.5](engineering/architecture/du-lieu-da-ung-dung-v2.5.md) — đề xuất, không phải migration đã chạy.
+- [Employee data contract v1.0](engineering/contracts/employee-data-contract.md) — contract đọc tối thiểu cho tích hợp Employee, Chấm công và Tiền lương.
 - [Quyết định đủ để khởi công code v2.5](engineering/architecture/quyet-dinh-khoi-cong-code-v2.5.md) và [hợp đồng kỹ thuật Builder/runtime](engineering/builder/hop-dong-ky-thuat-v2.5.md) — đã chốt thiết kế, chưa triển khai/nghiệm thu.
 - [Hợp đồng ứng dụng v2.5](engineering/builder/hop-dong-ung-dung-v2.5.md), [schema draft](reference/schema/digix-app-draft-v2.5.schema.json), [schema published](reference/schema/digix-app-v2.5.schema.json), [fixture ERP A](examples/erp-a-app-v2.5.json), [CRM A](examples/crm-a-app-v2.5.json), [CRM B](examples/crm-b-app-v2.5.json) và [app ERP/CRM kết hợp](examples/hybrid-app-v2.5.json) — thiết kế, chưa nghiệm thu.
 - [Hợp đồng dữ liệu Builder](engineering/builder/DigiX%20Lab%20-%20H%E1%BB%A3p%20%C4%91%E1%BB%93ng%20d%E1%BB%AF%20li%E1%BB%87u%20Builder.md).

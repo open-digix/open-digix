@@ -47,6 +47,7 @@ const DEFAULT_ROLE_DOMAINS: ReadonlyArray<{ id: string; domain: FeatureDomain }>
   { id: "payroll_maker", domain: "hr" },
   { id: "payroll_approver", domain: "hr" },
   { id: "employee", domain: "hr" },
+  { id: "hr_manager", domain: "hr" },
 ];
 
 const DEFAULT_SYSTEM_PERMISSIONS = ["ai.ask", "ai.runtime_data.read"] as const;
@@ -62,6 +63,7 @@ const RESOURCE_PAGE_LABELS: Record<string, string> = {
   rules: "Bộ quy tắc lương",
   periods: "Kỳ lương",
   payslips: "Phiếu lương của tôi",
+  employees: "Nhân viên",
 };
 
 /** Tài nguyên con: đã có trong màn chi tiết bản ghi cha (liên hệ nằm trong chi tiết khách hàng). */
@@ -77,6 +79,7 @@ const ACTION_COMPONENT_LABELS: Record<string, string> = {
   update_note: "Cập nhật ghi chú",
   import: "Nhập dữ liệu",
   compute: "Tính lương",
+  update: "Cập nhật",
 };
 
 const RESOURCE_PAGE_PATHS: Record<string, string> = {
@@ -90,6 +93,7 @@ const RESOURCE_PAGE_PATHS: Record<string, string> = {
   rules: "quy-tac-luong",
   periods: "ky-luong",
   payslips: "phieu-luong",
+  employees: "nhan-su",
 };
 
 /**

@@ -31,18 +31,22 @@ const TECHNICAL_LABELS: readonly [string, string][] = [
   ['crm.customers.contacts.read', 'xem liên hệ'],
   ['crm.opportunities.opportunities.read', 'xem cơ hội bán hàng'],
   ['crm.opportunities.opportunities.advance', 'chuyển giai đoạn cơ hội'],
+  ['hr.employees.employees.read', 'xem nhân viên'],
+  ['hr.employees.employees.create', 'tạo nhân viên'],
+  ['hr.employees.employees.update', 'cập nhật nhân viên'],
   ['erp.materials', 'quản lý vật tư'],
   ['erp.purchase_requests', 'yêu cầu mua hàng'],
   ['erp.inventory', 'quản lý kho và nhập hàng'],
   ['crm.customers', 'quản lý khách hàng và liên hệ'],
   ['crm.opportunities', 'cơ hội bán hàng'],
+  ['hr.employees', 'quản lý nhân sự'],
   ['published_config', 'cấu hình đã xuất bản'],
   ['runtime_data', 'dữ liệu nghiệp vụ'],
   ['builder_records', 'dữ liệu tùy biến'],
 ];
 
 const TECHNICAL_IDENTIFIER =
-  /\b(?:erp|crm|ai)\.[a-z0-9_]+(?:\.[a-z0-9_]+)*\b/gi;
+  /\b(?:erp|crm|hr|ai)\.[a-z0-9_]+(?:\.[a-z0-9_]+)*\b/gi;
 
 /** Removes internal feature, permission and source identifiers from model text. */
 export function sanitizeAiAnswerText(text: string): string {
@@ -52,6 +56,6 @@ export function sanitizeAiAnswerText(text: string): string {
   }
 
   return result
-    .replace(/\s*\(\s*`?(?:erp|crm|ai)\.[^)`\s]+`?\s*\)/gi, '')
+    .replace(/\s*\(\s*`?(?:erp|crm|hr|ai)\.[^)`\s]+`?\s*\)/gi, '')
     .replace(TECHNICAL_IDENTIFIER, 'chức năng tương ứng');
 }

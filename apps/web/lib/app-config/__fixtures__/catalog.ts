@@ -174,6 +174,27 @@ export const CATALOG_FIXTURE_FEATURES: CatalogFeature[] = [
     label: FEATURE_LABELS["hr.payroll"]?.label,
     description: FEATURE_LABELS["hr.payroll"]?.description,
   },
+  {
+    id: "hr.employees",
+    version: 1,
+    domain: "hr",
+    dependencies: [],
+    resources: ["employees"],
+    actions: [
+      { resource: "employees", action: "create", permission: "hr.employees.employees.create" },
+      { resource: "employees", action: "read", permission: "hr.employees.employees.read" },
+      { resource: "employees", action: "update", permission: "hr.employees.employees.update" },
+    ],
+    permissions: [
+      "hr.employees.employees.create",
+      "hr.employees.employees.read",
+      "hr.employees.employees.update",
+    ],
+    components: ["form", "table", "detail", "action"],
+    status: "supported",
+    label: FEATURE_LABELS["hr.employees"]?.label,
+    description: FEATURE_LABELS["hr.employees"]?.description,
+  },
 ];
 
 export const CATALOG_FIXTURE_PRESETS: CatalogPreset[] = [

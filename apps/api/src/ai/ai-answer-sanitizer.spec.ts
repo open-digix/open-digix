@@ -35,4 +35,12 @@ describe('sanitizeAiAnswerText', () => {
       'Nguồn chức năng tương ứng đang dùng.',
     );
   });
+
+  it('also removes HR permission identifiers from model output', () => {
+    expect(
+      sanitizeAiAnswerText(
+        'Vai trò có hr.employees.employees.read trong hr.employees.',
+      ),
+    ).not.toMatch(/hr\.employees/);
+  });
 });

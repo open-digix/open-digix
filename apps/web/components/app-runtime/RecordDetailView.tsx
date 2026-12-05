@@ -43,6 +43,34 @@ export interface RecordDetailViewProps {
   userRoles?: string[];
 }
 
+type EmployeeEditForm = {
+  employeeCode: string;
+  fullName: string;
+  workEmail: string;
+  workPhone: string;
+  departmentRef: string;
+  positionRef: string;
+  accountMembershipId: string;
+  approverMembershipId: string;
+  employmentStatus: string;
+  effectiveFrom: string;
+  effectiveTo: string;
+};
+
+function toDateTimeLocal(value: unknown): string {
+  if (!value) return "";
+  const date = new Date(String(value));
+  if (Number.isNaN(date.getTime())) return "";
+  const offset = date.getTimezoneOffset();
+  return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 16);
+}
+
+function toIsoOrNull(value: string): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
 export default function RecordDetailView({
   appId,
   pageId,
@@ -105,6 +133,11 @@ export default function RecordDetailView({
   const [noteContent, setNoteContent] = useState("");
   const [submittingNote, setSubmittingNote] = useState(false);
 
+  // HR: Employee edit state
+  const [showEditEmployee, setShowEditEmployee] = useState(false);
+  const [employeeForm, setEmployeeForm] = useState<EmployeeEditForm | null>(null);
+  const [submittingEmployee, setSubmittingEmployee] = useState(false);
+
   // ERP: History timeline state
   const [auditHistory, setAuditHistory] = useState<Record<string, unknown>[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -113,6 +146,7 @@ export default function RecordDetailView({
     resource === "requests" ||
     resource === "purchase-requests" ||
     resource === "purchase_requests";
+  const isEmployeeResource = resource === "employees";
 
   const fetchRecord = useCallback(async () => {
     setLoading(true);
@@ -532,6 +566,83 @@ export default function RecordDetailView({
     }
   };
 
+  const openEmployeeEditor = () => {
+    if (!record) return;
+    setEmployeeForm({
+      employeeCode: String(record.employeeCode || record.employee_code || ""),
+      fullName: String(record.fullName || record.full_name || ""),
+      workEmail: String(record.workEmail || record.work_email || ""),
+      workPhone: String(record.workPhone || record.work_phone || ""),
+      departmentRef: String(record.departmentRef || record.department_ref || ""),
+      positionRef: String(record.positionRef || record.position_ref || ""),
+      accountMembershipId: String(record.accountMembershipId || record.account_membership_id || ""),
+      approverMembershipId: String(record.approverMembershipId || record.approver_membership_id || ""),
+      employmentStatus: String(record.employmentStatus || record.employment_status || "active"),
+      effectiveFrom: toDateTimeLocal(record.effectiveFrom || record.effective_from),
+      effectiveTo: toDateTimeLocal(record.effectiveTo || record.effective_to),
+    });
+    setShowEditEmployee(true);
+    setErrorMessage(null);
+    setActionSuccess(null);
+  };
+
+  const handleUpdateEmployee = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!employeeForm || !record || submittingEmployee) return;
+
+    const expectedVersion = Number(record.lockVersion ?? record.lock_version ?? 1);
+    setSubmittingEmployee(true);
+    setAdvanceConflict(null);
+    setActionSuccess(null);
+    setErrorMessage(null);
+
+    const idempotencyKey =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `employee-update-${Date.now()}`;
+
+    try {
+      const res = await dataSource.runAction(
+        "employees",
+        "update",
+        {
+          id: recordId,
+          employeeCode: employeeForm.employeeCode.trim(),
+          fullName: employeeForm.fullName.trim(),
+          workEmail: employeeForm.workEmail.trim() || null,
+          workPhone: employeeForm.workPhone.trim() || null,
+          departmentRef: employeeForm.departmentRef.trim() || null,
+          positionRef: employeeForm.positionRef.trim() || null,
+          accountMembershipId: employeeForm.accountMembershipId.trim() || null,
+          approverMembershipId: employeeForm.approverMembershipId.trim() || null,
+          employmentStatus: employeeForm.employmentStatus,
+          effectiveFrom: new Date(employeeForm.effectiveFrom).toISOString(),
+          effectiveTo: toIsoOrNull(employeeForm.effectiveTo),
+          expectedVersion,
+        },
+        { idempotencyKey, expectedVersion, featureId: "hr.employees" }
+      );
+
+      if (res.success) {
+        setShowEditEmployee(false);
+        setEmployeeForm(null);
+        setActionSuccess("Đã cập nhật thông tin nhân viên thành công.");
+        await fetchRecord();
+      } else if (res.status === 409 || res.code === "VERSION_CONFLICT") {
+        setAdvanceConflict(
+          res.message ||
+            "Dữ liệu nhân viên đã thay đổi. Vui lòng tải lại bản ghi trước khi cập nhật."
+        );
+      } else {
+        setErrorMessage(res.message || "Không thể cập nhật thông tin nhân viên.");
+      }
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : "Không thể cập nhật thông tin nhân viên.");
+    } finally {
+      setSubmittingEmployee(false);
+    }
+  };
+
   // 1. Loading Skeleton State
   if (loading) {
     return (
@@ -649,6 +760,11 @@ export default function RecordDetailView({
     featureId: "erp.inventory",
     resource: "receipts",
     action: "receive",
+  });
+  const hasEmployeeUpdatePerm = hasPermission(currentRole, {
+    featureId: "hr.employees",
+    resource: "employees",
+    action: "update",
   });
 
   // CRM Next stage calculation
@@ -1314,6 +1430,121 @@ export default function RecordDetailView({
             <p style={{ margin: 0, fontSize: 14, color: record.note ? "var(--ws-text)" : "var(--ws-muted)" }}>
               {String(record.note || "Chưa có ghi chú nào.")}
             </p>
+          )}
+        </div>
+      )}
+
+      {/* HR: Employee edit form */}
+      {isEmployeeResource && hasEmployeeUpdatePerm && (
+        <div className="panel" style={{ padding: 20, marginBottom: 20 }} data-testid="employee-edit-panel">
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
+            <div>
+              <h4 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Thông tin nhân viên</h4>
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--ws-muted)" }}>
+                Cập nhật có kiểm tra phiên bản để tránh ghi đè dữ liệu mới.
+              </p>
+            </div>
+            {!showEditEmployee && (
+              <button
+                type="button"
+                onClick={openEmployeeEditor}
+                className="button secondary"
+                style={{ padding: "4px 10px", fontSize: 12, height: "auto" }}
+              >
+                Chỉnh sửa
+              </button>
+            )}
+          </div>
+
+          {showEditEmployee && employeeForm && (
+            <form onSubmit={handleUpdateEmployee}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+                {([
+                  ["employeeCode", "Mã nhân viên", true],
+                  ["fullName", "Họ và tên", true],
+                  ["workEmail", "Email công việc", false],
+                  ["workPhone", "Số điện thoại", false],
+                  ["departmentRef", "Phòng ban", false],
+                  ["positionRef", "Chức danh", false],
+                  ["accountMembershipId", "Membership tài khoản", false],
+                  ["approverMembershipId", "Membership người duyệt", false],
+                ] as const).map(([field, label, required]) => (
+                  <label key={field} style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 600 }}>
+                    {label}
+                    <input
+                      className="input"
+                      required={required}
+                      value={employeeForm[field]}
+                      onChange={(event) =>
+                        setEmployeeForm((current) =>
+                          current ? { ...current, [field]: event.target.value } : current
+                        )
+                      }
+                    />
+                  </label>
+                ))}
+                <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 600 }}>
+                  Trạng thái
+                  <select
+                    className="input"
+                    value={employeeForm.employmentStatus}
+                    onChange={(event) =>
+                      setEmployeeForm((current) =>
+                        current ? { ...current, employmentStatus: event.target.value } : current
+                      )
+                    }
+                  >
+                    <option value="active">Đang làm việc</option>
+                    <option value="on_leave">Nghỉ phép</option>
+                    <option value="suspended">Tạm ngưng</option>
+                    <option value="terminated">Đã nghỉ việc</option>
+                  </select>
+                </label>
+                <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 600 }}>
+                  Hiệu lực từ
+                  <input
+                    className="input"
+                    type="datetime-local"
+                    required
+                    value={employeeForm.effectiveFrom}
+                    onChange={(event) =>
+                      setEmployeeForm((current) =>
+                        current ? { ...current, effectiveFrom: event.target.value } : current
+                      )
+                    }
+                  />
+                </label>
+                <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 600 }}>
+                  Hiệu lực đến
+                  <input
+                    className="input"
+                    type="datetime-local"
+                    value={employeeForm.effectiveTo}
+                    onChange={(event) =>
+                      setEmployeeForm((current) =>
+                        current ? { ...current, effectiveTo: event.target.value } : current
+                      )
+                    }
+                  />
+                </label>
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => {
+                    setShowEditEmployee(false);
+                    setEmployeeForm(null);
+                  }}
+                  disabled={submittingEmployee}
+                >
+                  Hủy
+                </button>
+                <button type="submit" className="button primary" disabled={submittingEmployee}>
+                  {submittingEmployee ? "Đang lưu..." : "Lưu thay đổi"}
+                </button>
+              </div>
+            </form>
           )}
         </div>
       )}

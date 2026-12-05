@@ -38,6 +38,7 @@ const ACTION_LABELS: Record<string, string> = {
   receive: "Nhập kho",
   advance: "Chuyển giai đoạn",
   update_note: "Cập nhật ghi chú",
+  update: "Cập nhật thông tin",
 };
 
 const RESOURCE_LABELS: Record<string, string> = {
@@ -48,6 +49,7 @@ const RESOURCE_LABELS: Record<string, string> = {
   customers: "khách hàng",
   contacts: "người liên hệ",
   opportunities: "cơ hội",
+  employees: "nhân viên",
 };
 
 export default function ActionComponent({
