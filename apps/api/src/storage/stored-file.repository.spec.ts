@@ -155,6 +155,52 @@ describe('StoredFileRepository', () => {
     );
   });
 
+  it('reads a clean standalone application file without a business record', async () => {
+    pool.query.mockResolvedValueOnce({
+      rows: [
+        {
+          id: 'file-a',
+          tenant_id: input.tenantId,
+          application_id: 'app-a',
+          record_id: null,
+          storage_key: input.storageKey,
+          original_name: 'rules.txt',
+          content_type: 'text/plain',
+          size_bytes: '12',
+          checksum_sha256: input.checksumSha256,
+          scan_status: 'clean',
+          created_by_membership_id: input.createdByMembershipId,
+          created_at: createdAt,
+        },
+      ],
+    });
+
+    await expect(
+      repository.findReadableForApplication(
+        input.tenantId,
+        'file-a',
+        'app-a',
+        'version-a',
+        input.createdByMembershipId,
+      ),
+    ).resolves.toMatchObject({
+      applicationId: 'app-a',
+      recordId: null,
+      originalName: 'rules.txt',
+      scanStatus: 'clean',
+    });
+    expect(pool.query).toHaveBeenCalledWith(
+      expect.stringContaining('f.application_id = $3'),
+      [
+        input.tenantId,
+        'file-a',
+        'app-a',
+        'version-a',
+        input.createdByMembershipId,
+      ],
+    );
+  });
+
   it('looks up the app only for a record requested in the active tenant', async () => {
     pool.query.mockResolvedValueOnce({ rows: [{ application_id: 'app-a' }] });
     await expect(

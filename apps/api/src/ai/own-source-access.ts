@@ -32,9 +32,11 @@ export class OwnSourceAccess {
     if (!(await this.index.isCurrentOwnChunk(scope, chunk))) return false;
     if (chunk.kind === 'file') {
       if (!chunk.stored_file_id) return false;
-      const file = await this.files.findReadable(
+      const file = await this.files.findReadableForApplication(
         scope.tenantId,
         chunk.stored_file_id,
+        scope.applicationId,
+        scope.applicationVersionId,
         scope.membershipId,
       );
       return file?.applicationId === scope.applicationId;
@@ -64,9 +66,11 @@ export class OwnSourceAccess {
   async title(scope: AiScope, chunk: SearchChunk): Promise<string | null> {
     if (chunk.kind === 'published_config') return 'Published configuration';
     if (!chunk.stored_file_id) return null;
-    const file = await this.files.findReadable(
+    const file = await this.files.findReadableForApplication(
       scope.tenantId,
       chunk.stored_file_id,
+      scope.applicationId,
+      scope.applicationVersionId,
       scope.membershipId,
     );
     return file?.applicationId === scope.applicationId

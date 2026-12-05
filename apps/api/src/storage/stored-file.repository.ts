@@ -149,6 +149,52 @@ export class StoredFileRepository {
       : null;
   }
 
+  async findReadableForApplication(
+    tenantId: string,
+    fileId: string,
+    applicationId: string,
+    applicationVersionId: string,
+    membershipId: string,
+  ): Promise<ReadableStoredFileMetadata | null> {
+    const result = await this.pool.query<StoredFileRow>(
+      `SELECT f.id, f.tenant_id, f.record_id,
+              COALESCE(f.application_id, r.application_id) AS application_id,
+              f.storage_key, f.original_name, f.content_type,
+              f.size_bytes::text AS size_bytes, f.checksum_sha256,
+              f.scan_status, f.created_by_membership_id, f.created_at
+       FROM stored_files f
+       LEFT JOIN business_records r
+         ON r.tenant_id = f.tenant_id AND r.id = f.record_id
+       WHERE f.tenant_id = $1 AND f.id = $2 AND f.scan_status = 'clean'
+         AND (
+           (f.application_id = $3 AND f.record_id IS NULL)
+           OR (
+             r.application_id = $3
+             AND r.application_version_id = $4
+             AND r.requester_membership_id = $5
+           )
+         )`,
+      [tenantId, fileId, applicationId, applicationVersionId, membershipId],
+    );
+    const row = result.rows[0];
+    return row?.application_id
+      ? {
+          id: row.id,
+          tenantId: row.tenant_id,
+          recordId: row.record_id,
+          applicationId: row.application_id,
+          storageKey: row.storage_key,
+          originalName: row.original_name,
+          contentType: row.content_type,
+          sizeBytes: Number(row.size_bytes),
+          checksumSha256: row.checksum_sha256,
+          scanStatus: row.scan_status,
+          createdByMembershipId: row.created_by_membership_id,
+          createdAt: row.created_at,
+        }
+      : null;
+  }
+
   async findOwnedRecordApplication(
     tenantId: string,
     recordId: string,

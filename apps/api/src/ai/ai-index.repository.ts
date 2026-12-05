@@ -78,11 +78,18 @@ const ORIGIN_ALLOWED = `
       AND (s.kind <> 'published_config' OR v.version = s.version))
   AND (s.kind <> 'file' OR EXISTS (
     SELECT 1 FROM stored_files f
-    JOIN business_records r ON r.tenant_id = f.tenant_id AND r.id = f.record_id
+    LEFT JOIN business_records r
+      ON r.tenant_id = f.tenant_id AND r.id = f.record_id
     WHERE f.tenant_id = s.tenant_id AND f.id = s.stored_file_id
-       AND f.scan_status = 'clean' AND r.application_id = s.application_id
-       AND r.application_version_id = s.application_version_id
-      AND r.requester_membership_id = s.selected_by_membership_id
+      AND f.scan_status = 'clean'
+      AND (
+        (f.application_id = s.application_id AND f.record_id IS NULL)
+        OR (
+          r.application_id = s.application_id
+          AND r.application_version_id = s.application_version_id
+          AND r.requester_membership_id = s.selected_by_membership_id
+        )
+      )
   ))`;
 
 export class AiIndexRepository {
@@ -119,12 +126,18 @@ export class AiIndexRepository {
          ))
          OR (s.kind = 'file' AND EXISTS (
            SELECT 1 FROM stored_files f
-           JOIN business_records r ON r.tenant_id = f.tenant_id AND r.id = f.record_id
+           LEFT JOIN business_records r
+             ON r.tenant_id = f.tenant_id AND r.id = f.record_id
            WHERE f.tenant_id = s.tenant_id AND f.id = s.stored_file_id
              AND f.scan_status = 'clean'
-             AND r.application_id = s.application_id
-             AND r.application_version_id = s.application_version_id
-             AND r.requester_membership_id = $3
+             AND (
+               (f.application_id = s.application_id AND f.record_id IS NULL)
+               OR (
+                 r.application_id = s.application_id
+                 AND r.application_version_id = s.application_version_id
+                 AND r.requester_membership_id = $3
+               )
+             )
          ))
        )`
       : '';
@@ -241,12 +254,18 @@ export class AiIndexRepository {
          ))
          OR (s.kind = 'file' AND EXISTS (
            SELECT 1 FROM stored_files f
-           JOIN business_records r ON r.tenant_id = f.tenant_id AND r.id = f.record_id
+           LEFT JOIN business_records r
+             ON r.tenant_id = f.tenant_id AND r.id = f.record_id
            WHERE f.tenant_id = s.tenant_id AND f.id = s.stored_file_id
              AND f.scan_status = 'clean'
-             AND r.application_id = s.application_id
-             AND r.application_version_id = s.application_version_id
-             AND r.requester_membership_id = $4
+             AND (
+               (f.application_id = s.application_id AND f.record_id IS NULL)
+               OR (
+                 r.application_id = s.application_id
+                 AND r.application_version_id = s.application_version_id
+                 AND r.requester_membership_id = $4
+               )
+             )
          ))
        )`
       : '';
