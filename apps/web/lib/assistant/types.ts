@@ -112,7 +112,7 @@ export interface AiHistoryItem {
   appName: string;
   title: string;
   timestamp: string;
-  group: "today" | "past_7_days";
+  group: "today" | "past_7_days" | "older";
 }
 
 export interface AiChatMessage {
