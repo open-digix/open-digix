@@ -181,7 +181,7 @@ describe("lib/assistant (client helpers)", () => {
     expect(formatAssistantTimestamp("not-a-date")).toBe("not-a-date");
   });
 
-  it("phân nhóm lịch sử theo hôm nay, 7 ngày qua và trước đó", () => {
+  it("phân nhóm lịch sử theo hôm nay, hôm qua, 7 ngày qua và trước đó", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-06T12:00:00+07:00"));
 
@@ -205,6 +205,18 @@ describe("lib/assistant (client helpers)", () => {
           title: "Hôm qua",
           createdAt: "2026-12-05T00:00:00Z",
           updatedAt: "2026-12-05T04:00:00Z",
+        },
+        "Tổng hợp",
+    ).group,
+    ).toBe("yesterday");
+    expect(
+      conversationToHistoryItem(
+        {
+          id: "recent",
+          appId: APP_ID,
+          title: "Gần đây",
+          createdAt: "2026-12-02T00:00:00Z",
+          updatedAt: "2026-12-02T04:00:00Z",
         },
         "Tổng hợp",
       ).group,
