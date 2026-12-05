@@ -18,7 +18,7 @@ Leader chốt chia như sau:
 | Người dùng chính | Quản trị, người thiết kế, người xuất bản | Nhân viên dùng nghiệp vụ (buyer, approver, sales…) |
 | Chức năng | Danh sách ứng dụng, Builder, Gợi ý AI cho Builder, thành viên và chia sẻ của app, Cài đặt doanh nghiệp, đăng ký | Trang nghiệp vụ của từng ứng dụng theo vai trò, Trợ lý AI RAG của chính ứng dụng đó |
 | Trợ lý AI | Chỉ Gợi ý AI trong Builder (giữ nguyên, chưa đụng) | Trợ lý hỏi đáp gắn với từng ứng dụng, không còn trang `/assistant` chung |
-| Địa chỉ local | `http://localhost:3000` | `http://localhost:3001` |
+| Địa chỉ local | `http://localhost:3000` | `http://localhost:3002` (cổng 3001 đã dùng cho gateway APISIX) |
 
 Backend (`apps/api`), hợp đồng API, migration và gateway **không đổi**. Web con gọi đúng các API runtime (B07/B08/B11) và AI (B13b) đang dùng.
 
@@ -29,9 +29,9 @@ Backend (`apps/api`), hợp đồng API, migration và gateway **không đổi**
 Cùng mã nguồn `apps/web`, chạy **2 container** với biến `DIGIX_SURFACE`:
 
 - `web` (`DIGIX_SURFACE=control`, cổng 3000): chỉ mở các tuyến của web cha.
-- `web-app` (`DIGIX_SURFACE=app`, cổng 3001): chỉ mở các tuyến của web con.
+- `web-app` (`DIGIX_SURFACE=app`, cổng 3002): chỉ mở các tuyến của web con.
 
-`proxy.ts` chặn tuyến không thuộc bề mặt hiện tại và chuyển hướng sang đúng web (ví dụ mở `/app/<id>` ở cổng 3000 sẽ được chuyển sang `3001/app/<id>`). Mọi link chéo dùng URL công khai từ biến môi trường, không viết cứng.
+`proxy.ts` chặn tuyến không thuộc bề mặt hiện tại và chuyển hướng sang đúng web (ví dụ mở `/app/<id>` ở cổng 3000 sẽ được chuyển sang `3002/app/<id>`). Mọi link chéo dùng URL công khai từ biến môi trường, không viết cứng.
 
 - Ưu: xong trong một buổi; không nhân đôi mã; giữ nguyên toàn bộ test hiện có; khi cần vẫn tách mã được (phương án B) mà không đổi giao diện người dùng.
 - Nhược: hai web vẫn chung một repo `apps/web` và chung một image; một bản build có cả mã của hai phần (bị chặn bằng `proxy.ts`, không lộ ra người dùng).
@@ -47,7 +47,7 @@ Tạo app Next.js mới `apps/web-app`, chuyển mã runtime và trợ lý sang.
 
 ## 3. Chia tuyến (phương án A)
 
-| Tuyến | Web cha (3000) | Web con (3001) |
+| Tuyến | Web cha (3000) | Web con (3002) |
 |---|---|---|
 | `/`, `/login`, `/login/error`, `/status`, `/dieu-khoan`, `/api/auth/*` | Có | Có |
 | `/register` | Có | Chuyển sang web cha |
@@ -57,7 +57,7 @@ Tạo app Next.js mới `apps/web-app`, chuyển mã runtime và trợ lý sang.
 | `/dashboard`, `/records`, `/reports`, `/tasks` (đang chỉ chuyển về `/apps`) | Có | Chuyển sang web cha |
 | `/app/[appId]/[[...page]]` | Chuyển sang web con | Có |
 | `/app/[appId]/tro-ly` (mới) | Chuyển sang web con | Có |
-| `/assistant` (cũ) | Chuyển sang `3001/app/<appId>/tro-ly` nếu có `?appId=`, không thì về `/apps` | Như bên trái |
+| `/assistant` (cũ) | Chuyển sang `3002/app/<appId>/tro-ly` nếu có `?appId=`, không thì về `/apps` | Như bên trái |
 
 Trang chủ `/` của web con khi đã đăng nhập: chuyển về `/apps` của web cha để chọn ứng dụng.
 
@@ -77,7 +77,7 @@ Trang chủ `/` của web con khi đã đăng nhập: chuyển về `/apps` củ
 
 ## 5. Đăng nhập và phiên
 
-- Dùng chung Keycloak realm `digix`, client `digix-web`. Thêm redirect URI và web origin `http://localhost:3001` vào `infra/keycloak/digix-realm.json`. Máy đã có Keycloak chạy sẵn thì chạy lệnh `kcadm` một lần (sẽ ghi trong README), vì realm chỉ được import khi tạo mới.
+- Dùng chung Keycloak realm `digix`, client `digix-web`. Thêm redirect URI và web origin `http://localhost:3002` vào `infra/keycloak/digix-realm.json`. Máy đã có Keycloak chạy sẵn thì chạy lệnh `kcadm` một lần (sẽ ghi trong README), vì realm chỉ được import khi tạo mới.
 - Local: hai web cùng host `localhost`, cookie không phân biệt cổng. Hai container dùng chung `AUTH_SECRET` nên đăng nhập một bên là bên kia cũng đăng nhập.
 - Khi deploy ra hai tên miền con (ví dụ `digix.vn` và `app.digix.vn`): mỗi web có cookie riêng, nhưng phiên Keycloak SSO giúp sang web kia tự đăng nhập, không phải nhập lại mật khẩu.
 - `AUTH_URL` của từng container là URL của chính nó.
@@ -93,8 +93,8 @@ Trang chủ `/` của web con khi đã đăng nhập: chuyển về `/apps` củ
 | `app/(workspace)/app/[appId]/tro-ly/page.tsx` (mới) | Trợ lý AI của app |
 | `app/(workspace)/assistant/page.tsx` | Chỉ còn chuyển hướng |
 | `components/assistant/AssistantView.tsx` | Thêm chế độ khoá một app (`lockedAppId`), ẩn ô chọn app |
-| `compose.yaml`, `compose.dev.yaml` | Thêm service `web-app` (cùng build `./apps/web`, cổng `WEB_APP_PORT=3001`); thêm biến URL công khai cho cả hai service |
-| `infra/keycloak/digix-realm.json` | Thêm redirect URI và web origin cổng 3001 |
+| `compose.yaml`, `compose.dev.yaml` | Thêm service `web-app` (cùng build `./apps/web`, cổng `WEB_APP_PORT=3002`); thêm biến URL công khai cho cả hai service |
+| `infra/keycloak/digix-realm.json` | Thêm redirect URI và web origin cổng 3002 |
 | `.env.example`, `apps/web/README.md` | Biến mới, cách chạy, lệnh `kcadm` cho máy cũ |
 | Test | Spec cho bảng tuyến và chuyển hướng trong `proxy.ts`, menu theo bề mặt, `AssistantView` khoá app, trang `tro-ly` |
 
@@ -109,9 +109,9 @@ Không đổi: `apps/api`, hợp đồng API, migration, APISIX.
 
 ## 8. Nghiệm thu
 
-- [ ] `make up` (hoặc `docker compose up`) chạy được cả `web` (3000) và `web-app` (3001), cả hai đều healthy.
-- [ ] Đăng nhập ở 3000, mở một app từ danh sách: sang 3001 không phải đăng nhập lại.
-- [ ] Ở 3000 không vào được trang nghiệp vụ hay Trợ lý (chuyển sang 3001); ở 3001 không vào được Builder, Cài đặt, danh sách app (chuyển sang 3000).
+- [ ] `make up` (hoặc `docker compose up`) chạy được cả `web` (3000) và `web-app` (3002), cả hai đều healthy.
+- [ ] Đăng nhập ở 3000, mở một app từ danh sách: sang 3002 không phải đăng nhập lại.
+- [ ] Ở 3000 không vào được trang nghiệp vụ hay Trợ lý (chuyển sang 3002); ở 3002 không vào được Builder, Cài đặt, danh sách app (chuyển sang 3000).
 - [ ] Sidebar web cha không còn "Trợ lý"; sidebar web con chỉ có trang của app theo vai trò, mục Trợ lý AI (khi có `ai.ask`) và "Về trang quản lý".
 - [ ] Trợ lý ở web con chỉ hỏi trong app đang mở; đổi app bằng ô chọn ứng dụng thì lịch sử là của app mới.
 - [ ] Đăng xuất ở một bên thì bên kia cũng phải đăng nhập lại.
@@ -120,11 +120,11 @@ Không đổi: `apps/api`, hợp đồng API, migration, APISIX.
 ## 9. Đã chốt (Duy Anh, 05/12)
 
 - Phương án A: một mã nguồn, 2 container.
-- Web con: service `web-app`, cổng 3001.
+- Web con: service `web-app`, cổng 3002 (cổng 3001 đã dùng cho gateway APISIX).
 - Trợ lý AI là trang riêng trong từng app (`/app/<appId>/tro-ly`), không làm khung nổi.
 - Code gộp một PR.
 
 ## 10. Rủi ro và điểm cần An xác nhận
 
 1. **Keycloak:** sửa `digix-realm.json` là đổi infra (không phải backend API). Máy đã chạy cần thêm redirect URI bằng `kcadm`.
-2. **Demo trên một cổng:** từ PR 2, demo cần mở cả 3000 và 3001. Nếu có máy chỉ mở được một cổng thì chạy `DIGIX_SURFACE=all`: một container như hiện nay, giữ để chạy local và CI.
+2. **Demo trên một cổng:** từ PR 2, demo cần mở cả 3000 và 3002. Nếu có máy chỉ mở được một cổng thì chạy `DIGIX_SURFACE=all`: một container như hiện nay, giữ để chạy local và CI.
