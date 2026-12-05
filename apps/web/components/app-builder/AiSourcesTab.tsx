@@ -17,7 +17,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
+import { useSurface } from "../workspace/SurfaceProvider";
+import { buildSurfaceUrl } from "../../lib/surface";
 import {
   listAiReaderRolesAction,
   revokeAiSourceAction,
@@ -101,6 +102,7 @@ export default function AiSourcesTab({
   isTenantAdmin,
   onJumpToTab,
 }: AiSourcesTabProps) {
+  const { appUrl } = useSurface();
   const isPublished = publishedVersion !== null;
   const canLoadRoles = isPublished && isTenantAdmin;
   const [roles, setRoles] = useState<AiReaderRole[]>([]);
@@ -287,7 +289,9 @@ export default function AiSourcesTab({
           </li>
           <li>Chọn nguồn ở bên dưới.</li>
           <li>
-            Hỏi ở trang <Link href="/assistant">Trợ lý</Link>.
+            Hỏi ở mục{" "}
+            <a href={buildSurfaceUrl(appUrl, `/app/${appId}/tro-ly`)}>Trợ lý AI</a> của ứng dụng
+            (đăng nhập bằng tài khoản có vai trò được đọc nguồn).
           </li>
         </ol>
 
