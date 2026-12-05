@@ -30,6 +30,13 @@ const AI_ROLE_LABELS_VI: Readonly<Record<string, string>> = {
   publisher: "người xuất bản",
 };
 
+/** Hiển thị vai trò nguồn bằng nhãn thân thiện; không dùng cho kiểm quyền. */
+export function formatAiRoleLabelVi(role: string): string {
+  const normalized = role.trim();
+  if (!normalized) return "Vai trò không xác định";
+  return AI_ROLE_LABELS_VI[normalized.toLowerCase()] || normalized;
+}
+
 /**
  * Xóa hội thoại và bộ nhớ đệm nguồn trợ lý gắn với ứng dụng cũ khi người dùng đổi app (F07).
  */

@@ -25,7 +25,7 @@ export interface AskAiRequest {
 
 export interface AiConversationSummary {
   readonly id: string;
-  readonly applicationId: string;
+  readonly appId: string;
   readonly title: string;
   readonly createdAt: string;
   readonly updatedAt: string;

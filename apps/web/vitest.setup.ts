@@ -14,8 +14,19 @@
  * limitations under the License.
  */
 
-import "@testing-library/jest-dom/vitest";
+import { createRequire } from "node:module";
 import { vi } from "vitest";
+
+const require = createRequire(import.meta.url);
+const nodeZlib = require("node:zlib") as Record<string, unknown>;
+
+if (typeof nodeZlib.createZstdDecompress !== "function") {
+  nodeZlib.createZstdDecompress = () => {
+    throw new Error("zstd decompression is unavailable in this Node runtime");
+  };
+}
+
+await import("@testing-library/jest-dom/vitest");
 
 const mockCookieStore = {
   get: vi.fn().mockReturnValue(undefined),

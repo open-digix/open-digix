@@ -33,6 +33,7 @@ import {
 import {
   clearAssistantSessionForApp,
   formatAiAnswerText,
+  formatAiRoleLabelVi,
   formatSourceKindVi,
   formatSourceTypeVi,
   validateQuestionInput,
@@ -323,12 +324,27 @@ export default function AssistantView({
   const currentApp = apps.find((a) => a.id === currentAppId) || apps[0];
 
   const handleSelectHistory = async (item: AiHistoryItem) => {
-    setSelectedHistoryId(item.id);
-    if (item.appId !== currentAppId) {
-      executeAppSwitch(item.appId);
-    }
+    setHistoryError(null);
     const result = await getConversationAction(item.appId, item.id);
-    if (!result.ok) return;
+    if (!result.ok) {
+      setHistoryError(result.error || "Không thể tải cuộc trò chuyện.");
+      return;
+    }
+
+    if (item.appId !== currentAppId) {
+      setCurrentAppId(item.appId);
+      setActiveCitation(null);
+      setInput("");
+      setInputError(null);
+      setSelectedSourceId(null);
+      setSelectedSourceDetail(null);
+      setSourceDetailError(null);
+      setIsSourcesDrawerOpen(false);
+      setIsSwitchConfirmOpen(false);
+      setPendingSwitchAppId(null);
+    }
+
+    setSelectedHistoryId(item.id);
     setConversationId(result.data.id);
     setMessages(toChatMessages(result.data));
     setIsDisabledForApp(false);
@@ -1354,8 +1370,10 @@ export default function AssistantView({
                   </div>
                   <div className="assistant-source-card-role">
                     {source.readerRoles?.length
-                      ? `Vai trò đọc: ${source.readerRoles.map((role) => role.name || role.code).join(", ")}`
-                      : "Quyền đọc theo vai trò hiện tại"}
+                      ? `Vai trò đọc: ${source.readerRoles
+                          .map((role) => formatAiRoleLabelVi(role.name || role.code))
+                          .join(", ")}`
+                      : "Phạm vi: nguồn nội bộ của ứng dụng"}
                   </div>
                 </button>
                 {selectedSourceId === source.sourceId && isSourceDetailLoading ? (

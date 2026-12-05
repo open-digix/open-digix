@@ -316,7 +316,7 @@ describe("AssistantView Component (F09 B13b)", () => {
           selectedByMembershipId: "membership-1",
           createdAt: "2026-12-05T00:00:00.000Z",
           updatedAt: "2026-12-05T00:00:00.000Z",
-          readerRoles: [],
+          readerRoles: [{ id: "role-1", code: "approver", name: "approver" }],
           latestJob: {
             status: "succeeded",
             generation: 1,
@@ -330,6 +330,9 @@ describe("AssistantView Component (F09 B13b)", () => {
     render(<AssistantView initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]} />);
 
     expect(await screen.findByTestId("assistant-source-src-99")).toBeTruthy();
+    expect(screen.getByTestId("assistant-source-src-99").textContent).toContain(
+      "người duyệt",
+    );
     fireEvent.click(screen.getByTestId("assistant-source-src-99"));
 
     const detail = await screen.findByTestId("assistant-source-detail-src-99");
@@ -356,5 +359,41 @@ describe("AssistantView Component (F09 B13b)", () => {
     render(<AssistantView initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]} />);
 
     expect(await screen.findByText("Quy trình mua")).toBeTruthy();
+  });
+
+  it("mở lại cuộc trò chuyện bằng đúng appId", async () => {
+    mockListConversationsAction.mockResolvedValueOnce({
+      ok: true,
+      data: [
+        {
+          id: "conversation-1",
+          appId: ERP_ID,
+          membershipId: "membership-1",
+          title: "Quy trình mua",
+          createdAt: "2026-12-05T00:00:00.000Z",
+          updatedAt: "2026-12-05T00:00:00.000Z",
+        },
+      ],
+    });
+    mockGetConversationAction.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        id: "conversation-1",
+        appId: ERP_ID,
+        membershipId: "membership-1",
+        title: "Quy trình mua",
+        createdAt: "2026-12-05T00:00:00.000Z",
+        updatedAt: "2026-12-05T00:00:00.000Z",
+        messages: [],
+      },
+    });
+
+    render(<AssistantView initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]} />);
+
+    fireEvent.click(await screen.findByText("Quy trình mua"));
+
+    await waitFor(() => {
+      expect(mockGetConversationAction).toHaveBeenCalledWith(ERP_ID, "conversation-1");
+    });
   });
 });

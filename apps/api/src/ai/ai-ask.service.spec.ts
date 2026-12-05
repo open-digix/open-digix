@@ -105,7 +105,7 @@ describe('AiAskService authorization and evidence', () => {
     audit.mockResolvedValue({});
     conversationRepository.create.mockResolvedValue({
       id: 'conversation-id',
-      applicationId: 'app',
+      appId: 'app',
       title: 'Cuộc trò chuyện mới',
       createdAt: '2026-12-05T00:00:00.000Z',
       updatedAt: '2026-12-05T00:00:00.000Z',

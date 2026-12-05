@@ -38,7 +38,7 @@ type SummaryRow = {
 function mapSummary(row: SummaryRow): AiConversationSummary {
   return {
     id: row.id,
-    applicationId: row.application_id,
+    appId: row.application_id,
     title: row.title,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
