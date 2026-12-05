@@ -127,7 +127,7 @@ export interface AiChatMessage {
 export interface AiConversationSummary {
   readonly id: string;
   readonly appId: string;
-  readonly membershipId: string;
+  readonly membershipId?: string;
   readonly title: string;
   readonly createdAt: string;
   readonly updatedAt: string;

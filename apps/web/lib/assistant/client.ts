@@ -15,7 +15,14 @@
  */
 
 import { listRuntimeAppsAction } from "../app-config/actions";
-import type { AiAppOption, AiCitation } from "./types";
+import type {
+  AiAppOption,
+  AiChatMessage,
+  AiCitation,
+  AiConversationDetail,
+  AiConversationSummary,
+  AiHistoryItem,
+} from "./types";
 import { ASSISTANT_MAX_QUESTION_LENGTH } from "./types";
 
 const ASSISTANT_STORAGE_PREFIX = "digix_assistant:";
@@ -161,7 +168,9 @@ export function formatAiAnswerText(text: string): string {
         .split(`'${role}'`)
         .join(`'${label}'`)
         .split(`"${role}"`)
-        .join(`"${label}"`),
+        .join(`"${label}"`)
+        .split(`\`${role}\``)
+        .join(label),
     result,
   );
 
@@ -174,6 +183,83 @@ export function formatAiAnswerText(text: string): string {
     .replace(/The provided data includes/gi, "Dữ liệu hiện có gồm")
     .replace(/, and /gi, ", và ")
     .replace(/ and /gi, " và ");
+}
+
+export function conversationToHistoryItem(
+  conversation: AiConversationSummary,
+  appName: string,
+): AiHistoryItem {
+  const updatedAt = new Date(conversation.updatedAt);
+  const now = new Date();
+  const startOfToday = new Date(now);
+  startOfToday.setHours(0, 0, 0, 0);
+  const sevenDaysAgo = new Date(startOfToday);
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+
+  return {
+    id: conversation.id,
+    appId: conversation.appId,
+    appName,
+    title: conversation.title || "Cuộc trò chuyện mới",
+    timestamp: conversation.updatedAt,
+    group:
+      updatedAt >= startOfToday && updatedAt <= now
+        ? "today"
+        : updatedAt >= sevenDaysAgo
+          ? "past_7_days"
+          : "past_7_days",
+  };
+}
+
+export function conversationToChatMessages(
+  conversation: AiConversationDetail,
+): AiChatMessage[] {
+  return conversation.messages.map((message) => {
+    if (message.role === "user") {
+      return {
+        id: message.id,
+        role: "user",
+        question: message.content,
+      };
+    }
+
+    const response = message.response;
+    if (message.status === "answered" && response?.status === "answered") {
+      return {
+        id: message.id,
+        role: "assistant",
+        status: "answered",
+        answer: response.answer,
+        segments: response.segments,
+        citations: response.citations,
+      };
+    }
+
+    if (message.status === "no_evidence") {
+      return { id: message.id, role: "assistant", status: "no_evidence" };
+    }
+
+    if (message.status === "unavailable") {
+      const reason =
+        response?.status === "unavailable"
+          ? response.reason
+          : "temporarily_unavailable";
+      return {
+        id: message.id,
+        role: "assistant",
+        status: "unavailable",
+        unavailableReason: reason,
+        retryable: response?.status === "unavailable" && response.retryable,
+      };
+    }
+
+    return {
+      id: message.id,
+      role: "assistant",
+      status: "error",
+      errorMessage: message.content,
+    };
+  });
 }
 
 /**

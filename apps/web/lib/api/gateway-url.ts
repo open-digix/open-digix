@@ -15,7 +15,7 @@
  */
 
 type GatewayEnvironment = {
-  GATEWAY_INTERNAL_URL?: string;
+  API_INTERNAL_URL?: string;
   [key: string]: string | undefined;
 };
 
@@ -26,5 +26,5 @@ type GatewayEnvironment = {
 export function getGatewayInternalUrl(
   env: GatewayEnvironment = process.env,
 ): string {
-  return env.GATEWAY_INTERNAL_URL?.trim() || "http://localhost:3001";
+  return env.API_INTERNAL_URL?.trim() || "http://localhost:3001";
 }

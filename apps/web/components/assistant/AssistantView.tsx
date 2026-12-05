@@ -16,15 +16,23 @@
 
 "use client";
 
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import Link from "next/link";
 import AssistantHistory from "./AssistantHistory";
 import ConfirmDialog from "../common/ConfirmDialog";
-import { askAction } from "../../lib/assistant/actions";
+import {
+  askAction,
+  createConversationAction,
+  getConversationAction,
+  listConversationsAction,
+} from "../../lib/assistant/actions";
 import {
   clearAssistantSessionForApp,
+  conversationToChatMessages,
+  conversationToHistoryItem,
   formatSourceKindVi,
   formatSourceTypeVi,
+  formatAiAnswerText,
   validateQuestionInput,
 } from "../../lib/assistant/client";
 import type {
@@ -59,14 +67,18 @@ export default function AssistantView({
     lockedAppId || initialSelectedAppId || resolvedInitialApps[0]?.id || "",
   );
   const currentAppId = lockedAppId || selectedAppId;
-  const [history] = useState<AiHistoryItem[]>(resolvedInitialHistory);
+  const [history, setHistory] = useState<AiHistoryItem[]>(resolvedInitialHistory);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(null);
 
   // Hội thoại trong bộ nhớ RAM (không bao giờ lưu câu hỏi vào localStorage)
   const [messages, setMessages] = useState<AiChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isConversationLoading, setIsConversationLoading] = useState(false);
 
   // Trạng thái disabled khóa ô nhập (không có nút Thử lại)
   const [isDisabledForApp, setIsDisabledForApp] = useState(false);
@@ -93,11 +105,42 @@ export default function AssistantView({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  const refreshHistory = useCallback(
+    async (appId: string) => {
+      if (!appId) return;
+      setHistoryLoading(true);
+      setHistoryError(null);
+      try {
+        const result = await listConversationsAction(appId);
+        if (!result.ok) {
+          setHistoryError(result.error);
+          return;
+        }
+        const appName = apps.find((app) => app.id === appId)?.name || "Ứng dụng";
+        setHistory(
+          result.data.map((conversation) =>
+            conversationToHistoryItem(conversation, appName),
+          ),
+        );
+      } catch {
+        setHistoryError("Không thể tải lịch sử trò chuyện.");
+      } finally {
+        setHistoryLoading(false);
+      }
+    },
+    [apps],
+  );
+
+  useEffect(() => {
+    if (currentAppId) void refreshHistory(currentAppId);
+  }, [currentAppId, refreshHistory]);
+
   // Lắng nghe sự kiện đổi app từ AppSelect (F07) để xóa hội thoại
   useEffect(() => {
     const onCleared = () => {
       setMessages([]);
       setSelectedHistoryId(null);
+      setConversationId(null);
       setActiveCitation(null);
       setInputError(null);
       setIsDisabledForApp(false);
@@ -118,6 +161,9 @@ export default function AssistantView({
       clearAssistantSessionForApp(prev);
       setMessages([]);
       setSelectedHistoryId(null);
+      setConversationId(null);
+      setHistory([]);
+      setHistoryError(null);
       setActiveCitation(null);
       setInput("");
       setInputError(null);
@@ -130,14 +176,37 @@ export default function AssistantView({
 
   const handleSelectHistory = (item: AiHistoryItem) => {
     setSelectedHistoryId(item.id);
+    setMessages([]);
+    setHistoryError(null);
     if (!isAppLocked && item.appId !== currentAppId) {
       executeAppSwitch(item.appId);
     }
+    setIsConversationLoading(true);
+    void getConversationAction(item.appId, item.id)
+      .then((result) => {
+        if (!result.ok) {
+          setHistoryError(result.error);
+          return;
+        }
+        setConversationId(result.data.id);
+        setMessages(conversationToChatMessages(result.data));
+        setActiveCitation(null);
+        setInputError(null);
+        setIsDisabledForApp(false);
+      })
+      .catch(() => {
+        setHistoryError("Không thể mở cuộc trò chuyện.");
+      })
+      .finally(() => {
+        setIsConversationLoading(false);
+      });
   };
 
   const handleNewChat = () => {
     setMessages([]);
     setSelectedHistoryId(null);
+    setConversationId(null);
+    setHistoryError(null);
     setActiveCitation(null);
     setInput("");
     setInputError(null);
@@ -163,6 +232,7 @@ export default function AssistantView({
     setSelectedAppId(newAppId);
     setMessages([]);
     setSelectedHistoryId(null);
+    setConversationId(null);
     setActiveCitation(null);
     setInput("");
     setInputError(null);
@@ -175,7 +245,7 @@ export default function AssistantView({
     questionText?: string,
     options?: { isRetry?: boolean },
   ) => {
-    if (isLoading || isDisabledForApp || !currentAppId) return;
+    if (isLoading || isConversationLoading || isDisabledForApp || !currentAppId) return;
 
     const rawText = questionText !== undefined ? questionText : input;
     const validationErr = validateQuestionInput(rawText);
@@ -213,7 +283,28 @@ export default function AssistantView({
     abortRef.current = false;
 
     try {
-      const result = await askAction(currentAppId, textToSend);
+      let activeConversationId = conversationId;
+      if (!activeConversationId) {
+        const created = await createConversationAction(
+          currentAppId,
+          textToSend.slice(0, 200),
+        );
+        if (!created.ok) {
+          if (!options?.isRetry) {
+            setMessages((prev) => prev.filter((m) => m.id !== userMsgId));
+          }
+          setInputError(created.error);
+          return;
+        }
+        activeConversationId = created.data.id;
+        setConversationId(activeConversationId);
+      }
+
+      const result = await askAction(
+        currentAppId,
+        textToSend,
+        activeConversationId,
+      );
 
       if (abortRef.current) return;
 
@@ -239,6 +330,9 @@ export default function AssistantView({
       }
 
       const res = result.response;
+      if (res.conversationId) {
+        setConversationId(res.conversationId);
+      }
       if (res.status === "unavailable") {
         if (res.reason === "disabled") {
           setIsDisabledForApp(true);
@@ -276,6 +370,7 @@ export default function AssistantView({
           },
         ]);
       }
+      void refreshHistory(currentAppId);
     } catch {
       if (!abortRef.current) {
         setMessages((prev) => [
@@ -324,8 +419,9 @@ export default function AssistantView({
   const handleCopyMessage = (msg: AiChatMessage) => {
     let textToCopy = msg.answer || "";
     if (!textToCopy && msg.segments) {
-      textToCopy = msg.segments.map((s) => s.text).join("");
+      textToCopy = msg.segments.map((s) => formatAiAnswerText(s.text)).join("");
     }
+    textToCopy = formatAiAnswerText(textToCopy);
     if (msg.citations && msg.citations.length > 0) {
       textToCopy +=
         "\nNguồn: " +
@@ -376,6 +472,9 @@ export default function AssistantView({
         selectedId={selectedHistoryId}
         onSelectHistory={handleSelectHistory}
         onNewChat={handleNewChat}
+        isLoading={historyLoading || isConversationLoading}
+        error={historyError}
+        onRetry={() => void refreshHistory(currentAppId)}
       />
 
       {/* Cột giữa: Khung trò chuyện */}
@@ -666,7 +765,7 @@ export default function AssistantView({
                         {m.segments && m.segments.length > 0 ? (
                           m.segments.map((seg, segIdx) => (
                             <React.Fragment key={segIdx}>
-                              <span>{seg.text}</span>{" "}
+                              <span>{formatAiAnswerText(seg.text)}</span>{" "}
                               {seg.citationIndexes.map((citeIdx) => (
                                 <button
                                   key={`${segIdx}-${citeIdx}`}
@@ -688,7 +787,7 @@ export default function AssistantView({
                             </React.Fragment>
                           ))
                         ) : (
-                          <span>{m.answer || ""}</span>
+                          <span>{formatAiAnswerText(m.answer || "")}</span>
                         )}
                       </div>
 

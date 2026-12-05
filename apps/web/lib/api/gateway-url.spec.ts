@@ -20,7 +20,7 @@ import { getGatewayInternalUrl } from "./gateway-url";
 describe("getGatewayInternalUrl", () => {
   it("uses the Compose Gateway address", () => {
     expect(
-      getGatewayInternalUrl({ GATEWAY_INTERNAL_URL: "http://gateway:9080" }),
+      getGatewayInternalUrl({ API_INTERNAL_URL: "http://gateway:9080" }),
     ).toBe("http://gateway:9080");
   });
 
@@ -29,7 +29,7 @@ describe("getGatewayInternalUrl", () => {
   });
 
   it("ignores a blank Gateway value", () => {
-    expect(getGatewayInternalUrl({ GATEWAY_INTERNAL_URL: "  " })).toBe(
+    expect(getGatewayInternalUrl({ API_INTERNAL_URL: "  " })).toBe(
       "http://localhost:3001",
     );
   });
