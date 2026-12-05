@@ -217,6 +217,45 @@ describe('AiAskService authorization and evidence', () => {
     ).toBe(1);
   });
 
+  it('returns a runtime_data citation for Builder records', async () => {
+    search.mockResolvedValue([]);
+    runtimeResolve.mockResolvedValue([
+      {
+        id: 'runtime-builder-records-published-version',
+        sourceId: 'published-version',
+        sourceVersion: 4,
+        content: 'Dữ liệu tùy biến của ứng dụng: bản ghi nhân sự.',
+        score: 0.72,
+        title: 'Dữ liệu tùy biến của ứng dụng',
+        domain: 'builder_records',
+        requiredPermissions: ['ai.runtime_data.read'],
+      },
+    ]);
+    generate.mockResolvedValue(
+      JSON.stringify({
+        segments: [{ text: 'Có một bản ghi.', citationIndexes: [1] }],
+      }),
+    );
+
+    await expect(ask()).resolves.toEqual({
+      status: 'answered',
+      answer: 'Có một bản ghi.',
+      segments: [{ text: 'Có một bản ghi.', citationIndexes: [1] }],
+      citations: [
+        {
+          sourceType: 'own',
+          sourceKind: 'runtime_data',
+          sourceId: 'published-version',
+          sourceVersion: 4,
+          chunkRef: 'runtime-builder-records-published-version',
+          appId: 'app',
+          title: 'Dữ liệu tùy biến của ứng dụng',
+        },
+      ],
+    });
+    expect(runtimeCanRead).toHaveBeenCalled();
+  });
+
   it('accepts a JSON answer wrapped in a single Markdown fence', async () => {
     generate.mockResolvedValue(
       '```json\n{"segments":[{"text":"Result.","citationIndexes":[1]}]}\n```',
