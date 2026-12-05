@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Luồng Employee → Chấm công → Tiền lương</title>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; padding: 40px 24px; background: #f6f8fa; color: #172b3a; font-family: "Be Vietnam Pro", system-ui, sans-serif; }
+    main { width: 100%; max-width: 1280px; min-width: 0; margin: 0 auto; }
+    .eyebrow { color: #5a6e7d; font: 500 12px "Geist Mono", monospace; letter-spacing: .12em; text-transform: uppercase; }
+    h1 { margin: 8px 0 6px; font-size: 28px; line-height: 1.3; font-weight: 600; }
+    p { margin: 0 0 22px; font-size: 14px; color: #5a6e7d; }
+    .diagram-container { width: 100%; overflow-x: auto; outline: 1px solid #dce5eb; background: white; }
+    svg { width: 100%; min-width: 1280px; display: block; }
+    .node-title { font: 600 18px "Be Vietnam Pro", system-ui, sans-serif; fill: #172b3a; }
+    .node-sub { font: 400 12px "Be Vietnam Pro", system-ui, sans-serif; fill: #5a6e7d; }
+    .node-tag { font: 500 10px "Geist Mono", monospace; letter-spacing: .12em; fill: #245a87; }
+    .lane { font: 500 12px "Geist Mono", monospace; letter-spacing: .08em; fill: #5a6e7d; }
+    .legend { font: 400 13px "Be Vietnam Pro", system-ui, sans-serif; fill: #5a6e7d; }
+    @media print { .diagram-container { overflow: visible; } svg { min-width: 0; } }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="eyebrow">Thiết kế đề xuất · Dòng dữ liệu liên ứng dụng</div>
+    <h1>Employee → Chấm công → Tiền lương</h1>
+    <p>Ca, đơn và sự kiện công hội tụ thành bản công đã xác nhận trước khi tính lương; chi trả là bước riêng.</p>
+    <div class="diagram-container">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" role="img" aria-labelledby="luong-employee-cham-cong-tien-luong-title luong-employee-cham-cong-tien-luong-desc">
+        <title id="luong-employee-cham-cong-tien-luong-title">Luồng Employee, Chấm công và Tiền lương</title>
+        <desc id="luong-employee-cham-cong-tien-luong-desc">Hồ sơ nhân viên được cấp quyền đọc để phân ca, sự kiện và đơn được đối soát thành bản công xác nhận; dữ liệu này đi vào kỳ lương trước bước chi trả có chứng cứ.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0,8 3,0 6" fill="#5a6e7d"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0,8 3,0 6" fill="#245a87"/></marker>
+        </defs>
+        <rect width="1280" height="720" fill="#ffffff"/>
+        <text x="64" y="92" class="lane">01 · NGUỒN NHÂN SỰ</text>
+        <text x="360" y="92" class="lane">02 · VẬN HÀNH CHẤM CÔNG</text>
+        <text x="968" y="92" class="lane">03 · TÍNH &amp; CHI LƯƠNG</text>
+        <line x1="304" y1="196" x2="350" y2="196" stroke="#245a87" stroke-width="2" marker-end="url(#arrow-link)"/>
+        <line x1="480" y1="252" x2="480" y2="330" stroke="#5a6e7d" stroke-width="2" marker-end="url(#arrow)"/>
+        <line x1="600" y1="396" x2="654" y2="396" stroke="#5a6e7d" stroke-width="2" marker-end="url(#arrow)"/>
+        <line x1="904" y1="396" x2="958" y2="396" stroke="#245a87" stroke-width="2" marker-end="url(#arrow-link)"/>
+        <line x1="1088" y1="452" x2="1088" y2="522" stroke="#5a6e7d" stroke-width="2" marker-end="url(#arrow)"/>
+        <g>
+          <rect x="64" y="140" width="240" height="112" rx="8" fill="#ffffff" stroke="#758b99"/>
+          <text x="80" y="166" class="node-tag">EMPLOYEE · H / D</text>
+          <text x="80" y="198" class="node-title">Hồ sơ nhân viên</text>
+          <text x="80" y="220" class="node-sub">Đơn vị · hiệu lực · quyền đọc</text>
+        </g>
+        <g>
+          <rect x="360" y="140" width="240" height="112" rx="8" fill="#ffffff" stroke="#758b99"/>
+          <text x="376" y="166" class="node-tag">CHẤM CÔNG · P</text>
+          <text x="376" y="198" class="node-title">Ca &amp; phân ca</text>
+          <text x="376" y="220" class="node-sub">Kỳ áp dụng · phiên bản ca</text>
+        </g>
+        <g>
+          <rect x="360" y="340" width="240" height="112" rx="8" fill="#ffffff" stroke="#758b99"/>
+          <text x="376" y="366" class="node-tag">CHẤM CÔNG · H / P</text>
+          <text x="376" y="398" class="node-title">Sự kiện &amp; đơn</text>
+          <text x="376" y="420" class="node-sub">Giờ vào/ra · đơn đã duyệt</text>
+        </g>
+        <g>
+          <rect x="664" y="340" width="240" height="112" rx="8" fill="#edf5f4" stroke="#0b776f" stroke-width="2"/>
+          <text x="680" y="366" class="node-tag">CHẤM CÔNG · D</text>
+          <text x="680" y="398" class="node-title">Bảng công chốt</text>
+          <text x="680" y="420" class="node-sub">Nguồn · đối soát · xác nhận</text>
+        </g>
+        <g>
+          <rect x="968" y="340" width="240" height="112" rx="8" fill="#ffffff" stroke="#758b99"/>
+          <text x="984" y="366" class="node-tag">TIỀN LƯƠNG · P / D</text>
+          <text x="984" y="398" class="node-title">Kỳ &amp; bảng lương</text>
+          <text x="984" y="420" class="node-sub">Input pin nguồn · duyệt/chốt</text>
+        </g>
+        <g>
+          <rect x="968" y="532" width="240" height="112" rx="8" fill="#ffffff" stroke="#758b99"/>
+          <text x="984" y="558" class="node-tag">TIỀN LƯƠNG · H / P</text>
+          <text x="984" y="590" class="node-title">Chi &amp; đối soát</text>
+          <text x="984" y="612" class="node-sub">Lệnh chi ≠ đã thanh toán</text>
+        </g>
+        <line x1="48" y1="676" x2="1232" y2="676" stroke="#dce5eb"/>
+        <line x1="64" y1="696" x2="100" y2="696" stroke="#245a87" stroke-width="2"/>
+        <text x="112" y="700" class="legend">Liên app: đọc theo liên kết quyền, không chia sẻ mặc định.</text>
+        <line x1="712" y1="696" x2="748" y2="696" stroke="#5a6e7d" stroke-width="2"/>
+        <text x="760" y="700" class="legend">Trong app: bước nghiệp vụ có kiểm soát.</text>
+      </svg>
+    </div>
+  </main>
+</body>
+</html>
