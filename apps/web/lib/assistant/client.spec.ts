@@ -37,6 +37,7 @@ vi.mock("../app-config/actions", () => ({
 import { askAiServer, suggestWorkflowServer } from "./server";
 import {
   formatAiAnswerText,
+  formatAssistantTimestamp,
   listAiApps,
   validateQuestionInput,
 } from "./client";
@@ -170,6 +171,13 @@ describe("lib/assistant (client helpers)", () => {
     expect(validateQuestionInput("   ")).toBeTruthy();
     expect(validateQuestionInput("a".repeat(4001))).toBeTruthy();
     expect(validateQuestionInput("Câu hỏi hợp lệ")).toBeNull();
+  });
+
+  it("formatAssistantTimestamp hiển thị ISO theo dạng thân thiện", () => {
+    expect(formatAssistantTimestamp("2026-12-05T07:37:01.957Z")).toMatch(
+      /^\d{2}:\d{2} · \d{2}\/\d{2}\/\d{4}$/,
+    );
+    expect(formatAssistantTimestamp("not-a-date")).toBe("not-a-date");
   });
 
   it("formatAiAnswerText chuẩn hóa role và quyền sang tiếng Việt", () => {

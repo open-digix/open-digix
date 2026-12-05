@@ -18,6 +18,7 @@
 
 import React, { useEffect } from "react";
 import type { AiHistoryItem } from "../../lib/assistant/types";
+import { formatAssistantTimestamp } from "../../lib/assistant/client";
 
 export interface AssistantHistoryProps {
   isOpen: boolean;
@@ -150,7 +151,7 @@ export default function AssistantHistory({
                       >
                         <div className="assistant-history-item-title">{item.title}</div>
                         <div className="assistant-history-item-sub">
-                          {item.appName} · {item.timestamp}
+                          {item.appName} · {formatAssistantTimestamp(item.timestamp)}
                         </div>
                       </button>
                     );
@@ -175,7 +176,7 @@ export default function AssistantHistory({
                       >
                         <div className="assistant-history-item-title">{item.title}</div>
                         <div className="assistant-history-item-sub">
-                          {item.appName} · {item.timestamp}
+                          {item.appName} · {formatAssistantTimestamp(item.timestamp)}
                         </div>
                       </button>
                     );

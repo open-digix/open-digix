@@ -92,6 +92,26 @@ export function validateQuestionInput(question: string): string | null {
   return null;
 }
 
+/** Hiển thị thời gian hội thoại theo giờ địa phương, không lộ chuỗi ISO kỹ thuật. */
+export function formatAssistantTimestamp(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+
+  const parts = new Intl.DateTimeFormat("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? "";
+
+  return `${part("hour")}:${part("minute")} · ${part("day")}/${part("month")}/${part("year")}`;
+}
+
 export function formatSourceKindVi(kind: AiCitation["sourceKind"]): string {
   if (kind === "file") return "Tệp";
   if (kind === "runtime_data") return "Dữ liệu nghiệp vụ";
