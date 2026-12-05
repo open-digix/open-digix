@@ -17,6 +17,7 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { Pool, QueryResultRow } from 'pg';
 import type { AppAuthorizationService } from '../identity/app-authorization.service';
+import type { CatalogService } from '../catalog/catalog.service';
 import type { AiScope } from './ai.types';
 import { BuilderDataAdapter } from './builder-data.adapter';
 
@@ -93,24 +94,29 @@ const FEATURES = {
 
 interface PublishedVersion {
   version: number;
+  definition: unknown;
   featureIds: ReadonlySet<string>;
 }
 
 /** Reads a bounded, read-only ERP snapshot for the current published version. */
 export class RuntimeAiContextProvider {
+  private readonly builderData: BuilderDataAdapter;
+
   constructor(
     private readonly pool: Pool,
     private readonly authorization: AppAuthorizationService,
-    private readonly builderData = new BuilderDataAdapter(pool, authorization),
-  ) {}
+    builderData?: BuilderDataAdapter,
+    catalog?: CatalogService,
+  ) {
+    this.builderData =
+      builderData ?? new BuilderDataAdapter(pool, authorization, catalog);
+  }
 
   async resolve(
     scope: AiScope,
     question: string,
   ): Promise<readonly RuntimeAiEvidence[]> {
     const domains = classifyRuntimeDomains(question);
-    if (!domains.length) return [];
-
     const published = await this.publishedVersion(scope);
     if (published === null) return [];
 
@@ -204,6 +210,7 @@ export class RuntimeAiContextProvider {
     if (!row) return null;
     return {
       version: row.version,
+      definition: row.definition,
       featureIds: readFeatureIds(row.definition),
     };
   }

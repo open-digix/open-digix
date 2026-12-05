@@ -118,4 +118,79 @@ describe('BuilderDataAdapter', () => {
       ),
     ).resolves.toBe(false);
   });
+
+  it('returns catalog metadata and an exact count with a status filter', async () => {
+    query.mockResolvedValueOnce({
+      rows: [
+        {
+          record_id: 'record-1',
+          application_version_id: 'version-id',
+          status: 'approved',
+          data: { quantity: 3 },
+          created_at: new Date('2026-12-05T10:00:00.000Z'),
+          updated_at: new Date('2026-12-05T10:00:00.000Z'),
+          total_count: 2,
+        },
+      ],
+    });
+
+    const result = await adapter.resolve(
+      scope,
+      {
+        ...published,
+        definition: {
+          features: [{ id: 'erp.materials' }],
+          pages: [
+            {
+              components: [
+                {
+                  featureId: 'erp.materials',
+                  resource: 'materials',
+                  action: 'read',
+                },
+              ],
+            },
+          ],
+        },
+      },
+      'Có bao nhiêu bản ghi trạng thái approved?',
+    );
+
+    expect(result[0]?.content).toContain('Kết quả: có 2 bản ghi phù hợp.');
+    expect(result[0]?.content).toContain('Trường dữ liệu tùy biến');
+    expect(query.mock.calls[0]?.[0]).toContain('r.status = $3');
+  });
+
+  it('supports a bounded numeric sum over all published and retired versions', async () => {
+    query.mockResolvedValueOnce({
+      rows: [
+        {
+          record_id: 'record-1',
+          application_version_id: 'old-version-id',
+          status: 'approved',
+          data: { quantity: 3 },
+          created_at: new Date('2026-12-05T10:00:00.000Z'),
+          updated_at: new Date('2026-12-05T10:00:00.000Z'),
+          total_count: 1,
+        },
+      ],
+    });
+    query.mockResolvedValueOnce({ rows: [{ total: '12' }] });
+
+    const result = await adapter.resolve(
+      scope,
+      published,
+      'Tổng số lượng dữ liệu tùy biến là bao nhiêu?',
+    );
+
+    expect(result[0]?.content).toContain(
+      'Kết quả: tổng trường dữ liệu quantity là 12.',
+    );
+    expect(query.mock.calls[1]?.[0]).toContain('jsonb_typeof');
+    expect(query.mock.calls[1]?.[1]).toEqual([
+      'tenant-id',
+      'application-id',
+      'quantity',
+    ]);
+  });
 });

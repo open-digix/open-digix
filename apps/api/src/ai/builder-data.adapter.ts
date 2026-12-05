@@ -17,6 +17,8 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { Pool, QueryResultRow } from 'pg';
 import type { AppAuthorizationService } from '../identity/app-authorization.service';
+import type { CatalogFeature } from '../catalog/catalog.types';
+import type { CatalogService } from '../catalog/catalog.service';
 import type { AiScope } from './ai.types';
 
 export const BUILDER_RUNTIME_DATA_PERMISSION = 'ai.runtime_data.read';
@@ -40,26 +42,48 @@ interface BuilderRecordRow extends QueryResultRow {
   data: unknown;
   created_at: Date;
   updated_at: Date;
+  total_count: number;
 }
 
 interface PublishedVersion {
   readonly version: number;
+  readonly definition?: unknown;
+}
+
+interface BuilderMetadata {
+  readonly features: readonly CatalogFeature[];
+  readonly bindings: readonly string[];
+  readonly fields: readonly string[];
+}
+
+type QueryKind = 'list' | 'count' | 'sum';
+
+interface QueryPlan {
+  readonly kind: QueryKind;
+  readonly status?: string;
+  readonly field?: string;
 }
 
 const MAX_ROWS = 25;
-const MAX_RECORD_CHARS = 800;
-const MAX_CONTENT_CHARS = 5000;
+const MAX_CONTENT_CHARS = 7000;
+const MAX_METADATA_ITEMS = 40;
 const SENSITIVE_KEY =
   /(password|secret|token|api[_-]?key|authorization|cookie|prompt|answer)/i;
+const SAFE_FIELD = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 
 const BUILDER_DATA_HINT =
-  /(dữ liệu|du lieu|bản ghi|ban ghi|hồ sơ|ho so|giao dịch|giao dich|danh sách|danh sach|liệt kê|liet ke|record|records|data)/i;
+  /(dữ liệu|du lieu|bản ghi|ban ghi|hồ sơ|ho so|giao dịch|giao dich|danh sách|danh sach|liệt kê|liet ke|số lượng|so luong|bao nhiêu|bao nhieu|đếm|dem|tổng|tong|record|records|data)/i;
+const COUNT_HINT = /(bao nhiêu|bao nhieu|đếm|dem|số lượng|so luong|count)/i;
+const SUM_HINT = /(tổng|tong|sum|cộng|cong)/i;
+const STATUS_HINT =
+  /(?:trạng thái|trang thai|status)\s*(?:là|la|=|:)?\s*(draft|submitted|in_progress|changes_requested|approved|rejected|cancelled|reconciliation_required)/i;
 
-/** Reads Builder-owned business records without discovering arbitrary tables. */
+/** Reads Builder-owned records through published metadata and a bounded data query. */
 export class BuilderDataAdapter {
   constructor(
     private readonly pool: Pool,
     private readonly authorization: AppAuthorizationService,
+    private readonly catalog?: CatalogService,
   ) {}
 
   async resolve(
@@ -70,37 +94,19 @@ export class BuilderDataAdapter {
     if (!isBuilderDataQuestion(question)) return [];
     if (!(await this.canReadPermission(scope))) return [];
 
-    const result = await this.pool.query<BuilderRecordRow>(
-      `
-        SELECT r.id::text AS record_id,
-               r.application_version_id::text AS application_version_id,
-               r.status,
-               r.data,
-               r.created_at,
-               r.updated_at
-        FROM business_records r
-        INNER JOIN application_versions av
-          ON av.tenant_id = r.tenant_id
-         AND av.application_id = r.application_id
-         AND av.id = r.application_version_id
-        WHERE r.tenant_id = $1
-          AND r.application_id = $2
-          AND av.status IN ('published', 'retired')
-        ORDER BY r.updated_at DESC, r.id DESC
-        LIMIT ${MAX_ROWS}
-      `,
-      [scope.tenantId, scope.applicationId],
-    );
-
-    if (!result.rows.length) return [];
+    const plan = planBuilderQuery(question);
+    const rows = await this.readRows(scope, plan);
+    const metadata = this.readMetadata(published.definition, rows);
+    const content = await this.renderResult(scope, plan, rows, metadata);
+    if (!content) return [];
 
     return [
       {
         id: `runtime-builder-records-${scope.applicationVersionId}`,
         sourceId: scope.applicationVersionId,
         sourceVersion: published.version,
-        content: renderRecords(result.rows),
-        score: 0.72,
+        content,
+        score: 0.9,
         title: 'Dữ liệu tùy biến của ứng dụng',
         domain: BUILDER_RUNTIME_DATA_DOMAIN,
         requiredPermissions: [BUILDER_RUNTIME_DATA_PERMISSION],
@@ -141,33 +147,214 @@ export class BuilderDataAdapter {
       throw error;
     }
   }
+
+  private async readRows(
+    scope: AiScope,
+    plan: QueryPlan,
+  ): Promise<readonly BuilderRecordRow[]> {
+    const params: unknown[] = [scope.tenantId, scope.applicationId];
+    const statusClause = plan.status
+      ? `AND r.status = $${params.push(plan.status)}`
+      : '';
+    const result = await this.pool.query<BuilderRecordRow>(
+      `
+        SELECT r.id::text AS record_id,
+               r.application_version_id::text AS application_version_id,
+               r.status,
+               r.data,
+               r.created_at,
+               r.updated_at,
+               COUNT(*) OVER()::integer AS total_count
+        FROM business_records r
+        INNER JOIN application_versions av
+          ON av.tenant_id = r.tenant_id
+         AND av.application_id = r.application_id
+         AND av.id = r.application_version_id
+        WHERE r.tenant_id = $1
+          AND r.application_id = $2
+          AND av.status IN ('published', 'retired')
+          ${statusClause}
+        ORDER BY r.updated_at DESC, r.id DESC
+        LIMIT ${MAX_ROWS}
+      `,
+      params,
+    );
+    return result.rows;
+  }
+
+  private readMetadata(
+    definition: unknown,
+    rows: readonly BuilderRecordRow[],
+  ): BuilderMetadata {
+    const featureIds = readFeatureIds(definition);
+    const features = featureIds
+      .map((id) => this.catalog?.getFeature(id))
+      .filter((feature): feature is CatalogFeature => feature !== undefined);
+    const bindings = readBindings(definition, features);
+    const fields = [
+      ...new Set(
+        rows.flatMap((row) =>
+          isObject(row.data)
+            ? Object.keys(row.data).filter((key) => !SENSITIVE_KEY.test(key))
+            : [],
+        ),
+      ),
+    ].slice(0, MAX_METADATA_ITEMS);
+    return { features, bindings, fields };
+  }
+
+  private async renderResult(
+    scope: AiScope,
+    plan: QueryPlan,
+    rows: readonly BuilderRecordRow[],
+    metadata: BuilderMetadata,
+  ): Promise<string | null> {
+    if (!rows.length && plan.kind === 'list') return null;
+    const total = rows[0]?.total_count ?? 0;
+    const lines = renderMetadata(metadata);
+
+    if (plan.kind === 'count') {
+      lines.push(`Kết quả: có ${total} bản ghi phù hợp.`);
+    } else if (plan.kind === 'sum' && plan.field) {
+      const totalValue = await this.sumField(scope, plan, plan.field);
+      lines.push(
+        `Kết quả: tổng trường dữ liệu ${safe(plan.field)} là ${totalValue}.`,
+      );
+    } else {
+      lines.push(
+        `Các bản ghi dữ liệu tùy biến gần đây (${rows.length}/${total} bản ghi):`,
+      );
+      for (const row of rows) {
+        lines.push(
+          `- Bản ghi ${safe(row.record_id)}; trạng thái ${safe(row.status)}; cập nhật ${row.updated_at.toISOString()}; dữ liệu ${safeJson(row.data)}`,
+        );
+      }
+    }
+    return lines.join('\n').slice(0, MAX_CONTENT_CHARS);
+  }
+
+  private async sumField(
+    scope: AiScope,
+    plan: QueryPlan,
+    field: string,
+  ): Promise<string> {
+    if (!SAFE_FIELD.test(field)) return '0';
+    const params: unknown[] = [scope.tenantId, scope.applicationId, field];
+    const statusClause = plan.status
+      ? `AND r.status = $${params.push(plan.status)}`
+      : '';
+    const result = await this.pool.query<{ total: string }>(
+      `
+        SELECT COALESCE(SUM(
+          CASE WHEN jsonb_typeof(r.data -> $3) = 'number'
+            THEN (r.data ->> $3)::numeric
+            ELSE 0
+          END
+        ), 0)::text AS total
+        FROM business_records r
+        INNER JOIN application_versions av
+          ON av.tenant_id = r.tenant_id
+         AND av.application_id = r.application_id
+         AND av.id = r.application_version_id
+        WHERE r.tenant_id = $1
+          AND r.application_id = $2
+          AND av.status IN ('published', 'retired')
+          ${statusClause}
+      `,
+      params,
+    );
+    return result.rows[0]?.total ?? '0';
+  }
 }
 
 export function isBuilderDataQuestion(question: string): boolean {
   return BUILDER_DATA_HINT.test(question);
 }
 
-function renderRecords(rows: readonly BuilderRecordRow[]): string {
-  const lines = [
-    `Dữ liệu tùy biến hiện tại của ứng dụng (${rows.length} bản ghi gần nhất, gồm các phiên bản đã xuất bản):`,
-  ];
-  for (const row of rows) {
+function planBuilderQuery(question: string): QueryPlan {
+  const kind: QueryKind = SUM_HINT.test(question)
+    ? 'sum'
+    : COUNT_HINT.test(question)
+      ? 'count'
+      : 'list';
+  const status = question.match(STATUS_HINT)?.[1];
+  const field = kind === 'sum' ? findSumField(question) : undefined;
+  return { kind, status, field };
+}
+
+function findSumField(question: string): string | undefined {
+  const normalized = question.toLocaleLowerCase('vi-VN');
+  if (/(số lượng|so luong|quantity|qty)/i.test(normalized)) return 'quantity';
+  if (/(giá trị|gia tri|amount|total|tổng tiền|tong tien)/i.test(normalized)) {
+    return 'amount';
+  }
+  return undefined;
+}
+
+function renderMetadata(metadata: BuilderMetadata): string[] {
+  const lines = ['Metadata dữ liệu Builder đã đăng ký:'];
+  if (metadata.features.length) {
     lines.push(
-      `- Bản ghi ${safe(row.record_id)}; trạng thái ${safe(row.status)}; cập nhật ${row.updated_at.toISOString()}; dữ liệu ${safeJson(row.data)}`,
+      `- Chức năng: ${metadata.features.map((feature) => `${feature.id} (${feature.resources.join(', ')})`).join('; ')}`,
+    );
+    lines.push(
+      `- Quyền đọc: ${metadata.features.flatMap((feature) => feature.permissions).join(', ')}`,
     );
   }
-  return lines.join('\n').slice(0, MAX_CONTENT_CHARS);
+  if (metadata.bindings.length) {
+    lines.push(`- Thành phần dữ liệu: ${metadata.bindings.join('; ')}`);
+  }
+  lines.push(
+    `- Trường dữ liệu tùy biến đã nhận diện: ${metadata.fields.length ? metadata.fields.join(', ') : 'chưa có'}`,
+  );
+  lines.push('- Quan hệ: dữ liệu được giới hạn trong cùng tenant và ứng dụng.');
+  return lines;
+}
+
+function readBindings(
+  definition: unknown,
+  features: readonly CatalogFeature[],
+): readonly string[] {
+  const enabled = new Set(features.map((feature) => feature.id));
+  if (!isObject(definition) || !Array.isArray(definition.pages)) return [];
+  return definition.pages
+    .flatMap((page) => {
+      if (!isObject(page) || !Array.isArray(page.components)) return [];
+      return page.components.flatMap((component) => {
+        if (!isObject(component)) return [];
+        const featureId =
+          typeof component.featureId === 'string' ? component.featureId : '';
+        const resource =
+          typeof component.resource === 'string' ? component.resource : '';
+        const action =
+          typeof component.action === 'string' ? component.action : 'read';
+        return enabled.has(featureId) && resource
+          ? [`${featureId}.${resource}.${action}`]
+          : [];
+      });
+    })
+    .slice(0, MAX_METADATA_ITEMS);
+}
+
+function readFeatureIds(definition: unknown): readonly string[] {
+  if (!isObject(definition) || !Array.isArray(definition.features)) return [];
+  return definition.features.flatMap((feature) => {
+    if (!isObject(feature) || typeof feature.id !== 'string') return [];
+    return [feature.id];
+  });
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
 function safeJson(value: unknown): string {
   if (value === null || value === undefined) return 'không có';
-  if (typeof value !== 'object' || Array.isArray(value)) {
-    return safe(typeof value === 'string' ? value : JSON.stringify(value));
-  }
+  if (!isObject(value)) return safe(String(value));
   const filtered = Object.fromEntries(
-    Object.entries(value as Record<string, unknown>)
+    Object.entries(value)
       .filter(([key]) => !SENSITIVE_KEY.test(key))
-      .slice(0, 30)
+      .slice(0, MAX_METADATA_ITEMS)
       .map(([key, item]) => [key, compactValue(item)]),
   );
   return safe(JSON.stringify(filtered));
@@ -176,9 +363,9 @@ function safeJson(value: unknown): string {
 function compactValue(value: unknown): unknown {
   if (typeof value === 'string') return value.slice(0, 240);
   if (Array.isArray(value)) return value.slice(0, 10).map(compactValue);
-  if (value && typeof value === 'object') {
+  if (isObject(value)) {
     return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>)
+      Object.entries(value)
         .filter(([key]) => !SENSITIVE_KEY.test(key))
         .slice(0, 20)
         .map(([key, item]) => [key, compactValue(item)]),
@@ -188,5 +375,5 @@ function compactValue(value: unknown): unknown {
 }
 
 function safe(value: string): string {
-  return value.replace(/[\r\n]/g, ' ').slice(0, MAX_RECORD_CHARS);
+  return value.replace(/[\r\n]/g, ' ').slice(0, 300);
 }
