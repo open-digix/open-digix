@@ -122,6 +122,7 @@ export class RuntimeAiContextProvider {
 
     const evidence: RuntimeAiEvidence[] = [];
     for (const domain of domains) {
+      if (domain === 'builder_records') continue;
       if (!published.featureIds.has(FEATURES[domain])) continue;
       if (!(await this.canReadPermissions(scope, [PERMISSIONS[domain]]))) {
         continue;

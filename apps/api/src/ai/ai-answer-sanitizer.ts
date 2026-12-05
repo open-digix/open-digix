@@ -41,7 +41,8 @@ const TECHNICAL_LABELS: readonly [string, string][] = [
   ['builder_records', 'dữ liệu tùy biến'],
 ];
 
-const TECHNICAL_IDENTIFIER = /\b(?:erp|crm|ai)\.[a-z0-9_]+(?:\.[a-z0-9_]+)*\b/gi;
+const TECHNICAL_IDENTIFIER =
+  /\b(?:erp|crm|ai)\.[a-z0-9_]+(?:\.[a-z0-9_]+)*\b/gi;
 
 /** Removes internal feature, permission and source identifiers from model text. */
 export function sanitizeAiAnswerText(text: string): string {

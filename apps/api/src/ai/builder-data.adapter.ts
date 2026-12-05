@@ -357,7 +357,15 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 function safeJson(value: unknown): string {
   if (value === null || value === undefined) return 'không có';
-  if (!isObject(value)) return safe(String(value));
+  if (typeof value === 'string') return safe(value);
+  if (
+    typeof value === 'number' ||
+    typeof value === 'boolean' ||
+    typeof value === 'bigint'
+  ) {
+    return safe(value.toString());
+  }
+  if (!isObject(value)) return safe(JSON.stringify(value) ?? 'không có');
   const filtered = Object.fromEntries(
     Object.entries(value)
       .filter(([key]) => !SENSITIVE_KEY.test(key))

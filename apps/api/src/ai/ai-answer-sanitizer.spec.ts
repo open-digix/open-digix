@@ -25,7 +25,9 @@ describe('sanitizeAiAnswerText', () => {
     expect(result).toContain('quản lý khách hàng và liên hệ');
     expect(result).toContain('quản lý kho và nhập hàng');
     expect(result).toContain('phê duyệt yêu cầu mua hàng');
-    expect(result).not.toMatch(/crm\.customers|erp\.inventory|erp\.purchase_requests/);
+    expect(result).not.toMatch(
+      /crm\.customers|erp\.inventory|erp\.purchase_requests/,
+    );
   });
 
   it('hides unknown internal identifiers instead of leaking them', () => {
