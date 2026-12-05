@@ -1,0 +1,173 @@
+import { UnprocessableEntityException } from '@nestjs/common';
+import {
+  assertNoOverlappingAssignment,
+  assertTimeZone,
+  confirmSnapshot,
+  instant,
+  reconcile,
+} from './attendance.logic';
+import type {
+  Assignment,
+  AttendanceEvent,
+  AttendanceRequest,
+  EmployeeRef,
+} from './attendance.types';
+
+const employee: EmployeeRef = {
+  tenantId: 'tenant-a',
+  sourceAppId: 'employee-app',
+  employeeId: 'person-a',
+};
+const assignment: Assignment = {
+  id: 'shift-1',
+  shiftId: 'night',
+  employee,
+  startsAt: '2026-12-05T22:00:00+07:00',
+  endsAt: '2026-12-06T06:00:00+07:00',
+};
+const events: AttendanceEvent[] = [
+  {
+    id: 'in-1',
+    employee,
+    kind: 'in',
+    eventAt: '2026-12-05T22:00:00+07:00',
+    receivedAt: '2026-12-05T15:00:01Z',
+    source: 'web',
+  },
+  {
+    id: 'out-1',
+    employee,
+    kind: 'out',
+    eventAt: '2026-12-06T06:00:00+07:00',
+    receivedAt: '2026-12-05T23:00:01Z',
+    source: 'web',
+  },
+];
+const request: AttendanceRequest = {
+  id: 'request-1',
+  employee,
+  createdByMembershipId: 'user-a',
+  approverMembershipId: 'manager',
+  type: 'correction',
+  status: 'approved',
+  startsAt: assignment.startsAt,
+  endsAt: assignment.endsAt,
+  approvedByMembershipId: 'manager',
+  lockVersion: 3,
+};
+
+describe('attendance contract', () => {
+  it('requires explicit offsets and an IANA time zone', () => {
+    expect(() => instant('2026-12-05T22:00:00')).toThrow(
+      UnprocessableEntityException,
+    );
+    expect(() => assertTimeZone('Asia/Ho_Chi_Minh')).not.toThrow();
+    expect(() => assertTimeZone('bad-zone')).toThrow(
+      UnprocessableEntityException,
+    );
+  });
+
+  it('rejects overlapping assignments for the same employee, not another', () => {
+    expect(() =>
+      assertNoOverlappingAssignment({ ...assignment, id: 'shift-2' }, [
+        assignment,
+      ]),
+    ).toThrow(UnprocessableEntityException);
+    expect(() =>
+      assertNoOverlappingAssignment(
+        {
+          ...assignment,
+          id: 'shift-2',
+          employee: { ...employee, employeeId: 'person-b' },
+        },
+        [assignment],
+      ),
+    ).not.toThrow();
+  });
+
+  it('does not infer absence or pay when source events are missing', () => {
+    const result = reconcile([assignment], events.slice(0, 1), []);
+    expect(result.exceptions.map((issue) => issue.code)).toContain(
+      'MISSING_OUT',
+    );
+    expect(() =>
+      confirmSnapshot('period', 1, 'v1', [assignment], events.slice(0, 1), []),
+    ).toThrow(UnprocessableEntityException);
+  });
+
+  it('only includes approved requests, blocks pending ones', () => {
+    expect(
+      reconcile([assignment], events, [{ ...request, status: 'submitted' }])
+        .exceptions,
+    ).toContainEqual(expect.objectContaining({ code: 'PENDING_REQUEST' }));
+    const { snapshot, checksum } = confirmSnapshot(
+      'period',
+      1,
+      'v1',
+      [assignment],
+      [...events].reverse(),
+      [{ ...request, type: 'leave' }],
+    );
+    expect(snapshot.lines[0]).toMatchObject({
+      observedMinutes: 480,
+      eventIds: ['in-1', 'out-1'],
+      approvedRequestIds: ['request-1'],
+    });
+    expect(checksum).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('never silently treats an approved correction as a clock event', () => {
+    expect(
+      reconcile([assignment], events, [request]).exceptions,
+    ).toContainEqual(
+      expect.objectContaining({ code: 'UNRESOLVED_CORRECTION' }),
+    );
+    expect(() =>
+      confirmSnapshot('period', 1, 'v1', [assignment], events, [request]),
+    ).toThrow(UnprocessableEntityException);
+  });
+
+  it('tracks approved full-shift leave without fabricating paid time', () => {
+    const { snapshot } = confirmSnapshot(
+      'period',
+      1,
+      'v1',
+      [assignment],
+      [],
+      [{ ...request, type: 'leave' }],
+    );
+    expect(snapshot.lines[0]).toMatchObject({
+      observedMinutes: 0,
+      eventIds: [],
+      approvedRequestIds: ['request-1'],
+    });
+  });
+
+  it('marks a late unscheduled event without rewriting confirmed result', () => {
+    const result = confirmSnapshot('period', 1, 'v1', [assignment], events, []);
+    const late = {
+      ...events[0],
+      id: 'late',
+      eventAt: '2026-12-06T07:00:00+07:00',
+    };
+    expect(
+      reconcile([assignment], [...events, late], []).exceptions,
+    ).toContainEqual(expect.objectContaining({ code: 'UNSCHEDULED' }));
+    expect(result.snapshot.sourceEventIds).toEqual(['in-1', 'out-1']);
+  });
+
+  it('counts elapsed minutes across daylight saving time, not wall clock hours', () => {
+    const dstAssignment = {
+      ...assignment,
+      startsAt: '2026-11-01T01:30:00-04:00',
+      endsAt: '2026-11-01T02:30:00-05:00',
+    };
+    const dstEvents = [
+      { ...events[0], eventAt: dstAssignment.startsAt },
+      { ...events[1], eventAt: dstAssignment.endsAt },
+    ];
+    const result = reconcile([dstAssignment], dstEvents, []);
+    expect(result.exceptions).toEqual([]);
+    expect(result.lines[0].observedMinutes).toBe(120);
+  });
+});
