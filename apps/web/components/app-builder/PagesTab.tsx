@@ -17,6 +17,13 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import {
+  applyAutoRolesToComponent,
+  rolesForComponent,
+} from "../../lib/app-config/default-layout";
+import { formatPermissionLabelVi } from "../../lib/app-config/issue-messages";
+import RoleVisibilityPicker from "./RoleVisibilityPicker";
+import { getRoleLabel } from "../../lib/tenant/types";
 import type {
   AppDraftComponent,
   AppDraftFeature,
@@ -30,7 +37,6 @@ import {
   formatResourceLabel,
   getFeatureLabel,
 } from "../../lib/app-config/feature-labels";
-import { getRoleLabel } from "../../lib/tenant/types";
 import ConfirmDialog from "../common/ConfirmDialog";
 
 export interface PagesTabProps {
@@ -248,20 +254,6 @@ export default function PagesTab({
     });
   };
 
-  const handleTogglePageRole = (roleId: string) => {
-    if (!canEdit || safePageIdx < 0) return;
-    updatePageAt(safePageIdx, (p) => {
-      const current = p.visibleToRoles || [];
-      const next = current.includes(roleId)
-        ? current.filter((r) => r !== roleId)
-        : [...current, roleId];
-      return {
-        ...p,
-        visibleToRoles: next.length > 0 ? next : undefined,
-      };
-    });
-  };
-
   // Component operations
   const handleAddComponent = () => {
     if (!canEdit || safePageIdx < 0 || !activePage) return;
@@ -291,24 +283,35 @@ export default function PagesTab({
       hidden: false,
     };
 
-    updatePageAt(safePageIdx, (p) => ({
-      ...p,
-      components: reindexComponents([...p.components, newComp]),
-    }));
+    updatePageAt(safePageIdx, (p) =>
+      applyAutoRolesToComponent(
+        { ...p, components: reindexComponents([...p.components, newComp]) },
+        p.components.length,
+        roles,
+        catalogFeatures,
+      ),
+    );
     setExpandedCompIdx(activePage.components.length);
   };
 
   const updateComponentAt = (
     compIdx: number,
     updater: (c: AppDraftComponent) => AppDraftComponent,
+    autoRoles = false,
   ) => {
     if (!canEdit || safePageIdx < 0) return;
-    updatePageAt(safePageIdx, (p) => ({
-      ...p,
-      components: reindexComponents(
-        p.components.map((c, idx) => (idx === compIdx ? updater(c) : c)),
-      ),
-    }));
+    updatePageAt(safePageIdx, (p) => {
+      const next = {
+        ...p,
+        components: reindexComponents(
+          p.components.map((c, idx) => (idx === compIdx ? updater(c) : c)),
+        ),
+      };
+      // #188: đổi chức năng / loại / tài nguyên / thao tác thì tick lại vai trò có quyền
+      return autoRoles
+        ? applyAutoRolesToComponent(next, compIdx, roles, catalogFeatures)
+        : next;
+    });
   };
 
   const handleMoveComponent = (compIdx: number, direction: -1 | 1) => {
@@ -356,7 +359,7 @@ export default function PagesTab({
         resource: nextResource,
         action: nextAction,
       };
-    });
+    }, true);
   };
 
   const handleComponentTypeChange = (
@@ -375,7 +378,7 @@ export default function PagesTab({
           ? c.action
           : writeActions[0]?.action || actionsForRes[0]?.action;
       return { ...c, type: newType, action: nextAction };
-    });
+    }, true);
   };
 
   const handleComponentResourceChange = (
@@ -391,7 +394,46 @@ export default function PagesTab({
       const writeActions = actionsForRes.filter((a) => a.action !== "read");
       const nextAction = writeActions[0]?.action || actionsForRes[0]?.action;
       return { ...c, resource: newResource, action: nextAction };
-    });
+    }, true);
+  };
+
+  // Vai trò thấy được một thành phần = có quyền của thành phần ∩ được thấy trang ∩ được chọn
+  const componentVisibility = (comp: AppDraftComponent) => {
+    const feat = catalogFeatures.find((f) => f.id === comp.featureId);
+    const permRoles = rolesForComponent(roles, feat, comp);
+    const pageRoles = activePage?.visibleToRoles ?? roles.map((r) => r.id);
+    const autoRoles = permRoles.filter((r) => pageRoles.includes(r));
+    const readOnly = READ_ONLY_TYPES.has(comp.type);
+    const binding = feat?.actions.find(
+      (a) => a.resource === comp.resource && a.action === (readOnly ? "read" : comp.action),
+    );
+    const permLabel = binding
+      ? formatPermissionLabelVi(binding.permission, catalogFeatures)
+      : "của thành phần";
+    const isAll =
+      !comp.visibleToRoles ||
+      (comp.visibleToRoles.length === autoRoles.length &&
+        autoRoles.every((r) => comp.visibleToRoles!.includes(r)));
+    return {
+      isAll,
+      allLabel: `Mọi vai trò có quyền "${permLabel}"`,
+      // Trang đã giới hạn vai trò thì phải ghi rõ danh sách, nếu không backend báo vai trò thiếu quyền
+      allValue: activePage?.visibleToRoles ? autoRoles : undefined,
+      effective: (comp.visibleToRoles ?? autoRoles).filter((r) => autoRoles.includes(r)),
+      // Nói rõ vì sao không ai thấy: thiếu quyền ở thẻ Vai trò, hay bị ẩn ở cấp trang
+      emptyReason:
+        permRoles.length === 0
+          ? `Chưa vai trò nào có quyền "${permLabel}". Vào thẻ Vai trò, tick quyền này cho ít nhất 1 vai trò.`
+          : autoRoles.length === 0
+            ? `${permRoles.map((r) => getRoleLabel(r)).join(", ")} có quyền nhưng trang đang ẩn với họ. Thêm họ ở mục "Ai được thấy trang này trên menu?".`
+            : "Chưa chọn vai trò nào.",
+      disabledReason: (roleId: string) =>
+        !permRoles.includes(roleId)
+          ? `Vai trò này chưa có quyền "${permLabel}". Cấp quyền ở thẻ Vai trò.`
+          : !pageRoles.includes(roleId)
+            ? "Trang này đang ẩn với vai trò này."
+            : undefined,
+    };
   };
 
   const isFieldError = (pageIdx: number, field: string, compIdx?: number): boolean => {
@@ -429,6 +471,7 @@ export default function PagesTab({
                 style={{ padding: "5px 10px", fontSize: 12, height: "auto" }}
                 onClick={handleAddPage}
                 data-testid="btn-add-page"
+                data-issue-field="pages-add"
               >
                 + Thêm trang
               </button>
@@ -688,49 +731,33 @@ export default function PagesTab({
                     Ẩn trang khỏi menu
                   </label>
 
-                  <div
-                    style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}
-                    data-issue-field={`page-${safePageIdx}-visibleToRoles`}
-                  >
-                    <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ws-muted)" }}>
-                      Giới hạn vai trò (bỏ trống = tất cả):
-                    </span>
-                    {roles.length === 0 ? (
-                      <span style={{ fontSize: 12, color: "var(--ws-muted)" }}>
-                        Chưa khai báo vai trò
-                      </span>
-                    ) : (
-                      roles.map((r) => (
-                        <label
-                          key={r.id}
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 4,
-                            fontSize: 12,
-                            padding: "2px 8px",
-                            borderRadius: 6,
-                            border: isFieldError(safePageIdx, "visibleToRoles")
-                              ? "1px solid var(--ws-danger)"
-                              : "1px solid var(--ws-border)",
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            disabled={!canEdit}
-                            checked={Boolean(activePage.visibleToRoles?.includes(r.id))}
-                            onChange={() => handleTogglePageRole(r.id)}
-                          />
-                          {getRoleLabel(r.id)}
-                        </label>
-                      ))
-                    )}
-                  </div>
+                  <RoleVisibilityPicker
+                    title="Ai được thấy trang này trên menu?"
+                    roles={roles}
+                    value={activePage.visibleToRoles}
+                    allLabel="Tất cả vai trò"
+                    isAll={!activePage.visibleToRoles || activePage.visibleToRoles.length === 0}
+                    allValue={undefined}
+                    effectiveRoleIds={activePage.visibleToRoles ?? roles.map((r) => r.id)}
+                    canEdit={canEdit}
+                    issueField={`page-${safePageIdx}-visibleToRoles`}
+                    hasError={isFieldError(safePageIdx, "visibleToRoles")}
+                    onChange={(next) =>
+                      updatePageAt(safePageIdx, (p) => ({
+                        ...p,
+                        visibleToRoles: next && next.length > 0 ? next : undefined,
+                      }))
+                    }
+                  />
                 </div>
               </div>
 
               {/* Danh sách thành phần trong trang */}
-              <div className="panel" style={{ padding: 18 }}>
+              <div
+                className="panel"
+                style={{ padding: 18 }}
+                data-issue-field={`page-${safePageIdx}-components`}
+              >
                 <div
                   style={{
                     display: "flex",
@@ -1061,10 +1088,14 @@ export default function PagesTab({
                                       disabled={!canEdit}
                                       value={comp.action || ""}
                                       onChange={(e) =>
-                                        updateComponentAt(compIdx, (c) => ({
-                                          ...c,
-                                          action: e.target.value || undefined,
-                                        }))
+                                        updateComponentAt(
+                                          compIdx,
+                                          (c) => ({
+                                            ...c,
+                                            action: e.target.value || undefined,
+                                          }),
+                                          true,
+                                        )
                                       }
                                       data-issue-field={`page-${safePageIdx}-comp-${compIdx}-action`}
                                       style={{
@@ -1171,59 +1202,31 @@ export default function PagesTab({
                                   Ẩn thành phần
                                 </label>
 
-                                <div
-                                  style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6 }}
-                                  data-issue-field={`page-${safePageIdx}-comp-${compIdx}-visibleToRoles`}
-                                >
-                                  <span style={{ fontSize: 12, color: "var(--ws-muted)" }}>
-                                    Vai trò được thấy:
-                                  </span>
-                                  {roles.length === 0 ? (
-                                    <span style={{ fontSize: 12, color: "var(--ws-muted)" }}>
-                                      Tất cả
-                                    </span>
-                                  ) : (
-                                    roles.map((r) => (
-                                      <label
-                                        key={r.id}
-                                        style={{
-                                          display: "inline-flex",
-                                          alignItems: "center",
-                                          gap: 4,
-                                          fontSize: 12,
-                                          padding: "2px 6px",
-                                          borderRadius: 6,
-                                          border: isFieldError(
-                                            safePageIdx,
-                                            "visibleToRoles",
-                                            compIdx,
-                                          )
-                                            ? "1px solid var(--ws-danger)"
-                                            : "1px solid var(--ws-border)",
-                                        }}
-                                      >
-                                        <input
-                                          type="checkbox"
-                                          disabled={!canEdit}
-                                          checked={Boolean(comp.visibleToRoles?.includes(r.id))}
-                                          onChange={() =>
-                                            updateComponentAt(compIdx, (c) => {
-                                              const cur = c.visibleToRoles || [];
-                                              const next = cur.includes(r.id)
-                                                ? cur.filter((x) => x !== r.id)
-                                                : [...cur, r.id];
-                                              return {
-                                                ...c,
-                                                visibleToRoles: next.length > 0 ? next : undefined,
-                                              };
-                                            })
-                                          }
-                                        />
-                                        {getRoleLabel(r.id)}
-                                      </label>
-                                    ))
-                                  )}
-                                </div>
+                                {(() => {
+                                  const v = componentVisibility(comp);
+                                  return (
+                                    <RoleVisibilityPicker
+                                      title="Ai được thấy thành phần này?"
+                                      roles={roles}
+                                      value={comp.visibleToRoles}
+                                      allLabel={v.allLabel}
+                                      isAll={v.isAll}
+                                      allValue={v.allValue}
+                                      disabledReason={v.disabledReason}
+                                      effectiveRoleIds={v.effective}
+                                      emptyReason={v.emptyReason}
+                                      canEdit={canEdit}
+                                      issueField={`page-${safePageIdx}-comp-${compIdx}-visibleToRoles`}
+                                      hasError={isFieldError(safePageIdx, "visibleToRoles", compIdx)}
+                                      onChange={(next) =>
+                                        updateComponentAt(compIdx, (c) => ({
+                                          ...c,
+                                          visibleToRoles: next && next.length > 0 ? next : undefined,
+                                        }))
+                                      }
+                                    />
+                                  );
+                                })()}
                               </div>
                             </div>
                           )}

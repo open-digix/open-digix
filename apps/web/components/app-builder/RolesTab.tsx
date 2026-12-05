@@ -258,7 +258,7 @@ export default function RolesTab({
     <div className="designer-tab-panel" data-testid="designer-roles-tab">
       <div className="designer-split-grid">
         {/* Cột trái: Danh sách vai trò & Thêm vai trò */}
-        <div className="panel" style={{ padding: 18 }}>
+        <div className="panel" style={{ padding: 18 }} data-issue-field="roles-list">
           <h2 style={{ margin: "0 0 8px", fontSize: 15, fontWeight: 700 }}>
             Danh sách vai trò ({roles.length})
           </h2>

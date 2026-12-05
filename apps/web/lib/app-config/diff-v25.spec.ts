@@ -212,6 +212,19 @@ describe("evaluatePublishChecklist", () => {
     expect(res.blockingReasons.some((r) => r.includes("Trang trống"))).toBe(true);
   });
 
+  it("muc trang trong tro dung toi khu thanh phan cua trang do (jumpPath)", () => {
+    const base = makeValidDraft({});
+    const draft = makeValidDraft({
+      pages: [
+        ...base.pages,
+        { id: "empty_p", label: "Trang 2", path: "trang_2", layout: "single", components: [] },
+      ],
+    });
+    const res = evaluatePublishChecklist({ draft, isDirty: false, issues: [], validationValid: true });
+    const item = res.items.find((i) => i.id === "pages");
+    expect(item?.jumpPath).toBe(`/pages/${base.pages.length}/components`);
+  });
+
   it("cho phép xuất bản khi đủ điều kiện và đã lưu", () => {
     const res = evaluatePublishChecklist({
       draft: makeValidDraft(),

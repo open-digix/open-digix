@@ -49,7 +49,9 @@ describe("presetPermissions (Issue #136)", () => {
     ]);
 
     expect(presetPermissions("warehouse", erpFull)).toEqual([
+      "erp.materials.materials.create",
       "erp.materials.materials.read",
+      "erp.materials.materials.update_note",
       "erp.purchase_requests.requests.read",
       "erp.inventory.receipts.receive",
       "erp.inventory.receipts.read",
@@ -86,7 +88,9 @@ describe("presetPermissions (Issue #136)", () => {
     ]);
 
     expect(presetPermissions("warehouse", erpNoInventory)).toEqual([
+      "erp.materials.materials.create",
       "erp.materials.materials.read",
+      "erp.materials.materials.update_note",
       "erp.purchase_requests.requests.read",
     ]);
   });

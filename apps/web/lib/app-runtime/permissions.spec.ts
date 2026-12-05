@@ -15,7 +15,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { hasPermission, hasSystemPermission } from "./permissions";
+import { deriveRuntimeAccessRole, hasPermission, hasSystemPermission } from "./permissions";
 import type { AppRole } from "./types";
 
 describe("hasPermission", () => {
@@ -127,5 +127,30 @@ describe("hasPermission", () => {
     expect(hasSystemPermission(adminRole, "share.manage")).toBe(true);
     expect(hasSystemPermission(adminRole, "ai.sources.manage")).toBe(true);
     expect(hasSystemPermission(sampleRole, "share.manage")).toBe(false);
+  });
+});
+
+describe("deriveRuntimeAccessRole", () => {
+  it("suy ra quyen tu cac thanh phan B11 da loc (bang = read)", () => {
+    const role = deriveRuntimeAccessRole({
+      pages: [
+        {
+          components: [
+            { featureId: "erp.purchase_requests", resource: "requests", type: "table" },
+            { featureId: "erp.purchase_requests", resource: "requests", type: "action", action: "approve" },
+          ],
+        },
+      ],
+    });
+    expect(role.permissions).toEqual([
+      "erp.purchase_requests.requests.read",
+      "erp.purchase_requests.requests.approve",
+    ]);
+    expect(
+      hasPermission(role, { featureId: "erp.purchase_requests", resource: "requests", action: "approve" }),
+    ).toBe(true);
+    expect(
+      hasPermission(role, { featureId: "erp.purchase_requests", resource: "requests", action: "submit" }),
+    ).toBe(false);
   });
 });

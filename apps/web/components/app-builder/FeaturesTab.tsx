@@ -144,7 +144,11 @@ export default function FeaturesTab({
   );
 
   return (
-    <div className="designer-tab-panel" data-testid="designer-features-tab">
+    <div
+      className="designer-tab-panel"
+      data-testid="designer-features-tab"
+      data-issue-field="features-list"
+    >
       <div className="panel" style={{ padding: 20, marginBottom: 16 }}>
         <div
           style={{

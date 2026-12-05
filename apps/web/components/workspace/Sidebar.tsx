@@ -354,31 +354,6 @@ export default function Sidebar({
               )}
             </Link>
 
-            {surface === "all" && !isInsideApp && (
-              <Link
-                href="/assistant"
-                className={`nav-link ${isActive("/assistant") ? "active" : ""}`}
-                aria-current={isActive("/assistant") ? "page" : undefined}
-                data-tip="Trợ lý"
-                onClick={onClose}
-                onMouseEnter={handleTipEnter("Trợ lý")}
-                onMouseLeave={onHideTip}
-                onFocus={handleTipEnter("Trợ lý")}
-                onBlur={onHideTip}
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  aria-hidden="true"
-                >
-                  <path d="M12 2a10 10 0 0 1 10 10c0 5.523-4.477 10-10 10a9.96 9.96 0 0 1-4.7-1.16L2 22l1.16-5.3A9.96 9.96 0 0 1 2 12C2 6.477 6.477 2 12 2z" />
-                </svg>
-                <span className="lbl">Trợ lý</span>
-              </Link>
-            )}
-
             {/* Thiết kế ứng dụng - chỉ cho designer, publisher, tenant_admin, admin, owner */}
             {canAccessBuilder && (
               <Link

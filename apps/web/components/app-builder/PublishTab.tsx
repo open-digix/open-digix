@@ -60,6 +60,8 @@ export interface PublishTabProps {
   isCreatingNewDraft: boolean;
   onRequestSave: () => Promise<boolean>;
   onJumpToTab: (tab: BuilderTabId) => void;
+  /** Nhảy tới đúng chỗ cần sửa và viền đỏ (ưu tiên hơn onJumpToTab khi mục có jumpPath). */
+  onJumpToTarget?: (path: string, message?: string) => void;
   onPublished: (published: PublishDraftResponse) => void;
   onConflict: (message: string) => void;
   onValidationIssues: (issues: ValidateDraftIssue[]) => void;
@@ -122,6 +124,7 @@ export default function PublishTab({
   isCreatingNewDraft,
   onRequestSave,
   onJumpToTab,
+  onJumpToTarget,
   onPublished,
   onConflict,
   onValidationIssues,
@@ -573,7 +576,11 @@ export default function PublishTab({
                     type="button"
                     className="button secondary"
                     style={{ fontSize: 12, padding: "4px 10px", height: "auto" }}
-                    onClick={() => onJumpToTab(item.jumpTab!)}
+                    onClick={() =>
+                      item.jumpPath && onJumpToTarget
+                        ? onJumpToTarget(item.jumpPath, item.reason)
+                        : onJumpToTab(item.jumpTab!)
+                    }
                   >
                     Đi tới sửa
                   </button>

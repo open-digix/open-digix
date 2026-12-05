@@ -112,6 +112,25 @@ describe("components", () => {
     });
   });
 
+  it("ActionComponent voi du lieu that: huong dan mo ban ghi, khong co nut chay rong", () => {
+    const dataSource = Object.assign(new MockDataSource(), { isMock: false });
+    const comp: NormalizedComponent = {
+      id: "action_2",
+      type: "action",
+      componentVersion: 1,
+      featureId: "erp.purchase_requests",
+      resource: "requests",
+      action: "submit",
+      zone: "main",
+      order: 0,
+      hidden: false,
+    };
+    render(<ActionComponent component={comp} dataSource={dataSource} />);
+    expect(screen.getByText("Gửi duyệt")).toBeDefined();
+    expect(screen.getByText(/Bấm vào một yêu cầu mua trong bảng/)).toBeDefined();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("MetricComponent hiển thị chỉ số tài nguyên", async () => {
     const dataSource = new MockDataSource();
     const comp: NormalizedComponent = {

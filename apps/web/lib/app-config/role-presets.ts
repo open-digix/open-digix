@@ -23,7 +23,7 @@
  * |------------|------------------------------------------------------------------------------------------------|
  * | buyer      | materials: read; requests: create, read, submit; stock: read                                   |
  * | approver   | materials: read; requests: read, approve, reject                                               |
- * | warehouse  | materials: read; requests: read; receipts: receive, read; stock: read                          |
+ * | warehouse  | materials: create, read, update_note; requests: read; receipts: receive, read; stock: read     |
  * | sales      | customers: create, read; contacts: create_contact, read; opportunities: create, read, advance; |
  * |            | materials: read                                                                                |
  * | manager    | mọi hành động read + approve, reject + opportunities: advance                                  |
@@ -69,7 +69,10 @@ const EXPLICIT_PRESET_PAIRS: Record<string, ReadonlySet<string>> = {
     "requests:reject",
   ]),
   warehouse: new Set([
+    // Thủ kho quản lý danh mục vật tư: app ERP mới cần có người tạo được vật tư
+    "materials:create",
     "materials:read",
+    "materials:update_note",
     "requests:read",
     "receipts:receive",
     "receipts:read",
