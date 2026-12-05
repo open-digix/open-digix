@@ -29,7 +29,7 @@ interface EmployeeRow extends QueryResultRow {
   id: string;
   tenant_id: string;
   application_id: string;
-  application_version_id: string;
+  application_version_id: string | null;
   employee_code: string;
   full_name: string;
   work_email: string | null;
@@ -118,13 +118,20 @@ export class EmployeesRepository {
           approver_membership_id, employment_status, effective_from,
           effective_to, created_by_membership_id
         )
-        SELECT $1, $2, v.id, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
-        FROM application_versions v
-        WHERE v.tenant_id = $1
-          AND v.application_id = $2
-          AND v.status = 'published'
-        ORDER BY v.version DESC
-        LIMIT 1
+        VALUES (
+          $1,
+          $2,
+          (
+            SELECT v.id
+            FROM application_versions v
+            WHERE v.tenant_id = $1
+              AND v.application_id = $2
+              AND v.status = 'published'
+            ORDER BY v.version DESC
+            LIMIT 1
+          ),
+          $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
+        )
         RETURNING id
       `,
       [

@@ -20,7 +20,8 @@ export interface EmployeeRecord {
   readonly id: string;
   readonly tenantId: string;
   readonly applicationId: string;
-  readonly applicationVersionId: string;
+  /** Optional provenance; ownership is tenantId + applicationId. */
+  readonly applicationVersionId: string | null;
   readonly employeeCode: string;
   readonly fullName: string;
   readonly workEmail: string | null;

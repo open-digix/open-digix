@@ -31,6 +31,7 @@ import { appSharesMigration } from './migrations/0014-app-shares';
 import { applicationDataScopeMigration } from './migrations/0015-application-data-scope';
 import { storedFileApplicationScopeMigration } from './migrations/0016-stored-file-application-scope';
 import { employeeRecordsMigration } from './migrations/0017-employee-records';
+import { employeeRecordsDetachVersionMigration } from './migrations/0018-employee-records-detach-version';
 
 export interface Migration {
   id: string;
@@ -56,4 +57,5 @@ export const migrations: readonly Migration[] = [
   applicationDataScopeMigration,
   storedFileApplicationScopeMigration,
   employeeRecordsMigration,
+  employeeRecordsDetachVersionMigration,
 ];

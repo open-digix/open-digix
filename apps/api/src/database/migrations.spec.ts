@@ -36,6 +36,7 @@ describe('database migrations', () => {
       '0015_application_data_scope',
       '0016_stored_file_application_scope',
       '0017_employee_records',
+      '0018_employee_records_detach_version',
     ]);
   });
 
@@ -255,6 +256,14 @@ describe('database migrations', () => {
     expect(sql).toContain('UNIQUE (tenant_id, application_id, employee_code)');
     expect(sql).toContain(
       "CHECK (employment_status IN ('active', 'on_leave', 'suspended', 'terminated'))",
+    );
+  });
+
+  it('detaches Employee ownership from application versions while preserving provenance', () => {
+    const sql = migrations[17].sql;
+    expect(sql).toContain('ALTER COLUMN application_version_id DROP NOT NULL');
+    expect(sql).toContain(
+      'DROP CONSTRAINT IF EXISTS employee_records_application_version_fk',
     );
   });
 });

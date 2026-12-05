@@ -1,0 +1,97 @@
+/*
+ * Copyright 2026 DigiX Lab
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import React from "react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { AppRole, DataSource } from "@/lib/app-runtime/types";
+import RecordDetailView from "./RecordDetailView";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
+describe("Employee detail", () => {
+  it("cho phep cap nhat nhan vien voi lock version", async () => {
+    const employee = {
+      id: "11111111-1111-4111-8111-111111111111",
+      employeeCode: "EMP-001",
+      fullName: "Nguyen Van A",
+      workEmail: "a@example.com",
+      workPhone: "0900000000",
+      departmentRef: "HR",
+      positionRef: "Manager",
+      accountMembershipId: null,
+      approverMembershipId: null,
+      employmentStatus: "active",
+      effectiveFrom: "2026-12-01T00:00:00.000Z",
+      effectiveTo: null,
+      lockVersion: 3,
+    };
+    const runAction = vi.fn().mockResolvedValue({
+      success: true,
+      data: { ...employee, fullName: "Nguyen Van B", lockVersion: 4 },
+    });
+    const dataSource = {
+      isMock: false,
+      get: vi.fn().mockResolvedValue(employee),
+      list: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+      submit: vi.fn(),
+      runAction,
+    } as unknown as DataSource;
+    const role: AppRole = {
+      id: "hr_manager",
+      permissions: [
+        "hr.employees.employees.read",
+        "hr.employees.employees.update",
+      ],
+    };
+
+    render(
+      <RecordDetailView
+        appId="22222222-2222-4222-8222-222222222222"
+        pageId="employees"
+        recordId={employee.id}
+        resource="employees"
+        featureId="hr.employees"
+        dataSource={dataSource}
+        currentRole={role}
+      />
+    );
+
+    const panel = await screen.findByTestId("employee-edit-panel");
+    fireEvent.click(panel.querySelector("button") as HTMLButtonElement);
+    fireEvent.change(screen.getByDisplayValue("Nguyen Van A"), {
+      target: { value: "Nguyen Van B" },
+    });
+    fireEvent.submit(panel.querySelector("form") as HTMLFormElement);
+
+    await waitFor(() => expect(runAction).toHaveBeenCalledTimes(1));
+    expect(runAction).toHaveBeenCalledWith(
+      "employees",
+      "update",
+      expect.objectContaining({
+        id: employee.id,
+        fullName: "Nguyen Van B",
+        expectedVersion: 3,
+      }),
+      expect.objectContaining({
+        featureId: "hr.employees",
+        expectedVersion: 3,
+      })
+    );
+  });
+});
