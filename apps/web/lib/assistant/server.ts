@@ -21,6 +21,8 @@ import type {
   AskAiResponse,
   AiConversationDetail,
   AiConversationSummary,
+  AiPolicyActionResult,
+  AiTenantPolicy,
   ConversationActionResult,
   SuggestActionResult,
   SuggestWorkflowResponse,
@@ -118,7 +120,9 @@ export async function askAiServer(
           status: 403,
           code: err.code || "APP_PERMISSION_REQUIRED",
           error:
-            "Bạn chưa được cấp quyền dùng trợ lý ở ứng dụng này. Quản trị cần bật \"Dùng trợ lý AI\" cho vai trò của bạn (Thiết kế ứng dụng → Vai trò), xuất bản lại và gán vai trò cho bạn.",
+            err.code === "AI_EGRESS_DENIED"
+              ? "Doanh nghiệp chưa cho phép gửi loại dữ liệu này tới nhà cung cấp AI. Hãy liên hệ quản trị viên để kiểm tra chính sách dữ liệu AI."
+              : "Bạn chưa được cấp quyền dùng trợ lý ở ứng dụng này. Quản trị cần bật \"Dùng trợ lý AI\" cho vai trò của bạn (Thiết kế ứng dụng → Vai trò), xuất bản lại và gán vai trò cho bạn.",
         };
       }
       if (err.status === 404) {
@@ -228,6 +232,45 @@ export async function getAiConversationServer(
     return { ok: true, data };
   } catch (err: unknown) {
     return { ok: false, ...conversationError(err) };
+  }
+}
+
+/** GET /v1/apps/{appId}/ai/policy. Admin-only policy metadata. */
+export async function getAiPolicyServer(
+  appId: string,
+): Promise<AiPolicyActionResult> {
+  const normalizedAppId = (appId || "").trim();
+  if (!isValidUuid(normalizedAppId)) {
+    return {
+      ok: false,
+      status: 404,
+      code: "APP_NOT_FOUND",
+      error: "Không tìm thấy ứng dụng.",
+    };
+  }
+  try {
+    const data = await apiCall<AiTenantPolicy | null>(
+      `/v1/apps/${encodeURIComponent(normalizedAppId)}/ai/policy`,
+      { method: "GET" },
+    );
+    return { ok: true, data };
+  } catch (err: unknown) {
+    if (err instanceof ApiError) {
+      return {
+        ok: false,
+        status: err.status,
+        code: err.code || "AI_POLICY_UNAVAILABLE",
+        error:
+          err.status === 403
+            ? "Chỉ quản trị viên có quyền xem chính sách gửi dữ liệu AI."
+            : "Không thể tải chính sách gửi dữ liệu AI.",
+      };
+    }
+    return {
+      ok: false,
+      code: "AI_POLICY_UNAVAILABLE",
+      error: "Không thể tải chính sách gửi dữ liệu AI.",
+    };
   }
 }
 

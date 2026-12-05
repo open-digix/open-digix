@@ -20,12 +20,14 @@ import {
   askAiServer,
   createAiConversationServer,
   getAiConversationServer,
+  getAiPolicyServer,
   listAiConversationsServer,
   suggestWorkflowServer,
 } from "./server";
 import type {
   AiConversationDetail,
   AiConversationSummary,
+  AiPolicyActionResult,
   AskActionResult,
   ConversationActionResult,
   SuggestActionResult,
@@ -57,6 +59,12 @@ export async function getConversationAction(
   conversationId: string,
 ): Promise<ConversationActionResult<AiConversationDetail>> {
   return getAiConversationServer(appId, conversationId);
+}
+
+export async function getAiPolicyAction(
+  appId: string,
+): Promise<AiPolicyActionResult> {
+  return getAiPolicyServer(appId);
 }
 
 export async function suggestAction(

@@ -24,6 +24,7 @@ import {
   askAction,
   createConversationAction,
   getConversationAction,
+  getAiPolicyAction,
   listConversationsAction,
 } from "../../lib/assistant/actions";
 import {
@@ -45,6 +46,7 @@ import type {
   AiChatMessage,
   AiCitation,
   AiHistoryItem,
+  AiTenantPolicy,
 } from "../../lib/assistant/types";
 import type {
   AiSourceDetail,
@@ -138,6 +140,8 @@ export default function AssistantView({
     useState<AiSourceDetail | null>(null);
   const [sourceDetailError, setSourceDetailError] = useState<string | null>(null);
   const [isSourceDetailLoading, setIsSourceDetailLoading] = useState(false);
+  const [egressPolicy, setEgressPolicy] = useState<AiTenantPolicy | null>(null);
+  const [egressPolicyAppId, setEgressPolicyAppId] = useState<string | null>(null);
 
   // App switch confirmation
   const [pendingSwitchAppId, setPendingSwitchAppId] = useState<string | null>(null);
@@ -214,6 +218,22 @@ export default function AssistantView({
       cancelled = true;
     };
   }, [currentAppId, sourcesRefreshNonce]);
+
+  useEffect(() => {
+    if (!currentAppId) {
+      return;
+    }
+    let cancelled = false;
+    void getAiPolicyAction(currentAppId).then((result) => {
+      if (!cancelled) {
+        setEgressPolicy(result.ok ? result.data : null);
+        setEgressPolicyAppId(currentAppId);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentAppId]);
 
   // Lắng nghe sự kiện đổi app từ AppSelect (F07) để xóa hội thoại
   useEffect(() => {
@@ -1285,6 +1305,39 @@ export default function AssistantView({
           </button>
         </div>
         <div className="assistant-sources-list">
+          <div
+            className="assistant-source-card assistant-runtime-source-card"
+            data-testid="assistant-runtime-source"
+          >
+            <div className="assistant-source-card-title">Dữ liệu nghiệp vụ động</div>
+            <div className="assistant-source-card-meta">Live snapshot · không cần lập chỉ mục</div>
+            <div className="assistant-source-card-status">Quyền được kiểm tra theo từng câu hỏi</div>
+            <div className="assistant-source-card-role">
+              Phạm vi: cùng doanh nghiệp và ứng dụng. Có thể gồm vật tư, tồn kho, yêu cầu mua và phiếu nhập.
+            </div>
+          </div>
+          {egressPolicyAppId === currentAppId && egressPolicy ? (
+            <div
+              className="assistant-source-card assistant-egress-card"
+              data-testid="assistant-egress-policy"
+            >
+              <div className="assistant-source-card-title">Chính sách gửi dữ liệu AI</div>
+              <div className="assistant-source-card-status">
+                {egressPolicy.enabled ? "Đang cho phép" : "Đang tắt"} · {egressPolicy.provider}
+              </div>
+              <div className="assistant-source-card-role">
+                {egressPolicy.enabled
+                  ? `Cho phép: ${[
+                      egressPolicy.allowRuntimeData ? "dữ liệu nghiệp vụ" : null,
+                      egressPolicy.allowPublishedConfig ? "cấu hình đã xuất bản" : null,
+                      egressPolicy.allowFiles ? "tệp" : null,
+                    ]
+                      .filter(Boolean)
+                      .join(", ") || "chưa có loại dữ liệu nào"}.`
+                  : "AI sẽ không gửi evidence ra nhà cung cấp khi chính sách đang tắt."}
+              </div>
+            </div>
+          ) : null}
           {isSourcesLoading ? (
             <div className="assistant-sources-state" data-testid="assistant-sources-loading">
               Đang tải danh sách nguồn…

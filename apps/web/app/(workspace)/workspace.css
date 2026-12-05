@@ -4413,6 +4413,20 @@
   border-color: var(--ws-accent);
 }
 
+.ws-root .assistant-runtime-source-card {
+  border-style: dashed;
+  cursor: default;
+}
+
+.ws-root .assistant-runtime-source-card:hover {
+  border-color: var(--ws-line);
+}
+
+.ws-root .assistant-egress-card {
+  background: var(--ws-canvas);
+  cursor: default;
+}
+
 .ws-root .assistant-source-card-title {
   font-size: 13px;
   font-weight: 600;

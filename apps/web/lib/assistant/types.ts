@@ -153,6 +153,20 @@ export interface AiConversationDetail extends AiConversationSummary {
   readonly messages: readonly AiConversationMessage[];
 }
 
+export interface AiTenantPolicy {
+  readonly tenantId: string;
+  readonly enabled: boolean;
+  readonly provider: "cloudflare" | "gemini";
+  readonly allowRuntimeData: boolean;
+  readonly allowFiles: boolean;
+  readonly allowPublishedConfig: boolean;
+  readonly updatedAt: string;
+}
+
+export type AiPolicyActionResult =
+  | { ok: true; data: AiTenantPolicy | null }
+  | { ok: false; status?: number; code: string; error: string };
+
 export type ConversationActionResult<T> =
   | { ok: true; data: T }
   | { ok: false; status?: number; code: string; error: string };
