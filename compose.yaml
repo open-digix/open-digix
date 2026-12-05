@@ -328,6 +328,7 @@ services:
   web:
     build: ./apps/web
     environment:
+      GATEWAY_INTERNAL_URL: http://gateway:9080
       API_INTERNAL_URL: http://gateway:9080
       AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env}
       AUTH_URL: ${AUTH_URL:-http://localhost:3000}
