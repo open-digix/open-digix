@@ -17,7 +17,8 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import Link from "next/link";
+import { useSurface } from "../workspace/SurfaceProvider";
+import { buildSurfaceUrl } from "../../lib/surface";
 import type {
   AppDraftDefinitionV25,
   AppVersionStatus,
@@ -126,6 +127,7 @@ export default function PublishTab({
   onValidationIssues,
   onCreateNewDraft,
 }: PublishTabProps) {
+  const { appUrl } = useSurface();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [grantConfirmOpen, setGrantConfirmOpen] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
@@ -352,13 +354,13 @@ export default function PublishTab({
             </p>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <Link
-              href={`/app/${draft.appId}`}
+            <a
+              href={buildSurfaceUrl(appUrl, `/app/${draft.appId}`)}
               className="button primary"
               data-testid="btn-open-published-app"
             >
               Mở ứng dụng
-            </Link>
+            </a>
             {canEdit && (
               <button
                 type="button"

@@ -23,6 +23,9 @@ import { usePathname } from "next/navigation";
 import { getRuntimeMetaAction } from "../../lib/app-config/actions";
 import type { PublishedAppV25 } from "../../lib/app-runtime/types";
 import { normalizeApp } from "../../lib/app-runtime/normalize";
+import { hasSystemPermission } from "../../lib/app-runtime/permissions";
+import { buildSurfaceUrl } from "../../lib/surface";
+import { useSurface } from "./SurfaceProvider";
 
 interface SidebarProps {
   roles: string[];
@@ -54,6 +57,7 @@ export default function Sidebar({
   onHideTip,
 }: SidebarProps) {
   const pathname = usePathname();
+  const { surface, controlUrl } = useSurface();
 
   // App routing detection
   const matchApp = pathname.match(/^\/app\/([^/]+)/);
@@ -100,6 +104,21 @@ export default function Sidebar({
       ? runtimeState.app
       : null;
 
+  // Runtime B11 hiện chưa trả roles: khi chưa có dữ liệu vai trò thì vẫn hiện mục,
+  // trang Trợ lý sẽ báo rõ nếu người dùng không có quyền ai.ask hoặc AI chưa bật.
+  const canAskAi = Boolean(
+    currentAppId &&
+      (!Array.isArray(currentApp?.roles) ||
+        currentApp.roles.length === 0 ||
+        currentApp.roles.some((role) => hasSystemPermission(role, "ai.ask"))),
+  );
+  const isAppAssistantActive = Boolean(
+    currentAppId &&
+      (pathname === `/app/${currentAppId}/tro-ly` ||
+        pathname.startsWith(`/app/${currentAppId}/tro-ly/`)),
+  );
+  const controlAppsHref = buildSurfaceUrl(controlUrl, "/apps");
+
   const [isSpinning, setIsSpinning] = useState(false);
   const markRef = useRef<SVGSVGElement | null>(null);
   const isExpanded = Boolean(isPinned || isPeek || isOpen);
@@ -143,34 +162,65 @@ export default function Sidebar({
       onBlur={onFocusOut}
     >
       <div className="brand-header">
-        <Link
-          className="brand"
-          href="/apps"
-          aria-label="Về danh mục ứng dụng DigiX Lab"
-          onClick={onClose}
-        >
-          <svg
-            ref={markRef}
-            className={`brand-mark ${isSpinning ? "spin" : ""}`}
-            viewBox="106 106 300 300"
-            aria-hidden="true"
-            onAnimationEnd={() => setIsSpinning(false)}
+        {surface === "app" ? (
+          <a
+            className="brand"
+            href={controlAppsHref}
+            aria-label="Về danh mục ứng dụng DigiX Lab"
+            onClick={onClose}
           >
-            <path d="M136 120H200L240 200V232H208L136 160Z" fill="#FFFFFF" />
-            <path d="M376 120V184L296 240H264V208L336 120Z" fill="#2DD4BF" />
-            <path d="M376 392H312L272 312V280H304L376 352Z" fill="#FFFFFF" />
-            <path d="M136 392V328L216 272H248V304L176 392Z" fill="#FFFFFF" />
-          </svg>
-          <Image
-            className="brand-wordmark"
-            src="/brand/digix-wordmark-dark.svg"
-            width={104}
-            height={49}
-            alt=""
-            aria-hidden="true"
-            priority
-          />
-        </Link>
+            <svg
+              ref={markRef}
+              className={`brand-mark ${isSpinning ? "spin" : ""}`}
+              viewBox="106 106 300 300"
+              aria-hidden="true"
+              onAnimationEnd={() => setIsSpinning(false)}
+            >
+              <path d="M136 120H200L240 200V232H208L136 160Z" fill="#FFFFFF" />
+              <path d="M376 120V184L296 240H264V208L336 120Z" fill="#2DD4BF" />
+              <path d="M376 392H312L272 312V280H304L376 352Z" fill="#FFFFFF" />
+              <path d="M136 392V328L216 272H248V304L176 392Z" fill="#FFFFFF" />
+            </svg>
+            <Image
+              className="brand-wordmark"
+              src="/brand/digix-wordmark-dark.svg"
+              width={104}
+              height={49}
+              alt=""
+              aria-hidden="true"
+              priority
+            />
+          </a>
+        ) : (
+          <Link
+            className="brand"
+            href="/apps"
+            aria-label="Về danh mục ứng dụng DigiX Lab"
+            onClick={onClose}
+          >
+            <svg
+              ref={markRef}
+              className={`brand-mark ${isSpinning ? "spin" : ""}`}
+              viewBox="106 106 300 300"
+              aria-hidden="true"
+              onAnimationEnd={() => setIsSpinning(false)}
+            >
+              <path d="M136 120H200L240 200V232H208L136 160Z" fill="#FFFFFF" />
+              <path d="M376 120V184L296 240H264V208L336 120Z" fill="#2DD4BF" />
+              <path d="M376 392H312L272 312V280H304L376 352Z" fill="#FFFFFF" />
+              <path d="M136 392V328L216 272H248V304L176 392Z" fill="#FFFFFF" />
+            </svg>
+            <Image
+              className="brand-wordmark"
+              src="/brand/digix-wordmark-dark.svg"
+              width={104}
+              height={49}
+              alt=""
+              aria-hidden="true"
+              priority
+            />
+          </Link>
+        )}
         <button
           type="button"
           className="pin-btn js-pin"
@@ -252,117 +302,173 @@ export default function Sidebar({
                 );
               });
             })()}
+            {canAskAi && (
+              <Link
+                href={`/app/${currentAppId}/tro-ly`}
+                className={`nav-link ${isAppAssistantActive ? "active" : ""}`}
+                aria-current={isAppAssistantActive ? "page" : undefined}
+                data-tip="Trợ lý AI"
+                onClick={onClose}
+                onMouseEnter={handleTipEnter("Trợ lý AI")}
+                onMouseLeave={onHideTip}
+                onFocus={handleTipEnter("Trợ lý AI")}
+                onBlur={onHideTip}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  aria-hidden="true"
+                >
+                  <path d="M12 2a10 10 0 0 1 10 10c0 5.523-4.477 10-10 10a9.96 9.96 0 0 1-4.7-1.16L2 22l1.16-5.3A9.96 9.96 0 0 1 2 12C2 6.477 6.477 2 12 2z" />
+                </svg>
+                <span className="lbl">Trợ lý AI</span>
+              </Link>
+            )}
           </div>
         )}
 
-        {/* Nhóm HỆ THỐNG */}
-        <div className="nav-group-label">HỆ THỐNG</div>
-        <Link
-          href="/apps"
-          className={`nav-link ${isAppsActive ? "active" : isInsideApp ? "in-app" : ""}`}
-          aria-current={isAppsActive ? "page" : undefined}
-          data-tip="Ứng dụng"
-          onClick={onClose}
-          onMouseEnter={handleTipEnter("Ứng dụng")}
-          onMouseLeave={onHideTip}
-          onFocus={handleTipEnter("Ứng dụng")}
-          onBlur={onHideTip}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            aria-hidden="true"
-          >
-            <rect x="3" y="3" width="7" height="7" rx="1.5" />
-            <rect x="14" y="3" width="7" height="7" rx="1.5" />
-            <rect x="14" y="14" width="7" height="7" rx="1.5" />
-            <rect x="3" y="14" width="7" height="7" rx="1.5" />
-          </svg>
-          <span className="lbl">Ứng dụng</span>
-          {isInsideApp && (
-            <span
-              className="in-app-indicator"
-              title="Đang mở ứng dụng"
-              aria-hidden="true"
-            />
-          )}
-        </Link>
-
-        <Link
-          href="/assistant"
-          className={`nav-link ${isActive("/assistant") ? "active" : ""}`}
-          aria-current={isActive("/assistant") ? "page" : undefined}
-          data-tip="Trợ lý"
-          onClick={onClose}
-          onMouseEnter={handleTipEnter("Trợ lý")}
-          onMouseLeave={onHideTip}
-          onFocus={handleTipEnter("Trợ lý")}
-          onBlur={onHideTip}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            aria-hidden="true"
-          >
-            <path d="M12 2a10 10 0 0 1 10 10c0 5.523-4.477 10-10 10a9.96 9.96 0 0 1-4.7-1.16L2 22l1.16-5.3A9.96 9.96 0 0 1 2 12C2 6.477 6.477 2 12 2z" />
-          </svg>
-          <span className="lbl">Trợ lý</span>
-        </Link>
-
-        {/* Thiết kế ứng dụng - chỉ cho designer, publisher, tenant_admin, admin, owner */}
-        {canAccessBuilder && (
-          <Link
-            href="/builder"
-            className={`nav-link ${isBuilderActive ? "active" : ""}`}
-            aria-current={isBuilderActive ? "page" : undefined}
-            data-tip="Thiết kế ứng dụng"
-            onClick={onClose}
-            onMouseEnter={handleTipEnter("Thiết kế ứng dụng")}
-            onMouseLeave={onHideTip}
-            onFocus={handleTipEnter("Thiết kế ứng dụng")}
-            onBlur={onHideTip}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              aria-hidden="true"
+        {surface === "app" ? (
+          <>
+            <div className="nav-group-label">HỆ THỐNG</div>
+            <a
+              href={controlAppsHref}
+              className="nav-link"
+              data-tip="Về trang quản lý"
+              onClick={onClose}
+              onMouseEnter={handleTipEnter("Về trang quản lý")}
+              onMouseLeave={onHideTip}
+              onFocus={handleTipEnter("Về trang quản lý")}
+              onBlur={onHideTip}
             >
-              <rect x="3" y="3" width="18" height="18" rx="2" />
-              <path d="M3 9h18M9 21V9" />
-            </svg>
-            <span className="lbl">Thiết kế ứng dụng</span>
-          </Link>
-        )}
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                aria-hidden="true"
+              >
+                <path d="M19 12H5" />
+                <polyline points="12 19 5 12 12 5" />
+              </svg>
+              <span className="lbl">Về trang quản lý</span>
+            </a>
+          </>
+        ) : (
+          <>
+            {/* Nhóm HỆ THỐNG */}
+            <div className="nav-group-label">HỆ THỐNG</div>
+            <Link
+              href="/apps"
+              className={`nav-link ${isAppsActive ? "active" : isInsideApp ? "in-app" : ""}`}
+              aria-current={isAppsActive ? "page" : undefined}
+              data-tip="Ứng dụng"
+              onClick={onClose}
+              onMouseEnter={handleTipEnter("Ứng dụng")}
+              onMouseLeave={onHideTip}
+              onFocus={handleTipEnter("Ứng dụng")}
+              onBlur={onHideTip}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                aria-hidden="true"
+              >
+                <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                <rect x="3" y="14" width="7" height="7" rx="1.5" />
+              </svg>
+              <span className="lbl">Ứng dụng</span>
+              {isInsideApp && (
+                <span
+                  className="in-app-indicator"
+                  title="Đang mở ứng dụng"
+                  aria-hidden="true"
+                />
+              )}
+            </Link>
 
-        <Link
-          href="/settings"
-          className={`nav-link ${isActive("/settings") ? "active" : ""}`}
-          aria-current={isActive("/settings") ? "page" : undefined}
-          data-tip="Cài đặt"
-          onClick={onClose}
-          onMouseEnter={handleTipEnter("Cài đặt")}
-          onMouseLeave={onHideTip}
-          onFocus={handleTipEnter("Cài đặt")}
-          onBlur={onHideTip}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-          </svg>
-          <span className="lbl">Cài đặt</span>
-        </Link>
+            {surface === "all" && !isInsideApp && (
+              <Link
+                href="/assistant"
+                className={`nav-link ${isActive("/assistant") ? "active" : ""}`}
+                aria-current={isActive("/assistant") ? "page" : undefined}
+                data-tip="Trợ lý"
+                onClick={onClose}
+                onMouseEnter={handleTipEnter("Trợ lý")}
+                onMouseLeave={onHideTip}
+                onFocus={handleTipEnter("Trợ lý")}
+                onBlur={onHideTip}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  aria-hidden="true"
+                >
+                  <path d="M12 2a10 10 0 0 1 10 10c0 5.523-4.477 10-10 10a9.96 9.96 0 0 1-4.7-1.16L2 22l1.16-5.3A9.96 9.96 0 0 1 2 12C2 6.477 6.477 2 12 2z" />
+                </svg>
+                <span className="lbl">Trợ lý</span>
+              </Link>
+            )}
+
+            {/* Thiết kế ứng dụng - chỉ cho designer, publisher, tenant_admin, admin, owner */}
+            {canAccessBuilder && (
+              <Link
+                href="/builder"
+                className={`nav-link ${isBuilderActive ? "active" : ""}`}
+                aria-current={isBuilderActive ? "page" : undefined}
+                data-tip="Thiết kế ứng dụng"
+                onClick={onClose}
+                onMouseEnter={handleTipEnter("Thiết kế ứng dụng")}
+                onMouseLeave={onHideTip}
+                onFocus={handleTipEnter("Thiết kế ứng dụng")}
+                onBlur={onHideTip}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <path d="M3 9h18M9 21V9" />
+                </svg>
+                <span className="lbl">Thiết kế ứng dụng</span>
+              </Link>
+            )}
+
+            <Link
+              href="/settings"
+              className={`nav-link ${isActive("/settings") ? "active" : ""}`}
+              aria-current={isActive("/settings") ? "page" : undefined}
+              data-tip="Cài đặt"
+              onClick={onClose}
+              onMouseEnter={handleTipEnter("Cài đặt")}
+              onMouseLeave={onHideTip}
+              onFocus={handleTipEnter("Cài đặt")}
+              onBlur={onHideTip}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+              <span className="lbl">Cài đặt</span>
+            </Link>
+          </>
+        )}
       </nav>
 
       <div className="side-bottom">

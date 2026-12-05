@@ -20,8 +20,16 @@ import { useState, useEffect, useRef, Suspense } from "react";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
 import WorkspacePageTransition from "./WorkspacePageTransition";
+import { SurfaceProvider } from "./SurfaceProvider";
 import type { MeMembership, MeUser } from "../../lib/tenant/types";
 import type { DigiXTheme } from "../../lib/theme";
+import type { SurfaceConfig } from "../../lib/surface";
+
+const DEFAULT_SURFACE_CONFIG: SurfaceConfig = {
+  surface: "all",
+  controlUrl: "",
+  appUrl: "",
+};
 
 interface AppShellProps {
   user: MeUser;
@@ -29,6 +37,7 @@ interface AppShellProps {
   currentTenantId: string | null;
   roles: string[];
   initialTheme?: DigiXTheme;
+  surfaceConfig?: SurfaceConfig;
   children: React.ReactNode;
 }
 
@@ -38,6 +47,7 @@ export default function AppShell({
   currentTenantId,
   roles,
   initialTheme = "light",
+  surfaceConfig = DEFAULT_SURFACE_CONFIG,
   children,
 }: AppShellProps) {
   const [currentTheme, setCurrentTheme] = useState<DigiXTheme>(initialTheme);
@@ -147,6 +157,7 @@ export default function AppShell({
   const modeClass = isPinned ? "pinned" : isPeek ? "peek" : "mini";
 
   return (
+    <SurfaceProvider config={surfaceConfig}>
     <div className={`ws-root app-shell ${modeClass}`} data-theme={currentTheme}>
       <Suspense fallback={null}>
         <Sidebar
@@ -200,5 +211,6 @@ export default function AppShell({
       <div id="modal-root" />
       <div id="toast-root" role="status" aria-live="polite" />
     </div>
+    </SurfaceProvider>
   );
 }
