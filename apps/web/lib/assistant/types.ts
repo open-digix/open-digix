@@ -163,6 +163,14 @@ export interface AiTenantPolicy {
   readonly updatedAt: string;
 }
 
+export interface AiTenantPolicyInput {
+  readonly enabled: boolean;
+  readonly provider: "cloudflare" | "gemini";
+  readonly allowRuntimeData: boolean;
+  readonly allowFiles: boolean;
+  readonly allowPublishedConfig: boolean;
+}
+
 export type AiPolicyActionResult =
   | { ok: true; data: AiTenantPolicy | null }
   | { ok: false; status?: number; code: string; error: string };

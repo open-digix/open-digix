@@ -23,6 +23,7 @@ import type {
   AiConversationSummary,
   AiPolicyActionResult,
   AiTenantPolicy,
+  AiTenantPolicyInput,
   ConversationActionResult,
   SuggestActionResult,
   SuggestWorkflowResponse,
@@ -270,6 +271,45 @@ export async function getAiPolicyServer(
       ok: false,
       code: "AI_POLICY_UNAVAILABLE",
       error: "Không thể tải chính sách gửi dữ liệu AI.",
+    };
+  }
+}
+
+export async function updateAiPolicyServer(
+  appId: string,
+  input: AiTenantPolicyInput,
+): Promise<AiPolicyActionResult> {
+  const normalizedAppId = (appId || "").trim();
+  if (!isValidUuid(normalizedAppId)) {
+    return {
+      ok: false,
+      status: 404,
+      code: "APP_NOT_FOUND",
+      error: "Không tìm thấy ứng dụng.",
+    };
+  }
+  try {
+    const data = await apiCall<AiTenantPolicy>(
+      `/v1/apps/${encodeURIComponent(normalizedAppId)}/ai/policy`,
+      { method: "PUT", body: input },
+    );
+    return { ok: true, data };
+  } catch (err: unknown) {
+    if (err instanceof ApiError) {
+      return {
+        ok: false,
+        status: err.status,
+        code: err.code || "AI_POLICY_UPDATE_FAILED",
+        error:
+          err.status === 403
+            ? "Bạn chưa có quyền quản lý chính sách gửi dữ liệu AI."
+            : "Không thể lưu chính sách gửi dữ liệu AI.",
+      };
+    }
+    return {
+      ok: false,
+      code: "AI_POLICY_UPDATE_FAILED",
+      error: "Không thể lưu chính sách gửi dữ liệu AI.",
     };
   }
 }

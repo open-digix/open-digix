@@ -28,13 +28,19 @@ AI không được kết nối trực tiếp từ trình duyệt hoặc provider
 - AI tùy biến hiện có endpoint gợi ý workflow; suggestion được validate và không tự publish.
 - Web server mặc định gọi APISIX Gateway; cấu hình trỏ trực tiếp vào API container bị từ chối.
 - Có thể chạy AI Cloudflare bằng `compose.ai.yaml` và secret file riêng ngoài repository.
+- Có policy egress theo tenant: bật/tắt AI, provider và allowlist runtime/config/file; mặc định fail-closed nếu tenant chưa cấu hình.
+- Có migration `0015_application_data_scope`: tạo ownership scope theo tenant/app, backfill, trigger tương thích writer cũ, foreign key và kiểm tra row bị thiếu scope.
+- Runtime ERP và Builder đọc theo tenant/app, không lọc mất bản ghi cũ chỉ vì `application_version_id`; vẫn giữ cột version để tương thích và rollback.
+- Runtime có row-level mặc định theo membership; `ai.runtime_data.read_all` là quyền riêng để đọc toàn bộ bản ghi trong app.
+- Builder có field allowlist từ schema, lọc key nhạy cảm, giới hạn dòng/field/evidence và không nhận SQL tùy ý.
+- AI Builder nhận catalog server-owned, trả suggestion đã validate cùng JSON Patch, preview/diff, apply-to-draft bằng lock/checksum; không tự publish và không sửa dữ liệu thật.
+- Sidebar phân biệt runtime live snapshot với file/published config; UI policy egress chỉ hiện cho người có quyền quản trị.
 
 ### Chưa hoàn thiện
 
-- Dữ liệu nghiệp vụ của các module ERP chuẩn vẫn gắn cứng với `application_version_id`; Builder `business_records` đã có adapter đọc xuyên version nhưng chưa thay thế migration dữ liệu tổng thể.
-- Chính sách gửi dữ liệu sang Cloudflare mới được kiểm soát ở cấp hệ thống, chưa có opt-in/allowlist riêng theo tenant.
-- AI tùy biến mới dừng ở gợi ý workflow, chưa hỗ trợ đầy đủ page, field, component, menu, role và permission.
-- UI chưa có màn hình policy egress, loại dữ liệu được phép gửi và trạng thái runtime source chi tiết.
+- Cần chạy migration/backfill trên database production theo runbook và lưu backup/đối soát thực tế; không nên tự động xóa các khóa version cũ.
+- Cần bổ sung smoke test provider thật theo từng tenant sau khi cấp policy, không dùng secret trong test hoặc log.
+- Các module catalog mới phải đăng ký metadata/permission/schema trước khi runtime adapter đọc; AI không được tự khám phá bảng PostgreSQL.
 
 ## 3. Dữ liệu nghiệp vụ và vòng đời application version
 
@@ -233,26 +239,28 @@ Việc API nội bộ dùng `Pool` để đọc dữ liệu không phải vi ph�
 
 ## 8. Thứ tự triển khai đề xuất
 
-### Giai đoạn 1 — an toàn và policy
+Các giai đoạn dưới đây là trạng thái thực thi của nhánh `feat/ai-remaining-work`, không chỉ là kế hoạch:
 
-- Hoàn thiện tenant AI egress policy.
-- Hiển thị runtime source và trạng thái AI rõ ràng trên UI.
-- Thêm test egress denied, feature denied và permission revoked.
-- Chốt tài liệu dữ liệu nào được gửi sang provider.
+### Giai đoạn 1 — an toàn và policy — đã thực hiện
 
-### Giai đoạn 2 — vòng đời dữ liệu
+- Hoàn thiện tenant AI egress policy và enforcement trước embedding/chat.
+- Hiển thị runtime source, trạng thái live snapshot và policy trên UI.
+- Có test egress denied, feature denied, permission revoked và recheck sau inference.
+- Chỉ các evidence được allowlist mới được gửi provider.
 
-- Thiết kế migration application-scoped data.
-- Viết backfill và đối soát.
-- Chuyển repository nghiệp vụ.
-- Test publish version mới, rollback và restore.
+### Giai đoạn 2 — vòng đời dữ liệu — đã thực hiện theo compatibility window
 
-### Giai đoạn 3 — AI tùy biến
+- Migration `0015_application_data_scope` tạo scope theo tenant/app, backfill và fail-closed khi thiếu scope.
+- Trigger giữ writer cũ hoạt động; khóa version chưa bị xóa để rollback/restore.
+- Runtime adapter đã chuyển sang đọc theo app scope, giữ dữ liệu cũ qua version mới.
+- Runbook backup, đối soát và rollback nằm ở `AI-DATA-SCOPE-ROLLBACK.md`.
 
-- Mở rộng suggestion từ workflow sang patch cấu hình.
-- Thêm preview/diff.
-- Thêm apply-to-draft có lock/checksum.
-- Giữ publish là thao tác riêng của người có quyền.
+### Giai đoạn 3 — AI tùy biến — đã thực hiện MVP đầy đủ
+
+- Catalog server-owned được đưa vào context: feature, resource, action, permission, dependency và component.
+- API trả suggestion v2.5 đã validate cùng JSON Patch; UI có preview/diff/citation.
+- Apply dùng draft API với lock/checksum và conflict; publish vẫn là thao tác riêng.
+- Không có đường để AI tự publish hoặc ghi dữ liệu nghiệp vụ thật.
 
 ### Giai đoạn 4 — nghiệm thu end-to-end
 
@@ -263,6 +271,20 @@ Việc API nội bộ dùng `Pool` để đọc dữ liệu không phải vi ph�
 - Người không có permission không thấy source/runtime evidence.
 - AI suggestion không thể tự publish hoặc ghi dữ liệu thật.
 
+Các lệnh kiểm tra tối thiểu:
+
+```text
+apps/api: npm test -- --runInBand
+apps/api: npm run lint -- --no-fix
+apps/api: npx tsc --noEmit -p tsconfig.json
+apps/web: npm test -- --run
+apps/web: npm run type-check
+apps/web: npm run lint -- --no-fix
+apps/web: npm run check:css
+```
+
+Trước khi merge production cần chạy thêm smoke test với hai tenant, hai app trong cùng tenant, publish version mới và tenant tắt egress. Kết quả phải kiểm tra qua Gateway, không gọi API container trực tiếp từ browser.
+
 ## 9. Kết luận
 
 Hướng đúng không phải là cho AI quyền đọc toàn bộ database. Hướng đúng là mở rộng các adapter và policy có kiểm soát:
@@ -271,4 +293,4 @@ Hướng đúng không phải là cho AI quyền đọc toàn bộ database. Hư
 feature + permission + tenant/app scope + adapter + audit + provider policy
 ```
 
-Trước mắt có thể tiếp tục làm AI tùy biến trên draft configuration. Phần cần ưu tiên xử lý trước khi mở rộng dữ liệu là tenant egress policy và migration tách dữ liệu nghiệp vụ khỏi application version.
+Phần code còn lại sau nhánh này chủ yếu là vận hành migration/backfill trên dữ liệu thật và smoke test provider theo tenant. Không xóa khóa version cũ hoặc mở quyền đọc toàn database chỉ để rút ngắn việc triển khai.

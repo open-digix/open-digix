@@ -21,6 +21,7 @@ import {
   createAiConversationServer,
   getAiConversationServer,
   getAiPolicyServer,
+  updateAiPolicyServer,
   listAiConversationsServer,
   suggestWorkflowServer,
 } from "./server";
@@ -28,6 +29,7 @@ import type {
   AiConversationDetail,
   AiConversationSummary,
   AiPolicyActionResult,
+  AiTenantPolicyInput,
   AskActionResult,
   ConversationActionResult,
   SuggestActionResult,
@@ -65,6 +67,13 @@ export async function getAiPolicyAction(
   appId: string,
 ): Promise<AiPolicyActionResult> {
   return getAiPolicyServer(appId);
+}
+
+export async function updateAiPolicyAction(
+  appId: string,
+  input: AiTenantPolicyInput,
+): Promise<AiPolicyActionResult> {
+  return updateAiPolicyServer(appId, input);
 }
 
 export async function suggestAction(

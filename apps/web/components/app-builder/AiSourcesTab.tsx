@@ -26,6 +26,14 @@ import {
   revokeAiSourceAction,
   selectPublishedConfigSourceAction,
 } from "../../lib/ai-sources/actions";
+import {
+  getAiPolicyAction,
+  updateAiPolicyAction,
+} from "../../lib/assistant/actions";
+import type {
+  AiTenantPolicy,
+  AiTenantPolicyInput,
+} from "../../lib/assistant/types";
 import type {
   AiReaderRole,
   AiSourceDetail,
@@ -133,6 +141,9 @@ export default function AiSourcesTab({
   const [isRevoking, setIsRevoking] = useState(false);
   const [sourceDetail, setSourceDetail] = useState<AiSourceDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [egressPolicy, setEgressPolicy] = useState<AiTenantPolicy | null>(null);
+  const [loadingPolicy, setLoadingPolicy] = useState(isTenantAdmin);
+  const [savingPolicy, setSavingPolicy] = useState(false);
 
   useEffect(() => {
     if (!canLoadRoles) return;
@@ -160,6 +171,23 @@ export default function AiSourcesTab({
       active = false;
     };
   }, [appId, canLoadRoles]);
+
+  useEffect(() => {
+    if (!isTenantAdmin) return;
+    let active = true;
+    void getAiPolicyAction(appId)
+      .then((res) => {
+        if (!active) return;
+        if (res.ok) setEgressPolicy(res.data);
+        else setError(res.error);
+      })
+      .finally(() => {
+        if (active) setLoadingPolicy(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [appId, isTenantAdmin]);
 
   useEffect(() => {
     if (!canLoadRoles) return;
@@ -295,6 +323,29 @@ export default function AiSourcesTab({
     }
   };
 
+  const saveEgressPolicy = async (input: AiTenantPolicyInput) => {
+    if (savingPolicy) return;
+    setSavingPolicy(true);
+    setError(null);
+    const res = await updateAiPolicyAction(appId, input);
+    if (!res.ok) setError(res.error);
+    else {
+      setEgressPolicy(res.data);
+      setSuccessMsg("Đã lưu chính sách gửi dữ liệu AI cho doanh nghiệp.");
+    }
+    setSavingPolicy(false);
+  };
+
+  const effectivePolicy: AiTenantPolicy = egressPolicy ?? {
+    tenantId: "",
+    enabled: false,
+    provider: "cloudflare",
+    allowRuntimeData: false,
+    allowFiles: false,
+    allowPublishedConfig: false,
+    updatedAt: "",
+  };
+
   return (
     <div className="panel" data-testid="ai-sources-tab">
       <div className="panel-head">
@@ -310,6 +361,73 @@ export default function AiSourcesTab({
         className="panel-body"
         style={{ display: "flex", flexDirection: "column", gap: 16 }}
       >
+        {isTenantAdmin && (
+          <section
+            data-testid="ai-egress-policy-panel"
+            style={{
+              border: "1px solid var(--ws-border)",
+              borderRadius: 10,
+              padding: 14,
+              background: "var(--ws-bg-surface-2)",
+            }}
+          >
+            <strong>Chính sách gửi dữ liệu AI</strong>
+            <p style={{ margin: "5px 0 12px", fontSize: 12, color: "var(--ws-muted)" }}>
+              Chỉ evidence đã qua kiểm quyền mới được gửi tới provider. Tắt policy sẽ chặn gọi provider theo tenant.
+            </p>
+            {loadingPolicy ? (
+              <span style={{ fontSize: 13 }}>Đang tải chính sách...</span>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
+                  <input
+                    type="checkbox"
+                    checked={effectivePolicy.enabled}
+                    onChange={(event) =>
+                      void saveEgressPolicy({
+                        enabled: event.target.checked,
+                        provider: effectivePolicy.provider,
+                        allowRuntimeData: effectivePolicy.allowRuntimeData,
+                        allowFiles: effectivePolicy.allowFiles,
+                        allowPublishedConfig: effectivePolicy.allowPublishedConfig,
+                      })
+                    }
+                    disabled={savingPolicy}
+                  />
+                  Cho phép AI gửi dữ liệu ra provider
+                </label>
+                {(
+                  [
+                    ["allowRuntimeData", "Dữ liệu nghiệp vụ động"],
+                    ["allowPublishedConfig", "Cấu hình đã xuất bản"],
+                    ["allowFiles", "Tệp nguồn"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <label key={key} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
+                    <input
+                      type="checkbox"
+                      checked={effectivePolicy[key]}
+                      onChange={(event) =>
+                        void saveEgressPolicy({
+                          enabled: effectivePolicy.enabled,
+                          provider: effectivePolicy.provider,
+                          allowRuntimeData: key === "allowRuntimeData" ? event.target.checked : effectivePolicy.allowRuntimeData,
+                          allowFiles: key === "allowFiles" ? event.target.checked : effectivePolicy.allowFiles,
+                          allowPublishedConfig: key === "allowPublishedConfig" ? event.target.checked : effectivePolicy.allowPublishedConfig,
+                        })
+                      }
+                      disabled={savingPolicy || !effectivePolicy.enabled}
+                    />
+                    {label}
+                  </label>
+                ))}
+                <span style={{ fontSize: 12, color: "var(--ws-muted)" }}>
+                  Provider: {effectivePolicy.provider === "cloudflare" ? "Cloudflare" : "Gemini"} · {effectivePolicy.enabled ? "đang bật" : "đang tắt"}
+                </span>
+              </div>
+            )}
+          </section>
+        )}
         <ol
           style={{
             listStyle: "decimal",
