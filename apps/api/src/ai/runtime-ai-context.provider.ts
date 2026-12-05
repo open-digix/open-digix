@@ -35,6 +35,7 @@ export interface RuntimeAiEvidence {
 
 interface VersionRow extends QueryResultRow {
   version: number;
+  definition: unknown;
 }
 
 interface MaterialRow extends QueryResultRow {
@@ -78,6 +79,18 @@ const PERMISSIONS = {
   receipts: 'erp.inventory.receipts.read',
 } as const;
 
+const FEATURES = {
+  materials: 'erp.materials',
+  inventory: 'erp.inventory',
+  purchase_requests: 'erp.purchase_requests',
+  receipts: 'erp.inventory',
+} as const;
+
+interface PublishedVersion {
+  version: number;
+  featureIds: ReadonlySet<string>;
+}
+
 /** Reads a bounded, read-only ERP snapshot for the current published version. */
 export class RuntimeAiContextProvider {
   constructor(
@@ -92,11 +105,12 @@ export class RuntimeAiContextProvider {
     const domains = classifyRuntimeDomains(question);
     if (!domains.length) return [];
 
-    const version = await this.publishedVersion(scope);
-    if (version === null) return [];
+    const published = await this.publishedVersion(scope);
+    if (published === null) return [];
 
     const evidence: RuntimeAiEvidence[] = [];
     for (const domain of domains) {
+      if (!published.featureIds.has(FEATURES[domain])) continue;
       if (!(await this.canReadPermissions(scope, [PERMISSIONS[domain]]))) {
         continue;
       }
@@ -105,7 +119,7 @@ export class RuntimeAiContextProvider {
       evidence.push({
         id: `runtime-${domain}-${scope.applicationVersionId}`,
         sourceId: scope.applicationVersionId,
-        sourceVersion: version,
+        sourceVersion: published.version,
         content,
         score: 0.95,
         title: `Dữ liệu ERP · ${runtimeDomainLabel(domain)}`,
@@ -117,8 +131,13 @@ export class RuntimeAiContextProvider {
   }
 
   async canRead(scope: AiScope, evidence: RuntimeAiEvidence): Promise<boolean> {
-    const version = await this.publishedVersion(scope);
-    if (version === null || version !== evidence.sourceVersion) return false;
+    const published = await this.publishedVersion(scope);
+    if (
+      published === null ||
+      published.version !== evidence.sourceVersion ||
+      !published.featureIds.has(FEATURES[evidence.domain])
+    )
+      return false;
     return this.canReadPermissions(scope, evidence.requiredPermissions);
   }
 
@@ -149,10 +168,12 @@ export class RuntimeAiContextProvider {
     }
   }
 
-  private async publishedVersion(scope: AiScope): Promise<number | null> {
+  private async publishedVersion(
+    scope: AiScope,
+  ): Promise<PublishedVersion | null> {
     const result = await this.pool.query<VersionRow>(
       `
-        SELECT version
+        SELECT version, definition
         FROM application_versions
         WHERE tenant_id = $1
           AND application_id = $2
@@ -161,7 +182,12 @@ export class RuntimeAiContextProvider {
       `,
       [scope.tenantId, scope.applicationId, scope.applicationVersionId],
     );
-    return result.rows[0]?.version ?? null;
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      version: row.version,
+      featureIds: readFeatureIds(row.definition),
+    };
   }
 
   private async readDomain(
@@ -357,4 +383,19 @@ function runtimeDomainLabel(domain: RuntimeAiDomain): string {
 
 function safe(value: string): string {
   return value.replace(/[\r\n]/g, ' ').slice(0, 240);
+}
+
+function readFeatureIds(definition: unknown): ReadonlySet<string> {
+  if (!definition || typeof definition !== 'object' || Array.isArray(definition))
+    return new Set();
+  const features = (definition as { features?: unknown }).features;
+  if (!Array.isArray(features)) return new Set();
+  return new Set(
+    features.flatMap((feature) => {
+      if (!feature || typeof feature !== 'object' || Array.isArray(feature))
+        return [];
+      const id = (feature as { id?: unknown }).id;
+      return typeof id === 'string' ? [id] : [];
+    }),
+  );
 }

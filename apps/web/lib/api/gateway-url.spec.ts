@@ -33,4 +33,10 @@ describe("getGatewayInternalUrl", () => {
       "http://localhost:3001",
     );
   });
+
+  it("rejects a direct API container URL", () => {
+    expect(() =>
+      getGatewayInternalUrl({ API_INTERNAL_URL: "http://api:3000" }),
+    ).toThrow("must point to APISIX Gateway");
+  });
 });

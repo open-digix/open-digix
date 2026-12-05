@@ -1,0 +1,261 @@
+# Tổng hợp phần còn lại của AI và hướng triển khai
+
+## 1. Phạm vi tài liệu
+
+Tài liệu này tổng hợp các điểm còn lại sau khi hoàn thiện luồng hỏi đáp AI, nguồn, citation, lịch sử hội thoại, popup và phân quyền.
+
+Mục tiêu là giữ đúng kiến trúc open-core của DigiX:
+
+```text
+Web → API Gateway → API kiểm tra quyền → dữ liệu/adapter → AI provider
+```
+
+AI không được kết nối trực tiếp từ trình duyệt hoặc provider vào PostgreSQL. Mọi dữ liệu đưa vào AI phải đi qua API, có tenant scope, application scope, permission và audit phù hợp.
+
+## 2. Trạng thái hiện tại
+
+### Đã xử lý
+
+- Web gọi API AI thật qua Gateway.
+- API kiểm tra tenant, app, membership, role và `ai.ask`.
+- Nguồn file/published config chỉ được đọc khi được chọn, còn hiệu lực, đã index và người dùng còn quyền đọc.
+- Runtime AI có adapter riêng cho vật tư, tồn kho, yêu cầu mua hàng và phiếu nhập.
+- Runtime data được giới hạn theo tenant/app/version, feature và permission; không tự khám phá bảng.
+- AI recheck quyền và nguồn sau inference trước khi trả answer/citation.
+- Lịch sử hội thoại được lưu theo tenant, application và membership.
+- AI tùy biến hiện có endpoint gợi ý workflow; suggestion được validate và không tự publish.
+- Web server mặc định gọi APISIX Gateway; cấu hình trỏ trực tiếp vào API container bị từ chối.
+- Có thể chạy AI Cloudflare bằng `compose.ai.yaml` và secret file riêng ngoài repository.
+
+### Chưa hoàn thiện
+
+- Dữ liệu nghiệp vụ vẫn gắn cứng với `application_version_id`.
+- Chính sách gửi dữ liệu sang Cloudflare mới được kiểm soát ở cấp hệ thống, chưa có opt-in/allowlist riêng theo tenant.
+- AI tùy biến mới dừng ở gợi ý workflow, chưa hỗ trợ đầy đủ page, field, component, menu, role và permission.
+- UI chưa có màn hình policy egress, loại dữ liệu được phép gửi và trạng thái runtime source chi tiết.
+
+## 3. Dữ liệu nghiệp vụ và vòng đời application version
+
+### Ý nghĩa vấn đề
+
+Hiện vật tư, tồn kho, yêu cầu mua hàng và phiếu nhập có `application_version_id`. Khi tạo version mới, Builder copy cấu hình `definition`, nhưng không copy các bản ghi nghiệp vụ.
+
+Ví dụ:
+
+```text
+Version 4: vật tư VT-001 thuộc version 4
+Version 5: cấu hình được copy, nhưng VT-001 vẫn thuộc version 4
+AI version 5: không đọc thấy VT-001
+```
+
+Dữ liệu cũ thường không bị xóa, nhưng có thể bị ẩn khỏi runtime của version mới. Đây là vấn đề vòng đời dữ liệu, không phải lỗi permission và cũng không phải vi phạm open-core.
+
+### Kiến trúc nên chốt
+
+Tách rõ hai loại dữ liệu:
+
+| Loại | Phạm vi sở hữu | Thay đổi theo version? |
+| --- | --- | --- |
+| Cấu hình page, component, role, permission, workflow | `application_version_id` | Có |
+| Vật tư, tồn kho, yêu cầu mua, phiếu nhập, hồ sơ | `application_id` + `tenant_id` | Không |
+
+Version chỉ quyết định feature nào được bật, giao diện nào được hiển thị và policy nào có hiệu lực. Dữ liệu nghiệp vụ tiếp tục tồn tại xuyên suốt các version của cùng application.
+
+### Cách triển khai an toàn
+
+1. Tạo migration bổ sung khóa sở hữu theo `tenant_id + application_id`.
+2. Backfill dữ liệu cũ từ version hiện tại sang phạm vi application.
+3. Chạy đối soát số lượng, SKU, foreign key và lịch sử giao dịch.
+4. Chuyển repository nghiệp vụ sang đọc/ghi theo application scope.
+5. Chuyển runtime AI sang cùng scope.
+6. Giữ compatibility view hoặc cột cũ trong một giai đoạn chuyển tiếp.
+7. Chỉ xóa cột version sau khi đã kiểm thử backup/restore và rollback.
+
+Không nên sửa trực tiếp bằng một migration ngắn vì có thể làm mất liên kết giữa material, receipt line và purchase request line.
+
+### Điều kiện nghiệm thu
+
+- Tạo version mới không làm mất hoặc ẩn vật tư cũ.
+- Tồn kho và lịch sử phiếu nhập vẫn giữ nguyên sau publish.
+- AI version mới đọc được dữ liệu nghiệp vụ hợp lệ của app.
+- Dữ liệu tenant khác và application khác không thể truy cập chéo.
+- Có backup, backfill report và rollback procedure.
+
+## 4. Runtime data và quản trị nguồn AI
+
+### Chính sách đề xuất
+
+Runtime data nên là **nguồn động**, khác với file hoặc published config:
+
+- Không cần index tĩnh vì dữ liệu thay đổi liên tục.
+- Không cần quản trị viên chọn từng dòng vật tư làm source.
+- Chỉ đọc khi feature đã bật và người dùng có permission tương ứng.
+- Truy vấn qua adapter cố định, giới hạn số dòng và field trả về.
+- Citation phải ghi rõ `runtime_data`, domain và version snapshot.
+
+Luồng này phù hợp với các câu hỏi như tồn kho hiện tại hoặc yêu cầu mua gần đây. Nếu muốn bắt buộc quản trị viên chọn runtime source, cần tạo thêm source registry cho từng domain; không nên cho AI tự suy luận tên bảng.
+
+### Việc cần làm tiếp
+
+- Hiển thị trong sidebar nhóm `Dữ liệu nghiệp vụ động`.
+- Hiển thị feature, permission và trạng thái `live snapshot` thay vì trạng thái index.
+- Phân biệt rõ:
+  - `runtime_data`: đọc live qua adapter.
+  - `published_config`: đọc snapshot đã publish/index.
+  - `file`: đọc file được chọn và scan sạch.
+- Thêm test khi feature bị tắt, permission bị thu hồi và version thay đổi trong lúc inference.
+
+## 5. Cloudflare egress theo tenant
+
+### Ý nghĩa vấn đề
+
+`AI_PROVIDER_APPROVED=true` hiện là approval cấp hệ thống. Nó chưa trả lời được:
+
+- Tenant nào cho phép gửi dữ liệu ra provider.
+- Domain dữ liệu nào được phép gửi.
+- Có được gửi file nội bộ hay chỉ cấu hình/policy.
+- Tenant có yêu cầu không lưu dữ liệu ngoài hệ thống hay không.
+
+Đây là vấn đề privacy/governance, không phải vi phạm open-core nếu request vẫn đi qua API và có permission.
+
+### Giải pháp đề xuất
+
+Tạo policy cấp tenant, ví dụ:
+
+```text
+tenant_ai_policies
+- tenant_id
+- enabled
+- provider
+- allow_runtime_data
+- allow_files
+- allow_published_config
+- updated_by_membership_id
+- updated_at
+```
+
+Trước khi gọi embedding hoặc chat provider, API phải:
+
+1. Kiểm tra tenant đã bật AI.
+2. Kiểm tra domain evidence có nằm trong allowlist.
+3. Loại bỏ secret, token, prompt audit và dữ liệu ngoài scope.
+4. Ghi audit policy decision nhưng không ghi nội dung prompt/answer.
+5. Trả lỗi rõ ràng nếu tenant chưa cho phép egress.
+
+### UI cần có
+
+- Trang quản trị tenant bật/tắt AI.
+- Hiển thị provider đang dùng.
+- Hiển thị loại dữ liệu có thể gửi.
+- Cảnh báo trước khi bật provider bên thứ ba.
+- Hiển thị trạng thái `AI chưa được tenant cho phép` khác với `no_evidence`.
+
+## 6. AI tùy biến Builder
+
+### Trạng thái hiện tại
+
+Endpoint hiện có:
+
+```text
+POST /v1/apps/:appId/drafts/:version/ai-suggestions
+```
+
+Luồng hiện yêu cầu `ai.ask` và `app.draft.write`, đọc draft definition cùng tài liệu policy đã được cấp quyền, trả suggestion để người dùng xem. AI không tự ghi draft và không tự publish.
+
+### Phạm vi MVP nên làm
+
+AI được đề xuất:
+
+- Page và menu.
+- Field trên schema đã được Builder hỗ trợ.
+- Component và bố cục.
+- Nhãn, mô tả và hướng dẫn sử dụng.
+- Role/permission từ catalog đã đăng ký.
+- Workflow sử dụng trigger/action đã có.
+
+Chưa cho AI:
+
+- Tạo bảng tùy ý.
+- Sinh mã chạy tùy ý.
+- Cấp quyền vượt role hiện tại.
+- Sửa dữ liệu nghiệp vụ thật.
+- Sửa published version trực tiếp.
+- Tự publish hoặc tự duyệt workflow.
+
+### Luồng an toàn
+
+```text
+Người dùng mô tả nhu cầu
+        ↓
+API lấy draft + catalog + policy được phép
+        ↓
+AI trả JSON patch có citation
+        ↓
+Backend validate schema/dependency/permission
+        ↓
+UI hiển thị preview và diff
+        ↓
+Người dùng xác nhận
+        ↓
+API ghi vào draft bằng lock/checksum
+        ↓
+Builder validate và publish như luồng bình thường
+```
+
+Suggestion phải được kiểm tra `tenantId`, `appId`, `version`, checksum và lock version. Nếu draft đổi trong lúc AI xử lý, phải trả conflict và yêu cầu tạo suggestion lại.
+
+## 7. Phân quyền và open-core
+
+### Ranh giới phải giữ
+
+- Browser không có database credential.
+- Web chỉ gọi API qua Gateway.
+- API là nơi kiểm tra tenant, app, membership, role và permission.
+- Runtime adapter chỉ truy vấn bảng đã đăng ký.
+- AI provider chỉ nhận evidence đã được API lọc.
+- Worker chỉ xử lý source đã chọn và có trạng thái hợp lệ.
+- Published version không bị sửa ngầm.
+
+Việc API nội bộ dùng `Pool` để đọc dữ liệu không phải vi phạm open-core. Vi phạm chỉ xảy ra nếu AI provider hoặc browser được cấp quyền truy cập DB trực tiếp, hoặc nếu một app tự dựng đường truy cập bỏ qua Gateway/API kiểm tra quyền.
+
+## 8. Thứ tự triển khai đề xuất
+
+### Giai đoạn 1 — an toàn và policy
+
+- Hoàn thiện tenant AI egress policy.
+- Hiển thị runtime source và trạng thái AI rõ ràng trên UI.
+- Thêm test egress denied, feature denied và permission revoked.
+- Chốt tài liệu dữ liệu nào được gửi sang provider.
+
+### Giai đoạn 2 — vòng đời dữ liệu
+
+- Thiết kế migration application-scoped data.
+- Viết backfill và đối soát.
+- Chuyển repository nghiệp vụ.
+- Test publish version mới, rollback và restore.
+
+### Giai đoạn 3 — AI tùy biến
+
+- Mở rộng suggestion từ workflow sang patch cấu hình.
+- Thêm preview/diff.
+- Thêm apply-to-draft có lock/checksum.
+- Giữ publish là thao tác riêng của người có quyền.
+
+### Giai đoạn 4 — nghiệm thu end-to-end
+
+- Hai tenant không đọc chéo dữ liệu.
+- Hai app trong cùng tenant không đọc chéo dữ liệu.
+- Version mới vẫn đọc đúng dữ liệu nghiệp vụ.
+- Tenant tắt egress thì AI không gọi Cloudflare.
+- Người không có permission không thấy source/runtime evidence.
+- AI suggestion không thể tự publish hoặc ghi dữ liệu thật.
+
+## 9. Kết luận
+
+Hướng đúng không phải là cho AI quyền đọc toàn bộ database. Hướng đúng là mở rộng các adapter và policy có kiểm soát:
+
+```text
+feature + permission + tenant/app scope + adapter + audit + provider policy
+```
+
+Trước mắt có thể tiếp tục làm AI tùy biến trên draft configuration. Phần cần ưu tiên xử lý trước khi mở rộng dữ liệu là tenant egress policy và migration tách dữ liệu nghiệp vụ khỏi application version.

@@ -60,7 +60,9 @@ describe('RuntimeAiContextProvider', () => {
 
   it('returns version-scoped inventory evidence with live permission', async () => {
     query
-      .mockResolvedValueOnce({ rows: [{ version: 2 }] })
+      .mockResolvedValueOnce({
+        rows: [{ version: 2, definition: { features: [{ id: 'erp.inventory' }] } }],
+      })
       .mockResolvedValueOnce({
         rows: [
           {
@@ -95,7 +97,21 @@ describe('RuntimeAiContextProvider', () => {
 
   it('reads all supported business domains with bounded, version-scoped queries', async () => {
     query.mockImplementation(async (sql: string) => {
-      if (sql.includes('SELECT version')) return { rows: [{ version: 2 }] };
+      if (sql.includes('SELECT version'))
+        return {
+          rows: [
+            {
+              version: 2,
+              definition: {
+                features: [
+                  { id: 'erp.materials' },
+                  { id: 'erp.inventory' },
+                  { id: 'erp.purchase_requests' },
+                ],
+              },
+            },
+          ],
+        };
       if (sql.includes('FROM purchase_requests')) {
         return {
           rows: [
@@ -169,7 +185,9 @@ describe('RuntimeAiContextProvider', () => {
   });
 
   it('fails closed when the role lacks the domain permission', async () => {
-    query.mockResolvedValueOnce({ rows: [{ version: 2 }] });
+    query.mockResolvedValueOnce({
+      rows: [{ version: 2, definition: { features: [{ id: 'erp.materials' }] } }],
+    });
     requirePermission.mockRejectedValueOnce(new ForbiddenException());
 
     await expect(provider.resolve(scope, 'Danh sách vật tư')).resolves.toEqual(
@@ -179,7 +197,9 @@ describe('RuntimeAiContextProvider', () => {
   });
 
   it('rejects evidence after the published version changes', async () => {
-    query.mockResolvedValueOnce({ rows: [{ version: 3 }] });
+    query.mockResolvedValueOnce({
+      rows: [{ version: 3, definition: { features: [{ id: 'erp.materials' }] } }],
+    });
 
     await expect(
       provider.canRead(scope, {
@@ -194,5 +214,17 @@ describe('RuntimeAiContextProvider', () => {
       }),
     ).resolves.toBe(false);
     expect(requirePermission).not.toHaveBeenCalled();
+  });
+
+  it('does not read a runtime domain when its feature is disabled', async () => {
+    query.mockResolvedValueOnce({
+      rows: [{ version: 2, definition: { features: [] } }],
+    });
+
+    await expect(provider.resolve(scope, 'Danh sách vật tư')).resolves.toEqual(
+      [],
+    );
+    expect(requirePermission).not.toHaveBeenCalled();
+    expect(query).toHaveBeenCalledTimes(1);
   });
 });

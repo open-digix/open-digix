@@ -26,5 +26,19 @@ type GatewayEnvironment = {
 export function getGatewayInternalUrl(
   env: GatewayEnvironment = process.env,
 ): string {
-  return env.API_INTERNAL_URL?.trim() || "http://localhost:3001";
+  const value = env.API_INTERNAL_URL?.trim() || "http://localhost:3001";
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("API_INTERNAL_URL must be a valid Gateway URL");
+  }
+  if (
+    url.hostname === "api" ||
+    url.port === "3000" ||
+    (url.hostname === "localhost" && url.port === "3000")
+  ) {
+    throw new Error("API_INTERNAL_URL must point to APISIX Gateway, not API");
+  }
+  return value;
 }
