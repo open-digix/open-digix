@@ -9,6 +9,11 @@ trạng thái từ vị trí của tài liệu trong cây thư mục.
 - [SRS DigiX Lab v2.5](product/requirements/SRS%20DigiX%20Lab%20-%20%C4%90%E1%BA%B7c%20t%E1%BA%A3%20y%C3%AAu%20c%E1%BA%A7u%20ph%E1%BA%A7n%20m%E1%BB%81m.md) — phạm vi ERP/CRM lắp ghép **đề xuất**, chờ đội xác nhận/triển khai.
 - [SRS DigiX](product/requirements/SRS%20DigiX%20-%20%C4%90%E1%BA%B7c%20t%E1%BA%A3%20y%C3%AAu%20c%E1%BA%A7u%20ph%E1%BA%A7n%20m%E1%BB%81m.md) — tài liệu phiên bản trước, giữ để đối chiếu.
 - [UI/UX v2.5](product/design/DigiX%20Lab%20-%20UI%20UX%20v2.5.md) — thiết kế mục tiêu; [UI/UX v0.1](product/design/DigiX%20Lab%20-%20%C4%90%E1%BA%B7c%20t%E1%BA%A3%20thi%E1%BA%BFt%20k%E1%BA%BF%20UI%20UX.md) — baseline v2.4.
+- [Kiểm kê chức năng Odoo digix1](product/design/kiem-ke-chuc-nang-odoo-digix1.md) — hiện trạng giao diện khảo sát qua trình duyệt, không phải chức năng DigiX đã triển khai.
+- [Thiết kế Employees theo H-P-D-I](product/design/employees-hpdi-thiet-ke-giao-dien.md) — đề xuất chuyển hóa giao diện nhân sự thành không gian H/P/D/I, chưa triển khai.
+- [Kiểm kê AMIS Chấm công](product/design/kiem-ke-chuc-nang-misa-cham-cong.md) và [thiết kế Chấm công theo H-P-D-I](product/design/misa-cham-cong-hpdi-thiet-ke-giao-dien.md) — hiện trạng giao diện tham chiếu và đề xuất chuyển hóa, chưa triển khai.
+- [Kiểm kê AMIS Tiền lương](product/design/kiem-ke-chuc-nang-misa-tien-luong.md) và [thiết kế Tiền lương theo H-P-D-I](product/design/misa-tien-luong-hpdi-thiet-ke-giao-dien.md) — hiện trạng giao diện tham chiếu và đề xuất chuyển hóa, chưa triển khai.
+- [Luồng và dữ liệu liên kết Employee → Chấm công → Tiền lương](product/design/luong-du-lieu-employee-cham-cong-tien-luong-hpdi.md) — thiết kế xuyên ba ứng dụng, kèm sơ đồ trực quan; chưa triển khai.
 
 ## Kỹ thuật
 
