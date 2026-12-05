@@ -120,14 +120,7 @@ describe('BuilderDataAdapter', () => {
       adapter.canRead(
         scope,
         {
-          id: 'runtime-builder-records-version-id',
-          sourceId: 'version-id',
           sourceVersion: 4,
-          content: 'data',
-          score: 0.72,
-          title: 'Dữ liệu tùy biến của ứng dụng',
-          domain: 'builder_records',
-          requiredPermissions: [BUILDER_RUNTIME_DATA_PERMISSION],
         },
         { version: 5 },
       ),
