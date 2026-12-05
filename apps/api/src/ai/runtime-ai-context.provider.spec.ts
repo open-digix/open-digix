@@ -19,6 +19,7 @@ import type { AppAuthorizationService } from '../identity/app-authorization.serv
 import {
   classifyRuntimeDomains,
   isRuntimeDataQuestion,
+  RUNTIME_DATA_READ_ALL_PERMISSION,
   RuntimeAiContextProvider,
 } from './runtime-ai-context.provider';
 
@@ -41,7 +42,11 @@ describe('RuntimeAiContextProvider', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    requirePermission.mockResolvedValue({});
+    requirePermission.mockImplementation((_scope, permission) =>
+      permission === RUNTIME_DATA_READ_ALL_PERMISSION
+        ? Promise.reject(new ForbiddenException())
+        : Promise.resolve({}),
+    );
     provider = new RuntimeAiContextProvider(
       { query } as never,
       { requirePermission } as unknown as AppAuthorizationService,
@@ -105,6 +110,7 @@ describe('RuntimeAiContextProvider', () => {
     expect(query).toHaveBeenNthCalledWith(2, expect.any(String), [
       'tenant-id',
       'application-id',
+      'membership-id',
     ]);
   });
 
@@ -187,15 +193,19 @@ describe('RuntimeAiContextProvider', () => {
 
     expect(requirePermission.mock.calls.map((call) => call[1])).toEqual([
       'erp.materials.materials.read',
+      RUNTIME_DATA_READ_ALL_PERMISSION,
       'erp.inventory.stock.read',
+      RUNTIME_DATA_READ_ALL_PERMISSION,
       'erp.purchase_requests.requests.read',
+      RUNTIME_DATA_READ_ALL_PERMISSION,
       'erp.inventory.receipts.read',
+      RUNTIME_DATA_READ_ALL_PERMISSION,
     ]);
     for (const call of query.mock.calls.slice(1) as Array<
       [string, unknown[]]
     >) {
       expect(call[0]).toContain('LIMIT 25');
-      expect(call[1]).toEqual(['tenant-id', 'application-id']);
+      expect(call[1]).toEqual(['tenant-id', 'application-id', 'membership-id']);
     }
   });
 

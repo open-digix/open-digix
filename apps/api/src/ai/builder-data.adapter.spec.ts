@@ -18,6 +18,7 @@ import { ForbiddenException } from '@nestjs/common';
 import type { AppAuthorizationService } from '../identity/app-authorization.service';
 import {
   BUILDER_RUNTIME_DATA_PERMISSION,
+  BUILDER_RUNTIME_DATA_READ_ALL_PERMISSION,
   BuilderDataAdapter,
   isBuilderDataQuestion,
 } from './builder-data.adapter';
@@ -42,7 +43,12 @@ describe('BuilderDataAdapter', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    requirePermission.mockResolvedValue({});
+    requirePermission.mockImplementation(
+      (_scope: unknown, permission: string) =>
+        permission === BUILDER_RUNTIME_DATA_READ_ALL_PERMISSION
+          ? Promise.reject(new ForbiddenException())
+          : Promise.resolve({}),
+    );
     adapter = new BuilderDataAdapter(
       { query } as never,
       { requirePermission } as unknown as AppAuthorizationService,
@@ -89,9 +95,13 @@ describe('BuilderDataAdapter', () => {
       expect.objectContaining({ applicationId: 'application-id' }),
       BUILDER_RUNTIME_DATA_PERMISSION,
     );
+    expect(requirePermission).toHaveBeenCalledWith(
+      expect.objectContaining({ applicationId: 'application-id' }),
+      BUILDER_RUNTIME_DATA_READ_ALL_PERMISSION,
+    );
     expect(query).toHaveBeenCalledWith(
-      expect.stringContaining("av.status IN ('published', 'retired')"),
-      ['tenant-id', 'application-id'],
+      expect.stringContaining('r.requester_membership_id'),
+      ['tenant-id', 'application-id', 'membership-id'],
     );
   });
 
@@ -167,6 +177,9 @@ describe('BuilderDataAdapter', () => {
     expect(result[0]?.content).toContain('Kết quả: có 2 bản ghi phù hợp.');
     expect(result[0]?.content).toContain('Trường dữ liệu tùy biến');
     expect(query.mock.calls[0]?.[0]).toContain('r.status = $3');
+    expect(query.mock.calls[0]?.[0]).toContain(
+      'r.requester_membership_id = $4',
+    );
   });
 
   it('supports a bounded numeric sum over all published and retired versions', async () => {
@@ -199,6 +212,7 @@ describe('BuilderDataAdapter', () => {
       'tenant-id',
       'application-id',
       'quantity',
+      'membership-id',
     ]);
   });
 });

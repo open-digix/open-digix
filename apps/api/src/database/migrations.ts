@@ -28,6 +28,7 @@ import { builderV25FoundationMigration } from './migrations/0011-builder-drafts-
 import { erpPurchaseRequestWorkflowMigration } from './migrations/0012-erp-purchase-request-workflow';
 import { builderPublishPermissionMigration } from './migrations/0013-builder-publish-permission';
 import { appSharesMigration } from './migrations/0014-app-shares';
+import { applicationDataScopeMigration } from './migrations/0015-application-data-scope';
 
 export interface Migration {
   id: string;
@@ -50,4 +51,5 @@ export const migrations: readonly Migration[] = [
   erpPurchaseRequestWorkflowMigration,
   builderPublishPermissionMigration,
   appSharesMigration,
+  applicationDataScopeMigration,
 ];

@@ -48,6 +48,7 @@ export class BuilderPublishContextService {
         'share.manage',
         'ai.ask',
         'ai.runtime_data.read',
+        'ai.runtime_data.read_all',
         'ai.sources.manage',
         'ai.egress.manage',
       ],

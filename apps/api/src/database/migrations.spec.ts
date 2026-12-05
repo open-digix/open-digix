@@ -33,6 +33,7 @@ describe('database migrations', () => {
       '0012_erp_purchase_request_workflow',
       '0013_builder_publish_permission',
       '0014_app_shares',
+      '0015_application_data_scope',
     ]);
   });
 
@@ -231,5 +232,15 @@ describe('database migrations', () => {
       'REFERENCES materials (tenant_id, application_id, id)',
     );
     expect(sql).toContain('CONSTRAINT app_shares_different_apps');
+  });
+
+  it('backfills application-owned data without removing version compatibility', () => {
+    const sql = migrations[14].sql;
+    expect(sql).toContain('CREATE TABLE application_data_scopes');
+    expect(sql).toContain('INSERT INTO application_data_scopes');
+    expect(sql).toContain('SET data_scope_id = s.id');
+    expect(sql).toContain('set_application_data_scope');
+    expect(sql).toContain('verify_application_data_scope_backfill');
+    expect(sql).toContain('REFERENCES application_data_scopes');
   });
 });

@@ -22,6 +22,8 @@ import type { CatalogService } from '../catalog/catalog.service';
 import type { AiScope } from './ai.types';
 
 export const BUILDER_RUNTIME_DATA_PERMISSION = 'ai.runtime_data.read';
+export const BUILDER_RUNTIME_DATA_READ_ALL_PERMISSION =
+  'ai.runtime_data.read_all';
 export const BUILDER_RUNTIME_DATA_DOMAIN = 'builder_records' as const;
 
 export interface BuilderDataEvidence {
@@ -55,6 +57,7 @@ interface BuilderMetadata {
   readonly bindings: readonly string[];
   readonly fields: readonly string[];
   readonly relations: readonly string[];
+  readonly allowedFields: ReadonlySet<string>;
 }
 
 type QueryKind = 'list' | 'count' | 'sum';
@@ -99,7 +102,8 @@ export class BuilderDataAdapter {
     if (!hasPublishedBuilderFeature(published.definition)) return [];
 
     const plan = planBuilderQuery(question);
-    const rows = await this.readRows(scope, plan);
+    const readAll = await this.canReadAllPermission(scope);
+    const rows = await this.readRows(scope, plan, readAll);
     const metadata = this.readMetadata(published.definition, rows);
     const content = await this.renderResult(scope, plan, rows, metadata);
     if (!content) return [];
@@ -153,14 +157,40 @@ export class BuilderDataAdapter {
     }
   }
 
+  private async canReadAllPermission(scope: AiScope): Promise<boolean> {
+    try {
+      await this.authorization.requirePermission(
+        {
+          tenantId: scope.tenantId,
+          applicationId: scope.applicationId,
+          membershipId: scope.membershipId,
+        },
+        BUILDER_RUNTIME_DATA_READ_ALL_PERMISSION,
+      );
+      return true;
+    } catch (error) {
+      if (
+        error instanceof ForbiddenException ||
+        error instanceof NotFoundException
+      ) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
   private async readRows(
     scope: AiScope,
     plan: QueryPlan,
+    readAll: boolean,
   ): Promise<readonly BuilderRecordRow[]> {
     const params: unknown[] = [scope.tenantId, scope.applicationId];
     const statusClause = plan.status
       ? `AND r.status = $${params.push(plan.status)}`
       : '';
+    const rowScopeClause = readAll
+      ? ''
+      : `AND r.requester_membership_id = $${params.push(scope.membershipId)}`;
     const result = await this.pool.query<BuilderRecordRow>(
       `
         SELECT r.id::text AS record_id,
@@ -171,13 +201,9 @@ export class BuilderDataAdapter {
                r.updated_at,
                COUNT(*) OVER()::integer AS total_count
         FROM business_records r
-        INNER JOIN application_versions av
-          ON av.tenant_id = r.tenant_id
-         AND av.application_id = r.application_id
-         AND av.id = r.application_version_id
         WHERE r.tenant_id = $1
           AND r.application_id = $2
-          AND av.status IN ('published', 'retired')
+          ${rowScopeClause}
           ${statusClause}
         ORDER BY r.updated_at DESC, r.id DESC
         LIMIT ${MAX_ROWS}
@@ -196,11 +222,16 @@ export class BuilderDataAdapter {
       .map((id) => this.catalog?.getFeature(id))
       .filter((feature): feature is CatalogFeature => feature !== undefined);
     const bindings = readBindings(definition, features);
+    const allowedFields = readAllowedFields(definition);
     const fields = [
       ...new Set(
         rows.flatMap((row) =>
           isObject(row.data)
-            ? Object.keys(row.data).filter((key) => !SENSITIVE_KEY.test(key))
+            ? Object.keys(row.data).filter(
+                (key) =>
+                  !SENSITIVE_KEY.test(key) &&
+                  (allowedFields.size === 0 || allowedFields.has(key)),
+              )
             : [],
         ),
       ),
@@ -208,7 +239,7 @@ export class BuilderDataAdapter {
     const relations = [
       ...new Set(features.flatMap((feature) => feature.dependencies)),
     ].slice(0, MAX_METADATA_ITEMS);
-    return { features, bindings, fields, relations };
+    return { features, bindings, fields, relations, allowedFields };
   }
 
   private async renderResult(
@@ -224,7 +255,13 @@ export class BuilderDataAdapter {
     if (plan.kind === 'count') {
       lines.push(`Kết quả: có ${total} bản ghi phù hợp.`);
     } else if (plan.kind === 'sum' && plan.field) {
-      const totalValue = await this.sumField(scope, plan, plan.field);
+      const totalValue = await this.sumField(
+        scope,
+        plan,
+        plan.field,
+        metadata.allowedFields,
+        await this.canReadAllPermission(scope),
+      );
       lines.push(
         `Kết quả: tổng trường dữ liệu ${safe(plan.field)} là ${totalValue}.`,
       );
@@ -234,7 +271,7 @@ export class BuilderDataAdapter {
       );
       for (const row of rows) {
         lines.push(
-          `- Bản ghi ${safe(row.record_id)}; trạng thái ${safe(row.status)}; cập nhật ${row.updated_at.toISOString()}; dữ liệu ${safeJson(row.data)}`,
+          `- Bản ghi ${safe(row.record_id)}; trạng thái ${safe(row.status)}; cập nhật ${row.updated_at.toISOString()}; dữ liệu ${safeJson(row.data, metadata.allowedFields)}`,
         );
       }
     }
@@ -245,12 +282,21 @@ export class BuilderDataAdapter {
     scope: AiScope,
     plan: QueryPlan,
     field: string,
+    allowedFields: ReadonlySet<string>,
+    readAll: boolean,
   ): Promise<string> {
-    if (!SAFE_FIELD.test(field)) return '0';
+    if (
+      !SAFE_FIELD.test(field) ||
+      (allowedFields.size > 0 && !allowedFields.has(field))
+    )
+      return '0';
     const params: unknown[] = [scope.tenantId, scope.applicationId, field];
     const statusClause = plan.status
       ? `AND r.status = $${params.push(plan.status)}`
       : '';
+    const rowScopeClause = readAll
+      ? ''
+      : `AND r.requester_membership_id = $${params.push(scope.membershipId)}`;
     const result = await this.pool.query<{ total: string }>(
       `
         SELECT COALESCE(SUM(
@@ -260,13 +306,9 @@ export class BuilderDataAdapter {
           END
         ), 0)::text AS total
         FROM business_records r
-        INNER JOIN application_versions av
-          ON av.tenant_id = r.tenant_id
-         AND av.application_id = r.application_id
-         AND av.id = r.application_version_id
         WHERE r.tenant_id = $1
           AND r.application_id = $2
-          AND av.status IN ('published', 'retired')
+          ${rowScopeClause}
           ${statusClause}
       `,
       params,
@@ -328,6 +370,25 @@ function renderMetadata(metadata: BuilderMetadata): string[] {
   return lines;
 }
 
+function readAllowedFields(definition: unknown): ReadonlySet<string> {
+  const candidates: unknown[] = [];
+  if (isObject(definition)) {
+    candidates.push(definition.fields);
+    if (isObject(definition.schema)) candidates.push(definition.schema.fields);
+    if (isObject(definition.dataSchema)) {
+      candidates.push(definition.dataSchema.fields);
+    }
+  }
+  const ids = candidates.flatMap((candidate) => {
+    if (!Array.isArray(candidate)) return [];
+    return candidate.flatMap((field) => {
+      if (!isObject(field) || typeof field.id !== 'string') return [];
+      return SAFE_FIELD.test(field.id) ? [field.id] : [];
+    });
+  });
+  return new Set(ids);
+}
+
 function readBindings(
   definition: unknown,
   features: readonly CatalogFeature[],
@@ -365,7 +426,10 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function safeJson(value: unknown): string {
+function safeJson(
+  value: unknown,
+  allowedFields: ReadonlySet<string> = new Set(),
+): string {
   if (value === null || value === undefined) return 'không có';
   if (typeof value === 'string') return safe(value);
   if (
@@ -379,6 +443,7 @@ function safeJson(value: unknown): string {
   const filtered = Object.fromEntries(
     Object.entries(value)
       .filter(([key]) => !SENSITIVE_KEY.test(key))
+      .filter(([key]) => allowedFields.size === 0 || allowedFields.has(key))
       .slice(0, MAX_METADATA_ITEMS)
       .map(([key, item]) => [key, compactValue(item)]),
   );

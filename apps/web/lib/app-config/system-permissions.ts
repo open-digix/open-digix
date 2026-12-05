@@ -37,6 +37,11 @@ export const SYSTEM_PERMISSIONS: readonly SystemPermissionDef[] = [
     description: "Cho phép AI đọc dữ liệu động của ứng dụng khi có nguồn phù hợp.",
   },
   {
+    permission: "ai.runtime_data.read_all",
+    label: "Cho AI đọc toàn bộ dữ liệu nghiệp vụ",
+    description: "Cho phép AI đọc các bản ghi trong phạm vi ứng dụng; nếu không có, AI chỉ đọc bản ghi do người dùng tạo.",
+  },
+  {
     permission: "ai.sources.manage",
     label: "Quản lý nguồn AI",
     description: "Chọn hoặc thu hồi nguồn tài liệu mà trợ lý AI được đọc.",

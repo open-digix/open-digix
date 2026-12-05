@@ -84,6 +84,7 @@ const PERMISSIONS = {
   purchase_requests: 'erp.purchase_requests.requests.read',
   receipts: 'erp.inventory.receipts.read',
 } as const;
+export const RUNTIME_DATA_READ_ALL_PERMISSION = 'ai.runtime_data.read_all';
 
 const FEATURES = {
   materials: 'erp.materials',
@@ -127,7 +128,10 @@ export class RuntimeAiContextProvider {
       if (!(await this.canReadPermissions(scope, [PERMISSIONS[domain]]))) {
         continue;
       }
-      const content = await this.readDomain(scope, domain);
+      const readAll = await this.canReadPermissions(scope, [
+        RUNTIME_DATA_READ_ALL_PERMISSION,
+      ]);
+      const content = await this.readDomain(scope, domain, readAll);
       if (!content) continue;
       evidence.push({
         id: `runtime-${domain}-${scope.applicationVersionId}`,
@@ -219,37 +223,41 @@ export class RuntimeAiContextProvider {
   private async readDomain(
     scope: AiScope,
     domain: RuntimeAiDomain,
+    readAll: boolean,
   ): Promise<string | null> {
     switch (domain) {
       case 'materials':
-        return this.readMaterials(scope);
+        return this.readMaterials(scope, readAll);
       case 'inventory':
-        return this.readInventory(scope);
+        return this.readInventory(scope, readAll);
       case 'purchase_requests':
-        return this.readPurchaseRequests(scope);
+        return this.readPurchaseRequests(scope, readAll);
       case 'receipts':
-        return this.readReceipts(scope);
+        return this.readReceipts(scope, readAll);
       case 'builder_records':
         return null;
     }
   }
 
-  private async readMaterials(scope: AiScope): Promise<string | null> {
+  private async readMaterials(
+    scope: AiScope,
+    readAll: boolean,
+  ): Promise<string | null> {
+    const params: unknown[] = [scope.tenantId, scope.applicationId];
+    const rowScopeClause = readAll
+      ? ''
+      : `AND created_by_membership_id = $${params.push(scope.membershipId)}`;
     const result = await this.pool.query<MaterialRow>(
       `
         SELECT sku, name, unit, note
         FROM materials
-        INNER JOIN application_versions av
-          ON av.tenant_id = materials.tenant_id
-         AND av.application_id = materials.application_id
-         AND av.id = materials.application_version_id
         WHERE materials.tenant_id = $1
           AND materials.application_id = $2
-          AND av.status IN ('published', 'retired')
+          ${rowScopeClause}
         ORDER BY sku ASC
         LIMIT ${MAX_ROWS}
       `,
-      [scope.tenantId, scope.applicationId],
+      params,
     );
     if (!result.rows.length) return null;
     return [
@@ -261,7 +269,17 @@ export class RuntimeAiContextProvider {
     ].join('\n');
   }
 
-  private async readInventory(scope: AiScope): Promise<string | null> {
+  private async readInventory(
+    scope: AiScope,
+    readAll: boolean,
+  ): Promise<string | null> {
+    const params: unknown[] = [scope.tenantId, scope.applicationId];
+    const materialScopeClause = readAll
+      ? ''
+      : `AND m.created_by_membership_id = $${params.push(scope.membershipId)}`;
+    const receiptScopeClause = readAll
+      ? ''
+      : `AND ir.received_by_membership_id = $3`;
     const result = await this.pool.query<StockRow>(
       `
         SELECT m.sku,
@@ -273,21 +291,19 @@ export class RuntimeAiContextProvider {
           ON l.tenant_id = m.tenant_id
          AND l.application_id = m.application_id
          AND l.material_id = m.id
+        LEFT JOIN inventory_receipts ir
+          ON ir.tenant_id = l.tenant_id
+         AND ir.application_id = l.application_id
+         AND ir.id = l.receipt_id
         WHERE m.tenant_id = $1
           AND m.application_id = $2
-          AND EXISTS (
-            SELECT 1
-            FROM application_versions av
-            WHERE av.tenant_id = m.tenant_id
-              AND av.application_id = m.application_id
-              AND av.id = m.application_version_id
-              AND av.status IN ('published', 'retired')
-          )
+          ${materialScopeClause}
+          ${receiptScopeClause}
         GROUP BY m.id, m.sku, m.name, m.unit
         ORDER BY m.sku ASC
         LIMIT ${MAX_ROWS}
       `,
-      [scope.tenantId, scope.applicationId],
+      params,
     );
     if (!result.rows.length) return null;
     return [
@@ -299,7 +315,14 @@ export class RuntimeAiContextProvider {
     ].join('\n');
   }
 
-  private async readPurchaseRequests(scope: AiScope): Promise<string | null> {
+  private async readPurchaseRequests(
+    scope: AiScope,
+    readAll: boolean,
+  ): Promise<string | null> {
+    const params: unknown[] = [scope.tenantId, scope.applicationId];
+    const rowScopeClause = readAll
+      ? ''
+      : `AND r.requester_membership_id = $${params.push(scope.membershipId)}`;
     const result = await this.pool.query<PurchaseRequestRow>(
       `
         SELECT r.id::text AS request_id,
@@ -309,10 +332,6 @@ export class RuntimeAiContextProvider {
                l.quantity,
                r.created_at
         FROM purchase_requests r
-        INNER JOIN application_versions rv
-          ON rv.tenant_id = r.tenant_id
-         AND rv.application_id = r.application_id
-         AND rv.id = r.application_version_id
         JOIN purchase_request_lines l
           ON l.tenant_id = r.tenant_id
          AND l.application_id = r.application_id
@@ -323,11 +342,11 @@ export class RuntimeAiContextProvider {
          AND m.id = l.material_id
         WHERE r.tenant_id = $1
           AND r.application_id = $2
-          AND rv.status IN ('published', 'retired')
+          ${rowScopeClause}
         ORDER BY r.created_at DESC, r.id DESC
         LIMIT ${MAX_ROWS}
       `,
-      [scope.tenantId, scope.applicationId],
+      params,
     );
     if (!result.rows.length) return null;
     return [
@@ -339,7 +358,14 @@ export class RuntimeAiContextProvider {
     ].join('\n');
   }
 
-  private async readReceipts(scope: AiScope): Promise<string | null> {
+  private async readReceipts(
+    scope: AiScope,
+    readAll: boolean,
+  ): Promise<string | null> {
+    const params: unknown[] = [scope.tenantId, scope.applicationId];
+    const rowScopeClause = readAll
+      ? ''
+      : `AND r.received_by_membership_id = $${params.push(scope.membershipId)}`;
     const result = await this.pool.query<ReceiptRow>(
       `
         SELECT r.id::text AS receipt_id,
@@ -349,10 +375,6 @@ export class RuntimeAiContextProvider {
                l.quantity,
                r.created_at
         FROM inventory_receipts r
-        INNER JOIN application_versions rv
-          ON rv.tenant_id = r.tenant_id
-         AND rv.application_id = r.application_id
-         AND rv.id = r.application_version_id
         JOIN inventory_receipt_lines l
           ON l.tenant_id = r.tenant_id
          AND l.application_id = r.application_id
@@ -363,11 +385,11 @@ export class RuntimeAiContextProvider {
          AND m.id = l.material_id
         WHERE r.tenant_id = $1
           AND r.application_id = $2
-          AND rv.status IN ('published', 'retired')
+          ${rowScopeClause}
         ORDER BY r.created_at DESC, r.id DESC
         LIMIT ${MAX_ROWS}
       `,
-      [scope.tenantId, scope.applicationId],
+      params,
     );
     if (!result.rows.length) return null;
     return [
