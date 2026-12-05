@@ -127,6 +127,7 @@ export default function AssistantView({
   // Drawer states
   const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState(false);
   const [isSourcesDrawerOpen, setIsSourcesDrawerOpen] = useState(false);
+  const [isSourcesCollapsed, setIsSourcesCollapsed] = useState(true);
   const [sources, setSources] = useState<AiSourceListItem[]>([]);
   const [isSourcesLoading, setIsSourcesLoading] = useState(false);
   const [sourcesError, setSourcesError] = useState<string | null>(null);
@@ -652,8 +653,20 @@ export default function AssistantView({
             <button
               type="button"
               className="assistant-btn-drawer-trigger assistant-sources-trigger"
-              onClick={() => setIsSourcesDrawerOpen(true)}
+              onClick={() => {
+                const isNarrowViewport =
+                  typeof window !== "undefined" &&
+                  window.matchMedia("(max-width: 1099px)").matches;
+                if (isNarrowViewport) {
+                  setIsSourcesCollapsed(false);
+                  setIsSourcesDrawerOpen((open) => !open);
+                } else {
+                  setIsSourcesDrawerOpen(false);
+                  setIsSourcesCollapsed((collapsed) => !collapsed);
+                }
+              }}
               aria-label="Mở nguồn AI"
+              aria-expanded={!isSourcesCollapsed}
               data-testid="assistant-sources-trigger"
             >
               <span>Nguồn</span>
@@ -1247,21 +1260,10 @@ export default function AssistantView({
         />
       )}
       <aside
-        className={`assistant-sidebar-right ${isSourcesDrawerOpen ? "drawer-open" : ""}`}
+        className={`assistant-sidebar-right ${isSourcesCollapsed ? "collapsed" : ""} ${isSourcesDrawerOpen ? "drawer-open" : ""}`}
         aria-label="Nguồn AI"
         data-testid="assistant-sources-sidebar"
       >
-        <div className="assistant-sidebar-header-mobile">
-          <span style={{ fontWeight: 600, fontSize: 14 }}>Nguồn AI</span>
-          <button
-            type="button"
-            className="assistant-drawer-close"
-            onClick={() => setIsSourcesDrawerOpen(false)}
-            aria-label="Đóng nguồn AI"
-          >
-            ×
-          </button>
-        </div>
         <div className="assistant-sources-header">
           <div>
             <h2 className="assistant-sidebar-title">Nguồn đang dùng</h2>
@@ -1269,6 +1271,18 @@ export default function AssistantView({
               Nguồn được phép đọc cho ứng dụng hiện tại.
             </p>
           </div>
+          <button
+            type="button"
+            className="assistant-drawer-close assistant-source-close"
+            onClick={() => {
+              setIsSourcesDrawerOpen(false);
+              setIsSourcesCollapsed(true);
+            }}
+            aria-label="Đóng nguồn AI"
+            data-testid="assistant-sources-close"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
         </div>
         <div className="assistant-sources-list">
           {isSourcesLoading ? (
