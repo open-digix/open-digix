@@ -775,6 +775,111 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
       }),
     }),
   ),
+
+  // 27. HR Employees - List
+  {
+    featureId: "hr.employees",
+    resource: "employees",
+    operation: "list",
+    build: ({ appId, query }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "appId");
+      const q = new URLSearchParams();
+      if (query?.limit !== undefined) q.set("limit", String(query.limit));
+      if (query?.status) q.set("status", query.status);
+      if (query?.cursor) {
+        if (typeof query.cursor === "string" && query.cursor.length <= 512) {
+          q.set("cursor", query.cursor);
+        } else {
+          throw new Error("Invalid pagination cursor.");
+        }
+      }
+      const qs = q.toString();
+      return {
+        path: `/v1/apps/${cleanAppId}/employees${qs ? `?${qs}` : ""}`,
+        method: "GET",
+      };
+    },
+  },
+  // 28. HR Employees - Detail
+  {
+    featureId: "hr.employees",
+    resource: "employees",
+    operation: "get",
+    build: ({ appId, id }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "appId");
+      const cleanId = validateAndEncodePathId(id, "employeeId");
+      return {
+        path: `/v1/apps/${cleanAppId}/employees/${cleanId}`,
+        method: "GET",
+      };
+    },
+  },
+  // 29. HR Employees - Create
+  {
+    featureId: "hr.employees",
+    resource: "employees",
+    operation: "create",
+    actionName: "create",
+    build: ({ appId, payload, idempotencyKey }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "appId");
+      const raw = payload || {};
+      const body = {
+        employeeCode: String(raw.employeeCode || "").trim(),
+        fullName: String(raw.fullName || "").trim(),
+        workEmail: raw.workEmail == null ? null : String(raw.workEmail).trim(),
+        workPhone: raw.workPhone == null ? null : String(raw.workPhone).trim(),
+        departmentRef: raw.departmentRef == null ? null : String(raw.departmentRef).trim(),
+        positionRef: raw.positionRef == null ? null : String(raw.positionRef).trim(),
+        accountMembershipId: raw.accountMembershipId == null ? null : String(raw.accountMembershipId),
+        approverMembershipId: raw.approverMembershipId == null ? null : String(raw.approverMembershipId),
+        employmentStatus: raw.employmentStatus || "active",
+        effectiveFrom: String(raw.effectiveFrom || new Date().toISOString()),
+        effectiveTo: raw.effectiveTo == null ? null : String(raw.effectiveTo),
+      };
+      const headers: Record<string, string> = {};
+      if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+      return {
+        path: `/v1/apps/${cleanAppId}/employees`,
+        method: "POST",
+        headers,
+        body,
+      };
+    },
+  },
+  // 30. HR Employees - Update
+  {
+    featureId: "hr.employees",
+    resource: "employees",
+    operation: "action",
+    actionName: "update",
+    build: ({ appId, id, payload, idempotencyKey, expectedVersion }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "appId");
+      const cleanId = validateAndEncodePathId(id, "employeeId");
+      const raw = payload || {};
+      const body = {
+        employeeCode: String(raw.employeeCode || "").trim(),
+        fullName: String(raw.fullName || "").trim(),
+        workEmail: raw.workEmail == null ? null : String(raw.workEmail).trim(),
+        workPhone: raw.workPhone == null ? null : String(raw.workPhone).trim(),
+        departmentRef: raw.departmentRef == null ? null : String(raw.departmentRef).trim(),
+        positionRef: raw.positionRef == null ? null : String(raw.positionRef).trim(),
+        accountMembershipId: raw.accountMembershipId == null ? null : String(raw.accountMembershipId),
+        approverMembershipId: raw.approverMembershipId == null ? null : String(raw.approverMembershipId),
+        employmentStatus: raw.employmentStatus || "active",
+        effectiveFrom: String(raw.effectiveFrom || new Date().toISOString()),
+        effectiveTo: raw.effectiveTo == null ? null : String(raw.effectiveTo),
+        expectedVersion: Number(expectedVersion ?? raw.expectedVersion ?? raw.lockVersion),
+      };
+      const headers: Record<string, string> = {};
+      if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+      return {
+        path: `/v1/apps/${cleanAppId}/employees/${cleanId}/actions/update`,
+        method: "POST",
+        headers,
+        body,
+      };
+    },
+  },
 ];
 
 /**
@@ -803,6 +908,9 @@ export function inferFeatureId(resource: string): string {
   }
   if (resource === "periods" || resource === "rules" || resource === "payslips") {
     return "hr.payroll";
+  }
+  if (resource === "employees") {
+    return "hr.employees";
   }
   return resource;
 }

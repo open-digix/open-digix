@@ -27,6 +27,7 @@ export const KNOWN_FEATURE_IDS = [
   "crm.customers",
   "crm.opportunities",
   "hr.payroll",
+  "hr.employees",
 ] as const;
 
 export type StartingPoint = "erp" | "crm" | "blank";

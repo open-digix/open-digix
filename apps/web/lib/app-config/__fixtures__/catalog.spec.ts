@@ -28,6 +28,7 @@ describe("catalog fixture v2.5 new permission contract", () => {
     expect(ids).toContain("erp.inventory");
     expect(ids).toContain("crm.customers");
     expect(ids).toContain("crm.opportunities");
+    expect(ids).toContain("hr.employees");
   });
 
   it("every action in every feature conforms to { resource, action, permission }", () => {

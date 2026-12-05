@@ -53,6 +53,11 @@ export const FEATURE_LABELS: Record<string, FeatureLabelInfo> = {
     description: "Quản lý bộ quy tắc tính lương, kỳ lương, lô đầu vào, chạy tính lương và xem phiếu lương cá nhân.",
     domainLabel: "Nhân sự (HR)",
   },
+  "hr.employees": {
+    label: "Nhân viên",
+    description: "Quản lý hồ sơ, trạng thái và thông tin công việc của nhân viên.",
+    domainLabel: "Quản lý nhân sự (HR)",
+  },
 };
 
 export const PRESET_LABELS: Record<string, { label: string; description: string }> = {
@@ -78,6 +83,7 @@ export const RESOURCE_LABELS: Record<string, string> = {
   customers: "Khách hàng",
   contacts: "Người liên hệ",
   opportunities: "Cơ hội",
+  employees: "Nhân viên",
   rules: "Bộ quy tắc",
   periods: "Kỳ lương",
   inputs: "Đầu vào lương",
@@ -97,6 +103,7 @@ export const ACTION_LABELS: Record<string, string> = {
   advance: "chuyển bước",
   import: "nhập dữ liệu",
   compute: "tính lương",
+  update: "cập nhật",
 };
 
 export function formatResourceLabel(resource: string): string {

@@ -631,6 +631,63 @@ describe("Endpoint Mapping for CRM (B08 Contract)", () => {
         expect(inferFeatureId("receipts")).toBe("erp.inventory");
         expect(inferFeatureId("stock")).toBe("erp.inventory");
       });
+
+      it("maps HR employee list, create and update endpoints", () => {
+        const appId = "11111111-1111-4111-8111-111111111111";
+        const employeeId = "22222222-2222-4222-8222-222222222222";
+        expect(
+          resolveEndpoint({
+            appId,
+            featureId: "hr.employees",
+            resource: "employees",
+            operation: "list",
+            query: { status: "active", limit: 10 },
+          }),
+        ).toMatchObject({
+          path: `/v1/apps/${appId}/employees?limit=10&status=active`,
+          method: "GET",
+        });
+        expect(
+          resolveEndpoint({
+            appId,
+            featureId: "hr.employees",
+            resource: "employees",
+            operation: "create",
+            actionName: "create",
+            idempotencyKey: "employee-1",
+            payload: {
+              employeeCode: "EMP-001",
+              fullName: "Nguyễn Văn A",
+              effectiveFrom: "2026-12-01T00:00:00Z",
+            },
+          }),
+        ).toMatchObject({
+          path: `/v1/apps/${appId}/employees`,
+          method: "POST",
+          headers: { "Idempotency-Key": "employee-1" },
+        });
+        expect(
+          resolveEndpoint({
+            appId,
+            featureId: "hr.employees",
+            resource: "employees",
+            operation: "action",
+            actionName: "update",
+            id: employeeId,
+            expectedVersion: 1,
+            idempotencyKey: "employee-update-1",
+            payload: {
+              employeeCode: "EMP-001",
+              fullName: "Nguyễn Văn A",
+              effectiveFrom: "2026-12-01T00:00:00Z",
+            },
+          }),
+        ).toMatchObject({
+          path: `/v1/apps/${appId}/employees/${employeeId}/actions/update`,
+          method: "POST",
+        });
+        expect(inferFeatureId("employees")).toBe("hr.employees");
+      });
     });
   });
 });

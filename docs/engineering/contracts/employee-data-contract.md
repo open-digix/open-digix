@@ -79,3 +79,26 @@ Phần provider thực tế sẽ được nối vào module Employee khi module 
 - API đồng bộ Chấm công hoặc Tiền lương.
 - Quy tắc tính công, tính lương, thuế, bảo hiểm.
 - Giao diện HR và workflow onboarding/offboarding.
+
+## Employee MVP đã triển khai
+
+Module `hr.employees` hiện đã có catalog, API CRUD tối thiểu và lưu trữ theo
+`tenant_id + application_id`. Bản ghi vẫn giữ `application_version_id` để truy
+vết phiên bản tạo dữ liệu, nhưng các API đọc không lọc theo version; vì vậy
+publish version mới không làm mất hồ sơ nhân viên cũ.
+
+- Migration: `0016_employee_records` (`0015` được giữ nguyên vì đã có môi trường
+  khác áp dụng).
+- API: `GET/POST /v1/apps/:appId/employees`, `GET /:employeeId` và
+  `POST /:employeeId/actions/update`.
+- Quyền: `hr.employees.employees.read/create/update`; feature phải được bật ở
+  published config, request luôn bị giới hạn theo tenant và application.
+- Input chỉ allow-list các trường hồ sơ công việc MVP; lương, giấy tờ định danh,
+  mật khẩu, PIN, badge, GPS và dữ liệu nhạy cảm bị từ chối.
+- AI runtime có thể đọc danh sách nhân viên hiện tại qua permission
+  `hr.employees.employees.read`, giới hạn 25 dòng và không đọc dữ liệu ngoài
+  tenant/application.
+
+Các luồng chia sẻ Employee sang Chấm công hoặc Tiền lương vẫn phải đi qua
+`EmployeeContractService` và grant riêng; module này không tự cấp quyền chia sẻ
+và không tự thực hiện tính công/tính lương.

@@ -59,7 +59,7 @@ describe("Catalog & API v2.5 Contract Verification", () => {
       const { getCatalogFeatures: catalogFeat } = fixtureData.endpoints;
       expect(catalogFeat.status).toBe(200);
       expect(catalogFeat.response.catalogVersion).toBe("2026-11-demo-1");
-      expect(catalogFeat.response.features).toHaveLength(5);
+      expect(catalogFeat.response.features).toHaveLength(6);
 
       // Verify permission format: <featureId>.<resource>.<action>
       for (const feat of catalogFeat.response.features) {
@@ -141,7 +141,7 @@ describe("Catalog & API v2.5 Contract Verification", () => {
 
       const res = await getCatalogFeatures();
       expect(res.catalogVersion).toBe("2026-11-demo-1");
-      expect(res.features).toHaveLength(5);
+      expect(res.features).toHaveLength(6);
     });
 
     it("returns real catalog presets when backend returns 200", async () => {
