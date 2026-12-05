@@ -37,7 +37,25 @@ describe('BuilderDataAdapter', () => {
   };
   const published = {
     version: 4,
-    definition: { features: [{ id: 'erp.materials' }] },
+    definition: {
+      features: [{ id: 'erp.materials' }],
+      pages: [
+        {
+          components: [
+            {
+              type: 'table',
+              featureId: 'erp.materials',
+              resource: 'materials',
+            },
+          ],
+        },
+      ],
+      fields: [
+        { id: 'employeeName' },
+        { id: 'department' },
+        { id: 'quantity' },
+      ],
+    },
   };
   let adapter: BuilderDataAdapter;
 
@@ -116,6 +134,33 @@ describe('BuilderDataAdapter', () => {
     expect(query).not.toHaveBeenCalled();
   });
 
+  it('fails closed when the published configuration has no registered data schema', async () => {
+    await expect(
+      adapter.resolve(
+        scope,
+        {
+          version: 4,
+          definition: {
+            features: [{ id: 'erp.materials' }],
+            pages: [
+              {
+                components: [
+                  {
+                    type: 'table',
+                    featureId: 'erp.materials',
+                    resource: 'materials',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        'Liá»‡t kÃª báº£n ghi dá»¯ liá»‡u',
+      ),
+    ).resolves.toEqual([]);
+    expect(query).not.toHaveBeenCalled();
+  });
+
   it('fails closed when the runtime data permission is missing', async () => {
     requirePermission.mockRejectedValueOnce(new ForbiddenException());
 
@@ -158,10 +203,12 @@ describe('BuilderDataAdapter', () => {
         ...published,
         definition: {
           features: [{ id: 'erp.materials' }],
+          fields: [{ id: 'quantity' }],
           pages: [
             {
               components: [
                 {
+                  type: 'table',
                   featureId: 'erp.materials',
                   resource: 'materials',
                   action: 'read',

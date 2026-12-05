@@ -201,6 +201,13 @@ export class AiSuggestionService {
       if (await this.access.canRead(scope, chunk)) selected.push(chunk);
     }
     if (!selected.length) return noEvidence;
+    // The draft definition and the server-owned catalog are sent below. They
+    // are configuration evidence even when the retrieval result only contains
+    // file chunks, so the tenant must explicitly allow published-config
+    // egress before the provider is called.
+    await this.egressPolicy?.requireAllowed(scope.tenantId, [
+      'published_config',
+    ]);
     const chosen = selected.slice(0, 3);
     await this.egressPolicy?.requireAllowed(
       scope.tenantId,

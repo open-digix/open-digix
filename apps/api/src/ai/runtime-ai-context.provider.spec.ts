@@ -265,7 +265,18 @@ describe('RuntimeAiContextProvider', () => {
             version: 2,
             definition: {
               features: [{ id: 'erp.materials' }],
-              pages: [],
+              pages: [
+                {
+                  components: [
+                    {
+                      type: 'table',
+                      featureId: 'erp.materials',
+                      resource: 'materials',
+                    },
+                  ],
+                },
+              ],
+              fields: [{ id: 'name' }],
             },
           },
         ],

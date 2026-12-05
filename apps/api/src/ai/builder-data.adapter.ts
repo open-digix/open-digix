@@ -99,7 +99,9 @@ export class BuilderDataAdapter {
   ): Promise<readonly BuilderDataEvidence[]> {
     if (!isBuilderDataQuestion(question)) return [];
     if (!(await this.canReadPermission(scope))) return [];
-    if (!hasPublishedBuilderFeature(published.definition)) return [];
+    if (!hasPublishedBuilderDataBinding(published.definition)) return [];
+    const allowedFields = readAllowedFields(published.definition);
+    if (!allowedFields.size) return [];
 
     const plan = planBuilderQuery(question);
     const readAll = await this.canReadAllPermission(scope);
@@ -130,7 +132,8 @@ export class BuilderDataAdapter {
     return (
       published !== null &&
       published.version === evidence.sourceVersion &&
-      hasPublishedBuilderFeature(published.definition) &&
+      hasPublishedBuilderDataBinding(published.definition) &&
+      readAllowedFields(published.definition).size > 0 &&
       (await this.canReadPermission(scope))
     );
   }
@@ -323,8 +326,30 @@ export function isBuilderDataQuestion(question: string): boolean {
   );
 }
 
-function hasPublishedBuilderFeature(definition: unknown): boolean {
-  return readFeatureIds(definition).length > 0;
+function hasPublishedBuilderDataBinding(definition: unknown): boolean {
+  if (!readFeatureIds(definition).length || !isObject(definition)) return false;
+  if (Array.isArray(definition.pages)) {
+    const hasDataComponent = definition.pages.some((page) => {
+      if (!isObject(page) || !Array.isArray(page.components)) return false;
+      return page.components.some((component) => {
+        if (!isObject(component)) return false;
+        const type = component.type;
+        return (
+          (type === 'form' ||
+            type === 'table' ||
+            type === 'detail' ||
+            type === 'metric') &&
+          typeof component.featureId === 'string' &&
+          typeof component.resource === 'string' &&
+          component.resource.length > 0
+        );
+      });
+    });
+    if (hasDataComponent) return true;
+  }
+  // Legacy workflow definitions have no pages, but their validated fields and
+  // steps are still an explicit registration of a business data shape.
+  return Array.isArray(definition.steps);
 }
 
 function planBuilderQuery(question: string): QueryPlan {
@@ -382,8 +407,13 @@ function readAllowedFields(definition: unknown): ReadonlySet<string> {
   const ids = candidates.flatMap((candidate) => {
     if (!Array.isArray(candidate)) return [];
     return candidate.flatMap((field) => {
-      if (!isObject(field) || typeof field.id !== 'string') return [];
-      return SAFE_FIELD.test(field.id) ? [field.id] : [];
+      const id =
+        typeof field === 'string'
+          ? field
+          : isObject(field) && typeof field.id === 'string'
+            ? field.id
+            : null;
+      return id && SAFE_FIELD.test(id) ? [id] : [];
     });
   });
   return new Set(ids);

@@ -107,4 +107,16 @@ export class AiEgressPolicyRepository {
     );
     return mapPolicy(result.rows[0]);
   }
+
+  async requeueEgressDenied(tenantId: string): Promise<void> {
+    await this.pool.query(
+      `UPDATE index_jobs
+       SET status = 'queued', attempts = 0, available_at = now(),
+           lease_until = NULL, lease_token = NULL, updated_at = now()
+       WHERE tenant_id = $1
+         AND status IN ('queued', 'failed')
+         AND error_code = 'AI_EGRESS_DENIED'`,
+      [tenantId],
+    );
+  }
 }

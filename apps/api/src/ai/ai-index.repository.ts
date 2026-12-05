@@ -625,7 +625,11 @@ export class AiIndexRepository {
   ): Promise<void> {
     await this.pool.query(
       `UPDATE index_jobs SET status = $3, error_code = $4,
-        available_at = now() + LEAST(300, power(2, attempts)) * interval '1 second',
+        attempts = CASE WHEN $4 = 'AI_EGRESS_DENIED' THEN 0 ELSE attempts END,
+        available_at = CASE WHEN $4 = 'AI_EGRESS_DENIED'
+          THEN now() + interval '1 hour'
+          ELSE now() + LEAST(300, power(2, attempts)) * interval '1 second'
+        END,
         lease_until = NULL, lease_token = NULL, updated_at = now()
        WHERE id = $1 AND lease_token = $2 AND status = 'running'`,
       [job.id, job.lease_token, status, errorCode],

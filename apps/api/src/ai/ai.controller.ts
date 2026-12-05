@@ -32,6 +32,7 @@ import {
 import type { TenantContext } from '../identity/identity.types';
 import { parseAppId } from '../identity/app-role.input';
 import { AppAuthorizationService } from '../identity/app-authorization.service';
+import { RequireRoles } from '../identity/roles.decorator';
 import type {
   AiConversationDetail,
   AiConversationSummary,
@@ -55,6 +56,7 @@ export class AiController {
   ) {}
 
   @Get(':appId/ai/policy')
+  @RequireRoles('tenant_admin')
   getEgressPolicy(
     @Param('appId') appId: string,
     @CurrentTenantContext() context: TenantContext,
@@ -73,6 +75,7 @@ export class AiController {
   }
 
   @Put(':appId/ai/policy')
+  @RequireRoles('tenant_admin')
   @HttpCode(HttpStatus.OK)
   updateEgressPolicy(
     @Param('appId') appId: string,

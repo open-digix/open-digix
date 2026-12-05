@@ -22,13 +22,18 @@ import type { AiConfig } from './ai.config';
 describe('AiEgressPolicyService', () => {
   const get = jest.fn();
   const upsert = jest.fn();
+  const requeueEgressDenied = jest.fn();
   const config = { provider: 'cloudflare' } as AiConfig;
   let service: AiEgressPolicyService;
 
   beforeEach(() => {
     jest.clearAllMocks();
     service = new AiEgressPolicyService(
-      { get, upsert } as unknown as AiEgressPolicyRepository,
+      {
+        get,
+        upsert,
+        requeueEgressDenied,
+      } as unknown as AiEgressPolicyRepository,
       config,
     );
   });
@@ -57,5 +62,17 @@ describe('AiEgressPolicyService', () => {
     await expect(
       service.requireAllowed('tenant', ['runtime_data', 'published_config']),
     ).resolves.toBeUndefined();
+  });
+
+  it('requeues jobs denied only because tenant egress was disabled', async () => {
+    upsert.mockResolvedValue({ enabled: true });
+    await service.update('tenant', 'member', {
+      enabled: true,
+      provider: 'cloudflare',
+      allowRuntimeData: true,
+      allowFiles: false,
+      allowPublishedConfig: true,
+    });
+    expect(requeueEgressDenied).toHaveBeenCalledWith('tenant');
   });
 });

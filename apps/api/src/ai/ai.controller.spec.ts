@@ -18,6 +18,7 @@ import { UnprocessableEntityException } from '@nestjs/common';
 import type { TenantContext } from '../identity/identity.types';
 import type { AppAuthorizationService } from '../identity/app-authorization.service';
 import { TENANT_CONTEXT_REQUIRED } from '../identity/tenant-context.decorator';
+import { REQUIRED_ROLES } from '../identity/roles.decorator';
 import { AiController } from './ai.controller';
 import type { AiAskService } from './ai-ask.service';
 import type { AiSuggestionService } from './ai-suggestion.service';
@@ -60,6 +61,18 @@ describe('AI HTTP scope', () => {
     expect(Reflect.getMetadata(TENANT_CONTEXT_REQUIRED, AiController)).toBe(
       true,
     );
+  });
+
+  it('limits tenant-wide egress policy changes to tenant admins', () => {
+    for (const method of ['getEgressPolicy', 'updateEgressPolicy'] as const) {
+      const descriptor = Object.getOwnPropertyDescriptor(
+        AiController.prototype,
+        method,
+      );
+      expect(
+        Reflect.getMetadata(REQUIRED_ROLES, descriptor?.value as object),
+      ).toEqual(['tenant_admin']);
+    }
   });
 
   it('takes tenant and member only from verified context', async () => {

@@ -23,11 +23,24 @@ import {
 } from './ai-egress-policy.repository';
 
 export type AiEgressKind = 'runtime_data' | 'file' | 'published_config';
+export const AI_EGRESS_DENIED_CODE = 'AI_EGRESS_DENIED';
+
+export function isAiEgressDenied(error: unknown): boolean {
+  if (!(error instanceof ForbiddenException)) return false;
+  const response = error.getResponse();
+  if (!response || typeof response !== 'object') return false;
+  const nested = (response as { error?: unknown }).error;
+  return Boolean(
+    nested &&
+    typeof nested === 'object' &&
+    (nested as { code?: unknown }).code === AI_EGRESS_DENIED_CODE,
+  );
+}
 
 function egressDenied(): ForbiddenException {
   return new ForbiddenException({
     error: {
-      code: 'AI_EGRESS_DENIED',
+      code: AI_EGRESS_DENIED_CODE,
       message: 'Tenant AI egress policy does not allow this data.',
     },
   });
@@ -49,7 +62,9 @@ export class AiEgressPolicyService {
     membershipId: string,
     input: AiTenantPolicyInput,
   ): Promise<AiTenantPolicy> {
-    return this.repository.upsert(tenantId, membershipId, input);
+    const policy = await this.repository.upsert(tenantId, membershipId, input);
+    if (input.enabled) await this.repository.requeueEgressDenied(tenantId);
+    return policy;
   }
 
   async requireEnabled(tenantId: string): Promise<AiTenantPolicy> {
