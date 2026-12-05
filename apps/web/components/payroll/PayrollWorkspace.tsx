@@ -1,0 +1,379 @@
+/*
+ * Copyright 2026 DigiX Lab
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  getPayrollRunAction,
+  getPeriodDetailAction,
+  listMyPayslipsAction,
+  listPayrollTenantMembersAction,
+  listPeriodsAction,
+  listRuleSetsAction,
+} from "../../lib/payroll/actions";
+import { PAYROLL_DEMO_NOTICE } from "../../lib/payroll/format";
+import type {
+  PayrollPayslip,
+  PayrollPeriod,
+  PayrollPeriodDetail,
+  PayrollRuleSet,
+  PayrollRunDetail,
+  PayrollTenantMemberOption,
+} from "../../lib/payroll/types";
+import PayrollManualInputTab from "./PayrollManualInputTab";
+import PayrollMyPayslipsTab from "./PayrollMyPayslipsTab";
+import PayrollPeriodsTab from "./PayrollPeriodsTab";
+import PayrollRuleSetsTab from "./PayrollRuleSetsTab";
+import PayrollRunDetailTab from "./PayrollRunDetailTab";
+
+type PayrollTabKey =
+  | "periods"
+  | "manual_input"
+  | "run_detail"
+  | "rule_sets"
+  | "my_payslips";
+
+export interface PayrollWorkspaceProps {
+  appId: string;
+  appName: string;
+  hasPayrollFeature: boolean;
+}
+
+export default function PayrollWorkspace({
+  appId,
+  appName,
+  hasPayrollFeature,
+}: PayrollWorkspaceProps) {
+  const [activeTab, setActiveTab] = useState<PayrollTabKey>("periods");
+
+  const [periods, setPeriods] = useState<PayrollPeriod[]>([]);
+  const [loadingPeriods, setLoadingPeriods] = useState(true);
+  const [selectedPeriodId, setSelectedPeriodId] = useState<string | null>(null);
+  const [periodDetail, setPeriodDetail] = useState<PayrollPeriodDetail | null>(
+    null,
+  );
+  const [loadingPeriodDetail, setLoadingPeriodDetail] = useState(false);
+
+  const [ruleSets, setRuleSets] = useState<PayrollRuleSet[]>([]);
+  const [loadingRuleSets, setLoadingRuleSets] = useState(true);
+
+  const [runDetail, setRunDetail] = useState<PayrollRunDetail | null>(null);
+  const [loadingRunDetail, setLoadingRunDetail] = useState(false);
+
+  const [payslips, setPayslips] = useState<PayrollPayslip[]>([]);
+  const [loadingPayslips, setLoadingPayslips] = useState(true);
+  const [payslipsError, setPayslipsError] = useState<string | null>(null);
+
+  const [tenantMembers, setTenantMembers] = useState<
+    PayrollTenantMemberOption[]
+  >([]);
+
+  const [globalError, setGlobalError] = useState<{
+    status: number;
+    message: string;
+  } | null>(null);
+
+  const approvedRuleSets = useMemo(
+    () => ruleSets.filter((r) => r.status === "approved"),
+    [ruleSets],
+  );
+
+  const loadPeriodDetail = useCallback(
+    async (periodId: string) => {
+      setLoadingPeriodDetail(true);
+      try {
+        const res = await getPeriodDetailAction(appId, periodId);
+        if (res.ok) {
+          setPeriodDetail(res.data);
+        } else if (res.status === 404) {
+          setGlobalError({ status: 404, message: res.message });
+        }
+      } finally {
+        setLoadingPeriodDetail(false);
+      }
+    },
+    [appId],
+  );
+
+  const loadPeriods = useCallback(
+    async (preferPeriodId?: string) => {
+      setLoadingPeriods(true);
+      try {
+        const res = await listPeriodsAction(appId);
+        if (res.ok) {
+          setPeriods(res.data);
+          const nextId =
+            preferPeriodId ||
+            (selectedPeriodId &&
+            res.data.some((p) => p.id === selectedPeriodId)
+              ? selectedPeriodId
+              : res.data[0]?.id ?? null);
+          setSelectedPeriodId(nextId);
+          if (nextId) {
+            await loadPeriodDetail(nextId);
+          } else {
+            setPeriodDetail(null);
+          }
+        } else if (res.status === 404) {
+          setGlobalError({ status: 404, message: res.message });
+        } else if (res.status === 403) {
+          // Nhân viên thường không có quyền periods.read → chuyển sang Phiếu của tôi
+          setPeriods([]);
+          setActiveTab((prev) => (prev === "periods" ? "my_payslips" : prev));
+        }
+      } finally {
+        setLoadingPeriods(false);
+      }
+    },
+    [appId, selectedPeriodId, loadPeriodDetail],
+  );
+
+  const loadRuleSets = useCallback(async () => {
+    setLoadingRuleSets(true);
+    try {
+      const res = await listRuleSetsAction(appId);
+      if (res.ok) {
+        setRuleSets(res.data);
+      } else if (res.status === 404) {
+        setGlobalError({ status: 404, message: res.message });
+      }
+    } finally {
+      setLoadingRuleSets(false);
+    }
+  }, [appId]);
+
+  const loadPayslips = useCallback(async () => {
+    setLoadingPayslips(true);
+    setPayslipsError(null);
+    try {
+      const res = await listMyPayslipsAction(appId);
+      if (res.ok) {
+        setPayslips(res.data);
+      } else if (res.status === 404) {
+        setGlobalError({ status: 404, message: res.message });
+      } else {
+        setPayslipsError(res.message);
+      }
+    } finally {
+      setLoadingPayslips(false);
+    }
+  }, [appId]);
+
+  const loadRunDetail = useCallback(
+    async (runId: string) => {
+      setLoadingRunDetail(true);
+      try {
+        const res = await getPayrollRunAction(appId, runId);
+        if (res.ok) {
+          setRunDetail(res.data);
+        }
+      } finally {
+        setLoadingRunDetail(false);
+      }
+    },
+    [appId],
+  );
+
+  useEffect(() => {
+    if (!hasPayrollFeature) return;
+    let active = true;
+    void (async () => {
+      const [periodsRes, ruleSetsRes, payslipsRes, members] = await Promise.all([
+        listPeriodsAction(appId),
+        listRuleSetsAction(appId),
+        listMyPayslipsAction(appId),
+        listPayrollTenantMembersAction(appId),
+      ]);
+      if (!active) return;
+
+      setTenantMembers(members);
+
+      if (ruleSetsRes.ok) {
+        setRuleSets(ruleSetsRes.data);
+      } else if (ruleSetsRes.status === 404) {
+        setGlobalError({ status: 404, message: ruleSetsRes.message });
+      }
+      setLoadingRuleSets(false);
+
+      if (payslipsRes.ok) {
+        setPayslips(payslipsRes.data);
+      } else if (payslipsRes.status === 404) {
+        setGlobalError({ status: 404, message: payslipsRes.message });
+      } else {
+        setPayslipsError(payslipsRes.message);
+      }
+      setLoadingPayslips(false);
+
+      if (periodsRes.ok) {
+        setPeriods(periodsRes.data);
+        const firstId = periodsRes.data[0]?.id ?? null;
+        setSelectedPeriodId(firstId);
+        if (firstId) {
+          const detailRes = await getPeriodDetailAction(appId, firstId);
+          if (active && detailRes.ok) {
+            setPeriodDetail(detailRes.data);
+          }
+        }
+      } else if (periodsRes.status === 404) {
+        setGlobalError({ status: 404, message: periodsRes.message });
+      } else if (periodsRes.status === 403) {
+        setPeriods([]);
+        setActiveTab("my_payslips");
+      }
+      setLoadingPeriods(false);
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [appId, hasPayrollFeature]);
+
+  if (!hasPayrollFeature || globalError?.status === 404) {
+    return (
+      <div className="page" style={{ padding: 24 }}>
+        <div className="panel" style={{ padding: 32 }} role="alert">
+          <h1 style={{ margin: "0 0 8px", fontSize: 18 }}>
+            Ứng dụng chưa bật Tiền lương
+          </h1>
+          <p style={{ margin: 0, color: "var(--ws-muted)" }}>
+            {globalError?.message ||
+              "Ứng dụng này chưa bật chức năng Tiền lương (hr.payroll) ở phiên bản đã xuất bản."}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="page" style={{ display: "grid", gap: 16 }}>
+      <header className="page-header">
+        <div>
+          <div className="eyebrow">NHÂN SỰ · TIỀN LƯƠNG</div>
+          <h1>Tiền lương — {appName}</h1>
+          <p style={{ margin: "4px 0 0", color: "var(--ws-muted)", fontSize: 13 }}>
+            {PAYROLL_DEMO_NOTICE}
+          </p>
+        </div>
+      </header>
+
+      {/* Thanh tab */}
+      <div
+        role="tablist"
+        aria-label="Các mục Tiền lương"
+        style={{ display: "flex", gap: 8, flexWrap: "wrap" }}
+      >
+        {(
+          [
+            { key: "periods", label: "Kỳ lương" },
+            { key: "manual_input", label: "Nhập thủ công" },
+            { key: "run_detail", label: "Chi tiết lần tính" },
+            { key: "rule_sets", label: "Bộ quy tắc" },
+            { key: "my_payslips", label: "Phiếu của tôi" },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.key}
+            className={`button ${activeTab === tab.key ? "primary" : "secondary"}`}
+            onClick={() => setActiveTab(tab.key)}
+            data-testid={`payroll-tab-${tab.key}`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === "periods" && (
+        <PayrollPeriodsTab
+          appId={appId}
+          periods={periods}
+          selectedPeriodId={selectedPeriodId}
+          periodDetail={periodDetail}
+          loadingPeriods={loadingPeriods}
+          loadingDetail={loadingPeriodDetail}
+          approvedRuleSets={approvedRuleSets}
+          onSelectPeriod={(id) => {
+            setSelectedPeriodId(id);
+            void loadPeriodDetail(id);
+          }}
+          onRefreshPeriods={loadPeriods}
+          onRefreshDetail={async () => {
+            if (selectedPeriodId) await loadPeriodDetail(selectedPeriodId);
+          }}
+          onOpenManualInput={(periodId) => {
+            setSelectedPeriodId(periodId);
+            setActiveTab("manual_input");
+          }}
+          onOpenRunDetail={(runId) => {
+            setActiveTab("run_detail");
+            void loadRunDetail(runId);
+          }}
+        />
+      )}
+
+      {activeTab === "manual_input" && (
+        <PayrollManualInputTab
+          appId={appId}
+          periods={periods}
+          selectedPeriodId={selectedPeriodId}
+          ruleSets={ruleSets}
+          tenantMembers={tenantMembers}
+          onImported={async (periodId) => {
+            setSelectedPeriodId(periodId);
+            await loadPeriodDetail(periodId);
+            setActiveTab("periods");
+          }}
+        />
+      )}
+
+      {activeTab === "run_detail" && (
+        <PayrollRunDetailTab
+          appId={appId}
+          runDetail={runDetail}
+          loading={loadingRunDetail}
+          periodRuns={periodDetail?.runs ?? []}
+          onRefreshRun={loadRunDetail}
+          onRefreshPeriod={async () => {
+            if (selectedPeriodId) await loadPeriodDetail(selectedPeriodId);
+            await loadPeriods(selectedPeriodId ?? undefined);
+            await loadPayslips();
+          }}
+        />
+      )}
+
+      {activeTab === "rule_sets" && (
+        <PayrollRuleSetsTab
+          appId={appId}
+          ruleSets={ruleSets}
+          loading={loadingRuleSets}
+          onRefresh={loadRuleSets}
+        />
+      )}
+
+      {activeTab === "my_payslips" && (
+        <PayrollMyPayslipsTab
+          payslips={payslips}
+          loading={loadingPayslips}
+          error={payslipsError}
+          onReload={loadPayslips}
+        />
+      )}
+    </div>
+  );
+}

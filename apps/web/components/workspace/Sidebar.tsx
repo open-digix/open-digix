@@ -103,6 +103,15 @@ export default function Sidebar({
       ? runtimeState.app
       : null;
 
+  const hasPayrollFeature = Boolean(
+    currentApp?.features?.some((f) => f.id === "hr.payroll"),
+  );
+  const isAppPayrollActive = Boolean(
+    currentAppId &&
+      (pathname === `/app/${currentAppId}/tien-luong` ||
+        pathname.startsWith(`/app/${currentAppId}/tien-luong/`)),
+  );
+
   const controlAppsHref = buildSurfaceUrl(controlUrl, "/apps");
 
   const [isSpinning, setIsSpinning] = useState(false);
@@ -288,6 +297,31 @@ export default function Sidebar({
                 );
               });
             })()}
+            {hasPayrollFeature && (
+              <Link
+                href={`/app/${currentAppId}/tien-luong`}
+                className={`nav-link ${isAppPayrollActive ? "active" : ""}`}
+                aria-current={isAppPayrollActive ? "page" : undefined}
+                data-tip="Tiền lương"
+                onClick={onClose}
+                onMouseEnter={handleTipEnter("Tiền lương")}
+                onMouseLeave={onHideTip}
+                onFocus={handleTipEnter("Tiền lương")}
+                onBlur={onHideTip}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  aria-hidden="true"
+                >
+                  <rect x="2" y="5" width="20" height="14" rx="2" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <span className="lbl">Tiền lương</span>
+              </Link>
+            )}
           </div>
         )}
 

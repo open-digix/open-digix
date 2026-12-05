@@ -44,6 +44,9 @@ export const ROLE_PRESET_IDS = [
   "approver",
   "warehouse",
   "sales",
+  "payroll_maker",
+  "payroll_approver",
+  "employee",
   "manager",
   "viewer",
 ] as const;
@@ -88,6 +91,29 @@ const EXPLICIT_PRESET_PAIRS: Record<string, ReadonlySet<string>> = {
     "opportunities:advance",
     "materials:read",
   ]),
+  payroll_maker: new Set([
+    "rules:read",
+    "rules:create",
+    "periods:read",
+    "periods:create",
+    "inputs:read",
+    "inputs:import",
+    "runs:read",
+    "runs:compute",
+    "runs:submit",
+    "payslips:read",
+  ]),
+  payroll_approver: new Set([
+    "rules:read",
+    "rules:approve",
+    "periods:read",
+    "inputs:read",
+    "runs:read",
+    "runs:approve",
+    "runs:reject",
+    "payslips:read",
+  ]),
+  employee: new Set(["payslips:read"]),
 };
 
 export function isPresetRoleId(roleId: string): boolean {

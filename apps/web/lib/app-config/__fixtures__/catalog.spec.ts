@@ -19,10 +19,11 @@ import { CATALOG_FIXTURE_FEATURES, CATALOG_FIXTURE_PRESETS } from "./catalog";
 import { formatFeatureActionsByResource } from "../feature-labels";
 
 describe("catalog fixture v2.5 new permission contract", () => {
-  it("contains 5 supported business features", () => {
-    expect(CATALOG_FIXTURE_FEATURES).toHaveLength(5);
+  it("contains 6 supported business features", () => {
+    expect(CATALOG_FIXTURE_FEATURES).toHaveLength(6);
     const ids = CATALOG_FIXTURE_FEATURES.map((f) => f.id);
     expect(ids).toContain("erp.materials");
+    expect(ids).toContain("hr.payroll");
     expect(ids).toContain("erp.purchase_requests");
     expect(ids).toContain("erp.inventory");
     expect(ids).toContain("crm.customers");

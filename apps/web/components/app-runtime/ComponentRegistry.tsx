@@ -62,10 +62,10 @@ export function FallbackComponentBlock({ component }: { component: NormalizedCom
       </svg>
       <div>
         <p style={{ margin: 0, fontWeight: 600 }}>
-          Thành phần chưa hỗ trợ: <code>{component.type}</code> (phiên bản {component.componentVersion})
+          Thành phần chưa hỗ trợ: phần này chưa hiển thị được trong phiên bản hiện tại.
         </p>
         <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--ws-muted)" }}>
-          ID: {component.id} | Tài nguyên: {component.resource} | Vùng: {component.zone}
+          Hãy báo người thiết kế ứng dụng để thay bằng thành phần khác.
         </p>
       </div>
     </div>

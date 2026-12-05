@@ -26,11 +26,12 @@ export const KNOWN_FEATURE_IDS = [
   "erp.inventory",
   "crm.customers",
   "crm.opportunities",
+  "hr.payroll",
 ] as const;
 
 export type StartingPoint = "erp" | "crm" | "blank";
 
-export type FeatureDomain = "erp" | "crm" | string;
+export type FeatureDomain = "erp" | "crm" | "hr" | string;
 
 export interface FeatureAction {
   resource: string;

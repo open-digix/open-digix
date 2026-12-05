@@ -36,6 +36,7 @@ export const PAYROLL_PERMISSIONS = [
   'hr.payroll.runs.submit',
   'hr.payroll.runs.approve',
   'hr.payroll.runs.reject',
+  'hr.payroll.payslips.read',
 ] as const;
 
 @Module({

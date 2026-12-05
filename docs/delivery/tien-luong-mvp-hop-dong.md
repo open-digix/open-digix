@@ -37,7 +37,7 @@
 | POST | `/periods/:id/runs` (`{ruleSetId, inputBatchId}`) | `runs.compute` |
 | GET | `/runs/:id` (kèm `lines`) | `runs.read` |
 | POST | `/runs/:id/actions/submit` · `approve` (`{expectedVersion}`) · `reject` (`{expectedVersion, reason}`) | `runs.submit` · `runs.approve` · `runs.reject` |
-| GET | `/payslips/me` | chỉ cần có vai trò trong app |
+| GET | `/payslips/me` (chỉ dòng của chính người gọi) | `payslips.read` |
 
 Mọi lệnh ghi đều cần `Idempotency-Key`. Số tiền trả về dạng chuỗi thập phân.
 

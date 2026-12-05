@@ -16,6 +16,7 @@
 
 "use client";
 
+import { formatVndAmount } from "../../../lib/payroll/format";
 import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import type { NormalizedComponent, DataSource } from "@/lib/app-runtime/types";
@@ -36,6 +37,13 @@ export interface TableComponentProps {
   currentMembershipId?: string;
   userRoles?: string[];
 }
+
+const PAYROLL_STATUS_LABELS: Record<string, string> = {
+  open: "Đang mở",
+  closed: "Đã chốt",
+  draft: "Bản nháp",
+  approved: "Đã duyệt",
+};
 
 export default function TableComponent({
   component,
@@ -311,6 +319,9 @@ export default function TableComponent({
     });
   }, [items, isTaskResource, now, searchTerm]);
 
+  const isPayrollResource =
+    resource === "periods" || resource === "rules" || resource === "payslips";
+
   // Determine columns
   const rawKeys = useMemo(
     () => (items.length > 0 ? Object.keys(items[0]) : []),
@@ -358,6 +369,15 @@ export default function TableComponent({
       const available = rcCols.filter((c) => rawKeys.includes(c));
       if (available.length > 0) return available;
     }
+    const payrollCols: Record<string, string[]> = {
+      periods: ["code", "name", "startDate", "endDate", "status"],
+      rules: ["code", "revision", "name", "status", "approvedAt"],
+      payslips: ["periodCode", "periodName", "gross", "deductions", "net"],
+    };
+    if (payrollCols[resource]) {
+      const available = payrollCols[resource].filter((c) => rawKeys.includes(c));
+      if (available.length > 0) return available;
+    }
     if (isTaskResource) {
       const taskCols = [
         "taskId",
@@ -394,6 +414,11 @@ export default function TableComponent({
     if (readOnlyPreview) return null;
     if (!appId || !pageId) return null;
 
+    // Tiền lương: thao tác và chi tiết nằm ở màn riêng của app.
+    if (isPayrollResource) {
+      return `/app/${appId}/tien-luong`;
+    }
+
     if (isTaskResource) {
       const targetReqId = String(row.purchaseRequestId || row.purchase_request_id || row.id || "");
       if (targetReqId) {
@@ -409,6 +434,15 @@ export default function TableComponent({
   const renderCellContent = (col: string, val: unknown, row: Record<string, unknown>) => {
     if (col === "materialsSummary" || col === "materials" || col === "lines") {
       return getMaterialsSummary(row, materialsMap);
+    }
+
+    if (isPayrollResource) {
+      if (col === "status" && typeof val === "string") {
+        return PAYROLL_STATUS_LABELS[val] ?? val;
+      }
+      if (col === "gross" || col === "deductions" || col === "net") {
+        return formatVndAmount(typeof val === "string" ? val : null);
+      }
     }
 
     if (val === null || val === undefined) {

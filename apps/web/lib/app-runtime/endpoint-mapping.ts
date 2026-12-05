@@ -757,6 +757,24 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
       };
     },
   },
+  // Tiền lương (hr.payroll): runtime chỉ có bảng xem, thao tác ghi ở /app/<id>/tien-luong.
+  ...(
+    [
+      ["periods", "periods"],
+      ["rules", "rule-sets"],
+      ["payslips", "payslips/me"],
+    ] as const
+  ).map(
+    ([resource, path]): EndpointDefinition => ({
+      featureId: "hr.payroll",
+      resource,
+      operation: "list",
+      build: ({ appId }) => ({
+        path: `/v1/apps/${validateAndEncodePathId(appId, "ứng dụng (appId)")}/payroll/${path}`,
+        method: "GET",
+      }),
+    }),
+  ),
 ];
 
 /**
@@ -782,6 +800,9 @@ export function inferFeatureId(resource: string): string {
   }
   if (resource === "receipts" || resource === "stock") {
     return "erp.inventory";
+  }
+  if (resource === "periods" || resource === "rules" || resource === "payslips") {
+    return "hr.payroll";
   }
   return resource;
 }

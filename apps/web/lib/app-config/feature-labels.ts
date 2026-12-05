@@ -48,6 +48,11 @@ export const FEATURE_LABELS: Record<string, FeatureLabelInfo> = {
     description: "Theo dõi quy trình bán hàng qua từng giai đoạn từ tạo mới, đánh giá tới thành công.",
     domainLabel: "Quan hệ khách hàng (CRM)",
   },
+  "hr.payroll": {
+    label: "Tiền lương",
+    description: "Quản lý bộ quy tắc tính lương, kỳ lương, lô đầu vào, chạy tính lương và xem phiếu lương cá nhân.",
+    domainLabel: "Nhân sự (HR)",
+  },
 };
 
 export const PRESET_LABELS: Record<string, { label: string; description: string }> = {
@@ -73,6 +78,11 @@ export const RESOURCE_LABELS: Record<string, string> = {
   customers: "Khách hàng",
   contacts: "Người liên hệ",
   opportunities: "Cơ hội",
+  rules: "Bộ quy tắc",
+  periods: "Kỳ lương",
+  inputs: "Đầu vào lương",
+  runs: "Lần tính lương",
+  payslips: "Phiếu lương",
 };
 
 export const ACTION_LABELS: Record<string, string> = {
@@ -85,6 +95,8 @@ export const ACTION_LABELS: Record<string, string> = {
   receive: "nhận",
   create_contact: "thêm liên hệ",
   advance: "chuyển bước",
+  import: "nhập dữ liệu",
+  compute: "tính lương",
 };
 
 export function formatResourceLabel(resource: string): string {
@@ -133,5 +145,6 @@ export function getFeatureDescription(featureId: string): string {
 export function getDomainLabel(domain: string): string {
   if (domain === "erp") return "Quản lý nguồn lực (ERP)";
   if (domain === "crm") return "Quan hệ khách hàng (CRM)";
+  if (domain === "hr") return "Nhân sự (HR)";
   return domain.toUpperCase();
 }

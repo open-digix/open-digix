@@ -743,7 +743,7 @@ export default function FormComponent({
           resource !== "opportunities" && (
             <div>
               <label htmlFor="misc-name" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
-                Thông tin bản ghi ({resource}) *
+                Thông tin bản ghi *
               </label>
               <input
                 id="misc-name"

@@ -36,6 +36,15 @@ export const REQUEST_STATUS_CONFIG: Record<string, { label: string; className: s
 };
 
 export const COLUMN_LABELS: Record<string, string> = {
+  startDate: "Từ ngày",
+  endDate: "Đến ngày",
+  revision: "Phiên bản",
+  approvedAt: "Ngày duyệt",
+  periodCode: "Kỳ",
+  periodName: "Tên kỳ",
+  gross: "Tổng thu nhập",
+  deductions: "Khấu trừ",
+  net: "Thực lĩnh",
   id: "Mã",
   code: "Mã",
   customer_code: "Mã KH",

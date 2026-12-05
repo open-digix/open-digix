@@ -23,13 +23,9 @@ import {
   Param,
   Post,
 } from '@nestjs/common';
-import { AppAuthorizationService } from '../identity/app-authorization.service';
 import { RequireAppPermission } from '../identity/app-permission.decorator';
 import type { TenantContext } from '../identity/identity.types';
-import {
-  CurrentTenantContext,
-  TenantScoped,
-} from '../identity/tenant-context.decorator';
+import { CurrentTenantContext } from '../identity/tenant-context.decorator';
 import {
   computeInput,
   inputBatchInput,
@@ -53,10 +49,7 @@ function scope(appId: string, context: TenantContext): PayrollScope {
 
 @Controller('v1/apps/:appId/payroll')
 export class PayrollController {
-  constructor(
-    private readonly payroll: PayrollService,
-    private readonly authorization: AppAuthorizationService,
-  ) {}
+  constructor(private readonly payroll: PayrollService) {}
 
   // ---------- rule sets ----------
 
@@ -287,19 +280,13 @@ export class PayrollController {
 
   // ---------- self service ----------
 
-  /** Any member with a role in the app sees only their own approved payslips. */
+  /** Only the caller's own lines from approved runs are returned. */
   @Get('payslips/me')
-  @TenantScoped()
-  async myPayslips(
+  @RequireAppPermission('hr.payroll.payslips.read')
+  myPayslips(
     @Param('appId') app: string,
     @CurrentTenantContext() ctx: TenantContext,
   ) {
-    const current = scope(app, ctx);
-    await this.authorization.requireAppAccess({
-      tenantId: current.tenantId,
-      applicationId: current.appId,
-      membershipId: current.membershipId,
-    });
-    return this.payroll.myPayslips(current);
+    return this.payroll.myPayslips(scope(app, ctx));
   }
 }

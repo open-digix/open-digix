@@ -224,7 +224,11 @@ export async function apiCall<T>(
     const issues = Array.isArray(rawIssues)
       ? (rawIssues as readonly ApiIssue[])
       : undefined;
-    const errDetails = data?.error?.details;
+    const errDetails =
+      data?.error?.details ??
+      (data?.error?.path !== undefined || data?.error?.reason !== undefined
+        ? { path: data?.error?.path, reason: data?.error?.reason }
+        : undefined);
     throw new ApiError(res.status, errCode, errMessage, errDetails, issues);
   }
 
