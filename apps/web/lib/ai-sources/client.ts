@@ -24,6 +24,7 @@ import {
   type AiSourceDetail,
   type AiSourceRevokeResult,
   type AiSourceSelection,
+  type AiFileListItem,
 } from "./types";
 
 function assertUuid(value: string, label: string): string {
@@ -69,6 +70,58 @@ export async function listAiSources(
     `/v1/apps/${encodeURIComponent(id)}/ai/sources`,
   );
   return Array.isArray(res?.items) ? res.items : [];
+}
+
+/** GET /v1/apps/:appId/ai/files — danh sách tệp độc lập của ứng dụng. */
+export async function listAiFiles(appId: string): Promise<AiFileListItem[]> {
+  const id = assertUuid(appId, "Mã ứng dụng");
+  const res = await apiCall<AiFileListItem[]>(
+    `/v1/apps/${encodeURIComponent(id)}/ai/files`,
+  );
+  return Array.isArray(res) ? res : [];
+}
+
+/** POST /v1/apps/:appId/ai/files — upload tệp tài liệu cho ứng dụng. */
+export async function uploadAiFile(
+  appId: string,
+  form: FormData,
+): Promise<AiFileListItem> {
+  const id = assertUuid(appId, "Mã ứng dụng");
+  return apiCall<AiFileListItem>(
+    `/v1/apps/${encodeURIComponent(id)}/ai/files`,
+    { method: "POST", form },
+  );
+}
+
+/** POST /v1/apps/:appId/ai/sources — dùng tệp đã quét sạch làm nguồn AI. */
+export async function selectAiFileSource(
+  appId: string,
+  fileId: string,
+  readerRoleIds: string[],
+  idempotencyKey?: string,
+): Promise<AiSourceSelection> {
+  const id = assertUuid(appId, "Mã ứng dụng");
+  const file = assertUuid(fileId, "Mã tệp");
+  const roles = Array.from(
+    new Set(readerRoleIds.map((r) => assertUuid(r, "Mã vai trò"))),
+  );
+  if (roles.length === 0 || roles.length > 64) {
+    throw new ApiError(
+      422,
+      "INVALID_INPUT",
+      "Chọn ít nhất một vai trò được đọc nguồn.",
+    );
+  }
+  return apiCall<AiSourceSelection>(
+    `/v1/apps/${encodeURIComponent(id)}/ai/sources`,
+    {
+      method: "POST",
+      headers: {
+        "Idempotency-Key": (idempotencyKey || "").trim() || randomUUID(),
+      },
+      body: { kind: "file", fileId: file, readerRoleIds: roles },
+    },
+  );
 }
 
 /** GET /v1/apps/:appId/ai/sources/:sourceId — metadata và preview chunk giới hạn. */

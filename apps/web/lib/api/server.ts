@@ -150,6 +150,7 @@ export async function apiCall<T>(
   options: {
     method?: string;
     body?: unknown;
+    form?: FormData;
     tenantId?: string;
     headers?: Record<string, string>;
   } = {},
@@ -189,6 +190,9 @@ export async function apiCall<T>(
     ...(options.headers || {}),
   };
 
+  if (options.body !== undefined && options.form !== undefined) {
+    throw new Error("API request cannot contain both JSON and form data.");
+  }
   if (options.body !== undefined) {
     headersInit["Content-Type"] = "application/json";
   }
@@ -199,7 +203,8 @@ export async function apiCall<T>(
       method: options.method ?? "GET",
       headers: headersInit,
       body:
-        options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        options.form ??
+        (options.body !== undefined ? JSON.stringify(options.body) : undefined),
       cache: "no-store",
     });
   } catch (err) {

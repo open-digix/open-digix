@@ -34,6 +34,7 @@ describe('database migrations', () => {
       '0013_builder_publish_permission',
       '0014_app_shares',
       '0015_application_data_scope',
+      '0016_stored_file_application_scope',
     ]);
   });
 

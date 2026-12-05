@@ -21,10 +21,13 @@ import { useSurface } from "../workspace/SurfaceProvider";
 import { buildSurfaceUrl } from "../../lib/surface";
 import {
   listAiReaderRolesAction,
+  listAiFilesAction,
   getAiSourceDetailAction,
   listAiSourcesAction,
   revokeAiSourceAction,
+  selectAiFileSourceAction,
   selectPublishedConfigSourceAction,
+  uploadAiFileAction,
 } from "../../lib/ai-sources/actions";
 import {
   getAiPolicyAction,
@@ -35,6 +38,7 @@ import type {
   AiTenantPolicyInput,
 } from "../../lib/assistant/types";
 import type {
+  AiFileListItem,
   AiReaderRole,
   AiSourceDetail,
   AiSourceListItem,
@@ -93,6 +97,19 @@ function roleLabel(r: AiReaderRole): string {
   return r.name && r.name !== r.code ? r.name : r.code;
 }
 
+function fileScanStatusVi(status: AiFileListItem["scanStatus"]): string {
+  switch (status) {
+    case "clean":
+      return "Đã quét an toàn";
+    case "pending":
+      return "Đang quét an toàn";
+    case "rejected":
+      return "Tệp bị từ chối";
+    case "failed":
+      return "Quét tệp lỗi";
+  }
+}
+
 function storageKey(appId: string): string {
   return `digix_ai_sources:${appId}`;
 }
@@ -129,6 +146,10 @@ export default function AiSourcesTab({
   const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([]);
   const [loadingRoles, setLoadingRoles] = useState(canLoadRoles);
   const [loadingSources, setLoadingSources] = useState(canLoadRoles);
+  const [files, setFiles] = useState<AiFileListItem[]>([]);
+  const [loadingFiles, setLoadingFiles] = useState(canLoadRoles);
+  const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
+  const [uploadingFile, setUploadingFile] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -166,6 +187,23 @@ export default function AiSourcesTab({
       })
       .finally(() => {
         if (active) setLoadingRoles(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [appId, canLoadRoles]);
+
+  useEffect(() => {
+    if (!canLoadRoles) return;
+    let active = true;
+    listAiFilesAction(appId)
+      .then((res) => {
+        if (!active) return;
+        if (res.ok) setFiles(res.data ?? []);
+        else setError(res.error || "Không thể tải danh sách tệp nguồn AI.");
+      })
+      .finally(() => {
+        if (active) setLoadingFiles(false);
       });
     return () => {
       active = false;
@@ -270,6 +308,78 @@ export default function AiSourcesTab({
       );
     } catch {
       setError("Không thể kết nối máy chủ để thêm nguồn.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleUploadFile = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || uploadingFile) return;
+    setUploadingFile(true);
+    setError(null);
+    setSuccessMsg(null);
+    const form = new FormData();
+    form.append("file", file, file.name);
+    try {
+      const res = await uploadAiFileAction(appId, form);
+      if (!res.ok || !res.data) {
+        setError(res.error || "Không thể tải tệp nguồn lên máy chủ.");
+        return;
+      }
+      setFiles((current) => [
+        res.data!,
+        ...current.filter((item) => item.id !== res.data!.id),
+      ]);
+      setSelectedFileId(res.data.id);
+      setSuccessMsg(
+        "Đã tải tệp lên. Chọn vai trò đọc rồi thêm tệp làm nguồn AI.",
+      );
+    } catch {
+      setError("Không thể kết nối máy chủ để tải tệp nguồn lên.");
+    } finally {
+      setUploadingFile(false);
+    }
+  };
+
+  const handleAddFile = async () => {
+    if (!selectedFileId || isSubmitting || selectedRoleIds.length === 0) return;
+    const file = files.find((item) => item.id === selectedFileId);
+    if (!file || file.scanStatus !== "clean") return;
+    setIsSubmitting(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await selectAiFileSourceAction(
+        appId,
+        selectedFileId,
+        selectedRoleIds,
+        newKey(),
+      );
+      if (!res.ok || !res.data) {
+        setError(res.error || "Không thể thêm tệp làm nguồn AI.");
+        return;
+      }
+      const roleNames = roles
+        .filter((r) => selectedRoleIds.includes(r.id))
+        .map((r) => roleLabel(r));
+      const item: AddedSource = {
+        sourceId: res.data.sourceId,
+        version: publishedVersion,
+        kind: "file",
+        roleNames,
+        addedAt: new Date().toISOString(),
+        status: "pending",
+      };
+      const next = [item, ...added.filter((a) => a.sourceId !== item.sourceId)];
+      setAdded(next);
+      saveAdded(appId, next);
+      setSuccessMsg("Đã thêm tệp. Hệ thống đang lập chỉ mục nguồn AI.");
+    } catch {
+      setError("Không thể kết nối máy chủ để thêm tệp làm nguồn AI.");
     } finally {
       setIsSubmitting(false);
     }
@@ -524,6 +634,104 @@ export default function AiSourcesTab({
             Chỉ quản trị doanh nghiệp mới chọn được vai trò đọc nguồn.
           </div>
         ) : (
+          <>
+          <section
+            data-testid="ai-source-file"
+            style={{
+              padding: 14,
+              borderRadius: 10,
+              border: "1px solid var(--ws-border)",
+              background: "var(--ws-bg-surface-2)",
+            }}
+          >
+            <strong style={{ fontSize: 14 }}>Tệp nguồn</strong>
+            <p
+              style={{
+                margin: "4px 0 10px",
+                fontSize: 12,
+                color: "var(--ws-muted)",
+              }}
+            >
+              Tải tệp văn bản UTF-8 (.txt) lên ứng dụng, chọn vai trò được đọc,
+              rồi thêm tệp vào nguồn AI. Tệp phải quét an toàn và được lập chỉ
+              mục trước khi trả lời.
+            </p>
+            <label className="button secondary" style={{ display: "inline-flex" }}>
+              {uploadingFile ? "Đang tải..." : "Tải tệp lên"}
+              <input
+                type="file"
+                accept=".txt,text/plain"
+                hidden
+                disabled={uploadingFile}
+                onChange={(event) => void handleUploadFile(event)}
+                data-testid="ai-upload-file-input"
+              />
+            </label>
+            {loadingFiles ? (
+              <p style={{ margin: "12px 0 0", fontSize: 13, color: "var(--ws-muted)" }}>
+                Đang tải danh sách tệp...
+              </p>
+            ) : files.length === 0 ? (
+              <p
+                style={{ margin: "12px 0 0", fontSize: 13, color: "var(--ws-muted)" }}
+                data-testid="ai-files-empty"
+              >
+                Chưa có tệp nguồn nào trong ứng dụng.
+              </p>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 12 }}>
+                {files.map((file) => (
+                  <label
+                    key={file.id}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      padding: "8px 10px",
+                      borderRadius: 8,
+                      border: selectedFileId === file.id
+                        ? "1px solid var(--ws-accent)"
+                        : "1px solid var(--ws-border)",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <input
+                      type="radio"
+                      name="ai-source-file"
+                      checked={selectedFileId === file.id}
+                      onChange={() => setSelectedFileId(file.id)}
+                      data-testid={"ai-file-" + file.id}
+                    />
+                    <span style={{ flex: 1 }}>
+                      <strong style={{ display: "block", fontSize: 13 }}>
+                        {file.originalName}
+                      </strong>
+                      <span style={{ fontSize: 12, color: "var(--ws-muted)" }}>
+                        {Math.max(1, Math.round(file.sizeBytes / 1024))} KB ·{" "}
+                        {fileScanStatusVi(file.scanStatus)}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => void handleAddFile()}
+              disabled={
+                isSubmitting ||
+                loadingFiles ||
+                !selectedFileId ||
+                selectedRoleIds.length === 0 ||
+                files.find((file) => file.id === selectedFileId)?.scanStatus !== "clean"
+              }
+              style={{ marginTop: 12 }}
+              data-testid="btn-add-file-source"
+            >
+              {isSubmitting ? "Đang thêm..." : "Dùng tệp này làm nguồn"}
+            </button>
+          </section>
           <section
             style={{
               padding: 14,
@@ -612,6 +820,7 @@ export default function AiSourcesTab({
               </>
             )}
           </section>
+          </>
         )}
 
         {added.length > 0 && (

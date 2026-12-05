@@ -38,6 +38,7 @@ import {
 
 export interface UploadPendingFileInput {
   tenantId: string;
+  applicationId?: string;
   recordId?: string;
   originalName: string;
   contentType: string;
@@ -59,6 +60,15 @@ export class StoredFileService {
     input: UploadPendingFileInput,
   ): Promise<StoredFileMetadata> {
     const contentType = input.contentType.trim().toLowerCase();
+
+    if (input.applicationId && input.recordId) {
+      throw new BadRequestException({
+        error: {
+          code: 'FILE_SCOPE_CONFLICT',
+          message: 'A file cannot target both an application and a record.',
+        },
+      });
+    }
 
     if (input.body.byteLength === 0) {
       throw new BadRequestException({
@@ -114,6 +124,29 @@ export class StoredFileService {
       }
     }
 
+    if (input.applicationId && !input.recordId) {
+      try {
+        await this.authorization.requireAppAccess({
+          tenantId: input.tenantId,
+          applicationId: input.applicationId,
+          membershipId: input.createdByMembershipId,
+        });
+      } catch (error) {
+        if (
+          error instanceof ForbiddenException ||
+          error instanceof NotFoundException
+        ) {
+          throw new NotFoundException({
+            error: {
+              code: 'APPLICATION_NOT_FOUND',
+              message: 'Application not found.',
+            },
+          });
+        }
+        throw error;
+      }
+    }
+
     const storageKey = createStorageObjectKey(input.tenantId);
     const checksumSha256 = createHash('sha256')
       .update(input.body)
@@ -129,6 +162,7 @@ export class StoredFileService {
     try {
       metadata = await this.repository.createPending({
         tenantId: input.tenantId,
+        applicationId: input.applicationId,
         recordId: input.recordId,
         storageKey,
         originalName: input.originalName,
@@ -160,5 +194,12 @@ export class StoredFileService {
     }
     await this.repository.setScanStatus(input.tenantId, metadata.id, status);
     return { ...metadata, scanStatus: status };
+  }
+
+  async listApplicationFiles(
+    tenantId: string,
+    applicationId: string,
+  ): Promise<StoredFileMetadata[]> {
+    return this.repository.listApplicationFiles(tenantId, applicationId);
   }
 }

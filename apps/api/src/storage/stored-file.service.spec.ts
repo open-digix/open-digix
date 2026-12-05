@@ -74,6 +74,7 @@ describe('StoredFileService', () => {
         Promise.resolve({
           id: '44444444-4444-4444-8444-444444444444',
           tenantId: metadata.tenantId,
+          applicationId: metadata.applicationId ?? null,
           recordId: metadata.recordId ?? null,
           storageKey: metadata.storageKey,
           originalName: metadata.originalName,

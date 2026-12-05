@@ -43,13 +43,21 @@ import type {
   AiSourceGrant,
   AiSourceDetail,
   AiSourceListItem,
+  AiFileListItem,
   AiSourceMutationResult,
 } from './ai-source.types';
 import { KnowledgeIndexService } from './knowledge-index.service';
+import { StoredFileService } from '../storage/stored-file.service';
 
 export interface AiSourceActor {
   readonly tenantId: string;
   readonly membershipId: string;
+}
+
+export interface AiUploadedFile {
+  readonly originalname: string;
+  readonly mimetype: string;
+  readonly buffer: Buffer;
 }
 
 @Injectable()
@@ -62,7 +70,71 @@ export class AiSourceService {
     private readonly authorization: AppAuthorizationService,
     private readonly idempotency: IdempotencyService,
     private readonly audit: AuditService,
+    private readonly storedFiles: StoredFileService,
   ) {}
+
+  async listFiles(
+    actor: AiSourceActor,
+    applicationId: string,
+  ): Promise<AiFileListItem[]> {
+    await this.authorization.requirePermission(
+      {
+        tenantId: actor.tenantId,
+        applicationId,
+        membershipId: actor.membershipId,
+      },
+      'ai.sources.manage',
+    );
+    const files = await this.storedFiles.listApplicationFiles(
+      actor.tenantId,
+      applicationId,
+    );
+    return files.map((file) => this.toAiFile(file));
+  }
+
+  async uploadFile(
+    actor: AiSourceActor,
+    applicationId: string,
+    file: AiUploadedFile,
+  ): Promise<AiFileListItem> {
+    await this.authorization.requirePermission(
+      {
+        tenantId: actor.tenantId,
+        applicationId,
+        membershipId: actor.membershipId,
+      },
+      'ai.sources.manage',
+    );
+    const stored = await this.storedFiles.uploadPending({
+      tenantId: actor.tenantId,
+      applicationId,
+      originalName: file.originalname,
+      contentType: file.mimetype,
+      body: file.buffer,
+      createdByMembershipId: actor.membershipId,
+    });
+    return this.toAiFile(stored);
+  }
+
+  private toAiFile(file: {
+    id: string;
+    originalName: string;
+    contentType: string;
+    sizeBytes: number;
+    checksumSha256: string;
+    scanStatus: AiFileListItem['scanStatus'];
+    createdAt: Date;
+  }): AiFileListItem {
+    return {
+      id: file.id,
+      originalName: file.originalName,
+      contentType: file.contentType,
+      sizeBytes: file.sizeBytes,
+      checksumSha256: file.checksumSha256,
+      scanStatus: file.scanStatus,
+      createdAt: file.createdAt.toISOString(),
+    };
+  }
 
   async list(
     actor: AiSourceActor,

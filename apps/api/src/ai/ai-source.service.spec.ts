@@ -59,6 +59,10 @@ function makeService() {
     fail: jest.fn().mockResolvedValue(undefined),
   };
   const audit = { record: jest.fn().mockResolvedValue(undefined) };
+  const storedFiles = {
+    listApplicationFiles: jest.fn().mockResolvedValue([]),
+    uploadPending: jest.fn(),
+  };
 
   const service = new AiSourceService(
     index as never,
@@ -68,11 +72,95 @@ function makeService() {
     authorization as never,
     idempotency as never,
     audit as never,
+    storedFiles as never,
   );
-  return { service, index, sources, grants, authorization, idempotency };
+  return {
+    service,
+    index,
+    sources,
+    grants,
+    authorization,
+    idempotency,
+    storedFiles,
+  };
 }
 
 describe('AiSourceService', () => {
+  it('lists application-scoped files only with source-management permission', async () => {
+    const { service, storedFiles, authorization } = makeService();
+    const createdAt = new Date('2026-12-05T00:00:00.000Z');
+    storedFiles.listApplicationFiles.mockResolvedValueOnce([
+      {
+        id: 'file-a',
+        originalName: 'rules.txt',
+        contentType: 'text/plain',
+        sizeBytes: 12,
+        checksumSha256: 'a'.repeat(64),
+        scanStatus: 'clean',
+        createdAt,
+      },
+    ]);
+
+    await expect(service.listFiles(actor, 'app-a')).resolves.toEqual([
+      {
+        id: 'file-a',
+        originalName: 'rules.txt',
+        contentType: 'text/plain',
+        sizeBytes: 12,
+        checksumSha256: 'a'.repeat(64),
+        scanStatus: 'clean',
+        createdAt: createdAt.toISOString(),
+      },
+    ]);
+    expect(authorization.requirePermission).toHaveBeenCalledWith(
+      {
+        tenantId: actor.tenantId,
+        applicationId: 'app-a',
+        membershipId: actor.membershipId,
+      },
+      'ai.sources.manage',
+    );
+    expect(storedFiles.listApplicationFiles).toHaveBeenCalledWith(
+      actor.tenantId,
+      'app-a',
+    );
+  });
+
+  it('uploads a standalone application file with tenant and app scope', async () => {
+    const { service, storedFiles } = makeService();
+    const createdAt = new Date('2026-12-05T00:00:00.000Z');
+    storedFiles.uploadPending.mockResolvedValueOnce({
+      id: 'file-a',
+      originalName: 'rules.txt',
+      contentType: 'text/plain',
+      sizeBytes: 12,
+      checksumSha256: 'a'.repeat(64),
+      scanStatus: 'clean',
+      createdAt,
+    });
+
+    await expect(
+      service.uploadFile(actor, 'app-a', {
+        originalname: 'rules.txt',
+        mimetype: 'text/plain',
+        buffer: Buffer.from('hello rules'),
+      }),
+    ).resolves.toMatchObject({
+      id: 'file-a',
+      originalName: 'rules.txt',
+      scanStatus: 'clean',
+      createdAt: createdAt.toISOString(),
+    });
+    expect(storedFiles.uploadPending).toHaveBeenCalledWith({
+      tenantId: actor.tenantId,
+      applicationId: 'app-a',
+      originalName: 'rules.txt',
+      contentType: 'text/plain',
+      body: Buffer.from('hello rules'),
+      createdByMembershipId: actor.membershipId,
+    });
+  });
+
   it('lists persisted sources only with the source-management permission', async () => {
     const { service, index, authorization } = makeService();
     index.listSources.mockResolvedValueOnce([

@@ -24,12 +24,24 @@ const mockListSources = vi.fn();
 const mockDetail = vi.fn();
 const mockSelect = vi.fn();
 const mockRevoke = vi.fn();
+const mockListFiles = vi.fn();
+const mockUploadFile = vi.fn();
+const mockSelectFile = vi.fn();
+const mockGetAiPolicy = vi.fn();
+const mockUpdateAiPolicy = vi.fn();
 vi.mock("../../lib/ai-sources/actions", () => ({
   listAiReaderRolesAction: (...a: unknown[]) => mockListRoles(...a),
   listAiSourcesAction: (...a: unknown[]) => mockListSources(...a),
+  listAiFilesAction: (...a: unknown[]) => mockListFiles(...a),
+  uploadAiFileAction: (...a: unknown[]) => mockUploadFile(...a),
+  selectAiFileSourceAction: (...a: unknown[]) => mockSelectFile(...a),
   getAiSourceDetailAction: (...a: unknown[]) => mockDetail(...a),
   selectPublishedConfigSourceAction: (...a: unknown[]) => mockSelect(...a),
   revokeAiSourceAction: (...a: unknown[]) => mockRevoke(...a),
+}));
+vi.mock("../../lib/assistant/actions", () => ({
+  getAiPolicyAction: (...a: unknown[]) => mockGetAiPolicy(...a),
+  updateAiPolicyAction: (...a: unknown[]) => mockUpdateAiPolicy(...a),
 }));
 
 import RolesTab from "./RolesTab";
@@ -93,6 +105,19 @@ describe("AiSourcesTab", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockListSources.mockResolvedValue({ ok: true, data: [] });
+    mockListFiles.mockResolvedValue({ ok: true, data: [] });
+    mockGetAiPolicy.mockResolvedValue({
+      ok: true,
+      data: {
+        tenantId: "tenant-a",
+        enabled: false,
+        provider: "cloudflare",
+        allowRuntimeData: false,
+        allowFiles: false,
+        allowPublishedConfig: false,
+        updatedAt: "",
+      },
+    });
     mockDetail.mockResolvedValue({ ok: true, data: null });
     window.sessionStorage.clear();
     mockListRoles.mockResolvedValue({

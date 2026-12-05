@@ -20,6 +20,16 @@ export interface AiSourceMutationResult {
   readonly applicationVersionId: string;
 }
 
+export interface AiFileListItem {
+  readonly id: string;
+  readonly originalName: string;
+  readonly contentType: string;
+  readonly sizeBytes: number;
+  readonly checksumSha256: string;
+  readonly scanStatus: 'pending' | 'clean' | 'rejected' | 'failed';
+  readonly createdAt: string;
+}
+
 export interface AiSourceListItem {
   readonly sourceId: string;
   readonly applicationVersionId: string;
