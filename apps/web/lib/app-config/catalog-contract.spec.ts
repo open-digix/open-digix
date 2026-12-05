@@ -100,7 +100,7 @@ describe("Catalog & API v2.5 Contract Verification", () => {
       };
 
       expect(catalog.catalogVersion).toBe(CATALOG_FIXTURE_VERSION);
-      expect(catalog.features.length).toBe(6);
+      expect(catalog.features.length).toBe(7);
 
       for (const feat of catalog.features) {
         expect(feat).toHaveProperty("id");
