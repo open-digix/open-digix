@@ -1,0 +1,163 @@
+/*
+ * Copyright 2026 DigiX Lab
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import Sidebar from "./Sidebar";
+import { SurfaceProvider } from "./SurfaceProvider";
+
+const mockUsePathname = vi.fn();
+const mockGetRuntimeMetaAction = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => mockUsePathname(),
+}));
+
+vi.mock("../../lib/app-config/actions", () => ({
+  getRuntimeMetaAction: (...args: unknown[]) => mockGetRuntimeMetaAction(...args),
+}));
+
+const APP_ID = "7b7b4d22-941a-4f13-a13e-2a5d28c4fa97";
+
+const BASE_APP = {
+  schemaVersion: "2.5" as const,
+  tenantId: "01f19ae4-a31e-4fa4-a807-5ceda90fad71",
+  appId: APP_ID,
+  version: 1,
+  name: "ERP A Demo",
+  features: [{ id: "erp.materials", version: 1 }],
+  pages: [
+    {
+      id: "purchase",
+      label: "Yêu cầu mua",
+      path: "purchase",
+      layout: "single" as const,
+      menuOrder: 0,
+      components: [],
+    },
+  ],
+};
+
+describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("web cha (control) khong co muc Tro ly va van co Ung dung, Thiet ke, Cai dat", () => {
+    mockUsePathname.mockReturnValue("/apps");
+
+    render(
+      <SurfaceProvider
+        config={{
+          surface: "control",
+          controlUrl: "http://localhost:3000",
+          appUrl: "http://localhost:3002",
+        }}
+      >
+        <Sidebar roles={["tenant_admin"]} isOpen={true} onClose={() => {}} />
+      </SurfaceProvider>,
+    );
+
+    expect(screen.getByText("Ứng dụng")).toBeInTheDocument();
+    expect(screen.getByText("Thiết kế ứng dụng")).toBeInTheDocument();
+    expect(screen.getByText("Cài đặt")).toBeInTheDocument();
+    expect(screen.queryByText("Trợ lý")).not.toBeInTheDocument();
+    expect(screen.queryByText("Trợ lý AI")).not.toBeInTheDocument();
+  });
+
+  it("web con (app) hien Tro ly AI khi vai tro co ai.ask va co Ve trang quan ly", async () => {
+    mockUsePathname.mockReturnValue(`/app/${APP_ID}/purchase`);
+    mockGetRuntimeMetaAction.mockResolvedValue({
+      app: {
+        ...BASE_APP,
+        roles: [{ id: "buyer", permissions: ["erp.materials.materials.read", "ai.ask"] }],
+      },
+    });
+
+    render(
+      <SurfaceProvider
+        config={{
+          surface: "app",
+          controlUrl: "http://localhost:3000",
+          appUrl: "http://localhost:3002",
+        }}
+      >
+        <Sidebar roles={["buyer"]} isOpen={true} onClose={() => {}} />
+      </SurfaceProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Yêu cầu mua")).toBeInTheDocument();
+      expect(screen.getByText("Trợ lý AI")).toBeInTheDocument();
+    });
+
+    const aiLink = screen.getByText("Trợ lý AI").closest("a");
+    expect(aiLink).toHaveAttribute("href", `/app/${APP_ID}/tro-ly`);
+
+    const backLink = screen.getByText("Về trang quản lý").closest("a");
+    expect(backLink).toHaveAttribute("href", "http://localhost:3000/apps");
+    expect(screen.queryByText("Thiết kế ứng dụng")).not.toBeInTheDocument();
+  });
+
+  it("web con (app) an Tro ly AI khi thieu ai.ask nhung van co Ve trang quan ly", async () => {
+    mockUsePathname.mockReturnValue(`/app/${APP_ID}/purchase`);
+    mockGetRuntimeMetaAction.mockResolvedValue({
+      app: {
+        ...BASE_APP,
+        roles: [{ id: "buyer", permissions: ["erp.materials.materials.read"] }],
+      },
+    });
+
+    render(
+      <SurfaceProvider
+        config={{
+          surface: "app",
+          controlUrl: "http://localhost:3000",
+          appUrl: "http://localhost:3002",
+        }}
+      >
+        <Sidebar roles={["buyer"]} isOpen={true} onClose={() => {}} />
+      </SurfaceProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Yêu cầu mua")).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText("Trợ lý AI")).not.toBeInTheDocument();
+    expect(screen.getByText("Về trang quản lý")).toBeInTheDocument();
+  });
+  it("web con (app) van hien Tro ly AI khi runtime chua tra roles (B11 hien tai)", async () => {
+    mockUsePathname.mockReturnValue(`/app/${APP_ID}/purchase`);
+    mockGetRuntimeMetaAction.mockResolvedValue({ app: { ...BASE_APP } });
+
+    render(
+      <SurfaceProvider
+        config={{
+          surface: "app",
+          controlUrl: "http://localhost:3000",
+          appUrl: "http://localhost:3002",
+        }}
+      >
+        <Sidebar roles={["buyer"]} isOpen={true} onClose={() => {}} />
+      </SurfaceProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Trợ lý AI")).toBeInTheDocument();
+    });
+  });
+});

@@ -27,6 +27,8 @@ import type { MeMembership, MeUser } from "../../lib/tenant/types";
 import { getRoleLabel } from "../../lib/tenant/types";
 import { getRuntimeMetaAction } from "../../lib/app-config/actions";
 import type { PublishedAppV25 } from "../../lib/app-runtime/types";
+import { buildSurfaceUrl } from "../../lib/surface";
+import { useSurface } from "./SurfaceProvider";
 
 interface TopbarProps {
   user: MeUser;
@@ -42,7 +44,6 @@ const BREADCRUMB_MAP: Record<string, string> = {
   "/builder": "Thiết kế ứng dụng",
   "/builder/new": "Tạo ứng dụng",
   "/builder/xem-mau": "Xem mẫu giao diện",
-  "/assistant": "Trợ lý",
   "/settings": "Cài đặt",
 };
 
@@ -55,6 +56,7 @@ export default function Topbar({
   onToggleSidebar,
 }: TopbarProps) {
   const pathname = usePathname();
+  const { surface, controlUrl } = useSurface();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const avatarBtnRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -93,6 +95,11 @@ export default function Topbar({
   // App routing detection
   const matchApp = pathname.match(/^\/app\/([^/]+)/);
   const currentAppId = matchApp ? matchApp[1] : null;
+  const isAppAssistantPage = Boolean(
+    currentAppId &&
+      (pathname === `/app/${currentAppId}/tro-ly` ||
+        pathname.startsWith(`/app/${currentAppId}/tro-ly/`)),
+  );
 
   const [runtimeState, setRuntimeState] = useState<{
     appId: string | null;
@@ -194,11 +201,21 @@ export default function Topbar({
           <span className="root">Không gian làm việc</span>
           <span className="sep">/</span>
           {currentAppId ? (
-            <>
-              <span className="tenant-crumb">{tenantName}</span>
-              <span className="sep">/</span>
-              <strong>{currentApp ? `${currentApp.name} v${currentApp.version}` : "Ứng dụng"}</strong>
-            </>
+            isAppAssistantPage ? (
+              <>
+                <span className="tenant-crumb">{tenantName}</span>
+                <span className="sep">/</span>
+                <span>{currentApp ? `${currentApp.name} v${currentApp.version}` : "Ứng dụng"}</span>
+                <span className="sep">/</span>
+                <strong>Trợ lý AI</strong>
+              </>
+            ) : (
+              <>
+                <span className="tenant-crumb">{tenantName}</span>
+                <span className="sep">/</span>
+                <strong>{currentApp ? `${currentApp.name} v${currentApp.version}` : "Ứng dụng"}</strong>
+              </>
+            )
           ) : (
             <strong>{pageTitle}</strong>
           )}
@@ -294,37 +311,71 @@ export default function Topbar({
                   gap: 6,
                 }}
               >
-                <Link
-                  href="/settings"
-                  className="text-link"
-                  role="menuitem"
-                  onClick={() => setIsProfileOpen(false)}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    fontSize: 12,
-                    color: "var(--ws-text)",
-                    textDecoration: "none",
-                    padding: "4px 0",
-                  }}
-                >
-                  <svg
-                    aria-hidden="true"
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+                {surface === "app" ? (
+                  <a
+                    href={buildSurfaceUrl(controlUrl, "/settings")}
+                    className="text-link"
+                    role="menuitem"
+                    onClick={() => setIsProfileOpen(false)}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      fontSize: 12,
+                      color: "var(--ws-text)",
+                      textDecoration: "none",
+                      padding: "4px 0",
+                    }}
                   >
-                    <circle cx="12" cy="12" r="3" />
-                    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
-                  </svg>
-                  <span>Cài đặt</span>
-                </Link>
+                    <svg
+                      aria-hidden="true"
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <circle cx="12" cy="12" r="3" />
+                      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+                    </svg>
+                    <span>Cài đặt</span>
+                  </a>
+                ) : (
+                  <Link
+                    href="/settings"
+                    className="text-link"
+                    role="menuitem"
+                    onClick={() => setIsProfileOpen(false)}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      fontSize: 12,
+                      color: "var(--ws-text)",
+                      textDecoration: "none",
+                      padding: "4px 0",
+                    }}
+                  >
+                    <svg
+                      aria-hidden="true"
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <circle cx="12" cy="12" r="3" />
+                      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+                    </svg>
+                    <span>Cài đặt</span>
+                  </Link>
+                )}
                 <a
                   href={`${process.env.NEXT_PUBLIC_KEYCLOAK_ACCOUNT_URL || "http://localhost:8080/realms/digix/account"}`}
                   target="_blank"

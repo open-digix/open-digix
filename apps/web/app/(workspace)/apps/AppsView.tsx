@@ -17,15 +17,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { listRuntimeAppsAction } from "@/lib/app-config/actions";
 import type { RuntimeAppSummary } from "@/lib/app-config/types";
 import { getAppInitials } from "@/lib/app-runtime/initials";
+import { useSurface } from "@/components/workspace/SurfaceProvider";
+import { buildSurfaceUrl } from "@/lib/surface";
 
 export default function AppsView() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { appUrl } = useSurface();
   const tabParam = searchParams.get("tab");
 
   // Redirect draft tab to dedicated /builder page
@@ -118,7 +120,10 @@ export default function AppsView() {
               <p>{`Ứng dụng quy trình ${app.name}`}</p>
               <div className="app-card-foot">
                 <span>v{app.version}</span>
-                <Link href={`/app/${app.appId}`} className="button secondary">
+                <a
+                  href={buildSurfaceUrl(appUrl, `/app/${app.appId}`)}
+                  className="button secondary"
+                >
                   <span>Mở ứng dụng</span>
                   <svg
                     aria-hidden="true"
@@ -133,7 +138,7 @@ export default function AppsView() {
                   >
                     <path d="M5 12h14M13 6l6 6-6 6" />
                   </svg>
-                </Link>
+                </a>
               </div>
             </div>
           ))}

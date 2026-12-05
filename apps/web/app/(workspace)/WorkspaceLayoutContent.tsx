@@ -18,6 +18,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { parseTheme } from "../../lib/theme";
+import { getSurfaceConfig } from "../../lib/surface";
 import {
   getServerSessionToken,
   getMeCached,
@@ -244,6 +245,7 @@ export default async function WorkspaceLayoutContent({
   const cookieStore = await cookies();
   const themeCookie = cookieStore.get("digix_theme")?.value;
   const initialTheme = parseTheme(themeCookie);
+  const surfaceConfig = getSurfaceConfig();
 
   return (
     <AppShell
@@ -252,6 +254,7 @@ export default async function WorkspaceLayoutContent({
       currentTenantId={currentTenant?.id ?? null}
       roles={roles}
       initialTheme={initialTheme}
+      surfaceConfig={surfaceConfig}
     >
       {activeMemberships.length === 0 ? (
         <NoActiveTenantState memberships={me.memberships} />

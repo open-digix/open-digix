@@ -79,6 +79,45 @@ Luồng: trình duyệt mở Keycloak tại `localhost:8080` → Keycloak đưa 
 
 Để kiểm tra, đăng nhập bằng tài khoản demo rồi xem tên người dùng và doanh nghiệp trên dashboard. Bấm **Đăng xuất** và mở trực tiếp `/dashboard`: ứng dụng phải yêu cầu đăng nhập lại. Phiên SSO Keycloak có thể còn hiệu lực nên lần đăng nhập kế tiếp có thể không hỏi lại mật khẩu. Access token hiện chưa được tự làm mới.
 
+## Web cha / web con (WEB-SPLIT01)
+
+Từ bản tách bề mặt, `apps/web` chạy thành **2 container** cùng mã nguồn theo biến `DIGIX_SURFACE`:
+
+- **Web cha (`web`, `DIGIX_SURFACE=control`)**: `http://localhost:3000` — quản lý ứng dụng, Builder, thành viên/chia sẻ, cài đặt, đăng ký.
+- **Web con (`web-app`, `DIGIX_SURFACE=app`)**: `http://localhost:3002` (cổng 3001 giữ nguyên cho APISIX Gateway) — trang nghiệp vụ của từng ứng dụng và Trợ lý AI theo ứng dụng (`/app/<appId>/tro-ly`).
+
+### Cách chạy
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml up -d --build --wait
+```
+
+Nếu cần chạy **1 container như cũ** (chỉ mở một cổng 3000 cho local/CI), đặt `DIGIX_SURFACE=all` trong `.env` và chỉ chạy service `web`.
+
+### Bảng tuyến theo bề mặt
+
+| Tuyến | Web cha (3000) | Web con (3002) |
+|---|---|---|
+| `/`, `/login*`, `/status`, `/dieu-khoan`, `/api/auth/*` | Có | Có (`/` trên web con chuyển về web cha) |
+| `/apps`, `/builder*`, `/settings`, `/register*`, `/dashboard`, `/records*`, `/reports`, `/tasks*` | Có | Chuyển 307 sang web cha |
+| `/app/[appId]/[[...page]]`, `/app/[appId]/tro-ly` | Chuyển 307 sang web con | Có |
+| `/assistant` (cũ) | Chuyển sang `<web-app>/app/<appId>/tro-ly` nếu có `?appId=<uuid>`, ngược lại về `<web-cha>/apps` | Như bên trái |
+
+> **Lưu ý:** Tuyến tĩnh `/app/<appId>/tro-ly` ưu tiên cao hơn trang động của app nên sẽ ghi đè nếu trong Builder đặt một trang có đường dẫn `tro-ly`.
+
+### Cập nhật Keycloak cho máy đã có dữ liệu sẵn
+
+File `infra/keycloak/digix-realm.json` chỉ được import khi khởi tạo Keycloak lần đầu. Với máy đã có volume Keycloak sẵn, chạy lệnh `kcadm` một lần để thêm cổng `3002` vào client `digix-web` (thay `<KEYCLOAK_ADMIN_PASSWORD>` bằng mật khẩu quản trị Keycloak của máy):
+
+```powershell
+docker compose exec keycloak /opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 --realm master --user admin --password "<KEYCLOAK_ADMIN_PASSWORD>"
+$clientUid = (docker compose exec keycloak /opt/keycloak/bin/kcadm.sh get clients -r digix -q clientId=digix-web --fields id --format csv --noquotes).Trim()
+docker compose exec keycloak /opt/keycloak/bin/kcadm.sh update "clients/$clientUid" -r digix `
+  -s 'redirectUris=["http://localhost:3000/*","http://localhost:3002/*"]' `
+  -s 'webOrigins=["http://localhost:3000","http://localhost:3002"]' `
+  -s 'attributes."post.logout.redirect.uris"="http://localhost:3000/*##http://localhost:3002/*"'
+```
+
 ## Kiểm tra và xử lý lỗi
 
 Chạy tại gốc repo:

@@ -17,8 +17,9 @@
 "use client";
 
 import React, { useState, useMemo, useCallback } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useSurface } from "../workspace/SurfaceProvider";
+import { buildSurfaceUrl } from "../../lib/surface";
 import type {
   AppDraftDefinitionV25,
   AppDraftFeature,
@@ -95,6 +96,7 @@ export default function AppDesignerV25({
   canhBao,
 }: AppDesignerV25Props) {
   const router = useRouter();
+  const { appUrl } = useSurface();
 
   const [draft, setDraft] = useState<AppDraftDefinitionV25>(initialDraft);
   const [draftStatus, setDraftStatus] = useState<AppVersionStatus | string>(
@@ -687,13 +689,13 @@ export default function AppDesignerV25({
           </button>
           {draftStatus === "published" ? (
             <>
-              <Link
-                href={`/app/${draft.appId}`}
+              <a
+                href={buildSurfaceUrl(appUrl, `/app/${draft.appId}`)}
                 className="button secondary"
                 data-testid="header-open-app-link"
               >
                 Mở ứng dụng
-              </Link>
+              </a>
               {canEdit && (
                 <button
                   type="button"
