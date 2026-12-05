@@ -50,6 +50,28 @@ docker compose up --build --wait
 
 API và PostgreSQL **không** mở cổng ra host. Migration DB chạy trước khi API khởi động. Mở <http://localhost:3000/status> để kiểm tra đường đi từ web đến API; Gateway health dự kiến trả `{"status":"ok","database":"ok"}`.
 
+### Build từ mã nguồn và chạy ngoài thư mục mã nguồn
+
+Thực hiện **trước khi build**: tạo `.env` từ `.env.example`, thay các password/secret mẫu và chỉnh các biến cấu hình cần thiết. Không cần sửa header hay tệp mã nguồn. `compose.yaml` dùng Dockerfile trong `apps/api` và `apps/web`: Docker chạy `npm ci` và `npm run build` để tạo image API/web từ mã nguồn bằng công cụ chuẩn; các dịch vụ phụ trợ dùng image của bên thứ ba từ registry. Cần Docker Engine, Compose v2 và kết nối mạng để tải image/package lần đầu.
+
+Có thể kiểm chứng image đã build chạy **không cần thư mục `apps/`** bằng một thư mục chạy riêng (lệnh POSIX shell, chạy ban đầu tại gốc repo):
+
+```sh
+docker compose -p digix-portable build api web web-app
+run_dir=$(mktemp -d "${TMPDIR:-/tmp}/digix-run.XXXXXX")
+cp compose.yaml "$run_dir/"
+mkdir -p "$run_dir/infra"
+cp -R infra/keycloak infra/apisix "$run_dir/infra/"
+cp .env "$run_dir/.env"
+chmod 600 "$run_dir/.env"
+cd "$run_dir"
+docker compose -p digix-portable up --no-build --wait
+curl --fail http://localhost:3001/health
+curl --fail http://localhost:3000/status
+```
+
+Thư mục chạy chỉ chứa `compose.yaml`, `.env` và cấu hình Keycloak/APISIX cần mount; **không** chứa mã nguồn `apps/`. Giữ nguyên tên project `digix-portable` để Compose dùng lại image đã build. Các cổng mặc định phải trống; nếu stack gốc đang chạy, dừng bằng `docker compose down` ở thư mục gốc trước khi thử. Dừng bản chạy riêng bằng `docker compose -p digix-portable down` trong `run_dir` (giữ volume). `run_dir/.env` chứa secret: bảo vệ tệp và xóa thư mục thử nghiệm khi không còn cần. Đây là cách kiểm chứng chạy độc lập với mã nguồn trên **cùng máy Docker**, không phải gói cài đặt production.
+
 Dừng stack mà vẫn giữ dữ liệu:
 
 ```sh

@@ -50,6 +50,28 @@ docker compose up --build --wait
 
 The API and PostgreSQL do **not** publish host ports. Database migrations run before the API starts. To check the web-to-API path, open <http://localhost:3000/status>; the gateway health endpoint should return `{"status":"ok","database":"ok"}`.
 
+### Build from source and run outside the source tree
+
+**Configure before building:** copy `.env.example` to `.env`, replace the sample passwords/secrets, and set any required options. No headers or source files need editing. `compose.yaml` builds the API and web images from `apps/api` and `apps/web`: their Dockerfiles run `npm ci` and `npm run build` with standard tools. Supporting services use third-party registry images. Docker Engine, Compose v2, and network access for the initial image/package downloads are required.
+
+To verify that the built images run **without the `apps/` source tree**, use a separate runtime directory (POSIX shell; start at the repository root):
+
+```sh
+docker compose -p digix-portable build api web web-app
+run_dir=$(mktemp -d "${TMPDIR:-/tmp}/digix-run.XXXXXX")
+cp compose.yaml "$run_dir/"
+mkdir -p "$run_dir/infra"
+cp -R infra/keycloak infra/apisix "$run_dir/infra/"
+cp .env "$run_dir/.env"
+chmod 600 "$run_dir/.env"
+cd "$run_dir"
+docker compose -p digix-portable up --no-build --wait
+curl --fail http://localhost:3001/health
+curl --fail http://localhost:3000/status
+```
+
+The runtime directory contains only `compose.yaml`, `.env`, and the Keycloak/APISIX configuration needed for bind mounts; it contains **no `apps/` source code**. Keep the `digix-portable` project name to reuse the built images. Default ports must be available; if the root stack is already running, stop it with `docker compose down` from the repository root first. Stop the separate stack with `docker compose -p digix-portable down` from `run_dir` (volumes are preserved). Protect `run_dir/.env`, which contains secrets, and remove the temporary directory when finished. This demonstrates source-independent runtime on the **same Docker host**, not a production deployment package.
+
 To stop without deleting local data:
 
 ```sh
