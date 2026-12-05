@@ -133,6 +133,7 @@ describe("Builder AI suggestions (F09 / B13b)", () => {
         snapshotChecksum: "a".repeat(64),
         lockVersion: 3,
         suggestion: suggestedDef as unknown as Record<string, unknown>,
+        patch: [],
         citations: [
           {
             sourceType: "own",

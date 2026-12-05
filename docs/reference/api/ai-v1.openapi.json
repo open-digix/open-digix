@@ -137,6 +137,7 @@
                       "status": "suggested",
                       "snapshotChecksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                       "lockVersion": 3,
+                      "patch": [],
                       "suggestion": {
                         "schemaVersion": "2.5",
                         "tenantId": "44444444-4444-4444-8444-444444444444",
@@ -321,6 +322,7 @@
           "status",
           "snapshotChecksum",
           "lockVersion",
+          "patch",
           "suggestion",
           "citations"
         ],
@@ -328,6 +330,19 @@
           "status": { "const": "suggested" },
           "snapshotChecksum": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
           "lockVersion": { "type": "integer", "minimum": 1 },
+          "patch": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["op", "path"],
+              "properties": {
+                "op": { "enum": ["add", "remove", "replace"] },
+                "path": { "type": "string" },
+                "value": {}
+              }
+            }
+          },
           "suggestion": {
             "$ref": "../schema/digix-app-draft-v2.5.schema.json"
           },

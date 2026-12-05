@@ -73,6 +73,7 @@ export type SuggestWorkflowResponse =
       readonly snapshotChecksum: string;
       readonly lockVersion: number;
       readonly suggestion: Record<string, unknown>;
+      readonly patch: readonly JsonPatchOperation[];
       readonly citations: readonly [AiCitation, ...AiCitation[]];
     }
   | {
@@ -91,6 +92,12 @@ export type SuggestWorkflowResponse =
       readonly retryable: true;
       readonly citations: readonly [];
     };
+
+export interface JsonPatchOperation {
+  readonly op: "add" | "remove" | "replace";
+  readonly path: string;
+  readonly value?: unknown;
+}
 
 export interface AiAppOption {
   id: string;

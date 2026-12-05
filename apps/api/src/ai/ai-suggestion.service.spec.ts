@@ -131,6 +131,7 @@ describe('workflow suggestions', () => {
       suggestion: definition,
       snapshotChecksum: draft.snapshotChecksum,
       lockVersion: 7,
+      patch: [],
       citations: [
         {
           sourceType: 'own',
