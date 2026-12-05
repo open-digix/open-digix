@@ -19,9 +19,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import AssistantView from "./AssistantView";
 
 const mockAskAction = vi.fn();
+const mockCreateConversationAction = vi.fn();
 
 vi.mock("../../lib/assistant/actions", () => ({
   askAction: (...args: unknown[]) => mockAskAction(...args),
+  createConversationAction: (...args: unknown[]) => mockCreateConversationAction(...args),
 }));
 
 const APP_ID = "7b7b4d22-941a-4f13-a13e-2a5d28c4fa97";
@@ -29,6 +31,10 @@ const APP_ID = "7b7b4d22-941a-4f13-a13e-2a5d28c4fa97";
 describe("AssistantView voi lockedAppId (WEB-SPLIT01)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockCreateConversationAction.mockResolvedValue({
+      ok: true,
+      data: { id: "conversation-test" },
+    });
     mockAskAction.mockResolvedValue({
       ok: true,
       response: {
@@ -66,6 +72,7 @@ describe("AssistantView voi lockedAppId (WEB-SPLIT01)", () => {
       expect(mockAskAction).toHaveBeenCalledWith(
         APP_ID,
         "Yêu cầu mua cần ai duyệt?",
+        "conversation-test",
       );
     });
   });

@@ -233,12 +233,9 @@ describe('AiIndexRepository shared retrieval', () => {
       chunkCount: 2,
       chunks: [{ id: 'chunk-a', preview: 'first chunk' }],
     });
-    expect(query.mock.calls[0][1]).toEqual([
-      'tenant-a',
-      'target-app',
-      'source-a',
-    ]);
-    expect(String(query.mock.calls[0][0])).toContain('LIMIT 100');
-    expect(String(query.mock.calls[0][0])).toContain('s.status = \'active\'');
+    const firstCall = query.mock.calls[0] as [string, unknown[]];
+    expect(firstCall[1]).toEqual(['tenant-a', 'target-app', 'source-a']);
+    expect(String(firstCall[0])).toContain('LIMIT 100');
+    expect(String(firstCall[0])).toContain("s.status = 'active'");
   });
 });

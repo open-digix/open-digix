@@ -3548,11 +3548,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border: 1px solid var(--ws-border);
   border-radius: 50%;
-  background: linear-gradient(145deg, var(--ws-accent), #0e8f88);
-  color: #062c35;
-  box-shadow: 0 12px 28px rgba(4, 37, 53, 0.34), 0 0 0 5px rgba(45, 212, 191, 0.12);
+  background: linear-gradient(145deg, var(--ws-accent), var(--ws-focus));
+  color: var(--ws-navy);
+  box-shadow: var(--ws-shadow);
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -3569,7 +3569,7 @@
 
 .ws-root .assistant-floating-button:hover {
   transform: translateY(-2px) scale(1.04);
-  box-shadow: 0 16px 32px rgba(4, 37, 53, 0.4), 0 0 0 7px rgba(45, 212, 191, 0.15);
+  box-shadow: var(--ws-shadow);
 }
 
 .ws-root .assistant-floating-button:active {
@@ -3578,7 +3578,7 @@
 }
 
 .ws-root .assistant-floating-button.is-open {
-  box-shadow: 0 0 0 6px rgba(45, 212, 191, 0.2), 0 16px 32px rgba(4, 37, 53, 0.4);
+  box-shadow: var(--ws-shadow);
 }
 
 .ws-root .assistant-floating-button img {
@@ -3602,7 +3602,7 @@
   border: 1px solid var(--ws-line);
   border-radius: 18px;
   background: var(--ws-canvas);
-  box-shadow: 0 22px 64px rgba(2, 22, 35, 0.46), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  box-shadow: var(--ws-shadow);
 }
 
 .ws-root .assistant-floating-panel-toolbar {

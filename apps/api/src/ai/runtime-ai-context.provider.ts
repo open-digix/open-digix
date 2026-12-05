@@ -386,7 +386,11 @@ function safe(value: string): string {
 }
 
 function readFeatureIds(definition: unknown): ReadonlySet<string> {
-  if (!definition || typeof definition !== 'object' || Array.isArray(definition))
+  if (
+    !definition ||
+    typeof definition !== 'object' ||
+    Array.isArray(definition)
+  )
     return new Set();
   const features = (definition as { features?: unknown }).features;
   if (!Array.isArray(features)) return new Set();

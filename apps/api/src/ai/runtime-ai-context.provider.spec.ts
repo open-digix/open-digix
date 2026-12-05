@@ -22,8 +22,14 @@ import {
 } from './runtime-ai-context.provider';
 
 describe('RuntimeAiContextProvider', () => {
-  const query = jest.fn();
-  const requirePermission = jest.fn();
+  const query = jest.fn<
+    Promise<{ rows: unknown[] }>,
+    [sql: string, params: unknown[]]
+  >();
+  const requirePermission = jest.fn<
+    Promise<unknown>,
+    [scope: unknown, permission: string]
+  >();
   const scope = {
     tenantId: 'tenant-id',
     applicationId: 'application-id',
@@ -61,7 +67,9 @@ describe('RuntimeAiContextProvider', () => {
   it('returns version-scoped inventory evidence with live permission', async () => {
     query
       .mockResolvedValueOnce({
-        rows: [{ version: 2, definition: { features: [{ id: 'erp.inventory' }] } }],
+        rows: [
+          { version: 2, definition: { features: [{ id: 'erp.inventory' }] } },
+        ],
       })
       .mockResolvedValueOnce({
         rows: [
@@ -96,9 +104,9 @@ describe('RuntimeAiContextProvider', () => {
   });
 
   it('reads all supported business domains with bounded, version-scoped queries', async () => {
-    query.mockImplementation(async (sql: string) => {
+    query.mockImplementation((sql: string) => {
       if (sql.includes('SELECT version'))
-        return {
+        return Promise.resolve({
           rows: [
             {
               version: 2,
@@ -111,9 +119,9 @@ describe('RuntimeAiContextProvider', () => {
               },
             },
           ],
-        };
+        });
       if (sql.includes('FROM purchase_requests')) {
-        return {
+        return Promise.resolve({
           rows: [
             {
               request_id: 'request-1',
@@ -124,10 +132,10 @@ describe('RuntimeAiContextProvider', () => {
               created_at: new Date('2026-12-05T10:00:00.000Z'),
             },
           ],
-        };
+        });
       }
       if (sql.includes('FROM inventory_receipts')) {
-        return {
+        return Promise.resolve({
           rows: [
             {
               receipt_id: 'receipt-1',
@@ -138,16 +146,16 @@ describe('RuntimeAiContextProvider', () => {
               created_at: new Date('2026-12-05T11:00:00.000Z'),
             },
           ],
-        };
+        });
       }
       if (sql.includes('FROM materials m')) {
-        return {
+        return Promise.resolve({
           rows: [{ sku: 'MAT-001', name: 'Laptop', unit: 'cai', quantity: 12 }],
-        };
+        });
       }
-      return {
+      return Promise.resolve({
         rows: [{ sku: 'MAT-001', name: 'Laptop', unit: 'cai', note: null }],
-      };
+      });
     });
 
     const result = await provider.resolve(
@@ -178,7 +186,9 @@ describe('RuntimeAiContextProvider', () => {
       'erp.purchase_requests.requests.read',
       'erp.inventory.receipts.read',
     ]);
-    for (const call of query.mock.calls.slice(1)) {
+    for (const call of query.mock.calls.slice(1) as Array<
+      [string, unknown[]]
+    >) {
       expect(call[0]).toContain('LIMIT 25');
       expect(call[1]).toEqual(['tenant-id', 'application-id', 'version-id']);
     }
@@ -186,7 +196,9 @@ describe('RuntimeAiContextProvider', () => {
 
   it('fails closed when the role lacks the domain permission', async () => {
     query.mockResolvedValueOnce({
-      rows: [{ version: 2, definition: { features: [{ id: 'erp.materials' }] } }],
+      rows: [
+        { version: 2, definition: { features: [{ id: 'erp.materials' }] } },
+      ],
     });
     requirePermission.mockRejectedValueOnce(new ForbiddenException());
 
@@ -198,7 +210,9 @@ describe('RuntimeAiContextProvider', () => {
 
   it('rejects evidence after the published version changes', async () => {
     query.mockResolvedValueOnce({
-      rows: [{ version: 3, definition: { features: [{ id: 'erp.materials' }] } }],
+      rows: [
+        { version: 3, definition: { features: [{ id: 'erp.materials' }] } },
+      ],
     });
 
     await expect(

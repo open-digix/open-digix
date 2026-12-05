@@ -75,12 +75,12 @@ export class AiController {
         error: { code: 'INVALID_INPUT', message: 'Only question is required.' },
       });
     }
-    const conversationId = payload.conversationId as string | undefined;
+    const conversationId = payload.conversationId;
     const args = [
       context.membership.tenant.id,
       parseAppId(appId),
       context.membership.id,
-      payload.question as string,
+      payload.question,
     ] as const;
     return conversationId === undefined
       ? this.askService.ask(...args)
@@ -96,10 +96,12 @@ export class AiController {
   ): Promise<AiConversationSummary> {
     if (
       body !== undefined &&
-      (!body || typeof body !== 'object' || Array.isArray(body) ||
+      (!body ||
+        typeof body !== 'object' ||
+        Array.isArray(body) ||
         Object.keys(body).some((key) => key !== 'title') ||
-        (body as Record<string, unknown>).title !== undefined &&
-          typeof (body as Record<string, unknown>).title !== 'string')
+        ((body as Record<string, unknown>).title !== undefined &&
+          typeof (body as Record<string, unknown>).title !== 'string'))
     ) {
       throw new UnprocessableEntityException({
         error: { code: 'INVALID_INPUT', message: 'Only title is allowed.' },

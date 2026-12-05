@@ -94,6 +94,7 @@ export default function AssistantFloatingButton() {
   const [position, setPosition] = useState<FabPosition>(DEFAULT_POSITION);
   const [canAskAi, setCanAskAi] = useState(false);
   const [runtimeApp, setRuntimeApp] = useState<PublishedAppV25 | null>(null);
+  const [loadedAppId, setLoadedAppId] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const positionRef = useRef<FabPosition>(DEFAULT_POSITION);
@@ -102,14 +103,10 @@ export default function AssistantFloatingButton() {
 
   useEffect(() => {
     if (!appId) {
-      setCanAskAi(false);
-      setRuntimeApp(null);
-      setIsOpen(false);
       return;
     }
 
     let mounted = true;
-    setCanAskAi(false);
     getRuntimeMetaAction(appId)
       .then((result) => {
         if (!mounted) return;
@@ -117,6 +114,7 @@ export default function AssistantFloatingButton() {
         if (!app) {
           setRuntimeApp(null);
           setCanAskAi(false);
+          setLoadedAppId(appId);
           return;
         }
         setRuntimeApp(app);
@@ -127,11 +125,13 @@ export default function AssistantFloatingButton() {
               hasSystemPermission(role, "ai.ask"),
             ),
         );
+        setLoadedAppId(appId);
       })
       .catch(() => {
         if (mounted) {
           setRuntimeApp(null);
           setCanAskAi(false);
+          setLoadedAppId(appId);
         }
       });
 
@@ -171,7 +171,10 @@ export default function AssistantFloatingButton() {
     }
     const clampedPosition = clampPosition(nextPosition);
     positionRef.current = clampedPosition;
-    setPosition(clampedPosition);
+    const frameId = window.requestAnimationFrame(() => {
+      setPosition(clampedPosition);
+    });
+    return () => window.cancelAnimationFrame(frameId);
   }, [appId]);
 
   useEffect(() => {
@@ -184,7 +187,13 @@ export default function AssistantFloatingButton() {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  if (!appId || !canAskAi || isAssistantRoute(pathname, appId)) return null;
+  if (
+    !appId ||
+    loadedAppId !== appId ||
+    !canAskAi ||
+    isAssistantRoute(pathname, appId)
+  )
+    return null;
 
   const handlePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;

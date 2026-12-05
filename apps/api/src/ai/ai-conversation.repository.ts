@@ -109,7 +109,7 @@ export class AiConversationRepository {
       messages: messages.rows.map((row) => ({
         ...row,
         createdAt: new Date(row.createdAt).toISOString(),
-      })) as AiConversationMessage[],
+      })),
     };
   }
 
@@ -131,7 +131,12 @@ export class AiConversationRepository {
          WHERE tenant_id = $1 AND application_id = $2
            AND membership_id = $3 AND id = $4
          FOR UPDATE`,
-        [input.tenantId, input.applicationId, input.membershipId, input.conversationId],
+        [
+          input.tenantId,
+          input.applicationId,
+          input.membershipId,
+          input.conversationId,
+        ],
       );
       if (!conversation.rowCount) throw new Error('AI conversation not found');
       await client.query(

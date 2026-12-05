@@ -219,7 +219,8 @@ export class AiAskService {
           message: 'Question must contain 1–4000 characters.',
         },
       });
-    if (conversationId !== undefined) this.validateConversationId(conversationId);
+    if (conversationId !== undefined)
+      this.validateConversationId(conversationId);
     const started = Date.now();
     let outcome: AskAiResponse['status'] | 'denied' = 'denied';
     let citations = 0;
@@ -350,9 +351,7 @@ export class AiAskService {
     response: T,
     conversationId?: string,
   ): T {
-    return conversationId
-      ? ({ ...response, conversationId } as T)
-      : response;
+    return conversationId ? { ...response, conversationId } : response;
   }
 
   private async persistAssistantMessage(

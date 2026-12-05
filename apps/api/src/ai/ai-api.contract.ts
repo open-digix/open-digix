@@ -36,7 +36,7 @@ export interface AiConversationMessage {
   readonly role: 'user' | 'assistant';
   readonly status: 'answered' | 'no_evidence' | 'unavailable' | 'error' | null;
   readonly content: string;
-  readonly response: unknown | null;
+  readonly response: Record<string, unknown> | null;
   readonly createdAt: string;
 }
 

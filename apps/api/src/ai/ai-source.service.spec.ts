@@ -175,7 +175,9 @@ describe('AiSourceService', () => {
 
   it('does not expose details for a source outside the app scope', async () => {
     const { service } = makeService();
-    await expect(service.detail(actor, 'app-a', 'source-missing')).rejects.toMatchObject({
+    await expect(
+      service.detail(actor, 'app-a', 'source-missing'),
+    ).rejects.toMatchObject({
       status: 404,
       response: { error: { code: 'AI_SOURCE_NOT_FOUND' } },
     });

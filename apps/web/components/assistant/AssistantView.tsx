@@ -27,9 +27,14 @@ import {
   listConversationsAction,
 } from "../../lib/assistant/actions";
 import {
+  getAiSourceDetailAction,
+  listAiSourcesAction,
+} from "../../lib/ai-sources/actions";
+import {
   clearAssistantSessionForApp,
   conversationToChatMessages,
   conversationToHistoryItem,
+  formatAiRoleLabelVi,
   formatSourceKindVi,
   formatSourceTypeVi,
   formatAiAnswerText,
@@ -41,7 +46,33 @@ import type {
   AiCitation,
   AiHistoryItem,
 } from "../../lib/assistant/types";
+import type {
+  AiSourceDetail,
+  AiSourceListItem,
+} from "../../lib/ai-sources/types";
 import { ASSISTANT_MAX_QUESTION_LENGTH } from "../../lib/assistant/types";
+
+function sourceIndexStatusVi(
+  sourceStatus: AiSourceListItem["status"] | undefined,
+  jobStatus: NonNullable<AiSourceDetail["latestJob"]>["status"] | undefined,
+): string {
+  if (sourceStatus === "revoked") return "Nguồn đã thu hồi";
+  if (sourceStatus === "pending") return "Nguồn đang chờ xử lý";
+  switch (jobStatus) {
+    case "queued":
+      return "Chờ lập chỉ mục";
+    case "running":
+      return "Đang lập chỉ mục";
+    case "succeeded":
+      return "Đã lập chỉ mục";
+    case "failed":
+      return "Lập chỉ mục lỗi";
+    case "cancelled":
+      return "Đã hủy lập chỉ mục";
+    default:
+      return "Chưa có trạng thái lập chỉ mục";
+  }
+}
 
 export interface AssistantViewProps {
   initialApps?: AiAppOption[];
@@ -88,10 +119,24 @@ export default function AssistantView({
     messageId: string;
     index: number;
     citation: AiCitation;
+    detail?: AiSourceDetail | null;
+    loading?: boolean;
+    error?: string | null;
   } | null>(null);
 
   // Drawer states
   const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState(false);
+  const [isSourcesDrawerOpen, setIsSourcesDrawerOpen] = useState(false);
+  const [sources, setSources] = useState<AiSourceListItem[]>([]);
+  const [isSourcesLoading, setIsSourcesLoading] = useState(false);
+  const [sourcesError, setSourcesError] = useState<string | null>(null);
+  const [sourcesAccessDenied, setSourcesAccessDenied] = useState(false);
+  const [sourcesRefreshNonce, setSourcesRefreshNonce] = useState(0);
+  const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
+  const [selectedSourceDetail, setSelectedSourceDetail] =
+    useState<AiSourceDetail | null>(null);
+  const [sourceDetailError, setSourceDetailError] = useState<string | null>(null);
+  const [isSourceDetailLoading, setIsSourceDetailLoading] = useState(false);
 
   // App switch confirmation
   const [pendingSwitchAppId, setPendingSwitchAppId] = useState<string | null>(null);
@@ -132,8 +177,42 @@ export default function AssistantView({
   );
 
   useEffect(() => {
-    if (currentAppId) void refreshHistory(currentAppId);
+    if (!currentAppId) return;
+    void Promise.resolve().then(() => {
+      void refreshHistory(currentAppId);
+    });
   }, [currentAppId, refreshHistory]);
+
+  useEffect(() => {
+    if (!currentAppId) return;
+    let cancelled = false;
+    void listAiSourcesAction(currentAppId)
+      .then((result) => {
+        if (cancelled) return;
+        if (!result.ok) {
+          setSources([]);
+          setSourcesAccessDenied(result.status === 403);
+          setSourcesError(
+            result.status === 403
+              ? null
+              : result.error || "Không thể tải danh sách nguồn.",
+          );
+          return;
+        }
+        setSources((result.data ?? []).filter((source) => source.status !== "revoked"));
+        setSourcesAccessDenied(false);
+        setSourcesError(null);
+      })
+      .catch(() => {
+        if (!cancelled) setSourcesError("Không thể tải danh sách nguồn.");
+      })
+      .finally(() => {
+        if (!cancelled) setIsSourcesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentAppId, sourcesRefreshNonce]);
 
   // Lắng nghe sự kiện đổi app từ AppSelect (F07) để xóa hội thoại
   useEffect(() => {
@@ -144,6 +223,10 @@ export default function AssistantView({
       setActiveCitation(null);
       setInputError(null);
       setIsDisabledForApp(false);
+      setSelectedSourceId(null);
+      setSelectedSourceDetail(null);
+      setSourceDetailError(null);
+      setIsSourcesDrawerOpen(false);
     };
     window.addEventListener("digix:assistant-session-cleared", onCleared);
     return () => {
@@ -446,7 +529,7 @@ export default function AssistantView({
     );
   };
 
-  const handleOpenCitation = (
+  const handleOpenCitation = async (
     messageId: string,
     oneBasedIndex: number,
     citations?: readonly AiCitation[],
@@ -455,11 +538,76 @@ export default function AssistantView({
       return;
     }
     const citation = citations[oneBasedIndex - 1];
-    setActiveCitation((prev) =>
-      prev && prev.messageId === messageId && prev.index === oneBasedIndex
-        ? null
-        : { messageId, index: oneBasedIndex, citation },
+    const isOpen =
+      activeCitation?.messageId === messageId &&
+      activeCitation.index === oneBasedIndex;
+    if (isOpen) {
+      setActiveCitation(null);
+      return;
+    }
+
+    const canLoadDetail =
+      citation.sourceKind === "file" || citation.sourceKind === "published_config";
+    setActiveCitation({
+      messageId,
+      index: oneBasedIndex,
+      citation,
+      loading: canLoadDetail,
+      detail: null,
+      error: null,
+    });
+    if (!canLoadDetail) return;
+
+    const result = await getAiSourceDetailAction(
+      citation.appId || currentAppId,
+      citation.sourceId,
     );
+    setActiveCitation((prev) => {
+      if (!prev || prev.messageId !== messageId || prev.index !== oneBasedIndex) {
+        return prev;
+      }
+      if (result.ok && result.data) {
+        return { ...prev, detail: result.data, loading: false };
+      }
+      return {
+        ...prev,
+        loading: false,
+        error: result.error || "Không thể tải chi tiết nguồn.",
+      };
+    });
+  };
+
+  const handleSelectSource = async (source: AiSourceListItem) => {
+    if (selectedSourceId === source.sourceId && selectedSourceDetail) {
+      setSelectedSourceId(null);
+      setSelectedSourceDetail(null);
+      setSourceDetailError(null);
+      return;
+    }
+
+    const requestedAppId = currentAppId;
+    setSelectedSourceId(source.sourceId);
+    setSelectedSourceDetail(null);
+    setSourceDetailError(null);
+    setIsSourceDetailLoading(true);
+    try {
+      const result = await getAiSourceDetailAction(
+        requestedAppId,
+        source.sourceId,
+      );
+      if (currentAppId !== requestedAppId) return;
+      if (result.ok && result.data) {
+        setSelectedSourceDetail(result.data);
+      } else {
+        setSourceDetailError(result.error || "Không thể tải chi tiết nguồn.");
+      }
+    } catch {
+      if (currentAppId === requestedAppId) {
+        setSourceDetailError("Không thể tải chi tiết nguồn.");
+      }
+    } finally {
+      if (currentAppId === requestedAppId) setIsSourceDetailLoading(false);
+    }
   };
 
   return (
@@ -500,6 +648,15 @@ export default function AssistantView({
                 <path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
               <span>Lịch sử</span>
+            </button>
+            <button
+              type="button"
+              className="assistant-btn-drawer-trigger assistant-sources-trigger"
+              onClick={() => setIsSourcesDrawerOpen(true)}
+              aria-label="Mở nguồn AI"
+              data-testid="assistant-sources-trigger"
+            >
+              <span>Nguồn</span>
             </button>
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -717,12 +874,11 @@ export default function AssistantView({
                       </div>
                       <div className="assistant-card-response warning">
                         <div className="assistant-response-title-warning">
-                          Chưa tìm thấy trong nguồn đang dùng
+                          Chưa tìm thấy thông tin phù hợp
                         </div>
                         <div style={{ marginTop: 4 }}>
-                          Mình không trả lời khi chưa có căn cứ. Bạn có thể hỏi cụ
-                          thể hơn, hoặc nhờ quản trị viên ứng dụng thêm nguồn ở
-                          Thiết kế ứng dụng → Trợ lý AI.
+                          Chưa tìm thấy thông tin trong các nguồn bạn được phép đọc. Hãy thử hỏi
+                          cụ thể hơn hoặc liên hệ quản trị viên để bổ sung nguồn phù hợp.
                         </div>
                       </div>
                     </div>
@@ -818,6 +974,45 @@ export default function AssistantView({
                               {activeForMsg.citation.sourceVersion} ·{" "}
                               {formatSourceTypeVi(activeForMsg.citation.sourceType)}
                             </div>
+                            <div style={{ color: "var(--ws-muted)", marginTop: 2 }}>
+                              Trạng thái nguồn: {sourceIndexStatusVi(
+                                activeForMsg.detail?.status,
+                                activeForMsg.detail?.latestJob?.status,
+                              )}
+                            </div>
+                            {activeForMsg.loading && (
+                              <div style={{ color: "var(--ws-muted)", marginTop: 2 }}>
+                                Đang tải chi tiết chunk…
+                              </div>
+                            )}
+                            {activeForMsg.error && (
+                              <div style={{ color: "var(--ws-danger)", marginTop: 2 }}>
+                                {activeForMsg.error}
+                              </div>
+                            )}
+                            {activeForMsg.detail && (
+                              <div style={{ marginTop: 8 }} data-testid="citation-chunk-detail">
+                                {(() => {
+                                  const chunk = activeForMsg.detail.chunks.find(
+                                    (item) => item.id === activeForMsg.citation.chunkRef,
+                                  );
+                                  return (
+                                    <>
+                                      <strong>Chunk {chunk?.ordinal ?? "?"}</strong>
+                                      {chunk?.preview ? (
+                                        <div style={{ marginTop: 4, whiteSpace: "pre-wrap" }}>
+                                          {chunk.preview}
+                                        </div>
+                                      ) : (
+                                        <div style={{ color: "var(--ws-muted)", marginTop: 4 }}>
+                                          Không tìm thấy nội dung chunk này.
+                                        </div>
+                                      )}
+                                    </>
+                                  );
+                                })()}
+                              </div>
+                            )}
                           </div>
                           <button
                             type="button"
@@ -1043,6 +1238,124 @@ export default function AssistantView({
           </div>
         </div>
       </main>
+
+      {isSourcesDrawerOpen && (
+        <div
+          className="assistant-drawer-scrim assistant-sources-scrim"
+          aria-hidden="true"
+          onClick={() => setIsSourcesDrawerOpen(false)}
+        />
+      )}
+      <aside
+        className={`assistant-sidebar-right ${isSourcesDrawerOpen ? "drawer-open" : ""}`}
+        aria-label="Nguồn AI"
+        data-testid="assistant-sources-sidebar"
+      >
+        <div className="assistant-sidebar-header-mobile">
+          <span style={{ fontWeight: 600, fontSize: 14 }}>Nguồn AI</span>
+          <button
+            type="button"
+            className="assistant-drawer-close"
+            onClick={() => setIsSourcesDrawerOpen(false)}
+            aria-label="Đóng nguồn AI"
+          >
+            ×
+          </button>
+        </div>
+        <div className="assistant-sources-header">
+          <div>
+            <h2 className="assistant-sidebar-title">Nguồn đang dùng</h2>
+            <p className="assistant-sidebar-subtitle">
+              Nguồn được phép đọc cho ứng dụng hiện tại.
+            </p>
+          </div>
+        </div>
+        <div className="assistant-sources-list">
+          {isSourcesLoading ? (
+            <div className="assistant-sources-state" data-testid="assistant-sources-loading">
+              Đang tải danh sách nguồn…
+            </div>
+          ) : sourcesError ? (
+            <div className="assistant-sources-state error" data-testid="assistant-sources-error">
+              <span>{sourcesError}</span>
+              <button type="button" onClick={() => setSourcesRefreshNonce((value) => value + 1)}>
+                Thử lại
+              </button>
+            </div>
+          ) : sources.length === 0 ? (
+            <div className="assistant-sources-state" data-testid="assistant-sources-empty">
+              {sourcesAccessDenied
+                ? "Bạn không có quyền xem nguồn của ứng dụng này."
+                : "Chưa có nguồn nào phù hợp với quyền đọc hiện tại của bạn."}
+            </div>
+          ) : (
+            sources.map((source) => (
+              <React.Fragment key={source.sourceId}>
+                <button
+                  type="button"
+                  data-testid={`assistant-source-${source.sourceId}`}
+                  className={`assistant-source-card ${selectedSourceId === source.sourceId ? "selected" : ""}`}
+                  onClick={() => void handleSelectSource(source)}
+                >
+                  <div className="assistant-source-card-title">
+                    {formatSourceKindVi(source.kind)} · phiên bản {source.version}
+                  </div>
+                  <div className="assistant-source-card-meta">
+                    revision {source.authRevision}
+                  </div>
+                  <div className="assistant-source-card-status">
+                    {sourceIndexStatusVi(source.status, source.latestJob?.status)}
+                  </div>
+                  <div className="assistant-source-card-role">
+                    {source.readerRoles?.length
+                      ? `Vai trò đọc: ${source.readerRoles
+                          .map((role) => formatAiRoleLabelVi(role.name || role.code))
+                          .join(", ")}`
+                      : "Phạm vi: nguồn nội bộ của ứng dụng"}
+                  </div>
+                </button>
+                {selectedSourceId === source.sourceId && isSourceDetailLoading ? (
+                  <div className="assistant-source-detail" data-testid={`assistant-source-detail-loading-${source.sourceId}`}>
+                    Đang tải chi tiết nguồn…
+                  </div>
+                ) : null}
+                {selectedSourceId === source.sourceId && sourceDetailError ? (
+                  <div className="assistant-source-detail error" data-testid={`assistant-source-detail-error-${source.sourceId}`}>
+                    <span>{sourceDetailError}</span>
+                    <button type="button" onClick={() => void handleSelectSource(source)}>
+                      Thử lại
+                    </button>
+                  </div>
+                ) : null}
+                {selectedSourceId === source.sourceId && selectedSourceDetail ? (
+                  <div className="assistant-source-detail" data-testid={`assistant-source-detail-${source.sourceId}`}>
+                    <div className="assistant-source-detail-title">
+                      {formatSourceKindVi(selectedSourceDetail.kind)} · phiên bản {selectedSourceDetail.version}
+                    </div>
+                    <div className="assistant-source-detail-meta">
+                      {selectedSourceDetail.chunkCount} đoạn nội dung được lập chỉ mục.
+                    </div>
+                    {selectedSourceDetail.chunks.map((chunk) => (
+                      <div className="assistant-source-chunk" key={chunk.id}>
+                        <div className="assistant-source-chunk-title">Đoạn {chunk.ordinal}</div>
+                        <div className="assistant-source-chunk-content">{chunk.preview}</div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </React.Fragment>
+            ))
+          )}
+        </div>
+        <div className="assistant-sources-footer">
+          <Link href={`/builder/${currentAppId}`} className="assistant-link-manage">
+            Quản lý nguồn trong Builder
+          </Link>
+          <span className="assistant-link-manage-hint">
+            Chỉ hiển thị nguồn còn quyền đọc hiện tại.
+          </span>
+        </div>
+      </aside>
 
       {/* Hộp thoại xác nhận đổi app (chỉ khi không khoá app) */}
       {!isAppLocked && (
