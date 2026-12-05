@@ -16,15 +16,82 @@
 
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { getToken } from "next-auth/jwt";
 import { auth } from "./auth";
+import {
+  buildSurfaceUrl,
+  getAppUrl,
+  getControlUrl,
+  getSurface,
+  routeOwner,
+} from "./lib/surface";
+
+function isPublicRoute(pathname: string): boolean {
+  return (
+    pathname === "/" ||
+    pathname === "/login" ||
+    pathname.startsWith("/login/") ||
+    pathname === "/register" ||
+    pathname.startsWith("/register/") ||
+    pathname === "/status" ||
+    pathname.startsWith("/status/") ||
+    pathname === "/dieu-khoan" ||
+    pathname.startsWith("/dieu-khoan/")
+  );
+}
 
 /**
  * Node.js runtime proxy in Next.js 16.
- * Refreshes session tokens before downstream Server Components render.
+ * Enforces surface routing (web cha / web con) and refreshes session tokens
+ * before downstream Server Components render.
  * Passes refreshed session cookies into the downstream request headers so
  * Server Components in the CURRENT request can immediately read the new token.
  */
 export async function proxy(request: NextRequest) {
+  const surface = getSurface();
+  const { pathname, search } = request.nextUrl;
+
+  if (surface !== "all") {
+    const owner = routeOwner(pathname);
+
+    if (surface === "control" && owner === "app") {
+      return NextResponse.redirect(
+        buildSurfaceUrl(getAppUrl(), `${pathname}${search}`),
+        307,
+      );
+    }
+
+    if (surface === "app" && owner === "control") {
+      return NextResponse.redirect(
+        buildSurfaceUrl(getControlUrl(), `${pathname}${search}`),
+        307,
+      );
+    }
+
+    if (surface === "app" && pathname === "/") {
+      let hasSession = false;
+      try {
+        const token = await getToken({
+          req: request,
+          secret: process.env.AUTH_SECRET,
+        });
+        hasSession = Boolean(token);
+      } catch {
+        hasSession = false;
+      }
+
+      const targetPath = hasSession ? "/apps" : "/";
+      return NextResponse.redirect(
+        buildSurfaceUrl(getControlUrl(), targetPath),
+        307,
+      );
+    }
+  }
+
+  if (isPublicRoute(pathname)) {
+    return NextResponse.next();
+  }
+
   // Execute Auth.js to handle session refresh and token callbacks
   const authResponse = await (
     auth as unknown as (req: NextRequest) => Promise<Response | null | undefined>
@@ -97,12 +164,9 @@ export const config = {
      * - /api/auth/*
      * - /_next/*
      * - Static files (favicon, icons, manifest, etc.)
-     * - /
-     * - /login*
-     * - /register*
-     * - /status*
-     * - /dieu-khoan*
+     * Public routes (/, /login*, /register*, /status*, /dieu-khoan*) are
+     * handled inside proxy() so cross-surface redirects still apply.
      */
-    "/((?!api/auth|_next/static|_next/image|favicon.ico|manifest.webmanifest|apple-icon.png|icons/|icon.svg|$|login|register|status|dieu-khoan).*)",
+    "/((?!api/auth|_next/static|_next/image|favicon.ico|manifest.webmanifest|apple-icon.png|icons/|icon.svg).*)",
   ],
 };

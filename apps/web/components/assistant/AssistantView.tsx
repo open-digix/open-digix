@@ -38,6 +38,7 @@ import { ASSISTANT_MAX_QUESTION_LENGTH } from "../../lib/assistant/types";
 export interface AssistantViewProps {
   initialApps?: AiAppOption[];
   initialSelectedAppId?: string;
+  lockedAppId?: string;
   initialHistory?: AiHistoryItem[];
   userName?: string;
 }
@@ -45,16 +46,19 @@ export interface AssistantViewProps {
 export default function AssistantView({
   initialApps,
   initialSelectedAppId,
+  lockedAppId,
   initialHistory,
   userName = "Dung",
 }: AssistantViewProps) {
+  const isAppLocked = Boolean(lockedAppId);
   const resolvedInitialApps = useMemo(() => initialApps ?? [], [initialApps]);
   const resolvedInitialHistory = useMemo(() => initialHistory ?? [], [initialHistory]);
 
   const [apps] = useState<AiAppOption[]>(resolvedInitialApps);
-  const [currentAppId, setCurrentAppId] = useState<string>(
-    initialSelectedAppId || resolvedInitialApps[0]?.id || "",
+  const [selectedAppId, setSelectedAppId] = useState<string>(
+    lockedAppId || initialSelectedAppId || resolvedInitialApps[0]?.id || "",
   );
+  const currentAppId = lockedAppId || selectedAppId;
   const [history] = useState<AiHistoryItem[]>(resolvedInitialHistory);
   const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
 
@@ -104,11 +108,29 @@ export default function AssistantView({
     };
   }, []);
 
+  const prevLockedAppIdRef = useRef<string | undefined>(lockedAppId);
+
+  // Khi đổi app ở chế độ khoá app (chuyển trang /app/<appId>/tro-ly), làm mới hội thoại theo app mới
+  useEffect(() => {
+    if (!lockedAppId) return;
+    const prev = prevLockedAppIdRef.current;
+    if (prev && prev !== lockedAppId) {
+      clearAssistantSessionForApp(prev);
+      setMessages([]);
+      setSelectedHistoryId(null);
+      setActiveCitation(null);
+      setInput("");
+      setInputError(null);
+      setIsDisabledForApp(false);
+    }
+    prevLockedAppIdRef.current = lockedAppId;
+  }, [lockedAppId]);
+
   const currentApp = apps.find((a) => a.id === currentAppId) || apps[0];
 
   const handleSelectHistory = (item: AiHistoryItem) => {
     setSelectedHistoryId(item.id);
-    if (item.appId !== currentAppId) {
+    if (!isAppLocked && item.appId !== currentAppId) {
       executeAppSwitch(item.appId);
     }
   };
@@ -126,7 +148,7 @@ export default function AssistantView({
   };
 
   const handleAppChangeRequest = (newAppId: string) => {
-    if (newAppId === currentAppId) return;
+    if (isAppLocked || newAppId === currentAppId) return;
 
     if (messages.length > 0) {
       setPendingSwitchAppId(newAppId);
@@ -138,7 +160,7 @@ export default function AssistantView({
 
   const executeAppSwitch = (newAppId: string) => {
     clearAssistantSessionForApp(currentAppId);
-    setCurrentAppId(newAppId);
+    setSelectedAppId(newAppId);
     setMessages([]);
     setSelectedHistoryId(null);
     setActiveCitation(null);
@@ -391,7 +413,7 @@ export default function AssistantView({
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            {apps.length > 0 && (
+            {!isAppLocked && apps.length > 0 && (
               <label className="assistant-app-select-label">
                 <span>Hỏi trong ứng dụng</span>
                 <select
@@ -424,7 +446,7 @@ export default function AssistantView({
             aria-live="polite"
             aria-atomic="false"
           >
-            {apps.length === 0 ? (
+            {!currentAppId && apps.length === 0 ? (
               <div className="assistant-state-box" data-testid="assistant-no-apps">
                 <h2 className="assistant-state-title">
                   Chưa có ứng dụng nào sẵn sàng cho trợ lý
@@ -923,34 +945,36 @@ export default function AssistantView({
         </div>
       </main>
 
-      {/* Hộp thoại xác nhận đổi app */}
-      <ConfirmDialog
-        isOpen={isSwitchConfirmOpen}
-        onClose={() => setIsSwitchConfirmOpen(false)}
-        title="Đổi ứng dụng đang hỏi?"
-        description="Hội thoại hiện tại và nguồn đối chiếu sẽ được làm mới theo ứng dụng mới."
-      >
-        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 20 }}>
-          <button
-            type="button"
-            className="button secondary"
-            onClick={() => setIsSwitchConfirmOpen(false)}
-          >
-            Giữ lại
-          </button>
-          <button
-            type="button"
-            className="button primary"
-            onClick={() => {
-              if (pendingSwitchAppId) {
-                executeAppSwitch(pendingSwitchAppId);
-              }
-            }}
-          >
-            Đổi ứng dụng
-          </button>
-        </div>
-      </ConfirmDialog>
+      {/* Hộp thoại xác nhận đổi app (chỉ khi không khoá app) */}
+      {!isAppLocked && (
+        <ConfirmDialog
+          isOpen={isSwitchConfirmOpen}
+          onClose={() => setIsSwitchConfirmOpen(false)}
+          title="Đổi ứng dụng đang hỏi?"
+          description="Hội thoại hiện tại và nguồn đối chiếu sẽ được làm mới theo ứng dụng mới."
+        >
+          <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 20 }}>
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => setIsSwitchConfirmOpen(false)}
+            >
+              Giữ lại
+            </button>
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => {
+                if (pendingSwitchAppId) {
+                  executeAppSwitch(pendingSwitchAppId);
+                }
+              }}
+            >
+              Đổi ứng dụng
+            </button>
+          </div>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

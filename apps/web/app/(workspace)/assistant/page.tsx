@@ -14,86 +14,29 @@
  * limitations under the License.
  */
 
-import { Suspense } from "react";
-import type { Metadata } from "next";
-import { getMeCached } from "../../../lib/api/server";
-import { listRuntimeApps } from "../../../lib/app-config/client";
-import type { AiAppOption } from "../../../lib/assistant/types";
+import { connection } from "next/server";
+import { redirect } from "next/navigation";
 import { ASSISTANT_UUID_REGEX } from "../../../lib/assistant/types";
-import AssistantView from "../../../components/assistant/AssistantView";
-
-export const metadata: Metadata = {
-  title: "Trợ lý · DigiX",
-};
+import {
+  buildSurfaceUrl,
+  getAppUrl,
+  getControlUrl,
+} from "../../../lib/surface";
 
 interface AssistantPageProps {
   searchParams?: Promise<{ appId?: string }>;
 }
 
-async function AssistantPageContent({
+export default async function AssistantPage({
   searchParams,
-}: {
-  searchParams?: Promise<{ appId?: string }>;
-}) {
+}: AssistantPageProps) {
+  await connection();
   const resolved = searchParams ? await searchParams : undefined;
-  const requestedAppId = resolved?.appId;
-  let userName = "bạn";
-  let initialApps: AiAppOption[] = [];
+  const trimmedAppId = (resolved?.appId || "").trim();
 
-  try {
-    const meResult = await getMeCached();
-    if (meResult.ok && meResult.me?.user) {
-      userName = meResult.me.user.displayName || "bạn";
-    }
-
-    const runtimeApps = await listRuntimeApps();
-    initialApps = runtimeApps.map((a) => ({
-      id: a.appId,
-      name: a.name,
-      version: a.version,
-      key: a.appKey,
-    }));
-  } catch {
-    initialApps = [];
+  if (trimmedAppId && ASSISTANT_UUID_REGEX.test(trimmedAppId)) {
+    redirect(buildSurfaceUrl(getAppUrl(), `/app/${trimmedAppId}/tro-ly`));
   }
 
-  // Cho phép mở trực tiếp /assistant?appId=<uuid> (ví dụ kiểm thử app chưa xuất bản)
-  const trimmedReqId = (requestedAppId || "").trim();
-  if (
-    trimmedReqId &&
-    ASSISTANT_UUID_REGEX.test(trimmedReqId) &&
-    !initialApps.some((a) => a.id === trimmedReqId)
-  ) {
-    initialApps = [
-      {
-        id: trimmedReqId,
-        name: "Ứng dụng đang chọn",
-      },
-      ...initialApps,
-    ];
-  }
-
-  return (
-    <AssistantView
-      userName={userName}
-      initialApps={initialApps}
-      initialSelectedAppId={trimmedReqId || undefined}
-    />
-  );
-}
-
-export default function AssistantPage({ searchParams }: AssistantPageProps) {
-  return (
-    <Suspense
-      fallback={
-        <div className="page" style={{ padding: 24 }}>
-          <div className="panel" style={{ padding: 32, textAlign: "center" }}>
-            <p style={{ color: "var(--ws-muted)" }}>Đang khởi tạo trợ lý AI...</p>
-          </div>
-        </div>
-      }
-    >
-      <AssistantPageContent searchParams={searchParams} />
-    </Suspense>
-  );
+  redirect(buildSurfaceUrl(getControlUrl(), "/apps"));
 }

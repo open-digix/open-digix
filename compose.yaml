@@ -335,6 +335,9 @@ services:
       AUTH_KEYCLOAK_ISSUER: ${AUTH_KEYCLOAK_ISSUER:-http://localhost:8080/realms/digix}
       AUTH_KEYCLOAK_INTERNAL_URL: ${AUTH_KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}
       AUTH_TRUST_HOST: ${AUTH_TRUST_HOST:-true}
+      DIGIX_SURFACE: ${DIGIX_SURFACE:-control}
+      WEB_CONTROL_PUBLIC_URL: ${WEB_CONTROL_PUBLIC_URL:-http://localhost:3000}
+      WEB_APP_PUBLIC_URL: ${WEB_APP_PUBLIC_URL:-http://localhost:3002}
       HOSTNAME: 0.0.0.0
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
@@ -348,6 +351,39 @@ services:
           "node",
           "-e",
           "fetch('http://127.0.0.1:3000').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  web-app:
+    build: ./apps/web
+    environment:
+      API_INTERNAL_URL: http://gateway:9080
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env}
+      AUTH_URL: ${WEB_APP_AUTH_URL:-http://localhost:3002}
+      AUTH_KEYCLOAK_ID: ${AUTH_KEYCLOAK_ID:-digix-web}
+      AUTH_KEYCLOAK_ISSUER: ${AUTH_KEYCLOAK_ISSUER:-http://localhost:8080/realms/digix}
+      AUTH_KEYCLOAK_INTERNAL_URL: ${AUTH_KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}
+      AUTH_TRUST_HOST: ${AUTH_TRUST_HOST:-true}
+      DIGIX_SURFACE: app
+      WEB_CONTROL_PUBLIC_URL: ${WEB_CONTROL_PUBLIC_URL:-http://localhost:3000}
+      WEB_APP_PUBLIC_URL: ${WEB_APP_PUBLIC_URL:-http://localhost:3002}
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "127.0.0.1:${WEB_APP_PORT:-3002}:3000"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
         ]
       interval: 5s
       timeout: 3s

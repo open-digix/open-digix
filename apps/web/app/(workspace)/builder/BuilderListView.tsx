@@ -28,6 +28,8 @@ import {
 } from "@/lib/app-config/app-list";
 import { useToast } from "@/components/workspace/Toast";
 import { getAppInitials } from "@/lib/app-runtime/initials";
+import { useSurface } from "@/components/workspace/SurfaceProvider";
+import { buildSurfaceUrl } from "@/lib/surface";
 
 export function resolveBuilderAppStatus(statusRaw?: string): {
   code: "draft" | "published" | "failed" | "reconciliation_required";
@@ -91,6 +93,7 @@ function formatUpdatedAtVi(iso?: string): string | null {
 }
 
 export default function BuilderListView() {
+  const { appUrl } = useSurface();
   const [apps, setApps] = useState<GroupedAppSummary[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -281,13 +284,13 @@ export default function BuilderListView() {
                     </button>
                   )}
                   {app.published && (
-                    <Link
-                      href={`/app/${app.appId}`}
+                    <a
+                      href={buildSurfaceUrl(appUrl, `/app/${app.appId}`)}
                       className="button primary"
                       data-testid={`btn-open-app-${app.appKey}`}
                     >
                       Mở ứng dụng
-                    </Link>
+                    </a>
                   )}
                   <Link
                     href={`/builder/${app.appId}`}
