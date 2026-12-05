@@ -35,9 +35,10 @@ const erpNoInventory = CATALOG_FIXTURE_FEATURES.filter(
 );
 
 describe("system permissions (AI front)", () => {
-  it("liệt kê đúng 3 quyền hệ thống backend chấp nhận", () => {
+  it("liệt kê đúng các quyền hệ thống backend chấp nhận", () => {
     expect(SYSTEM_PERMISSIONS.map((p) => p.permission)).toEqual([
       "ai.ask",
+      "ai.runtime_data.read",
       "ai.sources.manage",
       "share.manage",
     ]);

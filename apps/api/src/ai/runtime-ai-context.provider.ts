@@ -18,9 +18,14 @@ import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { Pool, QueryResultRow } from 'pg';
 import type { AppAuthorizationService } from '../identity/app-authorization.service';
 import type { AiScope } from './ai.types';
+import { BuilderDataAdapter } from './builder-data.adapter';
 
 export type RuntimeAiDomain =
-  'materials' | 'inventory' | 'purchase_requests' | 'receipts';
+  | 'materials'
+  | 'inventory'
+  | 'purchase_requests'
+  | 'receipts'
+  | 'builder_records';
 
 export interface RuntimeAiEvidence {
   readonly id: string;
@@ -96,6 +101,7 @@ export class RuntimeAiContextProvider {
   constructor(
     private readonly pool: Pool,
     private readonly authorization: AppAuthorizationService,
+    private readonly builderData = new BuilderDataAdapter(pool, authorization),
   ) {}
 
   async resolve(
@@ -127,11 +133,23 @@ export class RuntimeAiContextProvider {
         requiredPermissions: [PERMISSIONS[domain]],
       });
     }
-    return evidence;
+    const builderEvidence = domains.length
+      ? []
+      : await this.builderData.resolve(scope, published, question);
+    return [
+      ...evidence,
+      ...builderEvidence.map((item): RuntimeAiEvidence => ({
+        ...item,
+        domain: item.domain,
+      })),
+    ];
   }
 
   async canRead(scope: AiScope, evidence: RuntimeAiEvidence): Promise<boolean> {
     const published = await this.publishedVersion(scope);
+    if (evidence.domain === 'builder_records') {
+      return this.builderData.canRead(scope, evidence, published);
+    }
     if (
       published === null ||
       published.version !== evidence.sourceVersion ||
@@ -203,6 +221,8 @@ export class RuntimeAiContextProvider {
         return this.readPurchaseRequests(scope);
       case 'receipts':
         return this.readReceipts(scope);
+      case 'builder_records':
+        return null;
     }
   }
 
@@ -378,6 +398,8 @@ function runtimeDomainLabel(domain: RuntimeAiDomain): string {
       return 'yêu cầu mua hàng';
     case 'receipts':
       return 'phiếu nhập kho';
+    case 'builder_records':
+      return 'dữ liệu tùy biến';
   }
 }
 

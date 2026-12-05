@@ -46,7 +46,7 @@ const DEFAULT_ROLE_DOMAINS: ReadonlyArray<{ id: string; domain: FeatureDomain }>
   { id: "sales", domain: "crm" },
 ];
 
-const DEFAULT_SYSTEM_PERMISSIONS = ["ai.ask"] as const;
+const DEFAULT_SYSTEM_PERMISSIONS = ["ai.ask", "ai.runtime_data.read"] as const;
 
 const RESOURCE_PAGE_LABELS: Record<string, string> = {
   materials: "Vật tư",
