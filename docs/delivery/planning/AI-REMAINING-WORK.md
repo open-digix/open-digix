@@ -20,7 +20,9 @@ AI không được kết nối trực tiếp từ trình duyệt hoặc provider
 - API kiểm tra tenant, app, membership, role và `ai.ask`.
 - Nguồn file/published config chỉ được đọc khi được chọn, còn hiệu lực, đã index và người dùng còn quyền đọc.
 - Runtime AI có adapter riêng cho vật tư, tồn kho, yêu cầu mua hàng và phiếu nhập.
-- Runtime data được giới hạn theo tenant/app/version, feature và permission; không tự khám phá bảng.
+- Runtime AI có thêm adapter Builder cho `business_records`: đọc theo tenant/app, giữ được dữ liệu từ các version đã publish/retired, giới hạn 25 bản ghi và không tự khám phá bảng.
+- Dữ liệu Builder chỉ được đưa vào prompt khi câu hỏi có ý định hỏi dữ liệu và role có `ai.runtime_data.read`; adapter lọc key nhạy cảm trước khi gửi đi.
+- Quyền `ai.runtime_data.read` đã có nhãn trong Builder và được thêm vào layout mặc định cùng `ai.ask`.
 - AI recheck quyền và nguồn sau inference trước khi trả answer/citation.
 - Lịch sử hội thoại được lưu theo tenant, application và membership.
 - AI tùy biến hiện có endpoint gợi ý workflow; suggestion được validate và không tự publish.
@@ -29,7 +31,7 @@ AI không được kết nối trực tiếp từ trình duyệt hoặc provider
 
 ### Chưa hoàn thiện
 
-- Dữ liệu nghiệp vụ vẫn gắn cứng với `application_version_id`.
+- Dữ liệu nghiệp vụ của các module ERP chuẩn vẫn gắn cứng với `application_version_id`; Builder `business_records` đã có adapter đọc xuyên version nhưng chưa thay thế migration dữ liệu tổng thể.
 - Chính sách gửi dữ liệu sang Cloudflare mới được kiểm soát ở cấp hệ thống, chưa có opt-in/allowlist riêng theo tenant.
 - AI tùy biến mới dừng ở gợi ý workflow, chưa hỗ trợ đầy đủ page, field, component, menu, role và permission.
 - UI chưa có màn hình policy egress, loại dữ liệu được phép gửi và trạng thái runtime source chi tiết.
@@ -104,6 +106,8 @@ Luồng này phù hợp với các câu hỏi như tồn kho hiện tại hoặc
   - `published_config`: đọc snapshot đã publish/index.
   - `file`: đọc file được chọn và scan sạch.
 - Thêm test khi feature bị tắt, permission bị thu hồi và version thay đổi trong lúc inference.
+
+MVP adapter Builder hiện chỉ đọc kho `business_records` do API quản lý. Nó chưa cấp cho AI quyền đọc tùy ý các bảng PostgreSQL và chưa biến một resource catalog mới thành adapter tự động; mỗi resource mới vẫn phải có contract, permission và adapter riêng.
 
 ## 5. Cloudflare egress theo tenant
 
