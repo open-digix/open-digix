@@ -195,6 +195,13 @@ describe('AiAskService authorization and evidence', () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
+  it('keeps indexed sources for conceptual questions about a runtime domain', async () => {
+    await expect(ask('Tồn kho tính thế nào?')).resolves.toEqual(
+      expect.objectContaining({ status: 'answered' }),
+    );
+    expect(generate).toHaveBeenCalled();
+  });
+
   it('returns a cited answer only after a second live read', async () => {
     const response = await ask();
     expect(response).toEqual({

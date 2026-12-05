@@ -73,7 +73,9 @@ const SENSITIVE_KEY =
 const SAFE_FIELD = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 
 const BUILDER_DATA_HINT =
-  /(dữ liệu|du lieu|bản ghi|ban ghi|hồ sơ|ho so|giao dịch|giao dich|danh sách|danh sach|liệt kê|liet ke|số lượng|so luong|bao nhiêu|bao nhieu|đếm|dem|tổng|tong|record|records|data)/i;
+  /(dữ liệu tùy biến|du lieu tuy bien|bản ghi dữ liệu|ban ghi du lieu|hồ sơ dữ liệu|ho so du lieu|giao dịch dữ liệu|giao dich du lieu|bản ghi|ban ghi|hồ sơ|ho so|danh sách|danh sach|liệt kê|liet ke|số lượng|so luong|bao nhiêu|bao nhieu|đếm|dem|tổng|tong|record|records|data)/i;
+const CONFIG_REQUEST_HINT =
+  /(chức năng|chuc nang|vai trò|vai tro|quyền|quyen|menu|trang|component|thành phần|thanh phan|workflow|quy trình|quy trinh|quy chế|quy che|cấu hình|cau hinh)/i;
 const COUNT_HINT = /(bao nhiêu|bao nhieu|đếm|dem|số lượng|so luong|count)/i;
 const SUM_HINT = /(tổng|tong|sum|cộng|cong)/i;
 const STATUS_HINT =
@@ -94,6 +96,7 @@ export class BuilderDataAdapter {
   ): Promise<readonly BuilderDataEvidence[]> {
     if (!isBuilderDataQuestion(question)) return [];
     if (!(await this.canReadPermission(scope))) return [];
+    if (!hasPublishedBuilderFeature(published.definition)) return [];
 
     const plan = planBuilderQuery(question);
     const rows = await this.readRows(scope, plan);
@@ -123,6 +126,7 @@ export class BuilderDataAdapter {
     return (
       published !== null &&
       published.version === evidence.sourceVersion &&
+      hasPublishedBuilderFeature(published.definition) &&
       (await this.canReadPermission(scope))
     );
   }
@@ -272,7 +276,13 @@ export class BuilderDataAdapter {
 }
 
 export function isBuilderDataQuestion(question: string): boolean {
-  return BUILDER_DATA_HINT.test(question);
+  return (
+    BUILDER_DATA_HINT.test(question) && !CONFIG_REQUEST_HINT.test(question)
+  );
+}
+
+function hasPublishedBuilderFeature(definition: unknown): boolean {
+  return readFeatureIds(definition).length > 0;
 }
 
 function planBuilderQuery(question: string): QueryPlan {

@@ -34,7 +34,10 @@ describe('BuilderDataAdapter', () => {
     applicationVersionId: 'version-id',
     membershipId: 'membership-id',
   };
-  const published = { version: 4 };
+  const published = {
+    version: 4,
+    definition: { features: [{ id: 'erp.materials' }] },
+  };
   let adapter: BuilderDataAdapter;
 
   beforeEach(() => {
@@ -49,6 +52,7 @@ describe('BuilderDataAdapter', () => {
   it('only activates for data-oriented questions', () => {
     expect(isBuilderDataQuestion('Danh sách nhân sự hiện tại')).toBe(true);
     expect(isBuilderDataQuestion('Ứng dụng có những vai trò nào?')).toBe(false);
+    expect(isBuilderDataQuestion('Liệt kê các chức năng đang bật')).toBe(false);
   });
 
   it('reads records across published application versions', async () => {
@@ -89,6 +93,17 @@ describe('BuilderDataAdapter', () => {
       expect.stringContaining("av.status IN ('published', 'retired')"),
       ['tenant-id', 'application-id'],
     );
+  });
+
+  it('fails closed when the published configuration has no enabled feature', async () => {
+    await expect(
+      adapter.resolve(
+        scope,
+        { version: 4, definition: { features: [] } },
+        'Liệt kê bản ghi dữ liệu',
+      ),
+    ).resolves.toEqual([]);
+    expect(query).not.toHaveBeenCalled();
   });
 
   it('fails closed when the runtime data permission is missing', async () => {

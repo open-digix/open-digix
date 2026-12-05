@@ -51,6 +51,7 @@ import { sanitizeAiAnswerText } from './ai-answer-sanitizer';
 import { isBuilderDataQuestion } from './builder-data.adapter';
 import {
   classifyRuntimeDomains,
+  isRuntimeDataQuestion,
   RuntimeAiContextProvider,
   type RuntimeAiEvidence,
 } from './runtime-ai-context.provider';
@@ -391,7 +392,8 @@ export class AiAskService {
     const runtimeEvidence = await this.runtime.resolve(scope, question);
     const runtimeQuestion =
       isBuilderDataQuestion(question) ||
-      classifyRuntimeDomains(question).length > 0;
+      (classifyRuntimeDomains(question).length > 0 &&
+        isRuntimeDataQuestion(question));
     const vector = (await this.model.embed([question]))[0];
     const semantic = await this.index.search(
       scope,
