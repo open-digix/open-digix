@@ -17,6 +17,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -29,11 +30,132 @@ const navigation = [
   { label: "Liên hệ", href: "#contact" },
 ];
 
+const productPillars = [
+  {
+    tier: "Tầng 1 · Lõi dịch vụ",
+    title: "Headless & An toàn đa tenant",
+    description:
+      "Định danh SSO qua Keycloak/OIDC, định tuyến APISIX Gateway, cách ly dữ liệu theo tenant, lưu tệp S3 SeaweedFS, quét ClamAV và audit trail.",
+    icon: "shield",
+  },
+  {
+    tier: "Tầng 2 · Không gian H-P-D-I",
+    title: "App Builder & Vận hành",
+    description:
+      "Thiết kế trang, bố cục 1–2 cột, biểu mẫu, bảng dữ liệu và phân quyền theo vai trò; xuất bản phiên bản ứng dụng nội bộ ngay trên trình duyệt.",
+    icon: "layers",
+  },
+  {
+    tier: "Tầng 3 · Danh mục ERP / CRM",
+    title: "Mô-đun lắp ghép linh hoạt",
+    description:
+      "Bật tắt chức năng Vật tư, Yêu cầu mua hàng, Tồn kho tối giản, Khách hàng, Cơ hội bán hàng hoặc quy trình Nhân sự · Chấm công · Tiền lương.",
+    icon: "grid",
+  },
+  {
+    tier: "Tự động hóa có kiểm soát",
+    title: "Workflow & Trợ lý AI nội bộ",
+    description:
+      "Điều phối luồng duyệt bền vững với Flowable BPMN và trợ lý tra cứu tri thức theo quyền ứng dụng; tắt AI không làm gián đoạn vận hành.",
+    icon: "spark",
+  },
+] as const;
+
+const techStack = [
+  "Next.js · Auth.js",
+  "NestJS · PostgreSQL",
+  "Keycloak OIDC",
+  "APISIX Gateway",
+  "Flowable BPMN",
+  "SeaweedFS · ClamAV",
+];
+
+const caseStudies = [
+  {
+    tag: "ERP Tối giản",
+    code: "erp-a-app-v2.5",
+    title: "Vật tư & Mua hàng",
+    summary:
+      "Lắp ghép quy trình đề xuất mua sắm nội bộ, phê duyệt đa vai trò và cập nhật nhập kho trên cùng một không gian H-P-D-I.",
+    highlights: [
+      "Tính năng: Vật tư, Yêu cầu mua, Tồn kho",
+      "Vai trò tách bạch: Buyer · Approver · Warehouse · Publisher",
+      "Chặn tự duyệt và lưu vết lịch sử chứng từ",
+    ],
+  },
+  {
+    tag: "CRM Kinh doanh",
+    code: "crm-a-app-v2.5",
+    title: "Khách hàng & Cơ hội bán hàng",
+    summary:
+      "Tối ưu cho đội ngũ kinh doanh quản lý hồ sơ khách hàng và theo dõi tiến độ cơ hội trên giao diện bố cục 2 cột trực quan.",
+    highlights: [
+      "Tính năng: Hồ sơ khách hàng, Cơ hội bán hàng",
+      "Giao diện kết hợp bảng danh sách & biểu mẫu tạo nhanh",
+      "Dữ liệu và quyền truy cập cách ly hoàn toàn theo tenant",
+    ],
+  },
+  {
+    tag: "Ứng dụng Lắp ghép",
+    code: "hybrid-app-v2.5",
+    title: "Kết hợp ERP + CRM & Nghỉ phép",
+    summary:
+      "Kết hợp danh mục khách hàng, cơ hội với vật tư hoặc luồng duyệt nghỉ phép hai cấp Quản lý → Nhân sự theo đặc thù doanh nghiệp.",
+    highlights: [
+      "Kết hợp mô-đun CRM và ERP không cần sửa mã nguồn lõi",
+      "Hỗ trợ luồng duyệt đa cấp Manager → HR (noSelfApproval)",
+      "Sẵn sàng mở rộng qua hợp đồng API có phiên bản",
+    ],
+  },
+];
+
+function PillarIcon({ kind }: { kind: (typeof productPillars)[number]["icon"] }) {
+  if (kind === "shield") {
+    return (
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        <path d="m9 12 2 2 4-4" />
+      </svg>
+    );
+  }
+  if (kind === "layers") {
+    return (
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <polygon points="12 2 2 7 12 12 22 7 12 2" />
+        <polyline points="2 17 12 22 22 17" />
+        <polyline points="2 12 12 17 22 12" />
+      </svg>
+    );
+  }
+  if (kind === "grid") {
+    return (
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+      </svg>
+    );
+  }
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 3v3" />
+      <path d="M12 18v3" />
+      <path d="m4.93 4.93 2.12 2.12" />
+      <path d="m16.95 16.95 2.12 2.12" />
+      <path d="M3 12h3" />
+      <path d="M18 12h3" />
+      <circle cx="12" cy="12" r="4" />
+    </svg>
+  );
+}
+
 type AuthMode = "login" | "register";
 
 export default function LandingExperience({ initialAuth }: { initialAuth?: AuthMode }) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState("#home");
   const [authMode, setAuthMode] = useState<AuthMode | null>(initialAuth ?? null);
   const authTriggerRef = useRef<HTMLButtonElement>(null);
   const authCloseRef = useRef<HTMLButtonElement>(null);
@@ -104,8 +226,13 @@ export default function LandingExperience({ initialAuth }: { initialAuth?: AuthM
               <Image src="/digix-logo.svg" alt="" width={52} height={52} priority />
             </a>
             <nav className="landing-desktop-nav" aria-label="Điều hướng chính">
-              {navigation.map((item, index) => (
-                <a key={item.href} className={index === 0 ? "active" : ""} href={item.href}>
+              {navigation.map((item) => (
+                <a
+                  key={item.href}
+                  className={activeSection === item.href ? "active" : ""}
+                  href={item.href}
+                  onClick={() => setActiveSection(item.href)}
+                >
                   {item.label}
                 </a>
               ))}
@@ -134,12 +261,15 @@ export default function LandingExperience({ initialAuth }: { initialAuth?: AuthM
                 onClick={() => setMenuOpen(false)}
               />
               <nav className="landing-mobile-menu" id="landing-mobile-menu" aria-label="Điều hướng trên điện thoại">
-                {navigation.map((item, index) => (
+                {navigation.map((item) => (
                   <a
                     key={item.href}
-                    className={index === 0 ? "active" : ""}
+                    className={activeSection === item.href ? "active" : ""}
                     href={item.href}
-                    onClick={() => setMenuOpen(false)}
+                    onClick={() => {
+                      setActiveSection(item.href);
+                      setMenuOpen(false);
+                    }}
                   >
                     {item.label}
                   </a>
@@ -167,7 +297,143 @@ export default function LandingExperience({ initialAuth }: { initialAuth?: AuthM
             </button>
           </div>
         </section>
+
+        <section className="landing-detail landing-products" id="product" aria-labelledby="landing-product-heading">
+          <p className="landing-section-label">SẢN PHẨM &amp; KIẾN TRÚC DX-OS LAB</p>
+          <h2 id="landing-product-heading">Lắp ghép ứng dụng ERP/CRM vừa đủ nhu cầu trên một lõi dùng chung</h2>
+          <p className="landing-section-lead">
+            Mỗi doanh nghiệp tự chọn tính năng nghiệp vụ, cấu hình dữ liệu, vai trò và quy trình theo không gian
+            làm việc <strong>H-P-D-I</strong> (Con người số · Quy trình số · Dữ liệu số · Trí tuệ số) mà không cần sửa mã nguồn lõi.
+          </p>
+
+          <div className="landing-product-grid">
+            {productPillars.map((pillar) => (
+              <article className="landing-product-card" key={pillar.title}>
+                <div className="landing-product-icon">
+                  <PillarIcon kind={pillar.icon} />
+                </div>
+                <span className="landing-product-tier">{pillar.tier}</span>
+                <h3>{pillar.title}</h3>
+                <p>{pillar.description}</p>
+              </article>
+            ))}
+          </div>
+
+          <div className="landing-stack-strip" aria-label="Công nghệ nền tảng">
+            <span className="landing-stack-label">Hạ tầng chuẩn hóa</span>
+            <ul className="landing-stack-list">
+              {techStack.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        <section className="landing-detail landing-case-studies" id="case-studies" aria-labelledby="landing-cases-heading">
+          <p className="landing-section-label">DỰ ÁN TIÊU BIỂU</p>
+          <h2 id="landing-cases-heading">Một nền tảng — nhiều ứng dụng vận hành độc lập theo từng tenant</h2>
+          <p className="landing-section-lead landing-section-lead--dark">
+            Cùng một bản triển khai DigiX Lab cho phép nhiều doanh nghiệp hoặc phòng ban lắp ghép các bộ ứng dụng
+            khác nhau, cách ly hoàn toàn dữ liệu, giao diện và phân quyền.
+          </p>
+
+          <div className="landing-cases-grid">
+            {caseStudies.map((item) => (
+              <article className="landing-case-card" key={item.code}>
+                <div className="landing-case-top">
+                  <span className="landing-case-tag">{item.tag}</span>
+                  <code className="landing-case-code">{item.code}</code>
+                </div>
+                <h3>{item.title}</h3>
+                <p>{item.summary}</p>
+                <ul className="landing-case-list">
+                  {item.highlights.map((highlight) => (
+                    <li key={highlight}>{highlight}</li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="landing-detail landing-contact" id="contact" aria-labelledby="landing-contact-heading">
+          <div className="landing-contact-grid">
+            <div className="landing-contact-copy">
+              <p className="landing-section-label">BẮT ĐẦU &amp; LIÊN HỆ</p>
+              <h2 id="landing-contact-heading">Sẵn sàng cấu hình không gian làm việc cho doanh nghiệp của bạn?</h2>
+              <p>
+                Khởi tạo không gian doanh nghiệp mới, yêu cầu tham gia tenant có sẵn hoặc đăng nhập bằng tài khoản
+                Keycloak OIDC để trải nghiệm App Builder và không gian vận hành H-P-D-I.
+              </p>
+              <div className="landing-contact-actions">
+                <button className="landing-contact-primary" type="button" onClick={() => router.push("/register?type=tenant")}>
+                  Đăng ký doanh nghiệp
+                </button>
+                <button className="landing-contact-secondary" type="button" onClick={() => openAuth("login")}>
+                  Đăng nhập hệ thống
+                </button>
+              </div>
+            </div>
+
+            <aside className="landing-contact-panel" aria-label="Thông tin dự án DigiX Lab">
+              <h3>Thông tin &amp; Tài nguyên dự án</h3>
+              <dl className="landing-contact-meta">
+                <div>
+                  <dt>Nền tảng</dt>
+                  <dd>DigiX Lab · Phần mềm nguồn mở (Apache-2.0)</dd>
+                </div>
+                <div>
+                  <dt>Mã nguồn &amp; Báo lỗi</dt>
+                  <dd>
+                    <a href="https://github.com/open-digix/open-digix/issues" target="_blank" rel="noreferrer">
+                      github.com/open-digix/open-digix
+                    </a>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Tham gia không gian có sẵn</dt>
+                  <dd>
+                    <Link href="/register?type=join">Gửi yêu cầu tham gia tenant</Link>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Quy định &amp; Kiểm tra hệ thống</dt>
+                  <dd className="landing-contact-links">
+                    <Link href="/dieu-khoan">Điều khoản &amp; Bảo mật</Link>
+                    <span aria-hidden="true">·</span>
+                    <Link href="/status">Trạng thái dịch vụ</Link>
+                  </dd>
+                </div>
+              </dl>
+            </aside>
+          </div>
+        </section>
       </main>
+
+      <footer className="landing-footer">
+        <div className="landing-footer-inner">
+          <div className="landing-footer-brand">
+            <a className="landing-logo" href="#home" aria-label="Về đầu trang DigiX">
+              <Image src="/digix-logo.svg" alt="" width={40} height={40} />
+            </a>
+            <div>
+              <strong>DigiX Lab</strong>
+              <p>Nền tảng cấu hình ứng dụng doanh nghiệp và quy trình vận hành.</p>
+            </div>
+          </div>
+
+          <nav className="landing-footer-nav" aria-label="Liên kết chân trang">
+            <a href="#home">Trang chủ</a>
+            <a href="#product">Sản phẩm</a>
+            <a href="#case-studies">Dự án tiêu biểu</a>
+            <Link href="/register">Đăng ký</Link>
+            <Link href="/dieu-khoan">Điều khoản</Link>
+            <Link href="/status">Trạng thái</Link>
+          </nav>
+
+          <p className="landing-footer-copy">© 2026 DigiX Lab · Giấy phép Apache-2.0</p>
+        </div>
+      </footer>
 
       {authMode && (
         <div className="landing-auth-backdrop">
