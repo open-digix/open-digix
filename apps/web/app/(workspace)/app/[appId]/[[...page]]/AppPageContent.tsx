@@ -24,6 +24,7 @@ import { groupAppVersions } from "@/lib/app-config/app-list";
 import { listIncomingShares } from "@/lib/app-sharing/client";
 import type { ListIncomingSharesResult } from "@/lib/app-sharing/types";
 import { normalizeApp } from "@/lib/app-runtime/normalize";
+import { deriveRuntimeAccessRole } from "@/lib/app-runtime/permissions";
 import {
   isCrmSeedSlug as checkCrmSeedSlug,
   isErpSeedSlug as checkErpSeedSlug,
@@ -231,7 +232,12 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
     );
   }
 
-  const app = runtimeRes.app;
+  // B11 không trả roles: dựng vai trò ảo từ các thành phần được phép để màn chi tiết bật đúng nút
+  const runtimeApp = runtimeRes.app;
+  const app =
+    (runtimeApp.roles ?? []).length > 0
+      ? runtimeApp
+      : { ...runtimeApp, roles: [deriveRuntimeAccessRole(runtimeApp)] };
   const normalized = normalizeApp(app);
 
   // Chọn vai trò phù hợp nhất với quyền của người dùng trong app (dùng cho chế độ mẫu)

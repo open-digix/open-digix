@@ -93,6 +93,8 @@ export interface ParsedIssueTarget {
   permissionIndex?: number;
   featureIndex?: number;
   field?: string;
+  /** Lời nhắc hiển thị ngay tại chỗ cần sửa (từ checklist hoặc lỗi kiểm tra). */
+  message?: string;
 }
 
 /**

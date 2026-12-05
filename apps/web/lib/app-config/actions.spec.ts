@@ -24,6 +24,10 @@ import * as serverApi from "../api/server";
 import * as client from "./client";
 import type { TenantContext } from "../tenant/types";
 import type { AppDraftDefinitionV25 } from "./types";
+import {
+  CATALOG_FIXTURE_FEATURES,
+  CATALOG_FIXTURE_VERSION,
+} from "./__fixtures__/catalog";
 
 vi.mock("../api/server", () => ({
   getTenantContext: vi.fn(),
@@ -133,6 +137,72 @@ describe("app-config Server Actions role enforcement", () => {
 
       expect(res.ok).toBe(true);
       expect(res.appId).toBe("app-new-123");
+    });
+
+    it("dien san vai tro, quyen va trang day du cho app ERP moi", async () => {
+      vi.mocked(serverApi.getTenantContext).mockResolvedValueOnce(
+        createMockContext(["designer"]),
+      );
+      vi.mocked(client.createApp).mockResolvedValueOnce({
+        appId: "app-new-123",
+        version: 1,
+        lockVersion: 1,
+        definition: mockDraftDef,
+        draft: mockDraftDef,
+      });
+      vi.mocked(client.getCatalogFeatures).mockResolvedValueOnce({
+        catalogVersion: CATALOG_FIXTURE_VERSION,
+        features: CATALOG_FIXTURE_FEATURES,
+      });
+      vi.mocked(client.patchDraft).mockResolvedValueOnce({
+        appId: "app-new-123",
+        lockVersion: 2,
+        definition: mockDraftDef,
+      });
+
+      const res = await createAppWithFeaturesAction({
+        name: "ERP moi",
+        appKey: "erp_moi",
+        startingPoint: "erp",
+        selectedFeatures: ["erp.materials", "erp.purchase_requests", "erp.inventory"],
+      });
+
+      expect(res.ok).toBe(true);
+      const patch = vi.mocked(client.patchDraft).mock.calls.at(-1)?.[1];
+      const def = patch?.definition;
+      expect(def?.roles.map((r) => r.id)).toEqual(["buyer", "approver", "warehouse"]);
+      expect(def?.pages.map((p) => p.id)).toEqual(["vat-tu", "yeu-cau-mua", "nhap-kho", "ton-kho"]);
+    });
+
+    it("van luu chuc nang khi khong lay duoc catalog", async () => {
+      vi.mocked(serverApi.getTenantContext).mockResolvedValueOnce(
+        createMockContext(["designer"]),
+      );
+      vi.mocked(client.createApp).mockResolvedValueOnce({
+        appId: "app-new-123",
+        version: 1,
+        lockVersion: 1,
+        definition: mockDraftDef,
+        draft: mockDraftDef,
+      });
+      vi.mocked(client.getCatalogFeatures).mockRejectedValueOnce(new Error("down"));
+      vi.mocked(client.patchDraft).mockResolvedValueOnce({
+        appId: "app-new-123",
+        lockVersion: 2,
+        definition: mockDraftDef,
+      });
+
+      const res = await createAppWithFeaturesAction({
+        name: "ERP moi",
+        appKey: "erp_moi",
+        selectedFeatures: ["erp.materials"],
+      });
+
+      expect(res.ok).toBe(true);
+      const def = vi.mocked(client.patchDraft).mock.calls.at(-1)?.[1].definition;
+      expect(def?.features).toEqual([{ id: "erp.materials", version: 1 }]);
+      expect(def?.roles).toEqual([]);
+      expect(def?.pages).toEqual([]);
     });
   });
 

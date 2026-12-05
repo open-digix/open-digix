@@ -36,6 +36,7 @@ import {
   getRuntime,
 } from "./client";
 import type { PublishedAppV25 } from "../app-runtime/types";
+import { buildDefaultAppLayout, type DefaultAppLayout } from "./default-layout";
 import type {
   AppDraftDefinitionV25,
   AppSummary,
@@ -123,10 +124,25 @@ export async function createAppWithFeaturesAction(input: {
     if (input.selectedFeatures.length > 0) {
       try {
         const features = input.selectedFeatures.map((id) => ({ id, version: 1 }));
+        // Điền sẵn vai trò, quyền, trang và ẩn/hiện đầy đủ cho các chức năng đã chọn.
+        // Không lấy được catalog thì vẫn lưu chức năng như trước (người dùng tự cấu hình).
+        let defaults: DefaultAppLayout | null = null;
+        try {
+          const catalog = await getCatalogFeatures();
+          const selected = new Set<string>(input.selectedFeatures);
+          const layout = buildDefaultAppLayout(
+            catalog.features.filter((f) => selected.has(f.id)),
+          );
+          if (layout.roles.length > 0) defaults = layout;
+        } catch {
+          defaults = null;
+        }
         const baseDef = created.definition || created.draft;
         await patchDraft(created.appId, {
           lockVersion: created.lockVersion,
-          ...(baseDef ? { definition: { ...baseDef, features } } : { features }),
+          ...(baseDef
+            ? { definition: { ...baseDef, features, ...(defaults ?? {}) } }
+            : { features, ...(defaults ?? {}) }),
           idempotencyKey: randomUUID(),
         });
       } catch {

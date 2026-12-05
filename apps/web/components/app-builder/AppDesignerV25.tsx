@@ -16,7 +16,8 @@
 
 "use client";
 
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { issueFieldSelector, issueFixHint } from "../../lib/app-config/issue-focus";
 import { useRouter } from "next/navigation";
 import { useSurface } from "../workspace/SurfaceProvider";
 import { buildSurfaceUrl } from "../../lib/surface";
@@ -38,6 +39,7 @@ import {
   validateDraftAction,
 } from "../../lib/app-config/actions";
 import {
+  formatIssueMessageVi,
   groupIssuesForDisplay,
   parseIssuePath,
   sanitizeDraftDefinitionV25,
@@ -447,10 +449,36 @@ export default function AppDesignerV25({
     }
   }, [canEdit, isCreatingNewDraft, draft.appId, draft.version, router]);
 
+  // Viền đỏ quanh đúng chỗ cần sửa; bỏ viền khi đóng lời nhắc hoặc đổi thẻ
+  const tabPanelRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const panel = tabPanelRef.current;
+    if (!panel) return;
+    panel.querySelectorAll(".issue-focus").forEach((el) => el.classList.remove("issue-focus"));
+    if (!highlightedTarget || highlightedTarget.tab !== activeTab) return;
+    const selector = issueFieldSelector(highlightedTarget);
+    if (!selector) return;
+    // Chờ thẻ con chọn đúng trang / thành phần rồi mới tìm phần tử
+    const timer = setTimeout(() => {
+      const el = panel.querySelector(selector) as HTMLElement | null;
+      if (!el) return;
+      el.classList.add("issue-focus");
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [highlightedTarget, activeTab]);
+
   const handleJumpToIssue = useCallback((issue: ValidateDraftIssue) => {
     const parsed = parseIssuePath(issue.path);
     setActiveTab(parsed.tab);
-    setHighlightedTarget(parsed);
+    setHighlightedTarget({ ...parsed, message: formatIssueMessageVi(issue) });
+  }, []);
+
+  // Checklist "Đi tới sửa": chuyển thẻ, cuộn tới đúng chỗ và viền đỏ kèm lời nhắc
+  const handleJumpToTarget = useCallback((path: string, message?: string) => {
+    const parsed = parseIssuePath(path);
+    setActiveTab(parsed.tab);
+    setHighlightedTarget({ ...parsed, message });
   }, []);
 
   const handleRequestAiSuggestion = useCallback(async () => {
@@ -921,7 +949,10 @@ export default function AppDesignerV25({
               aria-selected={isActive}
               aria-controls={`designer-panel-${tab.id}`}
               className={`tab ${isActive ? "active" : ""}`}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                setActiveTab(tab.id);
+                setHighlightedTarget(null);
+              }}
               data-testid={`tab-${tab.id}`}
             >
               {tab.label}
@@ -934,9 +965,44 @@ export default function AppDesignerV25({
       {/* Nội dung thẻ đang chọn */}
       <div
         id={`designer-panel-${activeTab}`}
+        ref={tabPanelRef}
         role="tabpanel"
         aria-labelledby={`designer-tab-${activeTab}`}
       >
+        {highlightedTarget?.message && highlightedTarget.tab === activeTab && (
+          <div className="issue-fix-hint" role="alert" data-testid="issue-fix-hint">
+            <div>
+              <strong>Cần sửa ở đây: </strong>
+              {highlightedTarget.message}
+              <div className="issue-fix-hint-sub">
+                {issueFixHint(
+                  highlightedTarget,
+                  draft.pages.map((p) => p.label || p.id),
+                )}{" "}
+                Sửa xong bấm Lưu bản nháp.
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => {
+                  setHighlightedTarget(null);
+                  setActiveTab("publish");
+                }}
+              >
+                Về thẻ Xuất bản
+              </button>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setHighlightedTarget(null)}
+              >
+                Đã hiểu
+              </button>
+            </div>
+          </div>
+        )}
         {activeTab === "features" && (
           <FeaturesTab
             selectedFeatures={draft.features}
@@ -1044,6 +1110,7 @@ export default function AppDesignerV25({
             isCreatingNewDraft={isCreatingNewDraft}
             onRequestSave={handleSave}
             onJumpToTab={(tab) => setActiveTab(tab)}
+            onJumpToTarget={handleJumpToTarget}
             onPublished={handlePublished}
             onConflict={(msg) => {
               setIsConflict(true);
