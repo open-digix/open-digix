@@ -34,7 +34,11 @@ describe('AI HTTP scope', () => {
   const createConversation = jest.fn();
   const listConversations = jest.fn();
   const getConversation = jest.fn();
-  const requirePermission = jest.fn().mockResolvedValue({});
+  const appId = '22222222-2222-4222-8222-222222222222';
+  const requireApplication = jest.fn().mockResolvedValue({
+    id: appId,
+    status: 'draft',
+  });
   const egressPolicy = { get: jest.fn(), update: jest.fn() };
   const controller = new AiController(
     {
@@ -44,10 +48,9 @@ describe('AI HTTP scope', () => {
       getConversation,
     } as unknown as AiAskService,
     { suggest } as unknown as AiSuggestionService,
-    { requirePermission } as unknown as AppAuthorizationService,
+    { requireApplication } as unknown as AppAuthorizationService,
     egressPolicy as unknown as AiEgressPolicyService,
   );
-  const appId = '22222222-2222-4222-8222-222222222222';
   const context = {
     membership: {
       id: 'member',
@@ -90,6 +93,40 @@ describe('AI HTTP scope', () => {
       }),
     ).toThrow(UnprocessableEntityException);
     expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a tenant admin manage policy without an app role permission', async () => {
+    await controller.getEgressPolicy(appId, context);
+    await controller.updateEgressPolicy(appId, context, {
+      enabled: true,
+      provider: 'cloudflare',
+      allowRuntimeData: true,
+      allowFiles: false,
+      allowPublishedConfig: true,
+    });
+
+    expect(requireApplication).toHaveBeenNthCalledWith(
+      1,
+      'verified-tenant',
+      appId,
+    );
+    expect(requireApplication).toHaveBeenNthCalledWith(
+      2,
+      'verified-tenant',
+      appId,
+    );
+    expect(egressPolicy.get).toHaveBeenCalledWith('verified-tenant');
+    expect(egressPolicy.update).toHaveBeenCalledWith(
+      'verified-tenant',
+      'member',
+      {
+        enabled: true,
+        provider: 'cloudflare',
+        allowRuntimeData: true,
+        allowFiles: false,
+        allowPublishedConfig: true,
+      },
+    );
   });
 
   it('passes a conversation id only when the client supplies one', async () => {

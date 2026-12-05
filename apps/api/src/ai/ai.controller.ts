@@ -63,14 +63,7 @@ export class AiController {
   ) {
     const applicationId = parseAppId(appId);
     return this.authorization
-      .requirePermission(
-        {
-          tenantId: context.membership.tenant.id,
-          applicationId,
-          membershipId: context.membership.id,
-        },
-        'ai.egress.manage',
-      )
+      .requireApplication(context.membership.tenant.id, applicationId)
       .then(() => this.egressPolicy.get(context.membership.tenant.id));
   }
 
@@ -85,14 +78,7 @@ export class AiController {
     const payload = parseEgressPolicyBody(body);
     const applicationId = parseAppId(appId);
     return this.authorization
-      .requirePermission(
-        {
-          tenantId: context.membership.tenant.id,
-          applicationId,
-          membershipId: context.membership.id,
-        },
-        'ai.egress.manage',
-      )
+      .requireApplication(context.membership.tenant.id, applicationId)
       .then(() =>
         this.egressPolicy.update(
           context.membership.tenant.id,
