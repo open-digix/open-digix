@@ -44,7 +44,13 @@ export class EmployeeContractService {
     const contracts = await this.provider.read(request);
 
     for (const contract of contracts) {
-      validateEmployeeDataContract(contract);
+      try {
+        validateEmployeeDataContract(contract);
+      } catch {
+        throw new EmployeeContractScopeError(
+          'Employee provider returned an invalid contract.',
+        );
+      }
       if (!matchesRequestScope(contract, request)) {
         throw new EmployeeContractScopeError(
           'Employee provider returned data outside the requested scope.',

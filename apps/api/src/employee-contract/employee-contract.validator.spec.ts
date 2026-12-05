@@ -64,4 +64,16 @@ describe('Employee data contract validator', () => {
       }),
     ).toThrow('provenance.requestId');
   });
+
+  it('rejects provenance that points to another source record', () => {
+    expect(() =>
+      validateEmployeeDataContract({
+        ...validContract,
+        provenance: {
+          ...validContract.provenance,
+          sourceRecordId: 'another-employee',
+        },
+      }),
+    ).toThrow('sourceRecordId must match employeeRef sourceRecordId');
+  });
 });

@@ -69,6 +69,16 @@ export function validateEmployeeDataContract(
 
 function validateProvenance(value: EmployeeDataContract): void {
   const provenance = value.provenance;
+  if (provenance.sourceAppId !== value.employeeRef.sourceAppId) {
+    throw new Error(
+      'Employee provenance sourceAppId must match employeeRef sourceAppId.',
+    );
+  }
+  if (provenance.sourceRecordId !== value.employeeRef.sourceRecordId) {
+    throw new Error(
+      'Employee provenance sourceRecordId must match employeeRef sourceRecordId.',
+    );
+  }
   requireNonEmpty(provenance.sourceAppId, 'provenance.sourceAppId');
   requireNonEmpty(provenance.sourceRecordId, 'provenance.sourceRecordId');
   requirePositiveInteger(provenance.sourceVersion, 'provenance.sourceVersion');
