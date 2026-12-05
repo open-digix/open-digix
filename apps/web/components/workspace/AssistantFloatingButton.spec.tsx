@@ -76,4 +76,35 @@ describe("AssistantFloatingButton", () => {
       expect(screen.queryByTestId("assistant-floating-button")).not.toBeInTheDocument();
     });
   });
+
+  it("hut nut ve canh gan nhat sau khi keo", async () => {
+    render(<AssistantFloatingButton />);
+
+    const button = await screen.findByTestId("assistant-floating-button");
+    button.setPointerCapture = vi.fn();
+
+    fireEvent.pointerDown(button, {
+      button: 0,
+      pointerId: 1,
+      clientX: 900,
+      clientY: 700,
+    });
+    fireEvent.pointerMove(button, {
+      pointerId: 1,
+      clientX: 700,
+      clientY: 700,
+    });
+    fireEvent.pointerUp(button, {
+      pointerId: 1,
+      clientX: 700,
+      clientY: 700,
+    });
+
+    await waitFor(() => {
+      expect(button).toHaveStyle({ right: "24px" });
+      expect(window.localStorage.getItem(`digix_assistant_fab:${APP_ID}`)).toContain(
+        '"right":24',
+      );
+    });
+  });
 });

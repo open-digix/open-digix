@@ -25,7 +25,7 @@ import type { PublishedAppV25 } from "../../lib/app-runtime/types";
 import AssistantView from "../assistant/AssistantView";
 
 const FAB_SIZE = 58;
-const VIEWPORT_GAP = 16;
+const VIEWPORT_GAP = 24;
 const DEFAULT_POSITION = { right: 24, bottom: 24 };
 
 interface FabPosition {
@@ -56,6 +56,22 @@ function clampPosition(position: FabPosition): FabPosition {
   };
 }
 
+function snapToNearestEdge(position: FabPosition): FabPosition {
+  if (typeof window === "undefined") return position;
+
+  const clamped = clampPosition(position);
+  const leftDistance = window.innerWidth - FAB_SIZE - clamped.right;
+  const rightDistance = clamped.right;
+
+  return {
+    ...clamped,
+    right:
+      rightDistance <= leftDistance
+        ? VIEWPORT_GAP
+        : window.innerWidth - FAB_SIZE - VIEWPORT_GAP,
+  };
+}
+
 function getAppId(pathname: string): string | null {
   const match = pathname.match(/^\/app\/([^/]+)/);
   return match?.[1] || null;
@@ -79,6 +95,7 @@ export default function AssistantFloatingButton() {
   const [canAskAi, setCanAskAi] = useState(false);
   const [runtimeApp, setRuntimeApp] = useState<PublishedAppV25 | null>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const positionRef = useRef<FabPosition>(DEFAULT_POSITION);
   const dragRef = useRef<DragState | null>(null);
   const suppressClickRef = useRef(false);
@@ -172,6 +189,7 @@ export default function AssistantFloatingButton() {
   const handlePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
+    setIsDragging(true);
     dragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -207,9 +225,13 @@ export default function AssistantFloatingButton() {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     dragRef.current = null;
+    setIsDragging(false);
     if (drag.moved) {
+      const snappedPosition = snapToNearestEdge(positionRef.current);
+      positionRef.current = snappedPosition;
+      setPosition(snappedPosition);
       try {
-        localStorage.setItem(storageKey(appId), JSON.stringify(positionRef.current));
+        localStorage.setItem(storageKey(appId), JSON.stringify(snappedPosition));
       } catch {
         // Ignore unavailable local storage.
       }
@@ -266,10 +288,11 @@ export default function AssistantFloatingButton() {
 
       <button
         type="button"
-        className={`assistant-floating-button ${isOpen ? "is-open" : ""}`}
+        className={`assistant-floating-button ${isOpen ? "is-open" : ""} ${isDragging ? "is-dragging" : ""}`}
         data-testid="assistant-floating-button"
         aria-label={`Mở trợ lý AI${runtimeApp?.name ? ` của ${runtimeApp.name}` : ""}`}
         aria-expanded={isOpen}
+        aria-grabbed={isDragging}
         title="Mở trợ lý AI"
         style={{ right: position.right, bottom: position.bottom }}
         onPointerDown={handlePointerDown}
