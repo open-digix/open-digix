@@ -15,6 +15,7 @@
  */
 
 import { listRuntimeAppsAction } from "../app-config/actions";
+import { getFeatureLabel } from "../app-config/feature-labels";
 import type {
   AiAppOption,
   AiChatMessage,
@@ -173,6 +174,19 @@ export function formatAiAnswerText(text: string): string {
         .join(label),
     result,
   );
+
+  // Published config evidence can contain feature IDs even when the model
+  // already translated the surrounding sentence. Keep those IDs out of the UI
+  // and out of copied conversation text as well.
+  for (const featureId of [
+    "erp.materials",
+    "erp.purchase_requests",
+    "erp.inventory",
+    "crm.customers",
+    "crm.opportunities",
+  ]) {
+    result = result.split(featureId).join(getFeatureLabel(featureId));
+  }
 
   return result
     .replace(/The application has roles including/gi, "Ứng dụng có các vai trò gồm")
