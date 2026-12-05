@@ -30,12 +30,14 @@ import {
   getFeatureLabel,
   getFeatureDescription,
   formatFeatureActionsByResource,
+  formatResourceLabel,
 } from "../../lib/app-config/feature-labels";
 import {
   getDraftV25Action,
   patchDraftFeaturesAction,
   validateDraftAction,
 } from "../../lib/app-config/actions";
+import { formatIssueMessageVi } from "../../lib/app-config/issue-messages";
 import ConfirmDialog from "../common/ConfirmDialog";
 
 function formatIssuePath(path: string, features: AppDraftFeature[]): string {
@@ -478,10 +480,7 @@ export default function AppSummaryView({
             <ul style={{ margin: "12px 0 0", paddingLeft: 20, color: "var(--ws-danger)" }}>
               {validationResults.issues.map((issue, idx) => (
                 <li key={idx} style={{ marginBottom: 6 }}>
-                  <strong>{formatIssuePath(issue.path, draft.features)}:</strong> {issue.message}{" "}
-                  <small style={{ fontSize: 11, opacity: 0.75 }} title={`Mã lỗi: ${issue.code}`}>
-                    ({issue.code})
-                  </small>
+                  <strong>{formatIssuePath(issue.path, draft.features)}:</strong> {formatIssueMessageVi(issue)}
                 </li>
               ))}
             </ul>
@@ -529,7 +528,6 @@ export default function AppSummaryView({
                     <span style={{ fontWeight: 600, fontSize: 16 }}>
                       {feat?.label || getFeatureLabel(featId)}
                     </span>
-                    <code style={{ fontSize: 12, color: "var(--ws-muted)" }}>{featId}</code>
                   </div>
                   <p style={{ margin: "0 0 8px", fontSize: 14, color: "var(--ws-muted)" }}>
                     {feat?.description || getFeatureDescription(featId)}
@@ -540,7 +538,7 @@ export default function AppSummaryView({
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
                         </svg>
-                        <span><strong>Tài nguyên:</strong> {feat.resources.join(", ")}</span>
+                        <span><strong>Tài nguyên:</strong> {feat.resources.map(formatResourceLabel).join(", ")}</span>
                       </span>
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -554,7 +552,7 @@ export default function AppSummaryView({
                             <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
                             <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
                           </svg>
-                          <span><strong>Phụ thuộc:</strong> {feat.dependencies.join(", ")}</span>
+                          <span><strong>Phụ thuộc:</strong> {feat.dependencies.map(getFeatureLabel).join(", ")}</span>
                         </span>
                       )}
                     </div>

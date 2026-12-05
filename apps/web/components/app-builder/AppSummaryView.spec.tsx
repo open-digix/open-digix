@@ -66,7 +66,9 @@ describe("AppSummaryView Component (v2.5 draft summary)", () => {
     expect(screen.getByRole("heading", { name: "ERP Vật tư & Kho" })).toBeInTheDocument();
     expect(screen.getByText(/Lối vào khởi tạo:/i)).toHaveTextContent("Bắt đầu với ERP");
     expect(screen.getByText("Khóa: v1")).toBeInTheDocument();
-    expect(screen.getByText("Quản lý vật tư")).toBeInTheDocument();
+    // Tên chức năng hiện ở thẻ chức năng và ở dòng "Phụ thuộc" (không hiện mã erp.materials).
+    expect(screen.getAllByText("Quản lý vật tư").length).toBeGreaterThan(1);
+    expect(screen.queryByText(/erp\.materials/)).toBeNull();
     expect(screen.getByText("Quản lý kho & Nhập hàng")).toBeInTheDocument();
   });
 
@@ -136,8 +138,8 @@ describe("AppSummaryView Component (v2.5 draft summary)", () => {
 
     expect(screen.getByText(/Phát hiện vấn đề cần giải quyết/i)).toBeInTheDocument();
     expect(screen.getByText(/Chức năng Quản lý kho & Nhập hàng/i)).toBeInTheDocument();
-    expect(screen.getByText(/\(MISSING_DEPENDENCY\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Thiếu chức năng phụ thuộc erp.materials/i)).toBeInTheDocument();
+    expect(screen.queryByText(/MISSING_DEPENDENCY/)).toBeNull();
+    expect(screen.queryByText(/erp\.materials/)).toBeNull();
   });
 
   it("displays success message when validation passes", async () => {

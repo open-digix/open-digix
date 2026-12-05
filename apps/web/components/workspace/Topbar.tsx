@@ -100,6 +100,11 @@ export default function Topbar({
       (pathname === `/app/${currentAppId}/tro-ly` ||
         pathname.startsWith(`/app/${currentAppId}/tro-ly/`)),
   );
+  const isAppPayrollPage = Boolean(
+    currentAppId &&
+      (pathname === `/app/${currentAppId}/tien-luong` ||
+        pathname.startsWith(`/app/${currentAppId}/tien-luong/`)),
+  );
 
   const [runtimeState, setRuntimeState] = useState<{
     appId: string | null;
@@ -201,13 +206,13 @@ export default function Topbar({
           <span className="root">Không gian làm việc</span>
           <span className="sep">/</span>
           {currentAppId ? (
-            isAppAssistantPage ? (
+            isAppAssistantPage || isAppPayrollPage ? (
               <>
                 <span className="tenant-crumb">{tenantName}</span>
                 <span className="sep">/</span>
                 <span>{currentApp ? `${currentApp.name} v${currentApp.version}` : "Ứng dụng"}</span>
                 <span className="sep">/</span>
-                <strong>Trợ lý AI</strong>
+                <strong>{isAppPayrollPage ? "Tiền lương" : "Trợ lý AI"}</strong>
               </>
             ) : (
               <>

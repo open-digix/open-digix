@@ -931,7 +931,7 @@ export default function NewAppWizard({
             <ul style={{ fontSize: 14, marginBottom: 20, paddingLeft: 20, color: "var(--ws-teal)" }}>
               {missingDepPrompt.missing.map((dep) => (
                 <li key={dep}>
-                  <strong>{getFeatureLabel(dep)}</strong> (<code>{dep}</code>)
+                  <strong>{getFeatureLabel(dep)}</strong>
                 </li>
               ))}
             </ul>
@@ -971,7 +971,7 @@ export default function NewAppWizard({
             <ul style={{ fontSize: 14, marginBottom: 20, paddingLeft: 20, color: "var(--ws-danger)" }}>
               {removalWarning.affected.map((aff) => (
                 <li key={aff}>
-                  <strong>{getFeatureLabel(aff)}</strong> (<code>{aff}</code>)
+                  <strong>{getFeatureLabel(aff)}</strong>
                 </li>
               ))}
             </ul>

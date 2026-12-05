@@ -58,7 +58,7 @@ describe("ComponentRegistry", () => {
     );
 
     expect(screen.getByText(/Thành phần chưa hỗ trợ:/)).toBeDefined();
-    expect(screen.getByText(/custom_chart/)).toBeDefined();
+    expect(screen.queryByText(/custom_chart/)).toBeNull();
     expect(screen.getByTestId("fallback-unknown_1")).toBeDefined();
   });
 
@@ -81,6 +81,6 @@ describe("ComponentRegistry", () => {
       />
     );
 
-    expect(screen.getByText(/phiên bản 2/)).toBeDefined();
+    expect(screen.getByText(/Thành phần chưa hỗ trợ:/)).toBeDefined();
   });
 });

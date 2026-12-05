@@ -16,6 +16,8 @@
 
 "use client";
 
+import { formatVndAmount } from "../../../lib/payroll/format";
+import { formatResourceLabel } from "../../../lib/app-config/feature-labels";
 import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import type { NormalizedComponent, DataSource } from "@/lib/app-runtime/types";
@@ -36,6 +38,13 @@ export interface TableComponentProps {
   currentMembershipId?: string;
   userRoles?: string[];
 }
+
+const PAYROLL_STATUS_LABELS: Record<string, string> = {
+  open: "Đang mở",
+  closed: "Đã chốt",
+  draft: "Bản nháp",
+  approved: "Đã duyệt",
+};
 
 export default function TableComponent({
   component,
@@ -99,8 +108,14 @@ export default function TableComponent({
     workflow_tasks: "Nhiệm vụ công việc cần xử lý",
     "workflow-tasks": "Nhiệm vụ công việc cần xử lý",
     tasks: "Nhiệm vụ công việc cần xử lý",
+    periods: "Danh sách kỳ lương",
+    rules: "Danh sách bộ quy tắc lương",
+    payslips: "Phiếu lương của tôi",
   };
-  const displayTitle = label || RESOURCE_TITLES[resource] || `Danh sách ${resource}`;
+  const displayTitle =
+    label ||
+    RESOURCE_TITLES[resource] ||
+    `Danh sách ${formatResourceLabel(resource).toLowerCase()}`;
 
   const renderStatusPill = (val: unknown) => {
     const s = String(val).toLowerCase();
@@ -311,6 +326,9 @@ export default function TableComponent({
     });
   }, [items, isTaskResource, now, searchTerm]);
 
+  const isPayrollResource =
+    resource === "periods" || resource === "rules" || resource === "payslips";
+
   // Determine columns
   const rawKeys = useMemo(
     () => (items.length > 0 ? Object.keys(items[0]) : []),
@@ -358,6 +376,16 @@ export default function TableComponent({
       const available = rcCols.filter((c) => rawKeys.includes(c));
       if (available.length > 0) return available;
     }
+    const payrollCols: Record<string, string[]> = {
+      periods: ["code", "name", "startDate", "endDate", "status"],
+      rules: ["code", "revision", "name", "status", "approvedAt"],
+      payslips: ["periodCode", "periodName", "gross", "deductions", "net"],
+    };
+    if (payrollCols[resource]) {
+      if (rawKeys.length === 0) return payrollCols[resource];
+      const available = payrollCols[resource].filter((c) => rawKeys.includes(c));
+      if (available.length > 0) return available;
+    }
     if (isTaskResource) {
       const taskCols = [
         "taskId",
@@ -394,6 +422,11 @@ export default function TableComponent({
     if (readOnlyPreview) return null;
     if (!appId || !pageId) return null;
 
+    // Tiền lương: thao tác và chi tiết nằm ở màn riêng của app.
+    if (isPayrollResource) {
+      return `/app/${appId}/tien-luong`;
+    }
+
     if (isTaskResource) {
       const targetReqId = String(row.purchaseRequestId || row.purchase_request_id || row.id || "");
       if (targetReqId) {
@@ -409,6 +442,15 @@ export default function TableComponent({
   const renderCellContent = (col: string, val: unknown, row: Record<string, unknown>) => {
     if (col === "materialsSummary" || col === "materials" || col === "lines") {
       return getMaterialsSummary(row, materialsMap);
+    }
+
+    if (isPayrollResource) {
+      if (col === "status" && typeof val === "string") {
+        return PAYROLL_STATUS_LABELS[val] ?? val;
+      }
+      if (col === "gross" || col === "deductions" || col === "net") {
+        return formatVndAmount(typeof val === "string" ? val : null);
+      }
     }
 
     if (val === null || val === undefined) {
@@ -577,6 +619,15 @@ export default function TableComponent({
           <h4 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
             {displayTitle}
           </h4>
+          {isPayrollResource && appId && resource !== "payslips" && (
+            <Link
+              href={`/app/${appId}/tien-luong`}
+              className="button primary"
+              style={{ marginTop: 8, display: "inline-flex" }}
+            >
+              Mở màn Tiền lương
+            </Link>
+          )}
         </div>
 
         <div className="table-search-cluster">
@@ -693,7 +744,11 @@ export default function TableComponent({
                 >
                   {loadError
                     ? "Không thể tải danh sách bản ghi."
-                    : "Chưa có bản ghi nào. Bạn có thể tạo bản ghi mới từ biểu mẫu."}
+                    : isPayrollResource
+                      ? resource === "payslips"
+                        ? "Chưa có phiếu lương đã duyệt."
+                        : "Chưa có dữ liệu. Tạo và quản lý tại màn Tiền lương."
+                      : "Chưa có bản ghi nào. Bạn có thể tạo bản ghi mới từ biểu mẫu."}
                 </td>
               </tr>
             ) : (

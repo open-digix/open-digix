@@ -44,6 +44,9 @@ const DEFAULT_ROLE_DOMAINS: ReadonlyArray<{ id: string; domain: FeatureDomain }>
   { id: "approver", domain: "erp" },
   { id: "warehouse", domain: "erp" },
   { id: "sales", domain: "crm" },
+  { id: "payroll_maker", domain: "hr" },
+  { id: "payroll_approver", domain: "hr" },
+  { id: "employee", domain: "hr" },
 ];
 
 const DEFAULT_SYSTEM_PERMISSIONS = ["ai.ask", "ai.runtime_data.read"] as const;
@@ -56,6 +59,9 @@ const RESOURCE_PAGE_LABELS: Record<string, string> = {
   customers: "Khách hàng",
   contacts: "Liên hệ",
   opportunities: "Cơ hội",
+  rules: "Bộ quy tắc lương",
+  periods: "Kỳ lương",
+  payslips: "Phiếu lương của tôi",
 };
 
 /** Tài nguyên con: đã có trong màn chi tiết bản ghi cha (liên hệ nằm trong chi tiết khách hàng). */
@@ -69,6 +75,8 @@ const ACTION_COMPONENT_LABELS: Record<string, string> = {
   receive: "Nhập kho",
   advance: "Chuyển giai đoạn",
   update_note: "Cập nhật ghi chú",
+  import: "Nhập dữ liệu",
+  compute: "Tính lương",
 };
 
 const RESOURCE_PAGE_PATHS: Record<string, string> = {
@@ -79,6 +87,18 @@ const RESOURCE_PAGE_PATHS: Record<string, string> = {
   customers: "khach-hang",
   contacts: "lien-he",
   opportunities: "co-hoi",
+  rules: "quy-tac-luong",
+  periods: "ky-luong",
+  payslips: "phieu-luong",
+};
+
+/**
+ * Chức năng có màn nghiệp vụ riêng (ví dụ Tiền lương ở /app/<id>/tien-luong):
+ * trang mặc định chỉ có bảng xem cho các tài nguyên đã có endpoint runtime,
+ * còn thao tác ghi làm ở màn riêng.
+ */
+const READ_ONLY_FEATURE_RESOURCES: Record<string, ReadonlySet<string>> = {
+  "hr.payroll": new Set(["periods", "rules", "payslips"]),
 };
 
 function toId(value: string): string {
@@ -119,8 +139,10 @@ export function buildDefaultPages(
   const usedPageIds = new Set<string>();
 
   for (const feature of features) {
+    const readOnly = READ_ONLY_FEATURE_RESOURCES[feature.id];
     for (const resource of feature.resources) {
       if (CHILD_RESOURCES.has(resource)) continue;
+      if (readOnly && !readOnly.has(resource)) continue;
       const actions = feature.actions.filter((a) => a.resource === resource);
       const components: AppDraftComponent[] = [];
       const pushComponent = (
@@ -150,7 +172,7 @@ export function buildDefaultPages(
 
       // Thao tác ghi: "create*" dùng form, còn lại dùng nút thao tác.
       for (const act of actions) {
-        if (act.action === "read") continue;
+        if (act.action === "read" || readOnly) continue;
         const type = act.action.startsWith("create") && feature.components.includes("form")
           ? "form"
           : "action";

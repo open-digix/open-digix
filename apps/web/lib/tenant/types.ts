@@ -64,6 +64,8 @@ export const ROLE_LABELS: Record<string, string> = {
   warehouse: "Thủ kho",
   sales: "Nhân viên kinh doanh",
   viewer: "Người xem",
+  payroll_maker: "Người lập lương",
+  payroll_approver: "Người duyệt lương",
 };
 
 export function getRoleLabel(role: string): string {

@@ -53,7 +53,7 @@ describe("LandingExperience", () => {
     expect(container.querySelector("#contact")).toBeInTheDocument();
     expect(container.querySelector("footer.landing-footer")).toBeInTheDocument();
 
-    expect(screen.getByRole("heading", { name: /Một Nền Tảng/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: /Một Nền Tảng/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Lắp ghép ứng dụng ERP\/CRM/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Một nền tảng — nhiều ứng dụng vận hành độc lập/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Sẵn sàng cấu hình không gian làm việc/i })).toBeInTheDocument();
