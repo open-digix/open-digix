@@ -187,7 +187,7 @@ describe("AssistantView Component (F09 B13b)", () => {
     expect(detail.textContent).toContain("Quy trình phê duyệt vật tư");
     expect(detail.textContent).toContain("phiên bản 4");
     expect(detail.textContent).toContain("Tệp");
-    expect(detail.textContent).toContain("Đã được lập chỉ mục");
+    expect(detail.textContent).toContain("Đã lập chỉ mục");
   });
 
   it("hiển thị đúng trạng thái unavailable/disabled (khóa ô nhập, không nút Thử lại)", async () => {
@@ -263,6 +263,7 @@ describe("AssistantView Component (F09 B13b)", () => {
         2,
         ERP_ID,
         "Câu hỏi cần thử lại",
+        "conversation-test",
       );
       expect(screen.getByTestId("assistant-no-evidence-card")).toBeTruthy();
     });

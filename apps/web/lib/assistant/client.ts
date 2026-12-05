@@ -172,7 +172,8 @@ export function formatAiAnswerText(text: string): string {
       "Vai trò '$1' có các quyền",
     )
     .replace(/The provided data includes/gi, "Dữ liệu hiện có gồm")
-    .replace(/, and /gi, ", và ");
+    .replace(/, and /gi, ", và ")
+    .replace(/ and /gi, " và ");
 }
 
 /**
