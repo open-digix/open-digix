@@ -89,13 +89,17 @@ export function ruleSetLabelMap(ruleSet: {
   return map;
 }
 
-/** Hiển thị công thức bằng tên: `base_salary * work_days` → `[Lương cơ bản] × [Ngày công thực tế]`. */
+/** Hiển thị công thức bằng tên: `base_salary * work_days` → `Lương cơ bản × Ngày công thực tế`. */
 export function formulaToLabels(formula: string, labels: ReadonlyMap<string, string>): string {
+  const functionNames: Record<string, string> = {
+    min: "Nhỏ nhất",
+    max: "Lớn nhất",
+    round: "Làm tròn",
+  };
   return formula
     .replace(/[a-z][a-z0-9_]*/g, (token, offset: number, whole: string) => {
-      if (whole[offset + token.length] === "(") return token; // min/max/round
-      const label = labels.get(token);
-      return label ? `[${label}]` : token;
+      if (whole[offset + token.length] === "(") return functionNames[token] ?? token;
+      return labels.get(token) ?? token;
     })
     .replace(/\*/g, "×")
     .replace(/\//g, "÷");

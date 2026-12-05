@@ -15,7 +15,12 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { parsePayrollCsv, payrollCsvHeader } from "./format";
+import {
+  maskPeriodCode,
+  parsePayrollCsv,
+  payrollCsvHeader,
+  periodFromCode,
+} from "./format";
 import {
   codeFromName,
   formulaToCodes,
@@ -41,7 +46,7 @@ describe("nhãn Tiền lương", () => {
       ["luong_theo_cong", "Lương theo công"],
     ]);
     expect(formulaToLabels("round(base_salary * work_days / 22, 0)", labels)).toBe(
-      "round([Lương cơ bản] × [Ngày công thực tế] ÷ 22, 0)",
+      "Làm tròn(Lương cơ bản × Ngày công thực tế ÷ 22, 0)",
     );
     const toCode = new Map(
       [...labels].map(([code, label]) => [normalizeLabel(label), code]),
@@ -89,5 +94,19 @@ describe("nhãn Tiền lương", () => {
     expect(old.errors[0].message).toBe(
       'Dòng 1, cột "base_salary": "abc" không phải số hợp lệ.',
     );
+  });
+
+  it("mã kỳ tự thêm gạch và tự điền tên, ngày", () => {
+    expect(maskPeriodCode("2026")).toBe("2026");
+    expect(maskPeriodCode("20261")).toBe("2026-1");
+    expect(maskPeriodCode("202612")).toBe("2026-12");
+    expect(maskPeriodCode("2026-12abc9")).toBe("2026-12");
+    expect(periodFromCode("2026-02")).toEqual({
+      name: "Kỳ lương tháng 02/2026",
+      startDate: "2026-02-01",
+      endDate: "2026-02-28",
+    });
+    expect(periodFromCode("2028-02")?.endDate).toBe("2028-02-29");
+    expect(periodFromCode("2026-13")).toBeNull();
   });
 });

@@ -16,6 +16,7 @@
 
 "use client";
 
+import { canPayroll } from "../../lib/payroll/access";
 import { ruleSetLabel } from "../../lib/payroll/labels";
 import React, { useState } from "react";
 import {
@@ -28,8 +29,11 @@ import {
   formatSourceTypeVi,
   formatVndAmount,
   generateUuid,
+  maskPeriodCode,
+  periodFromCode,
 } from "../../lib/payroll/format";
 import type {
+  PayrollAccess,
   PayrollPeriod,
   PayrollPeriodDetail,
   PayrollRuleSet,
@@ -49,6 +53,8 @@ interface PayrollPeriodsTabProps {
   onOpenManualInput: (periodId: string) => void;
   onOpenRunDetail: (runId: string) => void;
   onConflict?: () => void;
+  /** Quyền của người đang đăng nhập; chỉ dùng để ẩn/hiện nút. */
+  access?: PayrollAccess | null;
 }
 
 export default function PayrollPeriodsTab({
@@ -64,12 +70,30 @@ export default function PayrollPeriodsTab({
   onRefreshDetail,
   onOpenManualInput,
   onOpenRunDetail,
+  access,
 }: PayrollPeriodsTabProps) {
+  const canCreatePeriod = canPayroll(access, "periods.create");
+  const canImport = canPayroll(access, "inputs.import");
+  const canCompute = canPayroll(access, "runs.compute");
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
-  const [startDate, setStartDate] = useState("2026-12-01");
-  const [endDate, setEndDate] = useState("2026-12-31");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [codeError, setCodeError] = useState<string | null>(null);
+
+  // Gõ đủ NĂM-THÁNG thì tự điền tên và ngày, trừ khi người dùng đã tự sửa.
+  const handleCodeChange = (raw: string) => {
+    const next = maskPeriodCode(raw);
+    const previous = periodFromCode(code);
+    setCode(next);
+    setCodeError(null);
+    const filled = periodFromCode(next);
+    if (!filled) return;
+    if (!name || name === previous?.name) setName(filled.name);
+    if (!startDate || startDate === previous?.startDate) setStartDate(filled.startDate);
+    if (!endDate || endDate === previous?.endDate) setEndDate(filled.endDate);
+  };
   const [isCreating, setIsCreating] = useState(false);
 
   const [isSyncing, setIsSyncing] = useState(false);
@@ -88,6 +112,10 @@ export default function PayrollPeriodsTab({
     e.preventDefault();
     if (isCreating) return;
     setNotice(null);
+    if (!periodFromCode(code)) {
+      setCodeError("Mã kỳ phải theo dạng NĂM-THÁNG, ví dụ 2026-12.");
+      return;
+    }
     setIsCreating(true);
     try {
       const res = await createPeriodAction(
@@ -109,6 +137,8 @@ export default function PayrollPeriodsTab({
       }
       setCode("");
       setName("");
+      setStartDate("");
+      setEndDate("");
       setShowCreateForm(false);
       setNotice({ kind: "success", text: `Đã tạo kỳ lương ${res.data.code}.` });
       await onRefreshPeriods(res.data.id);
@@ -242,17 +272,19 @@ export default function PayrollPeriodsTab({
               Chọn một kỳ để xem lô đầu vào và các lần tính lương.
             </p>
           </div>
-          <button
-            type="button"
-            className="button primary"
-            onClick={() => setShowCreateForm((v) => !v)}
-            data-testid="btn-toggle-create-period"
-          >
-            {showCreateForm ? "Đóng biểu mẫu" : "Tạo kỳ"}
-          </button>
+          {canCreatePeriod && (
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => setShowCreateForm((v) => !v)}
+              data-testid="btn-toggle-create-period"
+            >
+              {showCreateForm ? "Đóng biểu mẫu" : "Tạo kỳ"}
+            </button>
+          )}
         </div>
 
-        {showCreateForm && (
+        {showCreateForm && canCreatePeriod && (
           <form
             onSubmit={handleCreatePeriod}
             style={{
@@ -273,9 +305,15 @@ export default function PayrollPeriodsTab({
                 type="text"
                 required
                 placeholder="2026-12"
+                inputMode="numeric"
+                maxLength={7}
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
+                onChange={(e) => handleCodeChange(e.target.value)}
+                data-testid="input-period-code"
               />
+              {codeError && (
+                <span style={{ color: "var(--ws-danger)", fontSize: 12 }}>{codeError}</span>
+              )}
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               <span>Tên kỳ *</span>
@@ -326,7 +364,8 @@ export default function PayrollPeriodsTab({
           </p>
         ) : periods.length === 0 ? (
           <p style={{ color: "var(--ws-muted)", margin: 0 }}>
-            Chưa có kỳ lương nào. Bấm &quot;Tạo kỳ&quot; để bắt đầu.
+            Chưa có kỳ lương nào.
+            {canCreatePeriod ? " Bấm \"Tạo kỳ\" để bắt đầu." : ""}
           </p>
         ) : (
           <div style={{ overflowX: "auto" }}>
@@ -435,6 +474,7 @@ export default function PayrollPeriodsTab({
                   <h3 style={{ margin: 0, fontSize: 14 }}>
                     Các lô đầu vào ({periodDetail.inputBatches.length})
                   </h3>
+                  {canImport && (
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <button
                       type="button"
@@ -457,6 +497,7 @@ export default function PayrollPeriodsTab({
                         : "Lấy từ Chấm công/Nhân sự"}
                     </button>
                   </div>
+                  )}
                 </div>
 
                 {periodDetail.inputBatches.length === 0 ? (
@@ -489,6 +530,8 @@ export default function PayrollPeriodsTab({
                 )}
               </div>
 
+              {canCompute && (
+                <>
               {/* Khối Tính lương */}
               <div
                 style={{
@@ -563,6 +606,8 @@ export default function PayrollPeriodsTab({
                   </button>
                 </div>
               </div>
+                </>
+              )}
 
               {/* Danh sách lần tính */}
               <div>

@@ -386,3 +386,26 @@ export function parsePayrollCsv(
 
   return { rows, errors };
 }
+
+/** Gõ mã kỳ: chỉ nhận số, tự thêm "-" sau 4 chữ số năm (202612 → 2026-12). */
+export function maskPeriodCode(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 6);
+  return digits.length > 4 ? `${digits.slice(0, 4)}-${digits.slice(4)}` : digits;
+}
+
+/** Mã kỳ hợp lệ dạng NĂM-THÁNG → tên và ngày đầu/cuối tháng; không hợp lệ → null. */
+export function periodFromCode(
+  code: string,
+): { name: string; startDate: string; endDate: string } | null {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(code);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (year < 2000 || year > 2100) return null;
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return {
+    name: `Kỳ lương tháng ${match[2]}/${match[1]}`,
+    startDate: `${match[1]}-${match[2]}-01`,
+    endDate: `${match[1]}-${match[2]}-${String(lastDay).padStart(2, "0")}`,
+  };
+}

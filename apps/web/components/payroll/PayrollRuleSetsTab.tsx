@@ -16,6 +16,7 @@
 
 "use client";
 
+import { canPayroll } from "../../lib/payroll/access";
 import React, { useState } from "react";
 import {
   approveRuleSetAction,
@@ -28,7 +29,6 @@ import {
 } from "../../lib/payroll/format";
 import {
   codeFromName,
-  formulaToCodes,
   formulaToLabels,
   inputLabel,
   normalizeLabel,
@@ -36,7 +36,17 @@ import {
   ruleSetLabel,
   ruleSetLabelMap,
 } from "../../lib/payroll/labels";
+import {
+  buildFormula,
+  describeFormula,
+  FORMULA_TEMPLATES,
+  sanitizeAmountInput,
+  templateById,
+  type FormulaChoice,
+  type FormulaTemplateId,
+} from "../../lib/payroll/formula-templates";
 import type {
+  PayrollAccess,
   PayrollComponentKind,
   PayrollRuleSet,
 } from "../../lib/payroll/types";
@@ -46,21 +56,26 @@ interface PayrollRuleSetsTabProps {
   ruleSets: PayrollRuleSet[];
   loading: boolean;
   onRefresh: () => Promise<void>;
+  /** Quyền của người đang đăng nhập; chỉ dùng để ẩn/hiện nút. */
+  access?: PayrollAccess | null;
 }
 
-/** Thành phần trong form: chỉ có tên; mã kỹ thuật được sinh ẩn khi lưu. */
-interface EditorComponent {
+/**
+ * Khoản lương trong form: chỉ có tên và một mẫu công thức đã chọn.
+ * Mã kỹ thuật và công thức dạng mã được sinh ẩn khi lưu.
+ */
+interface EditorComponent extends FormulaChoice {
   name: string;
   kind: PayrollComponentKind;
-  /** Công thức viết bằng tên trong ngoặc vuông, ví dụ [Lương cơ bản] × [Ngày công thực tế]. */
-  formula: string;
   rounding: number;
 }
 
 const DEFAULT_COMPONENT: EditorComponent = {
   name: "",
   kind: "earning",
-  formula: "",
+  template: "by_days",
+  source: "Lương cơ bản",
+  amount: "",
   rounding: 0,
 };
 
@@ -89,7 +104,13 @@ export default function PayrollRuleSetsTab({
   ruleSets,
   loading,
   onRefresh,
+  access,
 }: PayrollRuleSetsTabProps) {
+  const canCreate = canPayroll(access, "rules.create");
+  // Người tạo không tự duyệt được: chỉ hiện nút Duyệt cho người khác có quyền.
+  const canApprove = (ruleSet: PayrollRuleSet) =>
+    canPayroll(access, "rules.approve") &&
+    ruleSet.createdByMembershipId !== access?.membershipId;
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [inputs, setInputs] = useState<string[]>(DEFAULT_INPUTS);
@@ -126,18 +147,19 @@ export default function PayrollRuleSetsTab({
     for (const [index, comp] of components.entries()) {
       const compName = comp.name.trim();
       if (!compName)
-        return { ok: false, message: `Thành phần ${index + 1} chưa có tên.` };
+        return { ok: false, message: `Khoản lương thứ ${index + 1} chưa có tên.` };
       if (labelToCode.has(normalizeLabel(compName)))
         return {
           ok: false,
-          message: `Tên "${compName}" bị trùng với một đầu vào hoặc thành phần khác.`,
+          message: `Tên "${compName}" bị trùng với một đầu vào hoặc khoản lương khác.`,
         };
-      // Chỉ được dùng đầu vào và các thành phần đứng trước.
-      const converted = formulaToCodes(comp.formula.trim(), labelToCode);
+      // Gốc tính chỉ được là đầu vào hoặc khoản đứng trước.
+      const sourceCode = labelToCode.get(normalizeLabel(comp.source)) ?? null;
+      const converted = buildFormula(comp, sourceCode, inputs, inputLabel);
       if (!converted.ok)
         return {
           ok: false,
-          message: `Thành phần "${compName}": ${converted.message}`,
+          message: `Khoản "${compName}": ${converted.message}`,
         };
       const compCode = codeFromName(compName, taken);
       taken.add(compCode);
@@ -229,8 +251,8 @@ export default function PayrollRuleSetsTab({
     );
   };
 
-  /** Tên được phép chèn vào công thức của thành phần thứ idx. */
-  const insertableNames = (idx: number): string[] => [
+  /** Đầu vào và các khoản đứng trước, dùng làm gốc tính cho khoản thứ idx. */
+  const sourceOptions = (idx: number): string[] => [
     ...inputs.map(inputLabel),
     ...components
       .slice(0, idx)
@@ -278,7 +300,7 @@ export default function PayrollRuleSetsTab({
                   <th>Phiên bản</th>
                   <th>Tên bộ quy tắc</th>
                   <th>Đầu vào</th>
-                  <th>Thành phần</th>
+                  <th>Các khoản</th>
                   <th>Trạng thái</th>
                   <th>Thao tác</th>
                 </tr>
@@ -311,7 +333,7 @@ export default function PayrollRuleSetsTab({
                         </span>
                       </td>
                       <td>
-                        {rs.status === "draft" ? (
+                        {rs.status === "draft" && canApprove(rs) ? (
                           <button
                             type="button"
                             className="button primary"
@@ -321,6 +343,10 @@ export default function PayrollRuleSetsTab({
                           >
                             {approvingId === rs.id ? "Đang duyệt..." : "Duyệt"}
                           </button>
+                        ) : rs.status === "draft" ? (
+                          <span style={{ fontSize: 12, color: "var(--ws-muted)" }}>
+                            Chờ người khác duyệt
+                          </span>
                         ) : (
                           "—"
                         )}
@@ -335,6 +361,7 @@ export default function PayrollRuleSetsTab({
       </section>
 
       {/* Form tạo bộ quy tắc */}
+      {canCreate && (
       <section className="panel" style={{ padding: 20 }}>
         <h2 style={{ margin: "0 0 12px", fontSize: 16 }}>
           Tạo bộ quy tắc (hoặc phiên bản mới)
@@ -354,6 +381,7 @@ export default function PayrollRuleSetsTab({
                 type="text"
                 required
                 placeholder="LUONG-MAU-THU"
+                maxLength={64}
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 data-testid="ruleset-code-input"
@@ -366,6 +394,7 @@ export default function PayrollRuleSetsTab({
                 type="text"
                 required
                 placeholder="Quy tắc lương MẪU THỬ"
+                maxLength={160}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 data-testid="ruleset-name-input"
@@ -398,104 +427,148 @@ export default function PayrollRuleSetsTab({
           </fieldset>
 
           <div style={{ display: "grid", gap: 12 }}>
-            <strong style={{ fontSize: 13 }}>Thành phần lương</strong>
-            {components.map((comp, idx) => (
-              <div
-                key={idx}
-                style={{ display: "grid", gap: 6, paddingBottom: 10, borderBottom: "1px solid var(--ws-line)" }}
-              >
+            <strong style={{ fontSize: 13 }}>Các khoản trên phiếu lương</strong>
+            <p style={{ margin: 0, fontSize: 12, color: "var(--ws-muted)" }}>
+              Mỗi dòng là một khoản tiền áp dụng cho mọi nhân viên (không nhập tên người ở đây).
+              Chọn cách tính có sẵn rồi điền chỗ trống.
+            </p>
+            {components.map((comp, idx) => {
+              const template = templateById(comp.template);
+              const sources = sourceOptions(idx);
+              return (
                 <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "1.2fr 0.9fr 2fr 0.7fr auto",
-                    gap: 8,
-                    alignItems: "end",
-                  }}
+                  key={idx}
+                  data-testid={`ruleset-component-${idx}`}
+                  style={{ display: "grid", gap: 6, paddingBottom: 10, borderBottom: "1px solid var(--ws-line)" }}
                 >
-                  <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
-                    <span>Tên *</span>
-                    <input
-                      className="input"
-                      type="text"
-                      required
-                      placeholder="Lương theo công"
-                      value={comp.name}
-                      onChange={(e) => updateComponent(idx, { name: e.target.value })}
-                    />
-                  </label>
-                  <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
-                    <span>Loại *</span>
-                    <select
-                      className="input"
-                      value={comp.kind}
-                      onChange={(e) =>
-                        updateComponent(idx, {
-                          kind: e.target.value as PayrollComponentKind,
-                        })
-                      }
-                    >
-                      <option value="earning">Thu nhập</option>
-                      <option value="deduction">Khấu trừ</option>
-                      <option value="info">Thông tin</option>
-                    </select>
-                  </label>
-                  <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
-                    <span>Công thức *</span>
-                    <input
-                      className="input"
-                      type="text"
-                      required
-                      placeholder="[Lương cơ bản] × [Ngày công thực tế] ÷ [Ngày công chuẩn]"
-                      value={comp.formula}
-                      onChange={(e) => updateComponent(idx, { formula: e.target.value })}
-                    />
-                  </label>
-                  <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
-                    <span>Số lẻ thập phân</span>
-                    <input
-                      className="input"
-                      type="number"
-                      min={0}
-                      max={4}
-                      value={comp.rounding}
-                      onChange={(e) =>
-                        updateComponent(idx, {
-                          rounding: Math.max(0, Math.min(4, Number(e.target.value) || 0)),
-                        })
-                      }
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="button secondary"
-                    disabled={components.length <= 1}
-                    onClick={() =>
-                      setComponents((prev) => prev.filter((_, i) => i !== idx))
-                    }
+                  <div
+                    style={{
+                      display: "grid",
+                      // Tự xuống hàng trên màn hẹp (điện thoại).
+                      gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+                      gap: 8,
+                      alignItems: "end",
+                    }}
                   >
-                    Xóa
-                  </button>
+                    <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
+                      <span>Tên khoản lương *</span>
+                      <input
+                        className="input"
+                        type="text"
+                        required
+                        placeholder="Ví dụ: Lương theo công"
+                        maxLength={160}
+                        value={comp.name}
+                        onChange={(e) => updateComponent(idx, { name: e.target.value })}
+                      />
+                    </label>
+                    <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
+                      <span>Loại *</span>
+                      <select
+                        className="input"
+                        value={comp.kind}
+                        onChange={(e) =>
+                          updateComponent(idx, {
+                            kind: e.target.value as PayrollComponentKind,
+                          })
+                        }
+                      >
+                        <option value="earning">Thu nhập</option>
+                        <option value="deduction">Khấu trừ</option>
+                        <option value="info">Thông tin</option>
+                      </select>
+                    </label>
+                    <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
+                      <span>Cách tính *</span>
+                      <select
+                        className="input"
+                        value={comp.template}
+                        aria-label={`Cách tính khoản ${idx + 1}`}
+                        onChange={(e) =>
+                          updateComponent(idx, {
+                            template: e.target.value as FormulaTemplateId,
+                          })
+                        }
+                      >
+                        {FORMULA_TEMPLATES.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
+                      <span>Tính từ</span>
+                      <select
+                        className="input"
+                        value={sources.includes(comp.source) ? comp.source : ""}
+                        disabled={!template.needsSource}
+                        aria-label={`Tính từ khoản ${idx + 1}`}
+                        onChange={(e) => updateComponent(idx, { source: e.target.value })}
+                      >
+                        <option value="">{template.needsSource ? "Chọn…" : "Không cần"}</option>
+                        {sources.map((label) => (
+                          <option key={label} value={label}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
+                      <span>{template.amountLabel ?? "Số"}</span>
+                      <input
+                        className="input"
+                        type="text"
+                        inputMode="decimal"
+                        disabled={!template.amountLabel}
+                        placeholder={template.amountLabel ? "Ví dụ: 1000000" : "Không cần"}
+                        value={template.amountLabel ? comp.amount : ""}
+                        aria-label={`${template.amountLabel ?? "Số"} khoản ${idx + 1}`}
+                        maxLength={17}
+                        onChange={(e) =>
+                          updateComponent(idx, { amount: sanitizeAmountInput(e.target.value) })
+                        }
+                      />
+                    </label>
+                    <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
+                      <span>Số lẻ</span>
+                      <input
+                        className="input"
+                        type="number"
+                        min={0}
+                        max={4}
+                        value={comp.rounding}
+                        onChange={(e) =>
+                          updateComponent(idx, {
+                            rounding: Math.max(0, Math.min(4, Number(e.target.value) || 0)),
+                          })
+                        }
+                      />
+                    </label>
+                    {components.length > 1 ? (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        aria-label={`Xóa khoản lương ${idx + 1}`}
+                        onClick={() =>
+                          setComponents((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                      >
+                        Xóa
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                  </div>
+                  <div
+                    style={{ fontSize: 12, color: "var(--ws-muted)", overflowWrap: "anywhere" }}
+                    data-testid={`ruleset-component-preview-${idx}`}
+                  >
+                    {comp.name.trim() || "Khoản này"} = {describeFormula(comp, inputLabel)}
+                  </div>
                 </div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, fontSize: 12 }}>
-                  <span style={{ color: "var(--ws-muted)" }}>Chèn vào công thức:</span>
-                  {insertableNames(idx).map((label) => (
-                    <button
-                      key={label}
-                      type="button"
-                      className="button secondary"
-                      style={{ padding: "2px 8px", fontSize: 12 }}
-                      onClick={() =>
-                        updateComponent(idx, {
-                          formula: `${comp.formula}${comp.formula && !comp.formula.endsWith(" ") ? " " : ""}[${label}]`,
-                        })
-                      }
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -507,7 +580,7 @@ export default function PayrollRuleSetsTab({
               }
               data-testid="btn-add-component"
             >
-              + Thêm thành phần
+              + Thêm khoản lương
             </button>
             <button
               type="button"
@@ -529,11 +602,11 @@ export default function PayrollRuleSetsTab({
           </div>
 
           <p style={{ margin: 0, fontSize: 12, color: "var(--ws-muted)" }}>
-            Công thức viết bằng tên trong ngoặc vuông, dùng được + − × ÷, ngoặc, min, max, round.
-            Một thành phần chỉ dùng được đầu vào và các thành phần đứng trước nó.
+            Một khoản chỉ tính được từ dữ liệu đầu vào hoặc các khoản đứng trước nó.
           </p>
         </form>
       </section>
+      )}
     </div>
   );
 }

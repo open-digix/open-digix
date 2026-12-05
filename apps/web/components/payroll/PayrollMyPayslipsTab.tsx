@@ -16,7 +16,7 @@
 
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   formatComponentKindVi,
   formatVndAmount,
@@ -37,6 +37,12 @@ export default function PayrollMyPayslipsTab({
   onReload,
 }: PayrollMyPayslipsTabProps) {
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const detailRef = useRef<HTMLElement | null>(null);
+
+  // Mở phiếu thì cuộn tới phần chi tiết (trên điện thoại phần này nằm dưới bảng).
+  useEffect(() => {
+    if (selectedRunId) detailRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }, [selectedRunId]);
 
   if (loading) {
     return (
@@ -76,8 +82,7 @@ export default function PayrollMyPayslipsTab({
     );
   }
 
-  const activeSlip =
-    payslips.find((p) => p.runId === selectedRunId) || payslips[0];
+  const activeSlip = payslips.find((p) => p.runId === selectedRunId) ?? null;
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
@@ -116,10 +121,14 @@ export default function PayrollMyPayslipsTab({
                   <td>
                     <button
                       type="button"
-                      className={`button ${activeSlip.runId === slip.runId ? "primary" : "secondary"}`}
-                      onClick={() => setSelectedRunId(slip.runId)}
+                      className={`button ${activeSlip?.runId === slip.runId ? "secondary" : "primary"}`}
+                      aria-expanded={activeSlip?.runId === slip.runId}
+                      data-testid={`btn-view-payslip-${slip.runId}`}
+                      onClick={() =>
+                        setSelectedRunId((prev) => (prev === slip.runId ? null : slip.runId))
+                      }
                     >
-                      Xem phiếu
+                      {activeSlip?.runId === slip.runId ? "Đóng phiếu" : "Xem phiếu"}
                     </button>
                   </td>
                 </tr>
@@ -130,7 +139,12 @@ export default function PayrollMyPayslipsTab({
       </section>
 
       {activeSlip && (
-        <section className="panel" style={{ padding: 20 }} data-testid="payslip-detail">
+        <section
+          ref={detailRef}
+          className="panel"
+          style={{ padding: 20, overflowX: "auto" }}
+          data-testid="payslip-detail"
+        >
           <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>
             Chi tiết phiếu lương — {activeSlip.periodCode} ({activeSlip.fullName} ·{" "}
             {activeSlip.employeeCode})

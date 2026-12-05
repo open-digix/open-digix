@@ -347,6 +347,29 @@ integration('Payroll PostgreSQL integration (isolated database)', () => {
     ).rejects.toMatchObject({ status: 404 });
   });
 
+  it('lists app members by display name and filters access to payroll permissions', async () => {
+    const role = randomUUID();
+    await pool.query(
+      `INSERT INTO application_roles (id, tenant_id, application_id, code, name)
+       VALUES ($1, $2, $3, 'employee', 'Nhân viên')`,
+      [role, tenant, app],
+    );
+    await pool.query(
+      `INSERT INTO app_membership_roles (tenant_id, application_id, membership_id, role_id)
+       VALUES ($1, $2, $3, $4)`,
+      [tenant, app, staff.membershipId, role],
+    );
+    expect((await service.members(maker)).items).toEqual([
+      { membershipId: staff.membershipId, displayName: 'MẪU THỬ' },
+    ]);
+    expect(
+      await service.access(staff, ['ai.ask', 'hr.payroll.payslips.read']),
+    ).toEqual({
+      membershipId: staff.membershipId,
+      permissions: ['hr.payroll.payslips.read'],
+    });
+  });
+
   it('rejects with a reason and keeps source batches blocked until connected', async () => {
     const period = await service.createPeriod(
       maker,

@@ -18,6 +18,8 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { apiCall, ApiError } from "../api/server";
 import type {
+  PayrollAccess,
+  PayrollTenantMemberOption,
   CreatePeriodInput,
   CreateRuleSetInput,
   ImportManualInputsBody,
@@ -253,6 +255,23 @@ export async function rejectPayrollRun(
 export async function listMyPayslips(appId: string): Promise<PayrollPayslip[]> {
   const res = await apiCall<{ items?: PayrollPayslip[] }>(
     `${basePath(appId)}/payslips/me`,
+  );
+  return Array.isArray(res?.items) ? res.items : [];
+}
+
+export async function getPayrollAccess(appId: string): Promise<PayrollAccess> {
+  const res = await apiCall<PayrollAccess>(`${basePath(appId)}/access`);
+  return {
+    membershipId: res?.membershipId ?? "",
+    permissions: Array.isArray(res?.permissions) ? res.permissions : [],
+  };
+}
+
+export async function listPayrollMembers(
+  appId: string,
+): Promise<PayrollTenantMemberOption[]> {
+  const res = await apiCall<{ items?: PayrollTenantMemberOption[] }>(
+    `${basePath(appId)}/members`,
   );
   return Array.isArray(res?.items) ? res.items : [];
 }

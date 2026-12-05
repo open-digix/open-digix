@@ -17,7 +17,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { canPayroll, type PayrollPermission } from "../../lib/payroll/access";
 import {
+  getPayrollAccessAction,
   getPayrollRunAction,
   getPeriodDetailAction,
   listMyPayslipsAction,
@@ -27,6 +29,7 @@ import {
 } from "../../lib/payroll/actions";
 import { PAYROLL_DEMO_NOTICE } from "../../lib/payroll/format";
 import type {
+  PayrollAccess,
   PayrollPayslip,
   PayrollPeriod,
   PayrollPeriodDetail,
@@ -47,6 +50,19 @@ type PayrollTabKey =
   | "rule_sets"
   | "my_payslips";
 
+/** Mỗi tab chỉ hiện với người có quyền đọc tương ứng. */
+const TABS: ReadonlyArray<{
+  key: PayrollTabKey;
+  label: string;
+  permission: PayrollPermission;
+}> = [
+  { key: "periods", label: "Kỳ lương", permission: "periods.read" },
+  { key: "manual_input", label: "Nhập thủ công", permission: "inputs.import" },
+  { key: "run_detail", label: "Chi tiết lần tính", permission: "runs.read" },
+  { key: "rule_sets", label: "Bộ quy tắc", permission: "rules.read" },
+  { key: "my_payslips", label: "Phiếu của tôi", permission: "payslips.read" },
+];
+
 export interface PayrollWorkspaceProps {
   appId: string;
   appName: string;
@@ -59,6 +75,7 @@ export default function PayrollWorkspace({
   hasPayrollFeature,
 }: PayrollWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<PayrollTabKey>("periods");
+  const [access, setAccess] = useState<PayrollAccess | null>(null);
 
   const [periods, setPeriods] = useState<PayrollPeriod[]>([]);
   const [loadingPeriods, setLoadingPeriods] = useState(true);
@@ -192,13 +209,26 @@ export default function PayrollWorkspace({
     if (!hasPayrollFeature) return;
     let active = true;
     void (async () => {
-      const [periodsRes, ruleSetsRes, payslipsRes, members] = await Promise.all([
+      const [accessRes, periodsRes, ruleSetsRes, payslipsRes, members] = await Promise.all([
+        getPayrollAccessAction(appId),
         listPeriodsAction(appId),
         listRuleSetsAction(appId),
         listMyPayslipsAction(appId),
         listPayrollTenantMembersAction(appId),
       ]);
       if (!active) return;
+
+      if (accessRes.ok) {
+        setAccess(accessRes.data);
+        const firstTab = TABS.find((t) => canPayroll(accessRes.data, t.permission));
+        setActiveTab((prev) =>
+          canPayroll(accessRes.data, TABS.find((t) => t.key === prev)!.permission)
+            ? prev
+            : (firstTab?.key ?? prev),
+        );
+      } else if (accessRes.status === 404) {
+        setGlobalError({ status: 404, message: accessRes.message });
+      }
 
       setTenantMembers(members);
 
@@ -276,15 +306,7 @@ export default function PayrollWorkspace({
         aria-label="Các mục Tiền lương"
         style={{ display: "flex", gap: 8, flexWrap: "wrap" }}
       >
-        {(
-          [
-            { key: "periods", label: "Kỳ lương" },
-            { key: "manual_input", label: "Nhập thủ công" },
-            { key: "run_detail", label: "Chi tiết lần tính" },
-            { key: "rule_sets", label: "Bộ quy tắc" },
-            { key: "my_payslips", label: "Phiếu của tôi" },
-          ] as const
-        ).map((tab) => (
+        {TABS.filter((tab) => canPayroll(access, tab.permission)).map((tab) => (
           <button
             key={tab.key}
             type="button"
@@ -299,8 +321,19 @@ export default function PayrollWorkspace({
         ))}
       </div>
 
-      {activeTab === "periods" && (
+      {access === null && !globalError && (
+        <p style={{ margin: 0, color: "var(--ws-muted)" }}>Đang tải quyền truy cập...</p>
+      )}
+
+      {access !== null && !TABS.some((t) => canPayroll(access, t.permission)) && (
+        <div className="panel" style={{ padding: 20 }} role="status">
+          Bạn chưa được cấp quyền nào trong Tiền lương. Hãy liên hệ quản trị ứng dụng.
+        </div>
+      )}
+
+      {activeTab === "periods" && canPayroll(access, "periods.read") && (
         <PayrollPeriodsTab
+          access={access}
           appId={appId}
           periods={periods}
           selectedPeriodId={selectedPeriodId}
@@ -327,7 +360,7 @@ export default function PayrollWorkspace({
         />
       )}
 
-      {activeTab === "manual_input" && (
+      {activeTab === "manual_input" && canPayroll(access, "inputs.import") && (
         <PayrollManualInputTab
           appId={appId}
           periods={periods}
@@ -342,8 +375,9 @@ export default function PayrollWorkspace({
         />
       )}
 
-      {activeTab === "run_detail" && (
+      {activeTab === "run_detail" && canPayroll(access, "runs.read") && (
         <PayrollRunDetailTab
+          access={access}
           appId={appId}
           runDetail={runDetail}
           loading={loadingRunDetail}
@@ -357,8 +391,9 @@ export default function PayrollWorkspace({
         />
       )}
 
-      {activeTab === "rule_sets" && (
+      {activeTab === "rule_sets" && canPayroll(access, "rules.read") && (
         <PayrollRuleSetsTab
+          access={access}
           appId={appId}
           ruleSets={ruleSets}
           loading={loadingRuleSets}
@@ -366,7 +401,7 @@ export default function PayrollWorkspace({
         />
       )}
 
-      {activeTab === "my_payslips" && (
+      {activeTab === "my_payslips" && canPayroll(access, "payslips.read") && (
         <PayrollMyPayslipsTab
           payslips={payslips}
           loading={loadingPayslips}

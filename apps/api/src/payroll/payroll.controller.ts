@@ -23,9 +23,13 @@ import {
   Param,
   Post,
 } from '@nestjs/common';
+import { AppAuthorizationService } from '../identity/app-authorization.service';
 import { RequireAppPermission } from '../identity/app-permission.decorator';
 import type { TenantContext } from '../identity/identity.types';
-import { CurrentTenantContext } from '../identity/tenant-context.decorator';
+import {
+  CurrentTenantContext,
+  TenantScoped,
+} from '../identity/tenant-context.decorator';
 import {
   computeInput,
   inputBatchInput,
@@ -49,7 +53,39 @@ function scope(appId: string, context: TenantContext): PayrollScope {
 
 @Controller('v1/apps/:appId/payroll')
 export class PayrollController {
-  constructor(private readonly payroll: PayrollService) {}
+  constructor(
+    private readonly payroll: PayrollService,
+    private readonly authorization: AppAuthorizationService,
+  ) {}
+
+  /**
+   * Quyền Tiền lương của người gọi, để giao diện chỉ hiện nút họ dùng được.
+   * Máy chủ vẫn kiểm tra quyền ở từng lệnh.
+   */
+  @Get('access')
+  @TenantScoped()
+  async access(
+    @Param('appId') app: string,
+    @CurrentTenantContext() ctx: TenantContext,
+  ) {
+    const current = scope(app, ctx);
+    const access = await this.authorization.requireAppAccess({
+      tenantId: current.tenantId,
+      applicationId: current.appId,
+      membershipId: current.membershipId,
+    });
+    return this.payroll.access(current, access.permissions);
+  }
+
+  /** Thành viên có vai trò trong app, để gắn tài khoản khi nhập đầu vào. */
+  @Get('members')
+  @RequireAppPermission('hr.payroll.inputs.import')
+  members(
+    @Param('appId') app: string,
+    @CurrentTenantContext() ctx: TenantContext,
+  ) {
+    return this.payroll.members(scope(app, ctx));
+  }
 
   // ---------- rule sets ----------
 

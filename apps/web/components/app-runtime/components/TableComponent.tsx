@@ -17,6 +17,7 @@
 "use client";
 
 import { formatVndAmount } from "../../../lib/payroll/format";
+import { formatResourceLabel } from "../../../lib/app-config/feature-labels";
 import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import type { NormalizedComponent, DataSource } from "@/lib/app-runtime/types";
@@ -107,8 +108,14 @@ export default function TableComponent({
     workflow_tasks: "Nhiệm vụ công việc cần xử lý",
     "workflow-tasks": "Nhiệm vụ công việc cần xử lý",
     tasks: "Nhiệm vụ công việc cần xử lý",
+    periods: "Danh sách kỳ lương",
+    rules: "Danh sách bộ quy tắc lương",
+    payslips: "Phiếu lương của tôi",
   };
-  const displayTitle = label || RESOURCE_TITLES[resource] || `Danh sách ${resource}`;
+  const displayTitle =
+    label ||
+    RESOURCE_TITLES[resource] ||
+    `Danh sách ${formatResourceLabel(resource).toLowerCase()}`;
 
   const renderStatusPill = (val: unknown) => {
     const s = String(val).toLowerCase();
@@ -375,6 +382,7 @@ export default function TableComponent({
       payslips: ["periodCode", "periodName", "gross", "deductions", "net"],
     };
     if (payrollCols[resource]) {
+      if (rawKeys.length === 0) return payrollCols[resource];
       const available = payrollCols[resource].filter((c) => rawKeys.includes(c));
       if (available.length > 0) return available;
     }
@@ -611,6 +619,15 @@ export default function TableComponent({
           <h4 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
             {displayTitle}
           </h4>
+          {isPayrollResource && appId && resource !== "payslips" && (
+            <Link
+              href={`/app/${appId}/tien-luong`}
+              className="button primary"
+              style={{ marginTop: 8, display: "inline-flex" }}
+            >
+              Mở màn Tiền lương
+            </Link>
+          )}
         </div>
 
         <div className="table-search-cluster">
@@ -727,7 +744,11 @@ export default function TableComponent({
                 >
                   {loadError
                     ? "Không thể tải danh sách bản ghi."
-                    : "Chưa có bản ghi nào. Bạn có thể tạo bản ghi mới từ biểu mẫu."}
+                    : isPayrollResource
+                      ? resource === "payslips"
+                        ? "Chưa có phiếu lương đã duyệt."
+                        : "Chưa có dữ liệu. Tạo và quản lý tại màn Tiền lương."
+                      : "Chưa có bản ghi nào. Bạn có thể tạo bản ghi mới từ biểu mẫu."}
                 </td>
               </tr>
             ) : (

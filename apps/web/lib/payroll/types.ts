@@ -182,5 +182,10 @@ export type PayrollActionResult<T> =
 export interface PayrollTenantMemberOption {
   membershipId: string;
   displayName: string;
-  email: string;
+}
+
+/** Quyền Tiền lương của người đang đăng nhập (chỉ để ẩn/hiện nút). */
+export interface PayrollAccess {
+  membershipId: string;
+  permissions: string[];
 }

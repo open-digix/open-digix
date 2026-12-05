@@ -17,7 +17,6 @@
 "use server";
 
 import { ApiError } from "../api/server";
-import { listAppMemberships } from "../app-members/client";
 import {
   approvePayrollRun,
   approveRuleSet,
@@ -25,11 +24,13 @@ import {
   createPeriod,
   createRuleSet,
   getInputBatch,
+  getPayrollAccess,
   getPayrollRun,
   getPeriodDetail,
   getRuleSet,
   importManualInputs,
   listMyPayslips,
+  listPayrollMembers,
   listPeriods,
   listRuleSets,
   rejectPayrollRun,
@@ -42,6 +43,7 @@ import type {
   CreatePeriodInput,
   CreateRuleSetInput,
   ImportManualInputsBody,
+  PayrollAccess,
   PayrollActionResult,
   PayrollInputBatch,
   PayrollInputBatchDetail,
@@ -353,14 +355,19 @@ export async function listPayrollTenantMembersAction(
   appId: string,
 ): Promise<PayrollTenantMemberOption[]> {
   try {
-    const res = await listAppMemberships(appId);
-    return (res ?? []).map((m) => ({
-      membershipId: m.membershipId,
-      displayName: m.name || m.email || m.membershipId,
-      email: m.email || "",
-    }));
+    return await listPayrollMembers(appId);
   } catch {
-    // Người dùng không có quyền đọc danh sách thành viên (ví dụ payroll_maker thường) vẫn nhập thủ công bình thường
+    // Không có quyền nhập đầu vào thì không cần danh sách thành viên.
     return [];
+  }
+}
+
+export async function getPayrollAccessAction(
+  appId: string,
+): Promise<PayrollActionResult<PayrollAccess>> {
+  try {
+    return { ok: true, status: 200, data: await getPayrollAccess(appId) };
+  } catch (err) {
+    return handleError(err);
   }
 }

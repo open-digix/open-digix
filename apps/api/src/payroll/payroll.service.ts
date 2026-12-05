@@ -371,6 +371,23 @@ export class PayrollService {
     );
   }
 
+  // ---------- access ----------
+
+  async access(scope: PayrollScope, permissions: readonly string[]) {
+    await this.repository.version(scope);
+    return {
+      membershipId: scope.membershipId,
+      permissions: permissions
+        .filter((p) => p.startsWith('hr.payroll.'))
+        .sort(),
+    };
+  }
+
+  async members(scope: PayrollScope) {
+    await this.repository.version(scope);
+    return { items: await this.repository.appMembers(scope) };
+  }
+
   // ---------- payslips ----------
 
   async myPayslips(scope: PayrollScope) {

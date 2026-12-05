@@ -16,6 +16,7 @@
 
 "use client";
 
+import { canPayroll } from "../../lib/payroll/access";
 import React, { useMemo, useState } from "react";
 import {
   approvePayrollRunAction,
@@ -29,7 +30,11 @@ import {
   generateUuid,
   PAYROLL_DEMO_NOTICE,
 } from "../../lib/payroll/format";
-import type { PayrollRun, PayrollRunDetail } from "../../lib/payroll/types";
+import type {
+  PayrollAccess,
+  PayrollRun,
+  PayrollRunDetail,
+} from "../../lib/payroll/types";
 
 interface PayrollRunDetailTabProps {
   appId: string;
@@ -38,6 +43,8 @@ interface PayrollRunDetailTabProps {
   periodRuns: PayrollRun[];
   onRefreshRun: (runId: string) => Promise<void>;
   onRefreshPeriod: () => Promise<void>;
+  /** Quyền của người đang đăng nhập; chỉ dùng để ẩn/hiện nút. */
+  access?: PayrollAccess | null;
 }
 
 export default function PayrollRunDetailTab({
@@ -47,6 +54,7 @@ export default function PayrollRunDetailTab({
   periodRuns,
   onRefreshRun,
   onRefreshPeriod,
+  access,
 }: PayrollRunDetailTabProps) {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [rejectOpen, setRejectOpen] = useState(false);
@@ -98,6 +106,13 @@ export default function PayrollRunDetailTab({
   }
 
   const hasBlocked = runDetail.blockedCount > 0;
+  // Người lập hoặc người gửi không được tự duyệt: ẩn nút với họ.
+  const isOwnRun = Boolean(
+    access &&
+      runDetail &&
+      (runDetail.createdByMembershipId === access.membershipId ||
+        runDetail.submittedByMembershipId === access.membershipId),
+  );
 
   const handleSubmit = async () => {
     if (busyAction || hasBlocked) return;
@@ -268,7 +283,7 @@ export default function PayrollRunDetailTab({
           </div>
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            {runDetail.status === "draft" && (
+            {runDetail.status === "draft" && canPayroll(access, "runs.submit") && (
               <button
                 type="button"
                 className="button primary"
@@ -280,26 +295,35 @@ export default function PayrollRunDetailTab({
               </button>
             )}
 
-            {runDetail.status === "submitted" && (
+            {runDetail.status === "submitted" && isOwnRun && (
+              <span style={{ fontSize: 12, color: "var(--ws-muted)" }}>
+                Đang chờ người khác duyệt.
+              </span>
+            )}
+            {runDetail.status === "submitted" && !isOwnRun && (
               <>
-                <button
-                  type="button"
-                  className="button primary"
-                  disabled={busyAction !== null}
-                  onClick={() => void handleApprove()}
-                  data-testid="btn-approve-run"
-                >
-                  {busyAction === "approve" ? "Đang duyệt..." : "Duyệt"}
-                </button>
-                <button
-                  type="button"
-                  className="button secondary"
-                  disabled={busyAction !== null}
-                  onClick={() => setRejectOpen((v) => !v)}
-                  data-testid="btn-reject-run"
-                >
-                  Từ chối
-                </button>
+                {canPayroll(access, "runs.approve") && (
+                  <button
+                    type="button"
+                    className="button primary"
+                    disabled={busyAction !== null}
+                    onClick={() => void handleApprove()}
+                    data-testid="btn-approve-run"
+                  >
+                    {busyAction === "approve" ? "Đang duyệt..." : "Duyệt"}
+                  </button>
+                )}
+                {canPayroll(access, "runs.reject") && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={busyAction !== null}
+                    onClick={() => setRejectOpen((v) => !v)}
+                    data-testid="btn-reject-run"
+                  >
+                    Từ chối
+                  </button>
+                )}
               </>
             )}
           </div>

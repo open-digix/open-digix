@@ -19,6 +19,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import PayrollRunDetailTab from "./PayrollRunDetailTab";
 import PayrollRuleSetsTab from "./PayrollRuleSetsTab";
 import PayrollManualInputTab from "./PayrollManualInputTab";
+import PayrollMyPayslipsTab from "./PayrollMyPayslipsTab";
 import { CATALOG_FIXTURE_FEATURES } from "../../lib/app-config/__fixtures__/catalog";
 import { buildDefaultPages, buildDefaultRoles } from "../../lib/app-config/default-layout";
 import { resolveEndpoint } from "../../lib/app-runtime/endpoint-mapping";
@@ -40,6 +41,15 @@ vi.mock("../../lib/payroll/actions", () => ({
 }));
 
 const APP_ID = "11111111-1111-4111-8111-111111111111";
+const ALL_PERMISSIONS = [
+  "rules.read", "rules.create", "rules.approve", "periods.read", "periods.create",
+  "inputs.read", "inputs.import", "runs.read", "runs.compute", "runs.submit",
+  "runs.approve", "runs.reject", "payslips.read",
+].map((p) => `hr.payroll.${p}`);
+const MAKER_ACCESS = {
+  membershipId: "99999999-9999-4999-8999-999999999999",
+  permissions: ALL_PERMISSIONS,
+};
 
 describe("Payroll UI components (MVP)", () => {
   beforeEach(() => {
@@ -105,6 +115,7 @@ describe("Payroll UI components (MVP)", () => {
 
     render(
       <PayrollRunDetailTab
+        access={MAKER_ACCESS}
         appId={APP_ID}
         runDetail={runDetail}
         loading={false}
@@ -142,6 +153,7 @@ describe("Payroll UI components (MVP)", () => {
 
     render(
       <PayrollRuleSetsTab
+        access={MAKER_ACCESS}
         appId={APP_ID}
         ruleSets={[]}
         loading={false}
@@ -149,22 +161,45 @@ describe("Payroll UI components (MVP)", () => {
       />,
     );
 
-    // Tên trong công thức chưa khai báo: chặn ngay ở trình duyệt, không gọi API.
-    fireEvent.change(screen.getByPlaceholderText("Lương theo công"), {
-      target: { value: "Lương theo công" },
-    });
-    const formula = screen.getByPlaceholderText(/\[Lương cơ bản\]/);
-    fireEvent.change(formula, { target: { value: "[Thưởng tết] * 2" } });
+    // Chưa đặt tên khoản: chặn ngay ở trình duyệt, không gọi API.
     fireEvent.click(screen.getByTestId("btn-validate-ruleset"));
     expect(screen.getByTestId("ruleset-feedback")).toHaveTextContent(
-      'Thành phần "Lương theo công": Công thức có "Thưởng tết" chưa được khai báo.',
+      "Khoản lương thứ 1 chưa có tên.",
     );
     expect(mockValidateRuleSetAction).not.toHaveBeenCalled();
 
-    // Viết bằng tên → gửi API bằng mã; lỗi máy chủ hiện tiếng Việt.
-    fireEvent.change(formula, {
-      target: { value: "[Lương cơ bản] × [Ngày công thực tế] ÷ [Ngày công chuẩn]" },
+    fireEvent.change(screen.getByPlaceholderText("Ví dụ: Lương theo công"), {
+      target: { value: "Lương theo công" },
     });
+    // Mẫu mặc định "Tính theo ngày công" từ Lương cơ bản, xem trước bằng chữ.
+    expect(screen.getByTestId("ruleset-component-preview-0")).toHaveTextContent(
+      "Lương theo công = Lương cơ bản × Ngày công thực tế ÷ Ngày công chuẩn",
+    );
+
+    // Chỉ có 1 khoản thì không hiện nút Xóa.
+    expect(screen.queryByLabelText("Xóa khoản lương 1")).toBeNull();
+
+    // Khoản thứ 2: tạm ứng không quá 1.000.000, tính từ khoản 1.
+    fireEvent.click(screen.getByTestId("btn-add-component"));
+    expect(screen.getByLabelText("Xóa khoản lương 1")).toBeInTheDocument();
+    expect(screen.getByLabelText("Xóa khoản lương 2")).toBeInTheDocument();
+    const second = within(screen.getByTestId("ruleset-component-1"));
+    fireEvent.change(second.getByPlaceholderText("Ví dụ: Lương theo công"), {
+      target: { value: "Tạm ứng" },
+    });
+    fireEvent.change(second.getByLabelText("Cách tính khoản 2"), {
+      target: { value: "cap" },
+    });
+    fireEvent.change(second.getByLabelText("Tính từ khoản 2"), {
+      target: { value: "Lương theo công" },
+    });
+    fireEvent.change(second.getByLabelText("Mức tối đa khoản 2"), {
+      target: { value: "1000000" },
+    });
+    expect(screen.getByTestId("ruleset-component-preview-1")).toHaveTextContent(
+      "Tạm ứng = Lương theo công, nhưng không quá 1.000.000",
+    );
+
     fireEvent.click(screen.getByTestId("btn-validate-ruleset"));
     await waitFor(() => {
       expect(screen.getByTestId("ruleset-feedback")).toHaveTextContent(
@@ -178,8 +213,11 @@ describe("Payroll UI components (MVP)", () => {
         components: [
           expect.objectContaining({
             code: "luong_theo_cong",
-            name: "Lương theo công",
             formula: "base_salary * work_days / standard_days",
+          }),
+          expect.objectContaining({
+            code: "tam_ung",
+            formula: "min(luong_theo_cong, 1000000)",
           }),
         ],
       }),
@@ -280,5 +318,83 @@ describe("Payroll UI components (MVP)", () => {
     }
     const payslips = pages.find((p) => p.id === "phieu-luong")!;
     expect(payslips.visibleToRoles).toContain("employee");
+  });
+
+  it("chỉ hiện nút theo quyền và không cho tự duyệt", () => {
+    const ruleSet = {
+      id: "r-1",
+      code: "LUONG",
+      revision: 1,
+      name: "Quy tắc MẪU THỬ",
+      inputs: ["base_salary"],
+      components: [
+        { code: "pay", name: "Lương", kind: "earning" as const, formula: "base_salary", rounding: 0 },
+      ],
+      status: "draft" as const,
+      createdByMembershipId: MAKER_ACCESS.membershipId,
+      approvedByMembershipId: null,
+      approvedAt: null,
+      createdAt: "2026-12-01T00:00:00.000Z",
+    };
+    // Người tạo có quyền duyệt nhưng không thấy nút Duyệt bản của mình.
+    const { unmount } = render(
+      <PayrollRuleSetsTab appId={APP_ID} ruleSets={[ruleSet]} loading={false} onRefresh={async () => {}} access={MAKER_ACCESS} />,
+    );
+    expect(screen.queryByTestId("btn-approve-ruleset-LUONG")).toBeNull();
+    expect(screen.getByText("Chờ người khác duyệt")).toBeInTheDocument();
+    unmount();
+
+    // Nhân viên chỉ có quyền xem phiếu: không thấy nút Duyệt, không thấy form tạo.
+    render(
+      <PayrollRuleSetsTab
+        appId={APP_ID}
+        ruleSets={[ruleSet]}
+        loading={false}
+        onRefresh={async () => {}}
+        access={{ membershipId: "x", permissions: ["hr.payroll.rules.read"] }}
+      />,
+    );
+    expect(screen.queryByTestId("btn-approve-ruleset-LUONG")).toBeNull();
+    expect(screen.queryByTestId("btn-create-ruleset")).toBeNull();
+  });
+
+  it("Xem phiếu mở và đóng chi tiết phiếu lương", () => {
+    render(
+      <PayrollMyPayslipsTab
+        loading={false}
+        error={null}
+        onReload={async () => {}}
+        payslips={[
+          {
+            periodId: "p-1",
+            periodCode: "2026-12",
+            periodName: "Kỳ lương tháng 12/2026",
+            startDate: "2026-12-01",
+            endDate: "2026-12-31",
+            runId: "run-1",
+            runNo: 2,
+            approvedAt: "2026-12-05T10:00:00.000Z",
+            employeeRecordId: "e-1",
+            employeeCode: "NV01",
+            fullName: "Nguyễn Văn A (MẪU THỬ)",
+            membershipId: "m-1",
+            status: "ok",
+            errorCode: null,
+            components: [
+              { code: "luong", name: "Lương theo công", kind: "earning", amount: "15000000" },
+            ],
+            gross: "15000000.0000",
+            deductions: "100000.0000",
+            net: "14900000.0000",
+          },
+        ]}
+      />,
+    );
+    expect(screen.queryByTestId("payslip-detail")).toBeNull();
+    fireEvent.click(screen.getByTestId("btn-view-payslip-run-1"));
+    expect(screen.getByTestId("payslip-detail")).toHaveTextContent("Lương theo công");
+    expect(screen.getByTestId("btn-view-payslip-run-1")).toHaveTextContent("Đóng phiếu");
+    fireEvent.click(screen.getByTestId("btn-view-payslip-run-1"));
+    expect(screen.queryByTestId("payslip-detail")).toBeNull();
   });
 });

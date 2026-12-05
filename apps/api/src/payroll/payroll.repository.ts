@@ -629,6 +629,26 @@ export class PayrollRepository {
       : payrollConflict('VERSION_CONFLICT');
   }
 
+  // ---------- members ----------
+
+  /** Thành viên đang hoạt động có ít nhất một vai trò trong app. Không trả email. */
+  async appMembers(scope: PayrollScope) {
+    const result = await this.pool.query<Row>(
+      `SELECT DISTINCT m.id AS membership_id,
+              COALESCE(NULLIF(btrim(u.display_name), ''), 'Thành viên') AS display_name
+       FROM app_membership_roles r
+       JOIN tenant_memberships m ON m.tenant_id = r.tenant_id AND m.id = r.membership_id
+       JOIN identity_users u ON u.id = m.user_id
+       WHERE r.tenant_id = $1 AND r.application_id = $2 AND m.status = 'active'
+       ORDER BY display_name, membership_id`,
+      [scope.tenantId, scope.appId],
+    );
+    return result.rows.map((row) => ({
+      membershipId: row.membership_id as string,
+      displayName: row.display_name as string,
+    }));
+  }
+
   // ---------- payslips ----------
 
   async myPayslips(scope: PayrollScope) {
