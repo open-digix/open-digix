@@ -1,0 +1,44 @@
+/*
+ * Copyright 2026 DigiX Lab
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+type GatewayEnvironment = {
+  API_INTERNAL_URL?: string;
+  [key: string]: string | undefined;
+};
+
+/**
+ * Server-side Web requests must enter through APISIX.
+ * In Compose this is http://gateway:9080; locally it is the host Gateway port.
+ */
+export function getGatewayInternalUrl(
+  env: GatewayEnvironment = process.env,
+): string {
+  const value = env.API_INTERNAL_URL?.trim() || "http://localhost:3001";
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("API_INTERNAL_URL must be a valid Gateway URL");
+  }
+  if (
+    url.hostname === "api" ||
+    url.port === "3000" ||
+    (url.hostname === "localhost" && url.port === "3000")
+  ) {
+    throw new Error("API_INTERNAL_URL must point to APISIX Gateway, not API");
+  }
+  return value;
+}

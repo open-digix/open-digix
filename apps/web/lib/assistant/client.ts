@@ -17,11 +17,32 @@
 import { listRuntimeAppsAction } from "../app-config/actions";
 import type {
   AiAppOption,
+  AiChatMessage,
   AiCitation,
+  AiConversationDetail,
+  AiConversationSummary,
+  AiHistoryItem,
 } from "./types";
 import { ASSISTANT_MAX_QUESTION_LENGTH } from "./types";
 
 const ASSISTANT_STORAGE_PREFIX = "digix_assistant:";
+
+const AI_ROLE_LABELS_VI: Readonly<Record<string, string>> = {
+  buyer: "người mua hàng",
+  warehouse: "thủ kho",
+  manager: "quản lý",
+  approver: "người duyệt",
+  sales: "kinh doanh",
+  designer: "người thiết kế",
+  publisher: "người xuất bản",
+};
+
+/** Hiển thị vai trò nguồn bằng nhãn thân thiện; không dùng cho kiểm quyền. */
+export function formatAiRoleLabelVi(role: string): string {
+  const normalized = role.trim();
+  if (!normalized) return "Vai trò không xác định";
+  return AI_ROLE_LABELS_VI[normalized.toLowerCase()] || normalized;
+}
 
 /**
  * Xóa hội thoại và bộ nhớ đệm nguồn trợ lý gắn với ứng dụng cũ khi người dùng đổi app (F07).
@@ -78,12 +99,167 @@ export function validateQuestionInput(question: string): string | null {
   return null;
 }
 
+/** Hiển thị thời gian hội thoại theo giờ địa phương, không lộ chuỗi ISO kỹ thuật. */
+export function formatAssistantTimestamp(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+
+  const parts = new Intl.DateTimeFormat("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? "";
+
+  return `${part("hour")}:${part("minute")} · ${part("day")}/${part("month")}/${part("year")}`;
+}
+
 export function formatSourceKindVi(kind: AiCitation["sourceKind"]): string {
-  return kind === "file" ? "Tệp" : "Cấu hình ứng dụng";
+  if (kind === "file") return "Tệp";
+  if (kind === "runtime_data") return "Dữ liệu nghiệp vụ";
+  return "Cấu hình ứng dụng";
 }
 
 export function formatSourceTypeVi(type: AiCitation["sourceType"]): string {
   return type === "shared" ? "Nguồn được chia sẻ" : "Nguồn ứng dụng";
+}
+
+const AI_PERMISSION_LABELS_VI: Readonly<Record<string, string>> = {
+  "erp.materials.materials.read": "xem vật tư",
+  "erp.materials.materials.create": "tạo vật tư",
+  "erp.materials.materials.update_note": "sửa ghi chú vật tư",
+  "erp.purchase_requests.requests.read": "xem yêu cầu mua hàng",
+  "erp.purchase_requests.requests.create": "tạo yêu cầu mua hàng",
+  "erp.purchase_requests.requests.submit": "gửi yêu cầu mua hàng",
+  "erp.purchase_requests.requests.approve": "phê duyệt yêu cầu mua hàng",
+  "erp.purchase_requests.requests.reject": "từ chối yêu cầu mua hàng",
+  "erp.inventory.receipts.read": "xem phiếu nhập kho",
+  "erp.inventory.receipts.receive": "nhận hàng vào kho",
+  "erp.inventory.stock.read": "xem tồn kho",
+  "erp.inventory.stock.update": "cập nhật tồn kho",
+  "crm.customers.customers.read": "xem khách hàng",
+  "crm.customers.customers.create": "tạo khách hàng",
+  "crm.customers.contacts.read": "xem liên hệ",
+  "crm.opportunities.opportunities.read": "xem cơ hội bán hàng",
+  "crm.opportunities.opportunities.advance": "chuyển giai đoạn cơ hội",
+  "ai.ask": "hỏi trợ lý AI",
+  "ai.sources.manage": "quản lý nguồn AI",
+  "share.manage": "quản lý chia sẻ dữ liệu",
+};
+
+/**
+ * Chỉ đổi mã quyền thành nhãn dễ đọc khi render câu trả lời AI.
+ * Không dùng hàm này cho kiểm quyền hoặc dữ liệu gửi lên API.
+ */
+export function formatAiAnswerText(text: string): string {
+  let result = Object.entries(AI_PERMISSION_LABELS_VI).reduce(
+    (result, [permission, label]) => result.split(permission).join(label),
+    text,
+  );
+
+  result = Object.entries(AI_ROLE_LABELS_VI).reduce(
+    (current, [role, label]) =>
+      current
+        .split(`'${role}'`)
+        .join(`'${label}'`)
+        .split(`"${role}"`)
+        .join(`"${label}"`)
+        .split(`\`${role}\``)
+        .join(label),
+    result,
+  );
+
+  return result
+    .replace(/The application has roles including/gi, "Ứng dụng có các vai trò gồm")
+    .replace(
+      /The ['"]([^'"]+)['"] role has permissions for/gi,
+      "Vai trò '$1' có các quyền",
+    )
+    .replace(/The provided data includes/gi, "Dữ liệu hiện có gồm")
+    .replace(/, and /gi, ", và ")
+    .replace(/ and /gi, " và ");
+}
+
+export function conversationToHistoryItem(
+  conversation: AiConversationSummary,
+  appName: string,
+): AiHistoryItem {
+  const updatedAt = new Date(conversation.updatedAt);
+  const now = new Date();
+  const startOfToday = new Date(now);
+  startOfToday.setHours(0, 0, 0, 0);
+  const sevenDaysAgo = new Date(startOfToday);
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+
+  return {
+    id: conversation.id,
+    appId: conversation.appId,
+    appName,
+    title: conversation.title || "Cuộc trò chuyện mới",
+    timestamp: conversation.updatedAt,
+    group:
+      updatedAt >= startOfToday && updatedAt <= now
+        ? "today"
+        : updatedAt >= sevenDaysAgo
+          ? "past_7_days"
+          : "past_7_days",
+  };
+}
+
+export function conversationToChatMessages(
+  conversation: AiConversationDetail,
+): AiChatMessage[] {
+  return conversation.messages.map((message) => {
+    if (message.role === "user") {
+      return {
+        id: message.id,
+        role: "user",
+        question: message.content,
+      };
+    }
+
+    const response = message.response;
+    if (message.status === "answered" && response?.status === "answered") {
+      return {
+        id: message.id,
+        role: "assistant",
+        status: "answered",
+        answer: response.answer,
+        segments: response.segments,
+        citations: response.citations,
+      };
+    }
+
+    if (message.status === "no_evidence") {
+      return { id: message.id, role: "assistant", status: "no_evidence" };
+    }
+
+    if (message.status === "unavailable") {
+      const reason =
+        response?.status === "unavailable"
+          ? response.reason
+          : "temporarily_unavailable";
+      return {
+        id: message.id,
+        role: "assistant",
+        status: "unavailable",
+        unavailableReason: reason,
+        retryable: response?.status === "unavailable" && response.retryable,
+      };
+    }
+
+    return {
+      id: message.id,
+      role: "assistant",
+      status: "error",
+      errorMessage: message.content,
+    };
+  });
 }
 
 /**

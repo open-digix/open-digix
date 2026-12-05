@@ -120,4 +120,122 @@ describe('AiIndexRepository shared retrieval', () => {
     expect(sql).toContain('f.record_id = $7');
     expect(sql).toContain("f.scan_status = 'clean'");
   });
+
+  it('lists persisted sources with roles and latest index status', async () => {
+    const createdAt = new Date('2026-12-05T10:00:00.000Z');
+    const updatedAt = new Date('2026-12-05T10:01:00.000Z');
+    const query = jest.fn().mockResolvedValue({
+      rows: [
+        {
+          source_id: 'source-a',
+          application_version_id: 'version-a',
+          kind: 'published_config',
+          version: 2,
+          status: 'active',
+          auth_revision: 3,
+          selected_by_membership_id: 'member-a',
+          created_at: createdAt,
+          updated_at: updatedAt,
+          reader_roles: [{ id: 'role-a', code: 'buyer', name: 'Buyer' }],
+          job_status: 'succeeded',
+          job_generation: 2,
+          job_attempts: 1,
+          job_error_code: null,
+        },
+      ],
+    });
+    const repository = new AiIndexRepository({ query } as unknown as Pool);
+
+    await expect(
+      repository.listSources('tenant-a', 'target-app'),
+    ).resolves.toEqual([
+      {
+        sourceId: 'source-a',
+        applicationVersionId: 'version-a',
+        kind: 'published_config',
+        version: 2,
+        status: 'active',
+        authRevision: 3,
+        selectedByMembershipId: 'member-a',
+        createdAt: createdAt.toISOString(),
+        updatedAt: updatedAt.toISOString(),
+        readerRoles: [{ id: 'role-a', code: 'buyer', name: 'Buyer' }],
+        latestJob: {
+          status: 'succeeded',
+          generation: 2,
+          attempts: 1,
+          errorCode: null,
+        },
+      },
+    ]);
+    const [, params] = query.mock.calls[0] as [string, unknown[]];
+    expect(params).toEqual(['tenant-a', 'target-app']);
+  });
+
+  it('filters assistant source listings by current reader role and source policy', async () => {
+    const query = jest.fn().mockResolvedValue({ rows: [] });
+    const repository = new AiIndexRepository({ query } as unknown as Pool);
+
+    await expect(
+      repository.listSources('tenant-a', 'target-app', 'member-a'),
+    ).resolves.toEqual([]);
+
+    const [sql, params] = query.mock.calls[0] as [string, unknown[]];
+    expect(params).toEqual(['tenant-a', 'target-app', 'member-a']);
+    expect(sql).toContain("s.status <> 'revoked'");
+    expect(sql).toContain('knowledge_source_roles sr');
+    expect(sql).toContain("p.permission = 'app.draft.read'");
+    expect(sql).toContain('r.requester_membership_id = $3');
+    expect(sql).toContain("v.status = 'published'");
+  });
+
+  it('returns source metadata and bounded chunk previews for the owner app', async () => {
+    const createdAt = new Date('2026-12-05T10:00:00.000Z');
+    const updatedAt = new Date('2026-12-05T10:01:00.000Z');
+    const query = jest.fn().mockResolvedValue({
+      rows: [
+        {
+          source_id: 'source-a',
+          application_version_id: 'version-a',
+          kind: 'file',
+          stored_file_id: 'file-a',
+          version: 2,
+          status: 'active',
+          auth_revision: 3,
+          selected_by_membership_id: 'member-a',
+          content_hash: 'a'.repeat(64),
+          created_at: createdAt,
+          updated_at: updatedAt,
+          reader_roles: [{ id: 'role-a', code: 'buyer', name: 'Buyer' }],
+          job_status: 'succeeded',
+          job_generation: 2,
+          job_attempts: 1,
+          job_error_code: null,
+          chunk_count: 2,
+          chunks: [
+            {
+              id: 'chunk-a',
+              ordinal: 0,
+              contentHash: 'b'.repeat(64),
+              preview: 'first chunk',
+            },
+          ],
+        },
+      ],
+    });
+    const repository = new AiIndexRepository({ query } as unknown as Pool);
+
+    await expect(
+      repository.getSourceDetail('tenant-a', 'target-app', 'source-a'),
+    ).resolves.toMatchObject({
+      sourceId: 'source-a',
+      storedFileId: 'file-a',
+      chunkCount: 2,
+      chunks: [{ id: 'chunk-a', preview: 'first chunk' }],
+    });
+    const firstCall = query.mock.calls[0] as [string, unknown[]];
+    expect(firstCall[1]).toEqual(['tenant-a', 'target-app', 'source-a']);
+    expect(String(firstCall[0])).toContain('LIMIT 100');
+    expect(String(firstCall[0])).toContain("s.status = 'active'");
+  });
 });

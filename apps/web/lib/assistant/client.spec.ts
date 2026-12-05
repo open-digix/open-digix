@@ -35,7 +35,12 @@ vi.mock("../app-config/actions", () => ({
 }));
 
 import { askAiServer, suggestWorkflowServer } from "./server";
-import { listAiApps, validateQuestionInput } from "./client";
+import {
+  formatAiAnswerText,
+  formatAssistantTimestamp,
+  listAiApps,
+  validateQuestionInput,
+} from "./client";
 import { ApiError } from "../api/server";
 
 const APP_ID = "5e843f69-13b6-4905-a36c-58361a4d8c63";
@@ -166,5 +171,28 @@ describe("lib/assistant (client helpers)", () => {
     expect(validateQuestionInput("   ")).toBeTruthy();
     expect(validateQuestionInput("a".repeat(4001))).toBeTruthy();
     expect(validateQuestionInput("Câu hỏi hợp lệ")).toBeNull();
+  });
+
+  it("formatAssistantTimestamp hiển thị ISO theo dạng thân thiện", () => {
+    expect(formatAssistantTimestamp("2026-12-05T07:37:01.957Z")).toMatch(
+      /^\d{2}:\d{2} · \d{2}\/\d{2}\/\d{4}$/,
+    );
+    expect(formatAssistantTimestamp("not-a-date")).toBe("not-a-date");
+  });
+
+  it("formatAiAnswerText chuẩn hóa role và quyền sang tiếng Việt", () => {
+    const formatted = formatAiAnswerText(
+      "The application has roles including 'buyer' and 'warehouse'. " +
+        "The 'buyer' role has permissions for erp.purchase_requests.requests.approve. " +
+        "The provided data includes inventory.",
+    );
+
+    expect(formatted).toContain(
+      "Ứng dụng có các vai trò gồm 'người mua hàng' và 'thủ kho'",
+    );
+    expect(formatted).toContain(
+      "Vai trò 'người mua hàng' có các quyền phê duyệt yêu cầu mua hàng",
+    );
+    expect(formatted).toContain("Dữ liệu hiện có gồm inventory");
   });
 });

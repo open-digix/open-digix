@@ -40,6 +40,19 @@ cp .env.example .env
 docker compose up --build --wait
 ```
 
+### Bật trợ lý AI thật (tùy chọn)
+
+Stack mặc định giữ AI ở chế độ tắt. Nếu `.env` đã có `AI_ENABLED=true`, phải chạy đủ ba file Compose dưới đây; nếu chỉ chạy `compose.yaml`, API sẽ bỏ qua các biến AI và giao diện sẽ báo “Trợ lý chưa bật” dù người dùng có `ai.ask`.
+
+Đặt `AI_API_KEY_FILE_HOST` trỏ tới file secret Cloudflare ở ngoài repo, sau đó chạy:
+
+```sh
+make ai-up
+# hoặc: docker compose -f compose.yaml -f compose.ai.yaml -f compose.ai-secret.yaml --profile ai-worker up -d --build --wait
+```
+
+Lệnh `ai-up` tự chạy migration AI và khởi động `ai-index-worker`. Khi nguồn hiện “Chờ lập chỉ mục”, chờ worker hoàn tất rồi tải lại danh sách nguồn; quyền `ai.ask` vẫn phải được cấp cho role của ứng dụng.
+
 | Dịch vụ | Địa chỉ local | Mục đích |
 | --- | --- | --- |
 | Web | <http://localhost:3000> | Giao diện và đăng nhập |

@@ -1,0 +1,405 @@
+/*
+ * Copyright 2026 DigiX Lab
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import type { Pool, QueryResultRow } from 'pg';
+import type { AppAuthorizationService } from '../identity/app-authorization.service';
+import type { AiScope } from './ai.types';
+
+export type RuntimeAiDomain =
+  'materials' | 'inventory' | 'purchase_requests' | 'receipts';
+
+export interface RuntimeAiEvidence {
+  readonly id: string;
+  readonly sourceId: string;
+  readonly sourceVersion: number;
+  readonly content: string;
+  readonly score: number;
+  readonly title: string;
+  readonly domain: RuntimeAiDomain;
+  readonly requiredPermissions: readonly string[];
+}
+
+interface VersionRow extends QueryResultRow {
+  version: number;
+  definition: unknown;
+}
+
+interface MaterialRow extends QueryResultRow {
+  sku: string;
+  name: string;
+  unit: string;
+  note: string | null;
+}
+
+interface StockRow extends QueryResultRow {
+  sku: string;
+  name: string;
+  unit: string;
+  quantity: number;
+}
+
+interface PurchaseRequestRow extends QueryResultRow {
+  request_id: string;
+  status: string;
+  sku: string;
+  name: string;
+  quantity: number;
+  created_at: Date;
+}
+
+interface ReceiptRow extends QueryResultRow {
+  receipt_id: string;
+  purchase_request_id: string;
+  sku: string;
+  name: string;
+  quantity: number;
+  created_at: Date;
+}
+
+const MAX_ROWS = 25;
+
+const PERMISSIONS = {
+  materials: 'erp.materials.materials.read',
+  inventory: 'erp.inventory.stock.read',
+  purchase_requests: 'erp.purchase_requests.requests.read',
+  receipts: 'erp.inventory.receipts.read',
+} as const;
+
+const FEATURES = {
+  materials: 'erp.materials',
+  inventory: 'erp.inventory',
+  purchase_requests: 'erp.purchase_requests',
+  receipts: 'erp.inventory',
+} as const;
+
+interface PublishedVersion {
+  version: number;
+  featureIds: ReadonlySet<string>;
+}
+
+/** Reads a bounded, read-only ERP snapshot for the current published version. */
+export class RuntimeAiContextProvider {
+  constructor(
+    private readonly pool: Pool,
+    private readonly authorization: AppAuthorizationService,
+  ) {}
+
+  async resolve(
+    scope: AiScope,
+    question: string,
+  ): Promise<readonly RuntimeAiEvidence[]> {
+    const domains = classifyRuntimeDomains(question);
+    if (!domains.length) return [];
+
+    const published = await this.publishedVersion(scope);
+    if (published === null) return [];
+
+    const evidence: RuntimeAiEvidence[] = [];
+    for (const domain of domains) {
+      if (!published.featureIds.has(FEATURES[domain])) continue;
+      if (!(await this.canReadPermissions(scope, [PERMISSIONS[domain]]))) {
+        continue;
+      }
+      const content = await this.readDomain(scope, domain);
+      if (!content) continue;
+      evidence.push({
+        id: `runtime-${domain}-${scope.applicationVersionId}`,
+        sourceId: scope.applicationVersionId,
+        sourceVersion: published.version,
+        content,
+        score: 0.95,
+        title: `Dữ liệu ERP · ${runtimeDomainLabel(domain)}`,
+        domain,
+        requiredPermissions: [PERMISSIONS[domain]],
+      });
+    }
+    return evidence;
+  }
+
+  async canRead(scope: AiScope, evidence: RuntimeAiEvidence): Promise<boolean> {
+    const published = await this.publishedVersion(scope);
+    if (
+      published === null ||
+      published.version !== evidence.sourceVersion ||
+      !published.featureIds.has(FEATURES[evidence.domain])
+    )
+      return false;
+    return this.canReadPermissions(scope, evidence.requiredPermissions);
+  }
+
+  private async canReadPermissions(
+    scope: AiScope,
+    permissions: readonly string[],
+  ): Promise<boolean> {
+    try {
+      for (const permission of permissions) {
+        await this.authorization.requirePermission(
+          {
+            tenantId: scope.tenantId,
+            applicationId: scope.applicationId,
+            membershipId: scope.membershipId,
+          },
+          permission,
+        );
+      }
+      return true;
+    } catch (error) {
+      if (
+        error instanceof ForbiddenException ||
+        error instanceof NotFoundException
+      ) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  private async publishedVersion(
+    scope: AiScope,
+  ): Promise<PublishedVersion | null> {
+    const result = await this.pool.query<VersionRow>(
+      `
+        SELECT version, definition
+        FROM application_versions
+        WHERE tenant_id = $1
+          AND application_id = $2
+          AND id = $3
+          AND status = 'published'
+      `,
+      [scope.tenantId, scope.applicationId, scope.applicationVersionId],
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      version: row.version,
+      featureIds: readFeatureIds(row.definition),
+    };
+  }
+
+  private async readDomain(
+    scope: AiScope,
+    domain: RuntimeAiDomain,
+  ): Promise<string | null> {
+    switch (domain) {
+      case 'materials':
+        return this.readMaterials(scope);
+      case 'inventory':
+        return this.readInventory(scope);
+      case 'purchase_requests':
+        return this.readPurchaseRequests(scope);
+      case 'receipts':
+        return this.readReceipts(scope);
+    }
+  }
+
+  private async readMaterials(scope: AiScope): Promise<string | null> {
+    const result = await this.pool.query<MaterialRow>(
+      `
+        SELECT sku, name, unit, note
+        FROM materials
+        WHERE tenant_id = $1
+          AND application_id = $2
+          AND application_version_id = $3
+        ORDER BY sku ASC
+        LIMIT ${MAX_ROWS}
+      `,
+      [scope.tenantId, scope.applicationId, scope.applicationVersionId],
+    );
+    if (!result.rows.length) return null;
+    return [
+      'Danh mục vật tư hiện tại:',
+      ...result.rows.map(
+        (row) =>
+          `- ${safe(row.sku)}: ${safe(row.name)}; đơn vị ${safe(row.unit)}; ghi chú ${safe(row.note ?? 'không có')}`,
+      ),
+    ].join('\n');
+  }
+
+  private async readInventory(scope: AiScope): Promise<string | null> {
+    const result = await this.pool.query<StockRow>(
+      `
+        SELECT m.sku,
+               m.name,
+               m.unit,
+               COALESCE(SUM(l.quantity), 0)::integer AS quantity
+        FROM materials m
+        LEFT JOIN inventory_receipt_lines l
+          ON l.tenant_id = m.tenant_id
+         AND l.application_id = m.application_id
+         AND l.application_version_id = m.application_version_id
+         AND l.material_id = m.id
+        WHERE m.tenant_id = $1
+          AND m.application_id = $2
+          AND m.application_version_id = $3
+        GROUP BY m.id, m.sku, m.name, m.unit
+        ORDER BY m.sku ASC
+        LIMIT ${MAX_ROWS}
+      `,
+      [scope.tenantId, scope.applicationId, scope.applicationVersionId],
+    );
+    if (!result.rows.length) return null;
+    return [
+      'Tồn kho hiện tại:',
+      ...result.rows.map(
+        (row) =>
+          `- ${safe(row.sku)}: ${safe(row.name)}; tồn ${row.quantity} ${safe(row.unit)}`,
+      ),
+    ].join('\n');
+  }
+
+  private async readPurchaseRequests(scope: AiScope): Promise<string | null> {
+    const result = await this.pool.query<PurchaseRequestRow>(
+      `
+        SELECT r.id::text AS request_id,
+               r.status,
+               m.sku,
+               m.name,
+               l.quantity,
+               r.created_at
+        FROM purchase_requests r
+        JOIN purchase_request_lines l
+          ON l.tenant_id = r.tenant_id
+         AND l.application_id = r.application_id
+         AND l.application_version_id = r.application_version_id
+         AND l.purchase_request_id = r.id
+        JOIN materials m
+          ON m.tenant_id = l.tenant_id
+         AND m.application_id = l.application_id
+         AND m.application_version_id = l.application_version_id
+         AND m.id = l.material_id
+        WHERE r.tenant_id = $1
+          AND r.application_id = $2
+          AND r.application_version_id = $3
+        ORDER BY r.created_at DESC, r.id DESC
+        LIMIT ${MAX_ROWS}
+      `,
+      [scope.tenantId, scope.applicationId, scope.applicationVersionId],
+    );
+    if (!result.rows.length) return null;
+    return [
+      'Yêu cầu mua hàng gần đây:',
+      ...result.rows.map(
+        (row) =>
+          `- ${safe(row.request_id)}: trạng thái ${safe(row.status)}; vật tư ${safe(row.sku)} - ${safe(row.name)}; số lượng ${row.quantity}; tạo lúc ${row.created_at.toISOString()}`,
+      ),
+    ].join('\n');
+  }
+
+  private async readReceipts(scope: AiScope): Promise<string | null> {
+    const result = await this.pool.query<ReceiptRow>(
+      `
+        SELECT r.id::text AS receipt_id,
+               r.purchase_request_id::text AS purchase_request_id,
+               m.sku,
+               m.name,
+               l.quantity,
+               r.created_at
+        FROM inventory_receipts r
+        JOIN inventory_receipt_lines l
+          ON l.tenant_id = r.tenant_id
+         AND l.application_id = r.application_id
+         AND l.application_version_id = r.application_version_id
+         AND l.receipt_id = r.id
+        JOIN materials m
+          ON m.tenant_id = l.tenant_id
+         AND m.application_id = l.application_id
+         AND m.application_version_id = l.application_version_id
+         AND m.id = l.material_id
+        WHERE r.tenant_id = $1
+          AND r.application_id = $2
+          AND r.application_version_id = $3
+        ORDER BY r.created_at DESC, r.id DESC
+        LIMIT ${MAX_ROWS}
+      `,
+      [scope.tenantId, scope.applicationId, scope.applicationVersionId],
+    );
+    if (!result.rows.length) return null;
+    return [
+      'Phiếu nhập kho gần đây:',
+      ...result.rows.map(
+        (row) =>
+          `- Phiếu ${safe(row.receipt_id)} từ yêu cầu ${safe(row.purchase_request_id)}: ${safe(row.sku)} - ${safe(row.name)}; số lượng ${row.quantity}; nhập lúc ${row.created_at.toISOString()}`,
+      ),
+    ].join('\n');
+  }
+}
+
+export function classifyRuntimeDomains(
+  question: string,
+): readonly RuntimeAiDomain[] {
+  const value = question.toLocaleLowerCase('vi-VN');
+  const domains: RuntimeAiDomain[] = [];
+  if (
+    /(vật tư|vat tu|material|sku|danh mục|sản phẩm|san pham|mã sản phẩm|ma san pham|mã hàng|ma hang|product code)/i.test(
+      value,
+    )
+  ) {
+    domains.push('materials');
+  }
+  if (/(tồn kho|ton kho|stock|inventory)/i.test(value)) {
+    domains.push('inventory');
+  }
+  if (
+    /(yêu cầu mua|yeu cau mua|mua hàng|mua hang|purchase|duyệt|duyet|approv|từ chối|tu choi)/i.test(
+      value,
+    )
+  ) {
+    domains.push('purchase_requests');
+  }
+  if (
+    /(nhập kho|nhap kho|phiếu nhập|phieu nhap|receipt|receive)/i.test(value)
+  ) {
+    domains.push('receipts');
+  }
+  return [...new Set(domains)];
+}
+
+function runtimeDomainLabel(domain: RuntimeAiDomain): string {
+  switch (domain) {
+    case 'materials':
+      return 'vật tư';
+    case 'inventory':
+      return 'tồn kho';
+    case 'purchase_requests':
+      return 'yêu cầu mua hàng';
+    case 'receipts':
+      return 'phiếu nhập kho';
+  }
+}
+
+function safe(value: string): string {
+  return value.replace(/[\r\n]/g, ' ').slice(0, 240);
+}
+
+function readFeatureIds(definition: unknown): ReadonlySet<string> {
+  if (
+    !definition ||
+    typeof definition !== 'object' ||
+    Array.isArray(definition)
+  )
+    return new Set();
+  const features = (definition as { features?: unknown }).features;
+  if (!Array.isArray(features)) return new Set();
+  return new Set(
+    features.flatMap((feature) => {
+      if (!feature || typeof feature !== 'object' || Array.isArray(feature))
+        return [];
+      const id = (feature as { id?: unknown }).id;
+      return typeof id === 'string' ? [id] : [];
+    }),
+  );
+}

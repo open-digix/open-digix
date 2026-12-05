@@ -49,6 +49,8 @@ import { IdempotencyModule } from '../idempotency/idempotency.module';
 import { AppShareModule } from '../app-shares/app-share.module';
 import { AiSourceController } from './ai-source.controller';
 import { AiSourceService } from './ai-source.service';
+import { RuntimeAiContextProvider } from './runtime-ai-context.provider';
+import { AiConversationRepository } from './ai-conversation.repository';
 
 export { AI_CONFIG } from './ai.config';
 
@@ -78,6 +80,11 @@ export { AI_CONFIG } from './ai.config';
       provide: AiIndexRepository,
       inject: [DATABASE_POOL],
       useFactory: (pool: Pool) => new AiIndexRepository(pool),
+    },
+    {
+      provide: AiConversationRepository,
+      inject: [DATABASE_POOL],
+      useFactory: (pool: Pool) => new AiConversationRepository(pool),
     },
     {
       provide: AiSourceGrantRepository,
@@ -166,6 +173,12 @@ export { AI_CONFIG } from './ai.config';
       ) => new OwnSourceAccess(auth, files, index),
     },
     {
+      provide: RuntimeAiContextProvider,
+      inject: [DATABASE_POOL, AppAuthorizationService],
+      useFactory: (pool: Pool, auth: AppAuthorizationService) =>
+        new RuntimeAiContextProvider(pool, auth),
+    },
+    {
       provide: AiAskService,
       inject: [
         AppAuthorizationService,
@@ -173,8 +186,10 @@ export { AI_CONFIG } from './ai.config';
         OwnSourceAccess,
         ThirdPartyAiAdapter,
         SHARED_SOURCE_RESOLVER,
+        RuntimeAiContextProvider,
         AuditService,
         AI_CONFIG,
+        AiConversationRepository,
       ],
       useFactory: (
         auth: AppAuthorizationService,
@@ -182,9 +197,22 @@ export { AI_CONFIG } from './ai.config';
         access: OwnSourceAccess,
         model: ThirdPartyAiAdapter,
         shared: SharedSourceResolver,
+        runtime: RuntimeAiContextProvider,
         audit: AuditService,
         config: AiConfig,
-      ) => new AiAskService(auth, index, access, model, shared, audit, config),
+        conversations: AiConversationRepository,
+      ) =>
+        new AiAskService(
+          auth,
+          index,
+          access,
+          model,
+          shared,
+          runtime,
+          audit,
+          config,
+          conversations,
+        ),
     },
     {
       provide: AiSuggestionService,
@@ -233,6 +261,7 @@ export { AI_CONFIG } from './ai.config';
     KnowledgeIndexService,
     SHARED_SOURCE_RESOLVER,
     AiSourceService,
+    AiConversationRepository,
   ],
 })
 export class AiModule {}

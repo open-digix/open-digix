@@ -39,7 +39,12 @@ import { AiSourceGrantRepository } from './ai-source-grant.repository';
 import type { AiScope } from './ai.types';
 import { AiUnavailableError } from './ai.types';
 import type { AiGrantInput, AiSourceSelectionInput } from './ai-source.input';
-import type { AiSourceGrant, AiSourceMutationResult } from './ai-source.types';
+import type {
+  AiSourceGrant,
+  AiSourceDetail,
+  AiSourceListItem,
+  AiSourceMutationResult,
+} from './ai-source.types';
 import { KnowledgeIndexService } from './knowledge-index.service';
 
 export interface AiSourceActor {
@@ -58,6 +63,72 @@ export class AiSourceService {
     private readonly idempotency: IdempotencyService,
     private readonly audit: AuditService,
   ) {}
+
+  async list(
+    actor: AiSourceActor,
+    applicationId: string,
+  ): Promise<{ items: AiSourceListItem[] }> {
+    const scope = {
+      tenantId: actor.tenantId,
+      applicationId,
+      membershipId: actor.membershipId,
+    };
+    try {
+      await this.authorization.requirePermission(scope, 'ai.sources.manage');
+    } catch (error) {
+      if (!(error instanceof ForbiddenException)) throw error;
+      await this.authorization.requirePermission(scope, 'ai.ask');
+      return {
+        items: await this.index.listSources(
+          actor.tenantId,
+          applicationId,
+          actor.membershipId,
+        ),
+      };
+    }
+    return {
+      items: await this.index.listSources(actor.tenantId, applicationId),
+    };
+  }
+
+  async detail(
+    actor: AiSourceActor,
+    applicationId: string,
+    sourceId: string,
+  ): Promise<AiSourceDetail> {
+    const scope = {
+      tenantId: actor.tenantId,
+      applicationId,
+      membershipId: actor.membershipId,
+    };
+    let source: AiSourceDetail | null;
+    try {
+      await this.authorization.requirePermission(scope, 'ai.sources.manage');
+      source = await this.index.getSourceDetail(
+        actor.tenantId,
+        applicationId,
+        sourceId,
+      );
+    } catch (error) {
+      if (!(error instanceof ForbiddenException)) throw error;
+      await this.authorization.requirePermission(scope, 'ai.ask');
+      source = await this.index.getSourceDetail(
+        actor.tenantId,
+        applicationId,
+        sourceId,
+        actor.membershipId,
+      );
+    }
+    if (!source) {
+      throw new NotFoundException({
+        error: {
+          code: 'AI_SOURCE_NOT_FOUND',
+          message: 'AI source was not found in this application.',
+        },
+      });
+    }
+    return source;
+  }
 
   async select(
     actor: AiSourceActor,

@@ -25,6 +25,8 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./vitest.setup.ts"],
     include: ["**/*.spec.{ts,tsx}"],
+    pool: "forks",
+    execArgv: ["--require", path.resolve(__dirname, "./vitest.preload.cjs")],
   },
   resolve: {
     alias: {

@@ -21,6 +21,7 @@ import { getToken } from "next-auth/jwt";
 import type { MeMembership, MeResponse, TenantContext } from "../tenant/types";
 import type { ApiIssue, ApiErrorKind } from "./errors";
 import { determineErrorKind } from "./errors";
+import { getGatewayInternalUrl } from "./gateway-url";
 export { formatApiErrorVi, determineErrorKind } from "./errors";
 export type { ApiIssue, ApiErrorKind, FormattedApiError } from "./errors";
 
@@ -82,9 +83,9 @@ export const getMeCached = cache(async (): Promise<GetMeResult> => {
   const token = await getServerAccessToken();
   if (!token) return { ok: false, kind: "unauthenticated" };
 
-  const internalUrl = process.env.API_INTERNAL_URL ?? "http://localhost:3001";
+  const gatewayUrl = getGatewayInternalUrl();
   try {
-    const response = await fetch(`${internalUrl}/v1/me`, {
+    const response = await fetch(`${gatewayUrl}/v1/me`, {
       headers: {
         Authorization: `Bearer ${token}`,
       },
@@ -181,7 +182,7 @@ export async function apiCall<T>(
     tenantId = ctx.currentTenant.id;
   }
 
-  const internalUrl = process.env.API_INTERNAL_URL ?? "http://localhost:3001";
+  const gatewayUrl = getGatewayInternalUrl();
   const headersInit: Record<string, string> = {
     Authorization: `Bearer ${token}`,
     "X-Tenant-Id": tenantId,
@@ -194,7 +195,7 @@ export async function apiCall<T>(
 
   let res: Response;
   try {
-    res = await fetch(`${internalUrl}${path}`, {
+    res = await fetch(`${gatewayUrl}${path}`, {
       method: options.method ?? "GET",
       headers: headersInit,
       body:

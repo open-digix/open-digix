@@ -18,14 +18,18 @@
 
 import React, { useEffect } from "react";
 import type { AiHistoryItem } from "../../lib/assistant/types";
+import { formatAssistantTimestamp } from "../../lib/assistant/client";
 
 export interface AssistantHistoryProps {
   isOpen: boolean;
   onClose: () => void;
   historyItems: AiHistoryItem[];
   selectedId: string | null;
-  onSelectHistory: (item: AiHistoryItem) => void;
+  onSelectHistory: (item: AiHistoryItem) => void | Promise<void>;
   onNewChat: () => void;
+  isLoading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 }
 
 export default function AssistantHistory({
@@ -35,6 +39,9 @@ export default function AssistantHistory({
   selectedId,
   onSelectHistory,
   onNewChat,
+  isLoading = false,
+  error = null,
+  onRetry,
 }: AssistantHistoryProps) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -110,59 +117,78 @@ export default function AssistantHistory({
         </button>
 
         <div className="assistant-history-list">
-          {todayItems.length > 0 && (
-            <div className="assistant-history-group">
-              <div className="assistant-history-group-title">HÔM NAY</div>
-              {todayItems.map((item) => {
-                const isActive = item.id === selectedId;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`assistant-history-item ${isActive ? "active" : ""}`}
-                    onClick={() => {
-                      onSelectHistory(item);
-                      if (isOpen) onClose();
-                    }}
-                  >
-                    <div className="assistant-history-item-title">{item.title}</div>
-                    <div className="assistant-history-item-sub">
-                      {item.appName} · {item.timestamp}
-                    </div>
-                  </button>
-                );
-              })}
+          {isLoading ? (
+            <div className="assistant-history-state loading" data-testid="assistant-history-loading">
+              Đang tải lịch sử…
             </div>
-          )}
+          ) : error ? (
+            <div className="assistant-history-state error" data-testid="assistant-history-error">
+              <span>{error}</span>
+              <button type="button" onClick={() => onRetry?.()}>
+                Thử lại
+              </button>
+            </div>
+          ) : historyItems.length === 0 ? (
+            <div className="assistant-history-state empty" data-testid="assistant-history-empty">
+              Chưa có cuộc trò chuyện nào.
+            </div>
+          ) : (
+            <>
+              {todayItems.length > 0 && (
+                <div className="assistant-history-group">
+                  <div className="assistant-history-group-title">HÔM NAY</div>
+                  {todayItems.map((item) => {
+                    const isActive = item.id === selectedId;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`assistant-history-item ${isActive ? "active" : ""}`}
+                        onClick={() => {
+                          onSelectHistory(item);
+                          if (isOpen) onClose();
+                        }}
+                      >
+                        <div className="assistant-history-item-title">{item.title}</div>
+                        <div className="assistant-history-item-sub">
+                          {item.appName} · {formatAssistantTimestamp(item.timestamp)}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
-          {pastItems.length > 0 && (
-            <div className="assistant-history-group">
-              <div className="assistant-history-group-title">7 NGÀY TRƯỚC</div>
-              {pastItems.map((item) => {
-                const isActive = item.id === selectedId;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`assistant-history-item ${isActive ? "active" : ""}`}
-                    onClick={() => {
-                      onSelectHistory(item);
-                      if (isOpen) onClose();
-                    }}
-                  >
-                    <div className="assistant-history-item-title">{item.title}</div>
-                    <div className="assistant-history-item-sub">
-                      {item.appName} · {item.timestamp}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+              {pastItems.length > 0 && (
+                <div className="assistant-history-group">
+                  <div className="assistant-history-group-title">7 NGÀY TRƯỚC</div>
+                  {pastItems.map((item) => {
+                    const isActive = item.id === selectedId;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`assistant-history-item ${isActive ? "active" : ""}`}
+                        onClick={() => {
+                          onSelectHistory(item);
+                          if (isOpen) onClose();
+                        }}
+                      >
+                        <div className="assistant-history-item-title">{item.title}</div>
+                        <div className="assistant-history-item-sub">
+                          {item.appName} · {formatAssistantTimestamp(item.timestamp)}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
         </div>
 
         <div className="assistant-history-footer">
-          Lịch sử chỉ bạn xem được. Hệ thống không lưu nội dung câu hỏi để huấn luyện.
+          Lịch sử chỉ bạn xem được. Nội dung được lưu cho cuộc trò chuyện này, không dùng để huấn luyện.
         </div>
       </aside>
     </>

@@ -21,10 +21,16 @@ import { useSurface } from "../workspace/SurfaceProvider";
 import { buildSurfaceUrl } from "../../lib/surface";
 import {
   listAiReaderRolesAction,
+  getAiSourceDetailAction,
+  listAiSourcesAction,
   revokeAiSourceAction,
   selectPublishedConfigSourceAction,
 } from "../../lib/ai-sources/actions";
-import type { AiReaderRole } from "../../lib/ai-sources/types";
+import type {
+  AiReaderRole,
+  AiSourceDetail,
+  AiSourceListItem,
+} from "../../lib/ai-sources/types";
 import type { BuilderTabId } from "../../lib/app-config/issue-messages";
 import { getRoleLabel } from "../../lib/tenant/types";
 import ConfirmDialog from "../common/ConfirmDialog";
@@ -41,9 +47,15 @@ export interface AiSourcesTabProps {
 interface AddedSource {
   sourceId: string;
   version: number | null;
+  kind?: "file" | "published_config";
   roleNames: string[];
   addedAt: string;
-  status: "indexing" | "revoked";
+  status: "pending" | "active" | "revoked";
+  jobStatus?: AiSourceListItem["latestJob"] extends infer T
+    ? T extends { status: infer S }
+      ? S
+      : never
+    : never;
 }
 
 const linkButtonStyle: React.CSSProperties = {
@@ -108,6 +120,7 @@ export default function AiSourcesTab({
   const [roles, setRoles] = useState<AiReaderRole[]>([]);
   const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([]);
   const [loadingRoles, setLoadingRoles] = useState(canLoadRoles);
+  const [loadingSources, setLoadingSources] = useState(canLoadRoles);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -118,6 +131,8 @@ export default function AiSourcesTab({
   );
   const [pendingRevoke, setPendingRevoke] = useState<AddedSource | null>(null);
   const [isRevoking, setIsRevoking] = useState(false);
+  const [sourceDetail, setSourceDetail] = useState<AiSourceDetail | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
 
   useEffect(() => {
     if (!canLoadRoles) return;
@@ -140,6 +155,43 @@ export default function AiSourcesTab({
       })
       .finally(() => {
         if (active) setLoadingRoles(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [appId, canLoadRoles]);
+
+  useEffect(() => {
+    if (!canLoadRoles) return;
+    let active = true;
+    listAiSourcesAction(appId)
+      .then((res) => {
+        if (!active || !res.ok) return;
+        const persisted: AddedSource[] = (res.data ?? []).map((source) => ({
+          sourceId: source.sourceId,
+          version: source.version,
+          kind: source.kind,
+          roleNames: source.readerRoles.map((role) =>
+            roleLabel({ ...role, isSystem: false }),
+          ),
+          addedAt: source.createdAt,
+          status: source.status,
+          jobStatus: source.latestJob?.status,
+        }));
+        setAdded((current) => {
+          const persistedIds = new Set(persisted.map((source) => source.sourceId));
+          const localPending = current.filter(
+            (source) =>
+              source.status === "pending" && !persistedIds.has(source.sourceId),
+          );
+          const merged = [...localPending, ...persisted];
+          saveAdded(appId, merged);
+          return merged;
+        });
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setLoadingSources(false);
       });
     return () => {
       active = false;
@@ -176,9 +228,10 @@ export default function AiSourcesTab({
       const item: AddedSource = {
         sourceId: res.data.sourceId,
         version: publishedVersion,
+        kind: "published_config",
         roleNames,
         addedAt: new Date().toISOString(),
-        status: "indexing",
+        status: "pending",
       };
       const next = [item, ...added.filter((a) => a.sourceId !== item.sourceId)];
       setAdded(next);
@@ -222,6 +275,23 @@ export default function AiSourcesTab({
     } finally {
       setIsRevoking(false);
       setPendingRevoke(null);
+    }
+  };
+
+  const handleDetail = async (sourceId: string) => {
+    setLoadingDetail(true);
+    setError(null);
+    try {
+      const res = await getAiSourceDetailAction(appId, sourceId);
+      if (!res.ok || !res.data) {
+        setError(res.error || "Không thể tải chi tiết nguồn AI.");
+        return;
+      }
+      setSourceDetail(res.data);
+    } catch {
+      setError("Không thể kết nối máy chủ để tải chi tiết nguồn AI.");
+    } finally {
+      setLoadingDetail(false);
     }
   };
 
@@ -429,7 +499,7 @@ export default function AiSourcesTab({
         {added.length > 0 && (
           <section data-testid="ai-sources-added">
             <strong style={{ fontSize: 14 }}>
-              Nguồn đã thêm trong phiên này
+              Nguồn AI đã cấu hình
             </strong>
             <p
               style={{
@@ -438,8 +508,9 @@ export default function AiSourcesTab({
                 color: "var(--ws-muted)",
               }}
             >
-              Máy chủ chưa có API liệt kê nguồn nên danh sách chỉ giữ trong
-              phiên trình duyệt này.
+              {loadingSources
+                ? "Đang tải danh sách nguồn từ máy chủ..."
+                : "Danh sách được đồng bộ từ máy chủ và áp dụng theo quyền hiện tại."}
             </p>
             <table className="data-table">
               <thead>
@@ -454,7 +525,8 @@ export default function AiSourcesTab({
                 {added.map((a, idx) => (
                   <tr key={a.sourceId} data-testid={`ai-source-row-${idx}`}>
                     <td>
-                      Cấu hình đã xuất bản{a.version ? ` v${a.version}` : ""}
+                      {a.kind === "file" ? "Tệp nguồn" : "Cấu hình đã xuất bản"}
+                      {a.version ? ` v${a.version}` : ""}
                     </td>
                     <td style={{ fontSize: 13 }}>
                       {a.roleNames.join(", ") || "—"}
@@ -464,17 +536,40 @@ export default function AiSourcesTab({
                         className="status"
                         style={{
                           color:
-                            a.status === "revoked"
+                            a.status === "revoked" || a.jobStatus === "failed"
                               ? "var(--ws-muted)"
-                              : "var(--ws-success)",
+                              : a.status === "active" ||
+                                  a.jobStatus === "succeeded"
+                                ? "var(--ws-success)"
+                                : "var(--ws-accent)",
                         }}
                       >
                         {a.status === "revoked"
                           ? "Đã thu hồi"
-                          : "Đã gửi lập chỉ mục"}
+                          : a.jobStatus === "failed"
+                            ? "Lập chỉ mục lỗi"
+                            : a.status === "active" ||
+                                a.jobStatus === "succeeded"
+                              ? "Sẵn sàng"
+                              : "Đang lập chỉ mục"}
                       </span>
                     </td>
                     <td>
+                      <button
+                        type="button"
+                        className="button secondary"
+                        style={{
+                          padding: "4px 10px",
+                          height: "auto",
+                          fontSize: 12,
+                          marginRight: 6,
+                        }}
+                        onClick={() => void handleDetail(a.sourceId)}
+                        disabled={loadingDetail}
+                        data-testid={`btn-detail-ai-source-${idx}`}
+                      >
+                        {loadingDetail ? "Đang tải..." : "Chi tiết"}
+                      </button>
                       {a.status !== "revoked" && (
                         <button
                           type="button"
@@ -496,6 +591,93 @@ export default function AiSourcesTab({
                 ))}
               </tbody>
             </table>
+          </section>
+        )}
+
+        {sourceDetail && (
+          <section
+            data-testid="ai-source-detail"
+            style={{
+              padding: 14,
+              borderRadius: 10,
+              border: "1px solid var(--ws-border)",
+              background: "var(--ws-bg-surface-2)",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 12,
+              }}
+            >
+              <strong style={{ fontSize: 14 }}>Chi tiết nguồn AI</strong>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setSourceDetail(null)}
+                style={{ padding: "4px 10px", height: "auto", fontSize: 12 }}
+              >
+                Đóng
+              </button>
+            </div>
+            <dl
+              style={{
+                display: "grid",
+                gridTemplateColumns: "max-content 1fr",
+                gap: "6px 16px",
+                margin: "12px 0",
+                fontSize: 13,
+              }}
+            >
+              <dt>Loại</dt>
+              <dd style={{ margin: 0 }}>
+                {sourceDetail.kind === "file"
+                  ? "Tệp nguồn"
+                  : "Cấu hình đã xuất bản"}
+              </dd>
+              <dt>Phiên bản</dt>
+              <dd style={{ margin: 0 }}>v{sourceDetail.version}</dd>
+              <dt>Trạng thái</dt>
+              <dd style={{ margin: 0 }}>{sourceDetail.status}</dd>
+              <dt>Số chunk</dt>
+              <dd style={{ margin: 0 }}>{sourceDetail.chunkCount}</dd>
+              <dt>Content hash</dt>
+              <dd style={{ margin: 0, wordBreak: "break-all" }}>
+                {sourceDetail.contentHash}
+              </dd>
+            </dl>
+            {sourceDetail.status === "revoked" ? (
+              <p style={{ margin: 0, color: "var(--ws-muted)", fontSize: 13 }}>
+                Nguồn đã thu hồi nên không hiển thị nội dung chunk.
+              </p>
+            ) : sourceDetail.chunks.length === 0 ? (
+              <p style={{ margin: 0, color: "var(--ws-muted)", fontSize: 13 }}>
+                Chưa có chunk được lập chỉ mục.
+              </p>
+            ) : (
+              <div style={{ display: "grid", gap: 8 }}>
+                {sourceDetail.chunks.map((chunk) => (
+                  <article
+                    key={chunk.id}
+                    style={{
+                      padding: 10,
+                      border: "1px solid var(--ws-border)",
+                      borderRadius: 8,
+                      background: "var(--ws-bg-surface)",
+                    }}
+                  >
+                    <div style={{ fontSize: 12, color: "var(--ws-muted)" }}>
+                      Chunk {chunk.ordinal + 1} · {chunk.contentHash}
+                    </div>
+                    <p style={{ margin: "6px 0 0", whiteSpace: "pre-wrap" }}>
+                      {chunk.preview}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            )}
           </section>
         )}
       </div>

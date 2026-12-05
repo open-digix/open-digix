@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { ForbiddenException } from '@nestjs/common';
 import { AiSourceService } from './ai-source.service';
 import { AiUnavailableError } from './ai.types';
 
@@ -25,6 +26,8 @@ const actor = {
 function makeService() {
   const index = {
     publishedVersion: jest.fn().mockResolvedValue('version-a'),
+    listSources: jest.fn().mockResolvedValue([]),
+    getSourceDetail: jest.fn().mockResolvedValue(null),
   };
   const sources = {
     selectPublishedConfig: jest
@@ -70,6 +73,116 @@ function makeService() {
 }
 
 describe('AiSourceService', () => {
+  it('lists persisted sources only with the source-management permission', async () => {
+    const { service, index, authorization } = makeService();
+    index.listSources.mockResolvedValueOnce([
+      { sourceId: 'source-a', status: 'active' },
+    ]);
+
+    await expect(service.list(actor, 'app-a')).resolves.toEqual({
+      items: [{ sourceId: 'source-a', status: 'active' }],
+    });
+    expect(authorization.requirePermission).toHaveBeenCalledWith(
+      {
+        tenantId: actor.tenantId,
+        applicationId: 'app-a',
+        membershipId: actor.membershipId,
+      },
+      'ai.sources.manage',
+    );
+    expect(index.listSources).toHaveBeenCalledWith(actor.tenantId, 'app-a');
+  });
+
+  it('falls back to readable sources for an assistant user without source-management permission', async () => {
+    const { service, index, authorization } = makeService();
+    authorization.requirePermission
+      .mockRejectedValueOnce(new ForbiddenException())
+      .mockResolvedValueOnce(undefined);
+    index.listSources.mockResolvedValueOnce([
+      { sourceId: 'source-readable', status: 'active' },
+    ]);
+
+    await expect(service.list(actor, 'app-a')).resolves.toEqual({
+      items: [{ sourceId: 'source-readable', status: 'active' }],
+    });
+    expect(authorization.requirePermission).toHaveBeenNthCalledWith(
+      2,
+      {
+        tenantId: actor.tenantId,
+        applicationId: 'app-a',
+        membershipId: actor.membershipId,
+      },
+      'ai.ask',
+    );
+    expect(index.listSources).toHaveBeenCalledWith(
+      actor.tenantId,
+      'app-a',
+      actor.membershipId,
+    );
+  });
+
+  it('returns source details only with source-management permission', async () => {
+    const { service, index, authorization } = makeService();
+    const detail = {
+      sourceId: 'source-a',
+      status: 'active',
+      chunkCount: 1,
+      chunks: [{ id: 'chunk-a', preview: 'preview' }],
+    };
+    index.getSourceDetail.mockResolvedValueOnce(detail);
+
+    await expect(service.detail(actor, 'app-a', 'source-a')).resolves.toEqual(
+      detail,
+    );
+    expect(authorization.requirePermission).toHaveBeenCalledWith(
+      {
+        tenantId: actor.tenantId,
+        applicationId: 'app-a',
+        membershipId: actor.membershipId,
+      },
+      'ai.sources.manage',
+    );
+    expect(index.getSourceDetail).toHaveBeenCalledWith(
+      actor.tenantId,
+      'app-a',
+      'source-a',
+    );
+  });
+
+  it('returns source details only when an assistant user can read that source', async () => {
+    const { service, index, authorization } = makeService();
+    const detail = {
+      sourceId: 'source-readable',
+      status: 'active',
+      chunkCount: 1,
+      chunks: [{ id: 'chunk-a', preview: 'preview' }],
+    };
+    authorization.requirePermission
+      .mockRejectedValueOnce(new ForbiddenException())
+      .mockResolvedValueOnce(undefined);
+    index.getSourceDetail.mockResolvedValueOnce(detail);
+
+    await expect(
+      service.detail(actor, 'app-a', 'source-readable'),
+    ).resolves.toEqual(detail);
+    expect(index.getSourceDetail).toHaveBeenCalledWith(
+      actor.tenantId,
+      'app-a',
+      'source-readable',
+      actor.membershipId,
+    );
+  });
+
+  it('does not expose details for a source outside the app scope', async () => {
+    const { service } = makeService();
+    await expect(
+      service.detail(actor, 'app-a', 'source-missing'),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: { error: { code: 'AI_SOURCE_NOT_FOUND' } },
+    });
+  });
+
   it('requires both source management and material read before linking', async () => {
     const { service, grants, authorization } = makeService();
     await expect(

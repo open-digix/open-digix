@@ -1,0 +1,244 @@
+/*
+ * Copyright 2026 DigiX Lab
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { ForbiddenException } from '@nestjs/common';
+import type { AppAuthorizationService } from '../identity/app-authorization.service';
+import {
+  classifyRuntimeDomains,
+  RuntimeAiContextProvider,
+} from './runtime-ai-context.provider';
+
+describe('RuntimeAiContextProvider', () => {
+  const query = jest.fn<
+    Promise<{ rows: unknown[] }>,
+    [sql: string, params: unknown[]]
+  >();
+  const requirePermission = jest.fn<
+    Promise<unknown>,
+    [scope: unknown, permission: string]
+  >();
+  const scope = {
+    tenantId: 'tenant-id',
+    applicationId: 'application-id',
+    applicationVersionId: 'version-id',
+    membershipId: 'membership-id',
+  };
+  let provider: RuntimeAiContextProvider;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    requirePermission.mockResolvedValue({});
+    provider = new RuntimeAiContextProvider(
+      { query } as never,
+      { requirePermission } as unknown as AppAuthorizationService,
+    );
+  });
+
+  it('classifies only supported ERP domains', () => {
+    expect(classifyRuntimeDomains('Tồn kho và yêu cầu mua gần đây')).toEqual([
+      'inventory',
+      'purchase_requests',
+    ]);
+    expect(classifyRuntimeDomains('Chào bạn')).toEqual([]);
+  });
+
+  it('classifies product-code questions as material queries', () => {
+    expect(
+      classifyRuntimeDomains('Cho tôi thông tin về mã sản phẩm VT-UUY29-e'),
+    ).toEqual(['materials']);
+    expect(classifyRuntimeDomains('Tìm mã hàng đang có trong kho')).toEqual([
+      'materials',
+    ]);
+  });
+
+  it('returns version-scoped inventory evidence with live permission', async () => {
+    query
+      .mockResolvedValueOnce({
+        rows: [
+          { version: 2, definition: { features: [{ id: 'erp.inventory' }] } },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            sku: 'MAT-001',
+            name: 'Laptop',
+            unit: 'cái',
+            quantity: 12,
+          },
+        ],
+      });
+
+    const result = await provider.resolve(
+      scope,
+      'Tồn kho hiện tại là bao nhiêu?',
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.domain).toBe('inventory');
+    expect(result[0]?.sourceId).toBe('version-id');
+    expect(result[0]?.sourceVersion).toBe(2);
+    expect(result[0]?.content).toContain('MAT-001');
+    expect(requirePermission).toHaveBeenCalledWith(
+      expect.objectContaining({ applicationId: 'application-id' }),
+      'erp.inventory.stock.read',
+    );
+    expect(query).toHaveBeenNthCalledWith(2, expect.any(String), [
+      'tenant-id',
+      'application-id',
+      'version-id',
+    ]);
+  });
+
+  it('reads all supported business domains with bounded, version-scoped queries', async () => {
+    query.mockImplementation((sql: string) => {
+      if (sql.includes('SELECT version'))
+        return Promise.resolve({
+          rows: [
+            {
+              version: 2,
+              definition: {
+                features: [
+                  { id: 'erp.materials' },
+                  { id: 'erp.inventory' },
+                  { id: 'erp.purchase_requests' },
+                ],
+              },
+            },
+          ],
+        });
+      if (sql.includes('FROM purchase_requests')) {
+        return Promise.resolve({
+          rows: [
+            {
+              request_id: 'request-1',
+              status: 'submitted',
+              sku: 'MAT-001',
+              name: 'Laptop',
+              quantity: 3,
+              created_at: new Date('2026-12-05T10:00:00.000Z'),
+            },
+          ],
+        });
+      }
+      if (sql.includes('FROM inventory_receipts')) {
+        return Promise.resolve({
+          rows: [
+            {
+              receipt_id: 'receipt-1',
+              purchase_request_id: 'request-1',
+              sku: 'MAT-001',
+              name: 'Laptop',
+              quantity: 3,
+              created_at: new Date('2026-12-05T11:00:00.000Z'),
+            },
+          ],
+        });
+      }
+      if (sql.includes('FROM materials m')) {
+        return Promise.resolve({
+          rows: [{ sku: 'MAT-001', name: 'Laptop', unit: 'cai', quantity: 12 }],
+        });
+      }
+      return Promise.resolve({
+        rows: [{ sku: 'MAT-001', name: 'Laptop', unit: 'cai', note: null }],
+      });
+    });
+
+    const result = await provider.resolve(
+      scope,
+      'product code inventory purchase approval receipt',
+    );
+
+    expect(result.map((item) => item.domain)).toEqual([
+      'materials',
+      'inventory',
+      'purchase_requests',
+      'receipts',
+    ]);
+    expect(result).toHaveLength(4);
+    expect(result.every((item) => item.sourceId === 'version-id')).toBe(true);
+    expect(result.every((item) => item.sourceVersion === 2)).toBe(true);
+    expect(result.map((item) => item.content)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('MAT-001'),
+        expect.stringContaining('request-1'),
+        expect.stringContaining('receipt-1'),
+      ]),
+    );
+
+    expect(requirePermission.mock.calls.map((call) => call[1])).toEqual([
+      'erp.materials.materials.read',
+      'erp.inventory.stock.read',
+      'erp.purchase_requests.requests.read',
+      'erp.inventory.receipts.read',
+    ]);
+    for (const call of query.mock.calls.slice(1) as Array<
+      [string, unknown[]]
+    >) {
+      expect(call[0]).toContain('LIMIT 25');
+      expect(call[1]).toEqual(['tenant-id', 'application-id', 'version-id']);
+    }
+  });
+
+  it('fails closed when the role lacks the domain permission', async () => {
+    query.mockResolvedValueOnce({
+      rows: [
+        { version: 2, definition: { features: [{ id: 'erp.materials' }] } },
+      ],
+    });
+    requirePermission.mockRejectedValueOnce(new ForbiddenException());
+
+    await expect(provider.resolve(scope, 'Danh sách vật tư')).resolves.toEqual(
+      [],
+    );
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects evidence after the published version changes', async () => {
+    query.mockResolvedValueOnce({
+      rows: [
+        { version: 3, definition: { features: [{ id: 'erp.materials' }] } },
+      ],
+    });
+
+    await expect(
+      provider.canRead(scope, {
+        id: 'runtime-materials-version-id',
+        sourceId: 'version-id',
+        sourceVersion: 2,
+        content: 'data',
+        score: 0.95,
+        title: 'Dữ liệu ERP · vật tư',
+        domain: 'materials',
+        requiredPermissions: ['erp.materials.materials.read'],
+      }),
+    ).resolves.toBe(false);
+    expect(requirePermission).not.toHaveBeenCalled();
+  });
+
+  it('does not read a runtime domain when its feature is disabled', async () => {
+    query.mockResolvedValueOnce({
+      rows: [{ version: 2, definition: { features: [] } }],
+    });
+
+    await expect(provider.resolve(scope, 'Danh sách vật tư')).resolves.toEqual(
+      [],
+    );
+    expect(requirePermission).not.toHaveBeenCalled();
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+});
