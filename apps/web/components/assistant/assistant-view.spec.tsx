@@ -163,6 +163,8 @@ describe("AssistantView Component (F09 B13b)", () => {
       expect(screen.getByTestId("assistant-answered-card")).toBeTruthy();
     });
 
+    expect(screen.queryByText("Nhập kho khi nào?")).toBeNull();
+
     // Chữ thường, không parse thẻ <b> thành HTML
     expect(container.querySelector('[data-testid="assistant-answer-segments"] b')).toBeNull();
     expect(screen.getByTestId("assistant-answer-segments").textContent).toContain(

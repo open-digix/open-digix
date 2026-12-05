@@ -721,7 +721,18 @@ export class AiIndexRepository {
          JOIN index_jobs j ON j.id = c.generation_id AND j.status = 'succeeded'
            AND j.auth_revision = s.auth_revision AND j.content_hash = s.content_hash
          WHERE s.tenant_id = $1 AND s.application_id = $2
-           AND s.application_version_id = $3 AND s.status = 'active'
+           AND (
+             s.kind <> 'file'
+             OR s.application_version_id = $3
+             OR (s.kind = 'file' AND EXISTS (
+               SELECT 1 FROM stored_files file_source
+               WHERE file_source.tenant_id = s.tenant_id
+                 AND file_source.id = s.stored_file_id
+                 AND file_source.application_id = s.application_id
+                 AND file_source.record_id IS NULL
+             ))
+           )
+           AND s.status = 'active'
            AND j.model_id = $5 AND j.dimensions = $6
            AND ${SELECTOR_ALLOWED} AND ${ORIGIN_ALLOWED}
            AND EXISTS (
@@ -871,7 +882,18 @@ export class AiIndexRepository {
        JOIN index_jobs j ON j.id = c.generation_id AND j.status = 'succeeded'
          AND j.auth_revision = s.auth_revision AND j.content_hash = s.content_hash
        WHERE s.tenant_id = $1 AND s.application_id = $2
-         AND s.application_version_id = $3 AND s.id = $5 AND c.id = $6
+         AND (
+           s.kind <> 'file'
+           OR s.application_version_id = $3
+           OR (s.kind = 'file' AND EXISTS (
+             SELECT 1 FROM stored_files file_source
+             WHERE file_source.tenant_id = s.tenant_id
+               AND file_source.id = s.stored_file_id
+               AND file_source.application_id = s.application_id
+               AND file_source.record_id IS NULL
+           ))
+         )
+         AND s.id = $5 AND c.id = $6
          AND s.version = $7 AND s.auth_revision = $8 AND s.status = 'active'
          AND s.kind = $9 AND s.stored_file_id IS NOT DISTINCT FROM $10::uuid
          AND ${SELECTOR_ALLOWED} AND ${ORIGIN_ALLOWED}

@@ -1161,7 +1161,7 @@ export default function AssistantView({
         <div className="assistant-center-input-wrap">
           <div className="assistant-input-inner">
             {/* Hàng câu gợi ý pill (chỉ khi có app và không disabled) */}
-            {apps.length > 0 && !isDisabledForApp && (
+            {messages.length === 0 && apps.length > 0 && !isDisabledForApp && (
               <div className="assistant-prompt-pills">
                 <button
                   type="button"
