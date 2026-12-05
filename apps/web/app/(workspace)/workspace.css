@@ -4220,6 +4220,20 @@
   align-items: center;
 }
 
+.ws-root .assistant-sidebar-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ws-ink);
+}
+
+.ws-root .assistant-sidebar-subtitle {
+  margin: 4px 0 0;
+  color: var(--ws-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .ws-root .assistant-sources-list {
   display: flex;
   flex-direction: column;
@@ -4258,6 +4272,20 @@
   margin-top: 4px;
 }
 
+.ws-root .assistant-source-card-status {
+  margin-top: 8px;
+  color: var(--ws-accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ws-root .assistant-source-card-role {
+  margin-top: 6px;
+  color: var(--ws-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
 .ws-root .assistant-source-card-snippet {
   margin-top: 10px;
   font-size: 12.5px;
@@ -4275,6 +4303,91 @@
   font-size: 12px;
   color: var(--ws-muted);
   line-height: 1.5;
+}
+
+.ws-root .assistant-sources-state,
+.ws-root .assistant-history-state {
+  border: 1px dashed var(--ws-line);
+  border-radius: 10px;
+  padding: 12px;
+  color: var(--ws-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ws-root .loading {
+  color: var(--ws-muted);
+  font-size: 12px;
+}
+
+.ws-root .assistant-sources-state.error,
+.ws-root .assistant-history-state.error {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--ws-danger, #d35b5b);
+}
+
+.ws-root .assistant-sources-state button,
+.ws-root .assistant-history-state button,
+.ws-root .assistant-source-detail button {
+  align-self: flex-start;
+  border: 1px solid var(--ws-line);
+  border-radius: 6px;
+  padding: 5px 9px;
+  background: var(--ws-surface);
+  color: var(--ws-ink);
+  cursor: pointer;
+}
+
+.ws-root .assistant-source-detail {
+  margin-top: -4px;
+  border: 1px solid var(--ws-line);
+  border-radius: 10px;
+  padding: 10px;
+  background: var(--ws-canvas);
+}
+
+.ws-root .assistant-source-detail.error {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--ws-danger, #d35b5b);
+}
+
+.ws-root .assistant-source-detail-title {
+  color: var(--ws-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ws-root .assistant-source-detail-meta {
+  margin-top: 4px;
+  color: var(--ws-muted);
+  font-size: 11.5px;
+}
+
+.ws-root .assistant-source-chunk {
+  margin-top: 9px;
+  border-top: 1px solid var(--ws-line);
+  padding-top: 8px;
+}
+
+.ws-root .assistant-source-chunk-title {
+  color: var(--ws-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.ws-root .assistant-source-chunk-content {
+  max-height: 160px;
+  margin-top: 4px;
+  overflow: auto;
+  color: var(--ws-ink);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .ws-root .assistant-sources-footer {
@@ -4330,6 +4443,14 @@
 }
 
 .ws-root .assistant-drawer-scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--ws-sidebar-scrim);
+  backdrop-filter: blur(2px);
+  z-index: 110;
+}
+
+.ws-root .assistant-sources-scrim {
   position: fixed;
   inset: 0;
   background: var(--ws-sidebar-scrim);

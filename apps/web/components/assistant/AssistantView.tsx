@@ -26,7 +26,10 @@ import {
   getConversationAction,
   listConversationsAction,
 } from "../../lib/assistant/actions";
-import { getAiSourceDetailAction } from "../../lib/ai-sources/actions";
+import {
+  getAiSourceDetailAction,
+  listAiSourcesAction,
+} from "../../lib/ai-sources/actions";
 import {
   clearAssistantSessionForApp,
   formatAiAnswerText,
@@ -41,11 +44,14 @@ import type {
   AiConversationDetail,
   AiHistoryItem,
 } from "../../lib/assistant/types";
-import type { AiSourceDetail } from "../../lib/ai-sources/types";
+import type {
+  AiSourceDetail,
+  AiSourceListItem,
+} from "../../lib/ai-sources/types";
 import { ASSISTANT_MAX_QUESTION_LENGTH } from "../../lib/assistant/types";
 
 function sourceIndexStatusVi(
-  sourceStatus: AiSourceDetail["status"] | undefined,
+  sourceStatus: AiSourceListItem["status"] | undefined,
   jobStatus: NonNullable<AiSourceDetail["latestJob"]>["status"] | undefined,
 ): string {
   if (sourceStatus === "revoked") return "Nguồn đã thu hồi";
@@ -152,7 +158,7 @@ export default function AssistantView({
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
 
-  // Hội thoại trong bộ nhớ RAM (không bao giờ lưu câu hỏi vào localStorage)
+  // Tin nhắn hiện tại nằm trong state của trang; bản ghi hội thoại được lưu qua API.
   const [messages, setMessages] = useState<AiChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
@@ -173,6 +179,18 @@ export default function AssistantView({
 
   // Drawer states
   const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState(false);
+  const [isSourcesDrawerOpen, setIsSourcesDrawerOpen] = useState(false);
+  const [sources, setSources] = useState<AiSourceListItem[]>([]);
+  const [isSourcesLoading, setIsSourcesLoading] = useState(false);
+  const [sourcesError, setSourcesError] = useState<string | null>(null);
+  const [sourcesRefreshNonce, setSourcesRefreshNonce] = useState(0);
+  const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
+  const [selectedSourceDetail, setSelectedSourceDetail] =
+    useState<AiSourceDetail | null>(null);
+  const [sourceDetailError, setSourceDetailError] = useState<string | null>(null);
+  const [isSourceDetailLoading, setIsSourceDetailLoading] = useState(false);
+  const [isHistoryLoading, setIsHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
   // App switch confirmation
   const [pendingSwitchAppId, setPendingSwitchAppId] = useState<string | null>(null);
@@ -195,6 +213,10 @@ export default function AssistantView({
       setActiveCitation(null);
       setInputError(null);
       setIsDisabledForApp(false);
+      setSelectedSourceId(null);
+      setSelectedSourceDetail(null);
+      setSourceDetailError(null);
+      setIsSourcesDrawerOpen(false);
     };
     window.addEventListener("digix:assistant-session-cleared", onCleared);
     return () => {
@@ -203,25 +225,100 @@ export default function AssistantView({
   }, []);
 
   const refreshHistory = async (appId: string = currentAppId) => {
-    if (!appId) return;
-    const result = await listConversationsAction(appId);
-    if (!result.ok) return;
-    const appName = apps.find((app) => app.id === appId)?.name || "Ứng dụng";
-    setHistory(result.data.map((item) => toHistoryItem(item, appName)));
+    if (!appId) {
+      setHistory([]);
+      setIsHistoryLoading(false);
+      return;
+    }
+    setIsHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const result = await listConversationsAction(appId);
+      if (!result.ok) {
+        setHistoryError(result.error || "Không thể tải lịch sử.");
+        return;
+      }
+      const appName = apps.find((app) => app.id === appId)?.name || "Ứng dụng";
+      setHistory(result.data.map((item) => toHistoryItem(item, appName)));
+    } catch {
+      setHistoryError("Không thể tải lịch sử.");
+    } finally {
+      setIsHistoryLoading(false);
+    }
   };
 
   useEffect(() => {
     let cancelled = false;
-    void listConversationsAction(currentAppId).then((result) => {
-      if (cancelled || !result.ok) return;
-      const appName =
-        apps.find((app) => app.id === currentAppId)?.name || "Ứng dụng";
-      setHistory(result.data.map((item) => toHistoryItem(item, appName)));
-    });
+    if (!currentAppId) {
+      // The empty-app branch must clear the previous app's local session.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setHistory([]);
+      setHistoryError(null);
+      setIsHistoryLoading(false);
+      return () => {
+        cancelled = true;
+      };
+    }
+    setIsHistoryLoading(true);
+    setHistoryError(null);
+    void listConversationsAction(currentAppId)
+      .then((result) => {
+        if (cancelled) return;
+        if (!result.ok) {
+          setHistoryError(result.error || "Không thể tải lịch sử.");
+          return;
+        }
+        const appName =
+          apps.find((app) => app.id === currentAppId)?.name || "Ứng dụng";
+        setHistory(result.data.map((item) => toHistoryItem(item, appName)));
+      })
+      .catch(() => {
+        if (!cancelled) setHistoryError("Không thể tải lịch sử.");
+      })
+      .finally(() => {
+        if (!cancelled) setIsHistoryLoading(false);
+      });
     return () => {
       cancelled = true;
     };
   }, [apps, currentAppId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    // Reset source selection when the active application changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSelectedSourceId(null);
+    setSelectedSourceDetail(null);
+    setSourceDetailError(null);
+    if (!currentAppId) {
+      setSources([]);
+      setSourcesError(null);
+      setIsSourcesLoading(false);
+      return () => {
+        cancelled = true;
+      };
+    }
+    setIsSourcesLoading(true);
+    setSourcesError(null);
+    void listAiSourcesAction(currentAppId)
+      .then((result) => {
+        if (cancelled) return;
+        if (!result.ok) {
+          setSourcesError(result.error || "Không thể tải danh sách nguồn.");
+          return;
+        }
+        setSources(result.data ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setSourcesError("Không thể tải danh sách nguồn.");
+      })
+      .finally(() => {
+        if (!cancelled) setIsSourcesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentAppId, sourcesRefreshNonce]);
 
   const currentApp = apps.find((a) => a.id === currentAppId) || apps[0];
 
@@ -271,6 +368,10 @@ export default function AssistantView({
     setInput("");
     setInputError(null);
     setIsDisabledForApp(false);
+    setSelectedSourceId(null);
+    setSelectedSourceDetail(null);
+    setSourceDetailError(null);
+    setIsSourcesDrawerOpen(false);
     setIsSwitchConfirmOpen(false);
     setPendingSwitchAppId(null);
   };
@@ -504,6 +605,39 @@ export default function AssistantView({
     });
   };
 
+  const handleSelectSource = async (source: AiSourceListItem) => {
+    if (selectedSourceId === source.sourceId && selectedSourceDetail) {
+      setSelectedSourceId(null);
+      setSelectedSourceDetail(null);
+      setSourceDetailError(null);
+      return;
+    }
+
+    const requestedAppId = currentAppId;
+    setSelectedSourceId(source.sourceId);
+    setSelectedSourceDetail(null);
+    setSourceDetailError(null);
+    setIsSourceDetailLoading(true);
+    try {
+      const result = await getAiSourceDetailAction(
+        requestedAppId,
+        source.sourceId,
+      );
+      if (currentAppId !== requestedAppId) return;
+      if (result.ok && result.data) {
+        setSelectedSourceDetail(result.data);
+      } else {
+        setSourceDetailError(result.error || "Không thể tải chi tiết nguồn.");
+      }
+    } catch {
+      if (currentAppId === requestedAppId) {
+        setSourceDetailError("Không thể tải chi tiết nguồn.");
+      }
+    } finally {
+      if (currentAppId === requestedAppId) setIsSourceDetailLoading(false);
+    }
+  };
+
   return (
     <div className="assistant-view" data-testid="assistant-view">
       {/* Cột trái: Lịch sử */}
@@ -514,6 +648,9 @@ export default function AssistantView({
         selectedId={selectedHistoryId}
         onSelectHistory={handleSelectHistory}
         onNewChat={handleNewChat}
+        isLoading={isHistoryLoading}
+        error={historyError}
+        onRetry={() => void refreshHistory(currentAppId)}
       />
 
       {/* Cột giữa: Khung trò chuyện */}
@@ -539,6 +676,15 @@ export default function AssistantView({
                 <path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
               <span>Lịch sử</span>
+            </button>
+            <button
+              type="button"
+              className="assistant-btn-drawer-trigger assistant-sources-trigger"
+              onClick={() => setIsSourcesDrawerOpen(true)}
+              aria-label="Mở nguồn AI"
+              data-testid="assistant-sources-trigger"
+            >
+              <span>Nguồn</span>
             </button>
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -1127,6 +1273,142 @@ export default function AssistantView({
           </div>
         </div>
       </main>
+
+      {isSourcesDrawerOpen && (
+        <div
+          className="assistant-drawer-scrim assistant-sources-scrim"
+          aria-hidden="true"
+          onClick={() => setIsSourcesDrawerOpen(false)}
+        />
+      )}
+      <aside
+        className={`assistant-sidebar-right ${isSourcesDrawerOpen ? "drawer-open" : ""}`}
+        aria-label="Nguồn AI"
+        data-testid="assistant-sources-sidebar"
+      >
+        <div className="assistant-sidebar-header-mobile">
+          <span style={{ fontWeight: 600, fontSize: 14 }}>Nguồn AI</span>
+          <button
+            type="button"
+            className="assistant-drawer-close"
+            onClick={() => setIsSourcesDrawerOpen(false)}
+            aria-label="Đóng nguồn AI"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div className="assistant-sources-header">
+          <div>
+            <h2 className="assistant-sidebar-title">Nguồn đang dùng</h2>
+            <p className="assistant-sidebar-subtitle">
+              Nguồn được phép đọc cho ứng dụng hiện tại.
+            </p>
+          </div>
+        </div>
+        <div className="assistant-sources-list">
+          {isSourcesLoading ? (
+            <div className="assistant-sources-state" data-testid="assistant-sources-loading">
+              Đang tải danh sách nguồn…
+            </div>
+          ) : sourcesError ? (
+            <div className="assistant-sources-state error" data-testid="assistant-sources-error">
+              <span>{sourcesError}</span>
+              <button type="button" onClick={() => setSourcesRefreshNonce((value) => value + 1)}>
+                Thử lại
+              </button>
+            </div>
+          ) : sources.length === 0 ? (
+            <div className="assistant-sources-state" data-testid="assistant-sources-empty">
+              Chưa có nguồn nào được chọn cho ứng dụng này.
+            </div>
+          ) : (
+            sources.map((source) => (
+              <React.Fragment key={source.sourceId}>
+                <button
+                  type="button"
+                  data-testid={`assistant-source-${source.sourceId}`}
+                  className={`assistant-source-card ${selectedSourceId === source.sourceId ? "selected" : ""}`}
+                  onClick={() => void handleSelectSource(source)}
+                >
+                  <div className="assistant-source-card-title">
+                    {formatSourceKindVi(source.kind)} · phiên bản {source.version}
+                  </div>
+                  <div className="assistant-source-card-meta">
+                    revision {source.authRevision}
+                  </div>
+                  <div className="assistant-source-card-status">
+                    {sourceIndexStatusVi(source.status, source.latestJob?.status)}
+                  </div>
+                  <div className="assistant-source-card-role">
+                    {source.readerRoles?.length
+                      ? `Vai trò đọc: ${source.readerRoles.map((role) => role.name || role.code).join(", ")}`
+                      : "Quyền đọc theo vai trò hiện tại"}
+                  </div>
+                </button>
+                {selectedSourceId === source.sourceId && isSourceDetailLoading ? (
+                  <div
+                    className="assistant-source-detail"
+                    data-testid={`assistant-source-detail-loading-${source.sourceId}`}
+                  >
+                    Đang tải chi tiết nguồn…
+                  </div>
+                ) : null}
+                {selectedSourceId === source.sourceId && sourceDetailError ? (
+                  <div
+                    className="assistant-source-detail error"
+                    data-testid={`assistant-source-detail-error-${source.sourceId}`}
+                  >
+                    <span>{sourceDetailError}</span>
+                    <button type="button" onClick={() => void handleSelectSource(source)}>
+                      Thử lại
+                    </button>
+                  </div>
+                ) : null}
+                {selectedSourceId === source.sourceId && selectedSourceDetail ? (
+                  <div
+                    className="assistant-source-detail"
+                    data-testid={`assistant-source-detail-${source.sourceId}`}
+                  >
+                    <div className="assistant-source-detail-title">
+                      {formatSourceKindVi(selectedSourceDetail.kind)} · phiên bản {selectedSourceDetail.version}
+                    </div>
+                    <div className="assistant-source-detail-meta">
+                      {selectedSourceDetail.chunkCount} đoạn nội dung được lập chỉ mục.
+                    </div>
+                    {selectedSourceDetail.chunks.map((chunk) => (
+                      <div className="assistant-source-chunk" key={chunk.id}>
+                        <div className="assistant-source-chunk-title">Đoạn {chunk.ordinal}</div>
+                        <div className="assistant-source-chunk-content">{chunk.preview}</div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </React.Fragment>
+            ))
+          )}
+        </div>
+        <div className="assistant-sources-footer">
+          <Link href={`/builder/${currentAppId}`} className="assistant-link-manage">
+            Quản lý nguồn trong Builder
+          </Link>
+          <span className="assistant-link-manage-hint">
+            Chỉ hiển thị nguồn còn quyền đọc hiện tại.
+          </span>
+        </div>
+      </aside>
 
       {/* Hộp thoại xác nhận đổi app */}
       <ConfirmDialog

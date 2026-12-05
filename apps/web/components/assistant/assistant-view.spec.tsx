@@ -19,14 +19,22 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 const mockAskAction = vi.fn();
+const mockCreateConversationAction = vi.fn();
+const mockGetConversationAction = vi.fn();
+const mockListConversationsAction = vi.fn();
 const mockGetAiSourceDetailAction = vi.fn();
+const mockListAiSourcesAction = vi.fn();
 
 vi.mock("../../lib/assistant/actions", () => ({
   askAction: (...args: unknown[]) => mockAskAction(...args),
+  createConversationAction: (...args: unknown[]) => mockCreateConversationAction(...args),
+  getConversationAction: (...args: unknown[]) => mockGetConversationAction(...args),
+  listConversationsAction: (...args: unknown[]) => mockListConversationsAction(...args),
 }));
 
 vi.mock("../../lib/ai-sources/actions", () => ({
   getAiSourceDetailAction: (...args: unknown[]) => mockGetAiSourceDetailAction(...args),
+  listAiSourcesAction: (...args: unknown[]) => mockListAiSourcesAction(...args),
 }));
 
 vi.mock("next/link", () => ({
@@ -55,6 +63,27 @@ describe("AssistantView Component (F09 B13b)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    mockListConversationsAction.mockResolvedValue({ ok: true, data: [] });
+    mockCreateConversationAction.mockResolvedValue({
+      ok: true,
+      data: {
+        id: "conversation-test",
+        appId: ERP_ID,
+        title: "",
+        updatedAt: "2026-12-05T00:00:00.000Z",
+      },
+    });
+    mockGetConversationAction.mockResolvedValue({
+      ok: true,
+      data: {
+        id: "conversation-test",
+        appId: ERP_ID,
+        title: "",
+        updatedAt: "2026-12-05T00:00:00.000Z",
+        messages: [],
+      },
+    });
+    mockListAiSourcesAction.mockResolvedValue({ ok: true, data: [] });
     mockGetAiSourceDetailAction.mockResolvedValue({
       ok: true,
       data: {
@@ -121,8 +150,7 @@ describe("AssistantView Component (F09 B13b)", () => {
       />,
     );
 
-    // Ẩn cột "Nguồn đang dùng" ở chế độ API
-    expect(screen.queryByText("Nguồn đang dùng")).toBeNull();
+    expect(screen.getByTestId("assistant-sources-sidebar")).toBeTruthy();
 
     const textarea = screen.getByTestId("assistant-query-input");
     fireEvent.change(textarea, { target: { value: "Hỏi quy trình" } });
@@ -272,5 +300,61 @@ describe("AssistantView Component (F09 B13b)", () => {
       target: { value: CRM_ID },
     });
     expect(clearSpy).toHaveBeenCalledWith(ERP_ID);
+  });
+
+  it("hiển thị nguồn, trạng thái index và chi tiết chunk", async () => {
+    mockListAiSourcesAction.mockResolvedValueOnce({
+      ok: true,
+      data: [
+        {
+          sourceId: "src-99",
+          applicationVersionId: "version-4",
+          kind: "file",
+          version: 4,
+          status: "active",
+          authRevision: 1,
+          selectedByMembershipId: "membership-1",
+          createdAt: "2026-12-05T00:00:00.000Z",
+          updatedAt: "2026-12-05T00:00:00.000Z",
+          readerRoles: [],
+          latestJob: {
+            status: "succeeded",
+            generation: 1,
+            attempts: 1,
+            errorCode: null,
+          },
+        },
+      ],
+    });
+
+    render(<AssistantView initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]} />);
+
+    expect(await screen.findByTestId("assistant-source-src-99")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("assistant-source-src-99"));
+
+    const detail = await screen.findByTestId("assistant-source-detail-src-99");
+    expect(detail.textContent).toContain("1 đoạn nội dung");
+    expect(detail.textContent).toContain("Nội dung quy trình phê duyệt vật tư.");
+    expect(mockGetAiSourceDetailAction).toHaveBeenCalledWith(ERP_ID, "src-99");
+  });
+
+  it("tải lịch sử hội thoại từ API", async () => {
+    mockListConversationsAction.mockResolvedValueOnce({
+      ok: true,
+      data: [
+        {
+          id: "conversation-1",
+          appId: ERP_ID,
+          membershipId: "membership-1",
+          title: "Quy trình mua",
+          createdAt: "2026-12-05T00:00:00.000Z",
+          updatedAt: "2026-12-05T00:00:00.000Z",
+        },
+      ],
+    });
+
+    render(<AssistantView initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]} />);
+
+    expect(await screen.findByText("Quy trình mua")).toBeTruthy();
   });
 });
