@@ -361,6 +361,20 @@ describe("AssistantView Component (F09 B13b)", () => {
     expect(await screen.findByText("Quy trình mua")).toBeTruthy();
   });
 
+  it("hides inaccessible sources and shows a clear permission state", async () => {
+    mockListAiSourcesAction.mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      error: "forbidden",
+    });
+
+    render(<AssistantView initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]} />);
+
+    const emptyState = await screen.findByTestId("assistant-sources-empty");
+    expect(emptyState.textContent).toContain("Bạn không có quyền xem nguồn");
+    expect(screen.queryByTestId("assistant-source-src-99")).toBeNull();
+  });
+
   it("mở lại cuộc trò chuyện bằng đúng appId", async () => {
     mockListConversationsAction.mockResolvedValueOnce({
       ok: true,

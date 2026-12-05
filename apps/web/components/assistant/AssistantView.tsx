@@ -184,6 +184,7 @@ export default function AssistantView({
   const [sources, setSources] = useState<AiSourceListItem[]>([]);
   const [isSourcesLoading, setIsSourcesLoading] = useState(false);
   const [sourcesError, setSourcesError] = useState<string | null>(null);
+  const [sourcesAccessDenied, setSourcesAccessDenied] = useState(false);
   const [sourcesRefreshNonce, setSourcesRefreshNonce] = useState(0);
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
   const [selectedSourceDetail, setSelectedSourceDetail] =
@@ -294,6 +295,7 @@ export default function AssistantView({
     if (!currentAppId) {
       setSources([]);
       setSourcesError(null);
+      setSourcesAccessDenied(false);
       setIsSourcesLoading(false);
       return () => {
         cancelled = true;
@@ -301,14 +303,21 @@ export default function AssistantView({
     }
     setIsSourcesLoading(true);
     setSourcesError(null);
+    setSourcesAccessDenied(false);
     void listAiSourcesAction(currentAppId)
       .then((result) => {
         if (cancelled) return;
         if (!result.ok) {
+          setSources([]);
+          if (result.status === 403) {
+            setSourcesAccessDenied(true);
+            setSourcesError(null);
+            return;
+          }
           setSourcesError(result.error || "Không thể tải danh sách nguồn.");
           return;
         }
-        setSources(result.data ?? []);
+        setSources((result.data ?? []).filter((source) => source.status !== "revoked"));
       })
       .catch(() => {
         if (!cancelled) setSourcesError("Không thể tải danh sách nguồn.");
@@ -921,9 +930,8 @@ export default function AssistantView({
                           Chưa tìm thấy thông tin phù hợp
                         </div>
                         <div style={{ marginTop: 4 }}>
-                          Các nguồn AI hiện được cấp quyền cho ứng dụng này chưa có dữ liệu phù
-                          hợp để trả lời. Hãy thử hỏi cụ thể hơn hoặc nhờ quản trị viên chọn
-                          thêm nguồn ở Thiết kế ứng dụng → Trợ lý AI.
+                          Chưa tìm thấy thông tin trong các nguồn bạn được phép đọc. Hãy thử hỏi
+                          cụ thể hơn hoặc liên hệ quản trị viên để bổ sung nguồn phù hợp.
                         </div>
                       </div>
                     </div>
@@ -1348,7 +1356,9 @@ export default function AssistantView({
             </div>
           ) : sources.length === 0 ? (
             <div className="assistant-sources-state" data-testid="assistant-sources-empty">
-              Chưa có nguồn nào được chọn cho ứng dụng này.
+              {sourcesAccessDenied
+                ? "Bạn không có quyền xem nguồn của ứng dụng này."
+                : "Chưa có nguồn nào phù hợp với quyền đọc hiện tại của bạn."}
             </div>
           ) : (
             sources.map((source) => (

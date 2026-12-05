@@ -91,7 +91,46 @@ export class AiIndexRepository {
   async listSources(
     tenantId: string,
     applicationId: string,
+    readableByMembershipId?: string,
   ): Promise<AiSourceListItem[]> {
+    const readableFilter = readableByMembershipId
+      ? `
+       AND s.status <> 'revoked'
+       AND ${SELECTOR_ALLOWED}
+       AND ${ORIGIN_ALLOWED}
+       AND EXISTS (
+         SELECT 1 FROM tenant_memberships tm
+         JOIN app_membership_roles amr ON amr.tenant_id = tm.tenant_id
+           AND amr.membership_id = tm.id AND amr.application_id = s.application_id
+         JOIN knowledge_source_roles sr ON sr.tenant_id = amr.tenant_id
+           AND sr.application_id = amr.application_id AND sr.role_id = amr.role_id
+           AND sr.source_id = s.id
+         WHERE tm.tenant_id = s.tenant_id AND tm.id = $3 AND tm.status = 'active'
+       )
+       AND (
+         (s.kind = 'published_config' AND EXISTS (
+           SELECT 1 FROM tenant_memberships tm
+           JOIN app_membership_roles amr ON amr.tenant_id = tm.tenant_id
+             AND amr.membership_id = tm.id AND amr.application_id = s.application_id
+           JOIN application_role_permissions p ON p.tenant_id = amr.tenant_id
+             AND p.application_id = amr.application_id AND p.role_id = amr.role_id
+           WHERE tm.tenant_id = s.tenant_id AND tm.id = $3
+             AND tm.status = 'active' AND p.permission = 'app.draft.read'
+         ))
+         OR (s.kind = 'file' AND EXISTS (
+           SELECT 1 FROM stored_files f
+           JOIN business_records r ON r.tenant_id = f.tenant_id AND r.id = f.record_id
+           WHERE f.tenant_id = s.tenant_id AND f.id = s.stored_file_id
+             AND f.scan_status = 'clean'
+             AND r.application_id = s.application_id
+             AND r.application_version_id = s.application_version_id
+             AND r.requester_membership_id = $3
+         ))
+       )`
+      : '';
+    const params = readableByMembershipId
+      ? [tenantId, applicationId, readableByMembershipId]
+      : [tenantId, applicationId];
     const result = await this.pool.query<{
       source_id: string;
       application_version_id: string;
@@ -139,10 +178,10 @@ export class AiIndexRepository {
          ORDER BY j.generation DESC, j.created_at DESC
          LIMIT 1
        ) job ON true
-       WHERE s.tenant_id = $1 AND s.application_id = $2
+       WHERE s.tenant_id = $1 AND s.application_id = $2${readableFilter}
        GROUP BY s.id, job.status, job.generation, job.attempts, job.error_code
        ORDER BY s.created_at DESC, s.id DESC`,
-      [tenantId, applicationId],
+      params,
     );
 
     return result.rows.map((row) => ({
@@ -174,7 +213,46 @@ export class AiIndexRepository {
     tenantId: string,
     applicationId: string,
     sourceId: string,
+    readableByMembershipId?: string,
   ): Promise<AiSourceDetail | null> {
+    const readableFilter = readableByMembershipId
+      ? `
+       AND s.status <> 'revoked'
+       AND ${SELECTOR_ALLOWED}
+       AND ${ORIGIN_ALLOWED}
+       AND EXISTS (
+         SELECT 1 FROM tenant_memberships tm
+         JOIN app_membership_roles amr ON amr.tenant_id = tm.tenant_id
+           AND amr.membership_id = tm.id AND amr.application_id = s.application_id
+         JOIN knowledge_source_roles sr ON sr.tenant_id = amr.tenant_id
+           AND sr.application_id = amr.application_id AND sr.role_id = amr.role_id
+           AND sr.source_id = s.id
+         WHERE tm.tenant_id = s.tenant_id AND tm.id = $4 AND tm.status = 'active'
+       )
+       AND (
+         (s.kind = 'published_config' AND EXISTS (
+           SELECT 1 FROM tenant_memberships tm
+           JOIN app_membership_roles amr ON amr.tenant_id = tm.tenant_id
+             AND amr.membership_id = tm.id AND amr.application_id = s.application_id
+           JOIN application_role_permissions p ON p.tenant_id = amr.tenant_id
+             AND p.application_id = amr.application_id AND p.role_id = amr.role_id
+           WHERE tm.tenant_id = s.tenant_id AND tm.id = $4
+             AND tm.status = 'active' AND p.permission = 'app.draft.read'
+         ))
+         OR (s.kind = 'file' AND EXISTS (
+           SELECT 1 FROM stored_files f
+           JOIN business_records r ON r.tenant_id = f.tenant_id AND r.id = f.record_id
+           WHERE f.tenant_id = s.tenant_id AND f.id = s.stored_file_id
+             AND f.scan_status = 'clean'
+             AND r.application_id = s.application_id
+             AND r.application_version_id = s.application_version_id
+             AND r.requester_membership_id = $4
+         ))
+       )`
+      : '';
+    const params = readableByMembershipId
+      ? [tenantId, applicationId, sourceId, readableByMembershipId]
+      : [tenantId, applicationId, sourceId];
     const result = await this.pool.query<{
       source_id: string;
       application_version_id: string;
@@ -260,10 +338,10 @@ export class AiIndexRepository {
            LIMIT 100
          ) preview
        ) previews ON true
-       WHERE s.tenant_id = $1 AND s.application_id = $2 AND s.id = $3
+       WHERE s.tenant_id = $1 AND s.application_id = $2 AND s.id = $3${readableFilter}
        GROUP BY s.id, job.status, job.generation, job.attempts,
                 job.error_code, stats.chunk_count, previews.chunks`,
-      [tenantId, applicationId, sourceId],
+      params,
     );
     const row = result.rows[0];
     if (!row) return null;

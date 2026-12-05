@@ -68,14 +68,24 @@ export class AiSourceService {
     actor: AiSourceActor,
     applicationId: string,
   ): Promise<{ items: AiSourceListItem[] }> {
-    await this.authorization.requirePermission(
-      {
-        tenantId: actor.tenantId,
-        applicationId,
-        membershipId: actor.membershipId,
-      },
-      'ai.sources.manage',
-    );
+    const scope = {
+      tenantId: actor.tenantId,
+      applicationId,
+      membershipId: actor.membershipId,
+    };
+    try {
+      await this.authorization.requirePermission(scope, 'ai.sources.manage');
+    } catch (error) {
+      if (!(error instanceof ForbiddenException)) throw error;
+      await this.authorization.requirePermission(scope, 'ai.ask');
+      return {
+        items: await this.index.listSources(
+          actor.tenantId,
+          applicationId,
+          actor.membershipId,
+        ),
+      };
+    }
     return {
       items: await this.index.listSources(actor.tenantId, applicationId),
     };
@@ -86,19 +96,29 @@ export class AiSourceService {
     applicationId: string,
     sourceId: string,
   ): Promise<AiSourceDetail> {
-    await this.authorization.requirePermission(
-      {
-        tenantId: actor.tenantId,
-        applicationId,
-        membershipId: actor.membershipId,
-      },
-      'ai.sources.manage',
-    );
-    const source = await this.index.getSourceDetail(
-      actor.tenantId,
+    const scope = {
+      tenantId: actor.tenantId,
       applicationId,
-      sourceId,
-    );
+      membershipId: actor.membershipId,
+    };
+    let source: AiSourceDetail | null;
+    try {
+      await this.authorization.requirePermission(scope, 'ai.sources.manage');
+      source = await this.index.getSourceDetail(
+        actor.tenantId,
+        applicationId,
+        sourceId,
+      );
+    } catch (error) {
+      if (!(error instanceof ForbiddenException)) throw error;
+      await this.authorization.requirePermission(scope, 'ai.ask');
+      source = await this.index.getSourceDetail(
+        actor.tenantId,
+        applicationId,
+        sourceId,
+        actor.membershipId,
+      );
+    }
     if (!source) {
       throw new NotFoundException({
         error: {

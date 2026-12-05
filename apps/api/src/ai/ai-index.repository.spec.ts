@@ -172,6 +172,23 @@ describe('AiIndexRepository shared retrieval', () => {
     expect(params).toEqual(['tenant-a', 'target-app']);
   });
 
+  it('filters assistant source listings by current reader role and source policy', async () => {
+    const query = jest.fn().mockResolvedValue({ rows: [] });
+    const repository = new AiIndexRepository({ query } as unknown as Pool);
+
+    await expect(
+      repository.listSources('tenant-a', 'target-app', 'member-a'),
+    ).resolves.toEqual([]);
+
+    const [sql, params] = query.mock.calls[0] as [string, unknown[]];
+    expect(params).toEqual(['tenant-a', 'target-app', 'member-a']);
+    expect(sql).toContain("s.status <> 'revoked'");
+    expect(sql).toContain('knowledge_source_roles sr');
+    expect(sql).toContain("p.permission = 'app.draft.read'");
+    expect(sql).toContain('r.requester_membership_id = $3');
+    expect(sql).toContain("v.status = 'published'");
+  });
+
   it('returns source metadata and bounded chunk previews for the owner app', async () => {
     const createdAt = new Date('2026-12-05T10:00:00.000Z');
     const updatedAt = new Date('2026-12-05T10:01:00.000Z');

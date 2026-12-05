@@ -89,9 +89,10 @@ membershipId})` theo loại nguồn. Mỗi hàm trả `Promise<AppAuthorizationR
 
 ## Quản lý nguồn AI trong Builder
 
-`GET /v1/apps/{appId}/ai/sources` trả danh sách nguồn AI đã lưu của ứng dụng.
-Endpoint yêu cầu quyền `ai.sources.manage` trên app và tự lấy tenant từ context,
-không tin `tenantId` do client gửi. Response có `sourceId`, `kind`, `version`,
+`GET /v1/apps/{appId}/ai/sources` trả danh sách nguồn AI phù hợp với người dùng.
+Người có `ai.sources.manage` nhận danh sách quản trị đầy đủ; người chỉ có `ai.ask`
+nhận các nguồn còn active, đã qua policy, khớp reader role và còn quyền đọc.
+Endpoint tự lấy tenant từ context, không tin `tenantId` do client gửi. Response có `sourceId`, `kind`, `version`,
 `applicationVersionId`, trạng thái nguồn, revision quyền, các role được đọc và
 trạng thái generation/index job mới nhất. UI dùng dữ liệu này để khôi phục danh
 sách nguồn sau khi tải lại trang; `sessionStorage` chỉ còn là fallback hiển thị.
