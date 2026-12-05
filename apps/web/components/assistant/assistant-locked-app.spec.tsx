@@ -20,10 +20,12 @@ import AssistantView from "./AssistantView";
 
 const mockAskAction = vi.fn();
 const mockCreateConversationAction = vi.fn();
+const mockGetAiPolicyAction = vi.fn();
 
 vi.mock("../../lib/assistant/actions", () => ({
   askAction: (...args: unknown[]) => mockAskAction(...args),
   createConversationAction: (...args: unknown[]) => mockCreateConversationAction(...args),
+  getAiPolicyAction: (...args: unknown[]) => mockGetAiPolicyAction(...args),
 }));
 
 const APP_ID = "7b7b4d22-941a-4f13-a13e-2a5d28c4fa97";
@@ -44,6 +46,7 @@ describe("AssistantView voi lockedAppId (WEB-SPLIT01)", () => {
         citations: [],
       },
     });
+    mockGetAiPolicyAction.mockResolvedValue({ ok: true, data: null });
   });
 
   it("an o chon ung dung va goi askAction dung lockedAppId", async () => {

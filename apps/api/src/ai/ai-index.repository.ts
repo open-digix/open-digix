@@ -78,11 +78,18 @@ const ORIGIN_ALLOWED = `
       AND (s.kind <> 'published_config' OR v.version = s.version))
   AND (s.kind <> 'file' OR EXISTS (
     SELECT 1 FROM stored_files f
-    JOIN business_records r ON r.tenant_id = f.tenant_id AND r.id = f.record_id
+    LEFT JOIN business_records r
+      ON r.tenant_id = f.tenant_id AND r.id = f.record_id
     WHERE f.tenant_id = s.tenant_id AND f.id = s.stored_file_id
-       AND f.scan_status = 'clean' AND r.application_id = s.application_id
-       AND r.application_version_id = s.application_version_id
-      AND r.requester_membership_id = s.selected_by_membership_id
+      AND f.scan_status = 'clean'
+      AND (
+        (f.application_id = s.application_id AND f.record_id IS NULL)
+        OR (
+          r.application_id = s.application_id
+          AND r.application_version_id = s.application_version_id
+          AND r.requester_membership_id = s.selected_by_membership_id
+        )
+      )
   ))`;
 
 export class AiIndexRepository {
@@ -119,12 +126,18 @@ export class AiIndexRepository {
          ))
          OR (s.kind = 'file' AND EXISTS (
            SELECT 1 FROM stored_files f
-           JOIN business_records r ON r.tenant_id = f.tenant_id AND r.id = f.record_id
+           LEFT JOIN business_records r
+             ON r.tenant_id = f.tenant_id AND r.id = f.record_id
            WHERE f.tenant_id = s.tenant_id AND f.id = s.stored_file_id
              AND f.scan_status = 'clean'
-             AND r.application_id = s.application_id
-             AND r.application_version_id = s.application_version_id
-             AND r.requester_membership_id = $3
+             AND (
+               (f.application_id = s.application_id AND f.record_id IS NULL)
+               OR (
+                 r.application_id = s.application_id
+                 AND r.application_version_id = s.application_version_id
+                 AND r.requester_membership_id = $3
+               )
+             )
          ))
        )`
       : '';
@@ -241,12 +254,18 @@ export class AiIndexRepository {
          ))
          OR (s.kind = 'file' AND EXISTS (
            SELECT 1 FROM stored_files f
-           JOIN business_records r ON r.tenant_id = f.tenant_id AND r.id = f.record_id
+           LEFT JOIN business_records r
+             ON r.tenant_id = f.tenant_id AND r.id = f.record_id
            WHERE f.tenant_id = s.tenant_id AND f.id = s.stored_file_id
              AND f.scan_status = 'clean'
-             AND r.application_id = s.application_id
-             AND r.application_version_id = s.application_version_id
-             AND r.requester_membership_id = $4
+             AND (
+               (f.application_id = s.application_id AND f.record_id IS NULL)
+               OR (
+                 r.application_id = s.application_id
+                 AND r.application_version_id = s.application_version_id
+                 AND r.requester_membership_id = $4
+               )
+             )
          ))
        )`
       : '';
@@ -625,7 +644,11 @@ export class AiIndexRepository {
   ): Promise<void> {
     await this.pool.query(
       `UPDATE index_jobs SET status = $3, error_code = $4,
-        available_at = now() + LEAST(300, power(2, attempts)) * interval '1 second',
+        attempts = CASE WHEN $4 = 'AI_EGRESS_DENIED' THEN 0 ELSE attempts END,
+        available_at = CASE WHEN $4 = 'AI_EGRESS_DENIED'
+          THEN now() + interval '1 hour'
+          ELSE now() + LEAST(300, power(2, attempts)) * interval '1 second'
+        END,
         lease_until = NULL, lease_token = NULL, updated_at = now()
        WHERE id = $1 AND lease_token = $2 AND status = 'running'`,
       [job.id, job.lease_token, status, errorCode],
@@ -698,7 +721,18 @@ export class AiIndexRepository {
          JOIN index_jobs j ON j.id = c.generation_id AND j.status = 'succeeded'
            AND j.auth_revision = s.auth_revision AND j.content_hash = s.content_hash
          WHERE s.tenant_id = $1 AND s.application_id = $2
-           AND s.application_version_id = $3 AND s.status = 'active'
+           AND (
+             s.kind <> 'file'
+             OR s.application_version_id = $3
+             OR (s.kind = 'file' AND EXISTS (
+               SELECT 1 FROM stored_files file_source
+               WHERE file_source.tenant_id = s.tenant_id
+                 AND file_source.id = s.stored_file_id
+                 AND file_source.application_id = s.application_id
+                 AND file_source.record_id IS NULL
+             ))
+           )
+           AND s.status = 'active'
            AND j.model_id = $5 AND j.dimensions = $6
            AND ${SELECTOR_ALLOWED} AND ${ORIGIN_ALLOWED}
            AND EXISTS (
@@ -848,7 +882,18 @@ export class AiIndexRepository {
        JOIN index_jobs j ON j.id = c.generation_id AND j.status = 'succeeded'
          AND j.auth_revision = s.auth_revision AND j.content_hash = s.content_hash
        WHERE s.tenant_id = $1 AND s.application_id = $2
-         AND s.application_version_id = $3 AND s.id = $5 AND c.id = $6
+         AND (
+           s.kind <> 'file'
+           OR s.application_version_id = $3
+           OR (s.kind = 'file' AND EXISTS (
+             SELECT 1 FROM stored_files file_source
+             WHERE file_source.tenant_id = s.tenant_id
+               AND file_source.id = s.stored_file_id
+               AND file_source.application_id = s.application_id
+               AND file_source.record_id IS NULL
+           ))
+         )
+         AND s.id = $5 AND c.id = $6
          AND s.version = $7 AND s.auth_revision = $8 AND s.status = 'active'
          AND s.kind = $9 AND s.stored_file_id IS NOT DISTINCT FROM $10::uuid
          AND ${SELECTOR_ALLOWED} AND ${ORIGIN_ALLOWED}

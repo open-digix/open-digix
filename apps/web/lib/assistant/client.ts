@@ -207,8 +207,18 @@ export function conversationToHistoryItem(
   const now = new Date();
   const startOfToday = new Date(now);
   startOfToday.setHours(0, 0, 0, 0);
+  const startOfYesterday = new Date(startOfToday);
+  startOfYesterday.setDate(startOfYesterday.getDate() - 1);
   const sevenDaysAgo = new Date(startOfToday);
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+  const group: AiHistoryItem["group"] =
+    updatedAt >= startOfToday && updatedAt <= now
+      ? "today"
+      : updatedAt >= startOfYesterday && updatedAt < startOfToday
+        ? "yesterday"
+        : updatedAt >= sevenDaysAgo && updatedAt < startOfYesterday
+        ? "past_7_days"
+        : "older";
 
   return {
     id: conversation.id,
@@ -216,12 +226,7 @@ export function conversationToHistoryItem(
     appName,
     title: conversation.title || "Cuộc trò chuyện mới",
     timestamp: conversation.updatedAt,
-    group:
-      updatedAt >= startOfToday && updatedAt <= now
-        ? "today"
-        : updatedAt >= sevenDaysAgo
-          ? "past_7_days"
-          : "past_7_days",
+    group,
   };
 }
 

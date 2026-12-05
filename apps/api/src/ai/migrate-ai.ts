@@ -21,12 +21,14 @@ import { aiIndexMigration } from './ai.migration';
 import { aiSourceGrantsMigration } from './ai-source-grants.migration';
 import { aiMaterialLinksMigration } from './ai-material-links.migration';
 import { aiConversationsMigration } from './ai-conversations.migration';
+import { aiEgressPolicyMigration } from './ai-egress-policy.migration';
 
 export const aiMigrations = [
   aiIndexMigration,
   aiSourceGrantsMigration,
   aiMaterialLinksMigration,
   aiConversationsMigration,
+  aiEgressPolicyMigration,
 ] as const;
 
 export async function migrateAi(pool: Pool): Promise<void> {
@@ -50,7 +52,7 @@ if (require.main === module) {
   void migrateAi(pool)
     .then(() =>
       console.log(
-        'AI schema verified: 0200_ai_index, 0201_ai_source_grants, 0202_ai_material_links, 0203_ai_conversations',
+        'AI schema verified: 0200_ai_index, 0201_ai_source_grants, 0202_ai_material_links, 0203_ai_conversations, 0204_ai_egress_policies',
       ),
     )
     .catch(() => {

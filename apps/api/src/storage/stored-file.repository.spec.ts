@@ -43,6 +43,7 @@ describe('StoredFileRepository', () => {
         {
           id: '44444444-4444-4444-8444-444444444444',
           tenant_id: input.tenantId,
+          application_id: null,
           record_id: null,
           storage_key: input.storageKey,
           original_name: input.originalName,
@@ -59,6 +60,7 @@ describe('StoredFileRepository', () => {
     await expect(repository.createPending(input)).resolves.toEqual({
       id: '44444444-4444-4444-8444-444444444444',
       tenantId: input.tenantId,
+      applicationId: null,
       recordId: null,
       storageKey: input.storageKey,
       originalName: input.originalName,
@@ -73,6 +75,7 @@ describe('StoredFileRepository', () => {
       expect.stringContaining("'pending'"),
       [
         input.tenantId,
+        null,
         null,
         input.storageKey,
         input.originalName,
@@ -149,6 +152,52 @@ describe('StoredFileRepository', () => {
     expect(pool.query).toHaveBeenCalledWith(
       expect.stringContaining('JOIN business_records'),
       [input.tenantId, 'file-a', input.createdByMembershipId],
+    );
+  });
+
+  it('reads a clean standalone application file without a business record', async () => {
+    pool.query.mockResolvedValueOnce({
+      rows: [
+        {
+          id: 'file-a',
+          tenant_id: input.tenantId,
+          application_id: 'app-a',
+          record_id: null,
+          storage_key: input.storageKey,
+          original_name: 'rules.txt',
+          content_type: 'text/plain',
+          size_bytes: '12',
+          checksum_sha256: input.checksumSha256,
+          scan_status: 'clean',
+          created_by_membership_id: input.createdByMembershipId,
+          created_at: createdAt,
+        },
+      ],
+    });
+
+    await expect(
+      repository.findReadableForApplication(
+        input.tenantId,
+        'file-a',
+        'app-a',
+        'version-a',
+        input.createdByMembershipId,
+      ),
+    ).resolves.toMatchObject({
+      applicationId: 'app-a',
+      recordId: null,
+      originalName: 'rules.txt',
+      scanStatus: 'clean',
+    });
+    expect(pool.query).toHaveBeenCalledWith(
+      expect.stringContaining('f.application_id = $3'),
+      [
+        input.tenantId,
+        'file-a',
+        'app-a',
+        'version-a',
+        input.createdByMembershipId,
+      ],
     );
   });
 

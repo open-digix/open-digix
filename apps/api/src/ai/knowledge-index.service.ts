@@ -26,6 +26,7 @@ import {
   type EmbeddingModel,
 } from './ai.types';
 import type { IndexSource } from './knowledge-source.reader';
+import type { AiEgressPolicyService } from './ai-egress-policy.service';
 
 /** Internal control-plane primitives for B13c. No HTTP routes or automatic
  * source discovery. Every call requires current ai.sources.manage in this app.
@@ -37,6 +38,7 @@ export class KnowledgeIndexService {
     private readonly model: EmbeddingModel,
     private readonly pipeline: string,
     private readonly maxBytes: number,
+    private readonly egressPolicy?: AiEgressPolicyService,
   ) {}
 
   private authorize(scope: AiScope) {
@@ -97,14 +99,21 @@ export class KnowledgeIndexService {
       }>(
         `SELECT f.checksum_sha256, f.content_type, f.size_bytes::text
          FROM stored_files f
-         JOIN business_records r ON r.tenant_id = f.tenant_id AND r.id = f.record_id
-         JOIN application_versions v ON v.tenant_id = r.tenant_id
-           AND v.application_id = r.application_id AND v.id = $4
-         WHERE f.tenant_id = $1 AND r.application_id = $2
-           AND r.application_version_id = $4
-           AND r.requester_membership_id = $3 AND f.id = $5
+         LEFT JOIN business_records r
+           ON r.tenant_id = f.tenant_id AND r.id = f.record_id
+         JOIN application_versions v
+           ON v.tenant_id = $1 AND v.application_id = $2 AND v.id = $4
+         WHERE f.tenant_id = $1 AND f.id = $5
            AND f.scan_status = 'clean' AND v.status = 'published'
-         FOR SHARE OF f, r, v`,
+           AND (
+             (f.application_id = $2 AND f.record_id IS NULL)
+             OR (
+               r.application_id = $2
+               AND r.application_version_id = $4
+               AND r.requester_membership_id = $3
+             )
+           )
+         FOR SHARE OF f, v`,
         [
           scope.tenantId,
           scope.applicationId,

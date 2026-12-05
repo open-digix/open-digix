@@ -39,18 +39,18 @@ const chunk: SearchChunk = {
 
 describe('owner source policy adapter', () => {
   const requirePermission = jest.fn();
-  const findReadable = jest.fn();
+  const findReadableForApplication = jest.fn();
   const isCurrentOwnChunk = jest.fn();
   const access = new OwnSourceAccess(
     { requirePermission } as unknown as AppAuthorizationService,
-    { findReadable } as unknown as StoredFileRepository,
+    { findReadableForApplication } as unknown as StoredFileRepository,
     { isCurrentOwnChunk } as unknown as AiIndexRepository,
   );
 
   beforeEach(() => {
     jest.clearAllMocks();
     isCurrentOwnChunk.mockResolvedValue(true);
-    findReadable.mockResolvedValue({
+    findReadableForApplication.mockResolvedValue({
       applicationId: 'app',
       originalName: 'File',
     });
@@ -59,12 +59,20 @@ describe('owner source policy adapter', () => {
 
   it('requires current version/role/source and requester-only file policy', async () => {
     expect(await access.canRead(scope, chunk)).toBe(true);
-    expect(findReadable).toHaveBeenCalledWith('tenant', 'file', 'member');
+    expect(findReadableForApplication).toHaveBeenCalledWith(
+      'tenant',
+      'file',
+      'app',
+      'version',
+      'member',
+    );
     isCurrentOwnChunk.mockResolvedValueOnce(false);
     expect(await access.canRead(scope, chunk)).toBe(false);
-    findReadable.mockResolvedValueOnce({ applicationId: 'other-app' });
+    findReadableForApplication.mockResolvedValueOnce({
+      applicationId: 'other-app',
+    });
     expect(await access.canRead(scope, chunk)).toBe(false);
-    findReadable.mockResolvedValueOnce(null);
+    findReadableForApplication.mockResolvedValueOnce(null);
     expect(await access.canRead(scope, chunk)).toBe(false);
   });
 

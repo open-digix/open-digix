@@ -51,6 +51,8 @@ import { AiSourceController } from './ai-source.controller';
 import { AiSourceService } from './ai-source.service';
 import { RuntimeAiContextProvider } from './runtime-ai-context.provider';
 import { AiConversationRepository } from './ai-conversation.repository';
+import { AiEgressPolicyRepository } from './ai-egress-policy.repository';
+import { AiEgressPolicyService } from './ai-egress-policy.service';
 
 export { AI_CONFIG } from './ai.config';
 
@@ -87,6 +89,17 @@ export { AI_CONFIG } from './ai.config';
       useFactory: (pool: Pool) => new AiConversationRepository(pool),
     },
     {
+      provide: AiEgressPolicyRepository,
+      inject: [DATABASE_POOL],
+      useFactory: (pool: Pool) => new AiEgressPolicyRepository(pool),
+    },
+    {
+      provide: AiEgressPolicyService,
+      inject: [AiEgressPolicyRepository, AI_CONFIG],
+      useFactory: (repository: AiEgressPolicyRepository, config: AiConfig) =>
+        new AiEgressPolicyService(repository, config),
+    },
+    {
       provide: AiSourceGrantRepository,
       inject: [DATABASE_POOL],
       useFactory: (pool: Pool) => new AiSourceGrantRepository(pool),
@@ -121,12 +134,14 @@ export { AI_CONFIG } from './ai.config';
         AppAuthorizationService,
         ThirdPartyAiAdapter,
         AI_CONFIG,
+        AiEgressPolicyService,
       ],
       useFactory: (
         repo: AiIndexRepository,
         auth: AppAuthorizationService,
         adapter: ThirdPartyAiAdapter,
         config: AiConfig,
+        egressPolicy: AiEgressPolicyService,
       ) =>
         new KnowledgeIndexService(
           repo,
@@ -134,6 +149,7 @@ export { AI_CONFIG } from './ai.config';
           adapter.model,
           indexPipeline(config),
           config.maxSourceBytes,
+          egressPolicy,
         ),
     },
     {
@@ -143,13 +159,15 @@ export { AI_CONFIG } from './ai.config';
         KnowledgeSourceReader,
         ThirdPartyAiAdapter,
         AI_CONFIG,
+        AiEgressPolicyService,
       ],
       useFactory: (
         repo: AiIndexRepository,
         reader: KnowledgeSourceReader,
         adapter: ThirdPartyAiAdapter,
         config: AiConfig,
-      ) => new AiIndexWorker(repo, reader, adapter, config),
+        egressPolicy: AiEgressPolicyService,
+      ) => new AiIndexWorker(repo, reader, adapter, config, egressPolicy),
     },
     {
       provide: SHARED_SOURCE_RESOLVER,
@@ -193,6 +211,7 @@ export { AI_CONFIG } from './ai.config';
         AuditService,
         AI_CONFIG,
         AiConversationRepository,
+        AiEgressPolicyService,
       ],
       useFactory: (
         auth: AppAuthorizationService,
@@ -204,6 +223,7 @@ export { AI_CONFIG } from './ai.config';
         audit: AuditService,
         config: AiConfig,
         conversations: AiConversationRepository,
+        egressPolicy: AiEgressPolicyService,
       ) =>
         new AiAskService(
           auth,
@@ -215,6 +235,7 @@ export { AI_CONFIG } from './ai.config';
           audit,
           config,
           conversations,
+          egressPolicy,
         ),
     },
     {
@@ -230,6 +251,7 @@ export { AI_CONFIG } from './ai.config';
         BuilderPublishContextService,
         AuditService,
         AI_CONFIG,
+        AiEgressPolicyService,
       ],
       useFactory: (
         auth: AppAuthorizationService,
@@ -242,6 +264,7 @@ export { AI_CONFIG } from './ai.config';
         context: BuilderPublishContextService,
         audit: AuditService,
         config: AiConfig,
+        egressPolicy: AiEgressPolicyService,
       ) =>
         new AiSuggestionService(
           auth,
@@ -254,6 +277,7 @@ export { AI_CONFIG } from './ai.config';
           context,
           audit,
           config,
+          egressPolicy,
         ),
     },
   ],
@@ -265,6 +289,7 @@ export { AI_CONFIG } from './ai.config';
     SHARED_SOURCE_RESOLVER,
     AiSourceService,
     AiConversationRepository,
+    AiEgressPolicyService,
   ],
 })
 export class AiModule {}

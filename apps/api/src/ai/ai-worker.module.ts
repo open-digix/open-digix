@@ -27,6 +27,8 @@ import { ThirdPartyAiAdapter } from './third-party-ai.adapter';
 import { AiIndexRepository } from './ai-index.repository';
 import { KnowledgeSourceReader } from './knowledge-source.reader';
 import { AiIndexWorker } from './ai-index.worker';
+import { AiEgressPolicyRepository } from './ai-egress-policy.repository';
+import { AiEgressPolicyService } from './ai-egress-policy.service';
 
 // Indexing needs database, source authorization and storage, not the API's
 // builder/workflow/Keycloak-admin graph or its unrelated deployment secrets.
@@ -43,6 +45,17 @@ import { AiIndexWorker } from './ai-index.worker';
       provide: AiIndexRepository,
       inject: [DATABASE_POOL],
       useFactory: (pool: Pool) => new AiIndexRepository(pool),
+    },
+    {
+      provide: AiEgressPolicyRepository,
+      inject: [DATABASE_POOL],
+      useFactory: (pool: Pool) => new AiEgressPolicyRepository(pool),
+    },
+    {
+      provide: AiEgressPolicyService,
+      inject: [AiEgressPolicyRepository, AI_CONFIG],
+      useFactory: (repository: AiEgressPolicyRepository, config: AiConfig) =>
+        new AiEgressPolicyService(repository, config),
     },
     {
       provide: KnowledgeSourceReader,
@@ -73,13 +86,15 @@ import { AiIndexWorker } from './ai-index.worker';
         KnowledgeSourceReader,
         ThirdPartyAiAdapter,
         AI_CONFIG,
+        AiEgressPolicyService,
       ],
       useFactory: (
         repo: AiIndexRepository,
         reader: KnowledgeSourceReader,
         adapter: ThirdPartyAiAdapter,
         config: AiConfig,
-      ) => new AiIndexWorker(repo, reader, adapter, config),
+        egressPolicy: AiEgressPolicyService,
+      ) => new AiIndexWorker(repo, reader, adapter, config, egressPolicy),
     },
   ],
   exports: [AiIndexWorker],

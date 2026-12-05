@@ -73,6 +73,7 @@ export type SuggestWorkflowResponse =
       readonly snapshotChecksum: string;
       readonly lockVersion: number;
       readonly suggestion: Record<string, unknown>;
+      readonly patch: readonly JsonPatchOperation[];
       readonly citations: readonly [AiCitation, ...AiCitation[]];
     }
   | {
@@ -92,6 +93,12 @@ export type SuggestWorkflowResponse =
       readonly citations: readonly [];
     };
 
+export interface JsonPatchOperation {
+  readonly op: "add" | "remove" | "replace";
+  readonly path: string;
+  readonly value?: unknown;
+}
+
 export interface AiAppOption {
   id: string;
   name: string;
@@ -105,7 +112,7 @@ export interface AiHistoryItem {
   appName: string;
   title: string;
   timestamp: string;
-  group: "today" | "past_7_days";
+  group: "today" | "yesterday" | "past_7_days" | "older";
 }
 
 export interface AiChatMessage {
@@ -145,6 +152,28 @@ export interface AiConversationMessage {
 export interface AiConversationDetail extends AiConversationSummary {
   readonly messages: readonly AiConversationMessage[];
 }
+
+export interface AiTenantPolicy {
+  readonly tenantId: string;
+  readonly enabled: boolean;
+  readonly provider: "cloudflare" | "gemini";
+  readonly allowRuntimeData: boolean;
+  readonly allowFiles: boolean;
+  readonly allowPublishedConfig: boolean;
+  readonly updatedAt: string;
+}
+
+export interface AiTenantPolicyInput {
+  readonly enabled: boolean;
+  readonly provider: "cloudflare" | "gemini";
+  readonly allowRuntimeData: boolean;
+  readonly allowFiles: boolean;
+  readonly allowPublishedConfig: boolean;
+}
+
+export type AiPolicyActionResult =
+  | { ok: true; data: AiTenantPolicy | null }
+  | { ok: false; status?: number; code: string; error: string };
 
 export type ConversationActionResult<T> =
   | { ok: true; data: T }

@@ -22,6 +22,7 @@ import {
   HttpStatus,
   Param,
   Post,
+  Put,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
@@ -30,6 +31,8 @@ import {
 } from '../identity/tenant-context.decorator';
 import type { TenantContext } from '../identity/identity.types';
 import { parseAppId } from '../identity/app-role.input';
+import { AppAuthorizationService } from '../identity/app-authorization.service';
+import { RequireRoles } from '../identity/roles.decorator';
 import type {
   AiConversationDetail,
   AiConversationSummary,
@@ -38,6 +41,8 @@ import type {
 } from './ai-api.contract';
 import { AiAskService } from './ai-ask.service';
 import { AiSuggestionService } from './ai-suggestion.service';
+import { AiEgressPolicyService } from './ai-egress-policy.service';
+import type { AiTenantPolicyInput } from './ai-egress-policy.repository';
 import { parseDraftVersion } from '../builder/normalize-draft.input';
 
 @Controller('v1/apps')
@@ -46,7 +51,42 @@ export class AiController {
   constructor(
     private readonly askService: AiAskService,
     private readonly suggestionService: AiSuggestionService,
+    private readonly authorization: AppAuthorizationService,
+    private readonly egressPolicy: AiEgressPolicyService,
   ) {}
+
+  @Get(':appId/ai/policy')
+  @RequireRoles('tenant_admin')
+  getEgressPolicy(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    const applicationId = parseAppId(appId);
+    return this.authorization
+      .requireApplication(context.membership.tenant.id, applicationId)
+      .then(() => this.egressPolicy.get(context.membership.tenant.id));
+  }
+
+  @Put(':appId/ai/policy')
+  @RequireRoles('tenant_admin')
+  @HttpCode(HttpStatus.OK)
+  updateEgressPolicy(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+    @Body() body: unknown,
+  ) {
+    const payload = parseEgressPolicyBody(body);
+    const applicationId = parseAppId(appId);
+    return this.authorization
+      .requireApplication(context.membership.tenant.id, applicationId)
+      .then(() =>
+        this.egressPolicy.update(
+          context.membership.tenant.id,
+          context.membership.id,
+          payload,
+        ),
+      );
+  }
 
   @Post(':appId/ai/ask')
   @HttpCode(HttpStatus.OK)
@@ -155,4 +195,39 @@ export class AiController {
       parseDraftVersion(version),
     );
   }
+}
+
+function parseEgressPolicyBody(body: unknown): AiTenantPolicyInput {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new UnprocessableEntityException({
+      error: { code: 'INVALID_INPUT', message: 'Invalid AI policy.' },
+    });
+  }
+  const value = body as Record<string, unknown>;
+  const allowedKeys = new Set([
+    'enabled',
+    'provider',
+    'allowRuntimeData',
+    'allowFiles',
+    'allowPublishedConfig',
+  ]);
+  if (
+    Object.keys(value).some((key) => !allowedKeys.has(key)) ||
+    typeof value.enabled !== 'boolean' ||
+    (value.provider !== 'cloudflare' && value.provider !== 'gemini') ||
+    typeof value.allowRuntimeData !== 'boolean' ||
+    typeof value.allowFiles !== 'boolean' ||
+    typeof value.allowPublishedConfig !== 'boolean'
+  ) {
+    throw new UnprocessableEntityException({
+      error: { code: 'INVALID_INPUT', message: 'Invalid AI policy.' },
+    });
+  }
+  return {
+    enabled: value.enabled,
+    provider: value.provider,
+    allowRuntimeData: value.allowRuntimeData,
+    allowFiles: value.allowFiles,
+    allowPublishedConfig: value.allowPublishedConfig,
+  };
 }

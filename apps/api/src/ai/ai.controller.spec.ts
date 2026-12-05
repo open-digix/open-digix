@@ -16,10 +16,13 @@
 
 import { UnprocessableEntityException } from '@nestjs/common';
 import type { TenantContext } from '../identity/identity.types';
+import type { AppAuthorizationService } from '../identity/app-authorization.service';
 import { TENANT_CONTEXT_REQUIRED } from '../identity/tenant-context.decorator';
+import { REQUIRED_ROLES } from '../identity/roles.decorator';
 import { AiController } from './ai.controller';
 import type { AiAskService } from './ai-ask.service';
 import type { AiSuggestionService } from './ai-suggestion.service';
+import type { AiEgressPolicyService } from './ai-egress-policy.service';
 
 describe('AI HTTP scope', () => {
   const ask = jest
@@ -31,6 +34,12 @@ describe('AI HTTP scope', () => {
   const createConversation = jest.fn();
   const listConversations = jest.fn();
   const getConversation = jest.fn();
+  const appId = '22222222-2222-4222-8222-222222222222';
+  const requireApplication = jest.fn().mockResolvedValue({
+    id: appId,
+    status: 'draft',
+  });
+  const egressPolicy = { get: jest.fn(), update: jest.fn() };
   const controller = new AiController(
     {
       ask,
@@ -39,8 +48,9 @@ describe('AI HTTP scope', () => {
       getConversation,
     } as unknown as AiAskService,
     { suggest } as unknown as AiSuggestionService,
+    { requireApplication } as unknown as AppAuthorizationService,
+    egressPolicy as unknown as AiEgressPolicyService,
   );
-  const appId = '22222222-2222-4222-8222-222222222222';
   const context = {
     membership: {
       id: 'member',
@@ -54,6 +64,18 @@ describe('AI HTTP scope', () => {
     expect(Reflect.getMetadata(TENANT_CONTEXT_REQUIRED, AiController)).toBe(
       true,
     );
+  });
+
+  it('limits tenant-wide egress policy changes to tenant admins', () => {
+    for (const method of ['getEgressPolicy', 'updateEgressPolicy'] as const) {
+      const descriptor = Object.getOwnPropertyDescriptor(
+        AiController.prototype,
+        method,
+      );
+      expect(
+        Reflect.getMetadata(REQUIRED_ROLES, descriptor?.value as object),
+      ).toEqual(['tenant_admin']);
+    }
   });
 
   it('takes tenant and member only from verified context', async () => {
@@ -71,6 +93,40 @@ describe('AI HTTP scope', () => {
       }),
     ).toThrow(UnprocessableEntityException);
     expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a tenant admin manage policy without an app role permission', async () => {
+    await controller.getEgressPolicy(appId, context);
+    await controller.updateEgressPolicy(appId, context, {
+      enabled: true,
+      provider: 'cloudflare',
+      allowRuntimeData: true,
+      allowFiles: false,
+      allowPublishedConfig: true,
+    });
+
+    expect(requireApplication).toHaveBeenNthCalledWith(
+      1,
+      'verified-tenant',
+      appId,
+    );
+    expect(requireApplication).toHaveBeenNthCalledWith(
+      2,
+      'verified-tenant',
+      appId,
+    );
+    expect(egressPolicy.get).toHaveBeenCalledWith('verified-tenant');
+    expect(egressPolicy.update).toHaveBeenCalledWith(
+      'verified-tenant',
+      'member',
+      {
+        enabled: true,
+        provider: 'cloudflare',
+        allowRuntimeData: true,
+        allowFiles: false,
+        allowPublishedConfig: true,
+      },
+    );
   });
 
   it('passes a conversation id only when the client supplies one', async () => {

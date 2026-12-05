@@ -20,6 +20,10 @@ import { KnowledgeSourceReader } from './knowledge-source.reader';
 import { AiUnavailableError, type EmbeddingAdapter } from './ai.types';
 import { chunkText, textHash } from './chunk-text';
 import type { AiConfig } from './ai.config';
+import {
+  isAiEgressDenied,
+  type AiEgressPolicyService,
+} from './ai-egress-policy.service';
 
 export function indexPipeline(config: AiConfig): string {
   return `unicode-nfc-v1:${config.chunkCharacters}:${config.overlapCharacters}:${config.maxChunks}:${config.indexRevision}`;
@@ -37,6 +41,7 @@ export class AiIndexWorker {
     private readonly reader: Pick<KnowledgeSourceReader, 'read'>,
     private readonly embedding: EmbeddingAdapter,
     private readonly config: AiConfig,
+    private readonly egressPolicy?: AiEgressPolicyService,
   ) {}
 
   /** A single bounded iteration, also useful for tests/one-shot operation.
@@ -84,6 +89,7 @@ export class AiIndexWorker {
         ) {
           throw new AiUnavailableError('SOURCE_UNAVAILABLE');
         }
+        await this.egressPolicy?.requireAllowed(job.tenant_id, [source.kind]);
         const chunks = chunkText(
           text,
           this.config.chunkCharacters,
@@ -121,14 +127,21 @@ export class AiIndexWorker {
             'STALE_SOURCE',
           );
       } catch (error) {
-        const code = this.abort.signal.aborted
-          ? 'WORKER_STOPPED'
-          : error instanceof AiUnavailableError
-            ? error.code
-            : 'INDEX_FAILED';
+        const egressDenied = isAiEgressDenied(error);
+        const code = egressDenied
+          ? 'AI_EGRESS_DENIED'
+          : this.abort.signal.aborted
+            ? 'WORKER_STOPPED'
+            : error instanceof AiUnavailableError
+              ? error.code
+              : 'INDEX_FAILED';
         await this.repository.finishWithoutIndex(
           job,
-          job.attempts >= this.config.maxAttempts ? 'failed' : 'queued',
+          egressDenied
+            ? 'queued'
+            : job.attempts >= this.config.maxAttempts
+              ? 'failed'
+              : 'queued',
           code,
         );
       }

@@ -15,6 +15,7 @@
  */
 
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -22,6 +23,8 @@ import {
   Headers,
   Param,
   Post,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
 import type { TenantContext } from '../identity/identity.types';
 import {
@@ -39,10 +42,40 @@ import {
   requireAiIdempotencyKey,
 } from './ai-source.input';
 import { AiSourceService } from './ai-source.service';
+import type { UploadedMultipartFile } from '../storage/stored-file.controller';
+import { StoredFileUploadInterceptor } from '../storage/stored-file-upload.interceptor';
 
 @Controller('v1/apps')
 export class AiSourceController {
   constructor(private readonly sources: AiSourceService) {}
+
+  @Get(':appId/ai/files')
+  @TenantScoped()
+  listFiles(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.sources.listFiles(actor(context), parseAppId(appId));
+  }
+
+  @Post(':appId/ai/files')
+  @TenantScoped()
+  @UseInterceptors(StoredFileUploadInterceptor)
+  uploadFile(
+    @Param('appId') appId: string,
+    @UploadedFile() file: UploadedMultipartFile | undefined,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    if (!file) {
+      throw new BadRequestException({
+        error: {
+          code: 'FILE_REQUIRED',
+          message: 'Multipart field "file" is required.',
+        },
+      });
+    }
+    return this.sources.uploadFile(actor(context), parseAppId(appId), file);
+  }
 
   @Get(':appId/ai/sources')
   @TenantScoped()

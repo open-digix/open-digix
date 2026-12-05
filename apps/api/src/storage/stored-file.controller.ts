@@ -29,6 +29,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import type { TenantContext } from '../identity/identity.types';
+import { parseAppId } from '../identity/app-role.input';
 import {
   CurrentTenantContext,
   TenantScoped,
@@ -47,6 +48,7 @@ export interface UploadedMultipartFile {
 
 export interface StoredFileResponse {
   id: string;
+  applicationId: string | null;
   recordId: string | null;
   originalName: string;
   contentType: string;
@@ -71,6 +73,7 @@ export class StoredFileController {
     @UploadedFile() file: UploadedMultipartFile | undefined,
     @CurrentTenantContext() context: TenantContext,
     @Query('recordId') recordId?: string,
+    @Query('applicationId') applicationId?: string,
   ): Promise<StoredFileResponse> {
     if (!file) {
       throw new BadRequestException({
@@ -87,11 +90,13 @@ export class StoredFileController {
       contentType: file.mimetype,
       body: file.buffer,
       createdByMembershipId: context.membership.id,
+      ...(applicationId ? { applicationId: parseAppId(applicationId) } : {}),
       ...(recordId ? { recordId } : {}),
     });
 
     return {
       id: metadata.id,
+      applicationId: metadata.applicationId,
       recordId: metadata.recordId,
       originalName: metadata.originalName,
       contentType: metadata.contentType,

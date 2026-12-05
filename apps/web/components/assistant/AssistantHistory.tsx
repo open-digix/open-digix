@@ -54,7 +54,9 @@ export default function AssistantHistory({
   }, [isOpen, onClose]);
 
   const todayItems = historyItems.filter((i) => i.group === "today");
+  const yesterdayItems = historyItems.filter((i) => i.group === "yesterday");
   const pastItems = historyItems.filter((i) => i.group === "past_7_days");
+  const olderItems = historyItems.filter((i) => i.group === "older");
 
   return (
     <>
@@ -159,10 +161,60 @@ export default function AssistantHistory({
                 </div>
               )}
 
+              {yesterdayItems.length > 0 && (
+                <div className="assistant-history-group">
+                  <div className="assistant-history-group-title">HÔM QUA</div>
+                  {yesterdayItems.map((item) => {
+                    const isActive = item.id === selectedId;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`assistant-history-item ${isActive ? "active" : ""}`}
+                        onClick={() => {
+                          onSelectHistory(item);
+                          if (isOpen) onClose();
+                        }}
+                      >
+                        <div className="assistant-history-item-title">{item.title}</div>
+                        <div className="assistant-history-item-sub">
+                          {item.appName} · {formatAssistantTimestamp(item.timestamp)}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               {pastItems.length > 0 && (
                 <div className="assistant-history-group">
-                  <div className="assistant-history-group-title">7 NGÀY TRƯỚC</div>
+                  <div className="assistant-history-group-title">7 NGÀY QUA</div>
                   {pastItems.map((item) => {
+                    const isActive = item.id === selectedId;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`assistant-history-item ${isActive ? "active" : ""}`}
+                        onClick={() => {
+                          onSelectHistory(item);
+                          if (isOpen) onClose();
+                        }}
+                      >
+                        <div className="assistant-history-item-title">{item.title}</div>
+                        <div className="assistant-history-item-sub">
+                          {item.appName} · {formatAssistantTimestamp(item.timestamp)}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {olderItems.length > 0 && (
+                <div className="assistant-history-group">
+                  <div className="assistant-history-group-title">TRƯỚC ĐÓ</div>
+                  {olderItems.map((item) => {
                     const isActive = item.id === selectedId;
                     return (
                       <button

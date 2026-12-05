@@ -102,6 +102,8 @@ export type SuggestWorkflowResponse =
       readonly lockVersion: number;
       /** Complete draft v2.5 definition, validated before returning in PR4. */
       readonly suggestion: Record<string, unknown>;
+      /** RFC 6902 operations from the locked draft to suggestion. */
+      readonly patch: readonly JsonPatchOperation[];
       readonly citations: readonly [AiCitation, ...AiCitation[]];
     }
   | {
@@ -120,3 +122,9 @@ export type SuggestWorkflowResponse =
       readonly retryable: true;
       readonly citations: readonly [];
     };
+
+export interface JsonPatchOperation {
+  readonly op: 'add' | 'remove' | 'replace';
+  readonly path: string;
+  readonly value?: unknown;
+}

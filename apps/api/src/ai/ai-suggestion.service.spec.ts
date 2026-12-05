@@ -36,6 +36,8 @@ describe('workflow suggestions', () => {
   const generate = jest.fn();
   const validate = jest.fn();
   const record = jest.fn();
+  const requireEnabled = jest.fn();
+  const requireAllowed = jest.fn();
   const definition = {
     appId: 'app',
     version: 2,
@@ -79,6 +81,8 @@ describe('workflow suggestions', () => {
     );
     validate.mockReturnValue({ valid: true, issues: [] });
     record.mockResolvedValue({});
+    requireEnabled.mockResolvedValue({});
+    requireAllowed.mockResolvedValue(undefined);
     service = new AiSuggestionService(
       { requirePermission } as unknown as AppAuthorizationService,
       { getDraft } as unknown as BuilderDraftService,
@@ -98,6 +102,7 @@ describe('workflow suggestions', () => {
       },
       { record } as unknown as AuditService,
       { enabled: true } as AiConfig,
+      { requireEnabled, requireAllowed } as never,
     );
   });
   const suggest = () => service.suggest('tenant', 'app', 'member', 2);
@@ -131,6 +136,7 @@ describe('workflow suggestions', () => {
       suggestion: definition,
       snapshotChecksum: draft.snapshotChecksum,
       lockVersion: 7,
+      patch: [],
       citations: [
         {
           sourceType: 'own',
@@ -182,6 +188,13 @@ describe('workflow suggestions', () => {
       retryable: true,
       citations: [],
     });
+  });
+
+  it('does not send draft or catalog when config egress is denied', async () => {
+    requireAllowed.mockRejectedValueOnce(new ForbiddenException());
+    await expect(suggest()).rejects.toThrow(ForbiddenException);
+    expect(generate).not.toHaveBeenCalled();
+    expect(requireAllowed).toHaveBeenCalledWith('tenant', ['published_config']);
   });
 
   it.each([

@@ -89,6 +89,12 @@ membershipId})` theo loại nguồn. Mỗi hàm trả `Promise<AppAuthorizationR
 
 ## Quản lý nguồn AI trong Builder
 
+Chính sách gửi dữ liệu AI là chính sách cấp tenant. `tenant_admin` được xem và
+cập nhật policy sau khi API xác nhận `appId` thuộc tenant hiện tại; không cần
+gán thêm quyền app `ai.egress.manage`. Quyền này không cấp quyền đọc dữ liệu
+nghiệp vụ và không thay thế `ai.ask`, `ai.runtime_data.read` hoặc
+`ai.runtime_data.read_all`.
+
 `GET /v1/apps/{appId}/ai/sources` trả danh sách nguồn AI phù hợp với người dùng.
 Người có `ai.sources.manage` nhận danh sách quản trị đầy đủ; người chỉ có `ai.ask`
 nhận các nguồn còn active, đã qua policy, khớp reader role và còn quyền đọc.

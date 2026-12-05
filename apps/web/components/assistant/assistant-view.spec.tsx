@@ -24,12 +24,14 @@ const mockGetConversationAction = vi.fn();
 const mockListConversationsAction = vi.fn();
 const mockGetAiSourceDetailAction = vi.fn();
 const mockListAiSourcesAction = vi.fn();
+const mockGetAiPolicyAction = vi.fn();
 
 vi.mock("../../lib/assistant/actions", () => ({
   askAction: (...args: unknown[]) => mockAskAction(...args),
   createConversationAction: (...args: unknown[]) => mockCreateConversationAction(...args),
   getConversationAction: (...args: unknown[]) => mockGetConversationAction(...args),
   listConversationsAction: (...args: unknown[]) => mockListConversationsAction(...args),
+  getAiPolicyAction: (...args: unknown[]) => mockGetAiPolicyAction(...args),
 }));
 
 vi.mock("../../lib/ai-sources/actions", () => ({
@@ -64,6 +66,7 @@ describe("AssistantView Component (F09 B13b)", () => {
     vi.clearAllMocks();
     window.localStorage.clear();
     mockListConversationsAction.mockResolvedValue({ ok: true, data: [] });
+    mockGetAiPolicyAction.mockResolvedValue({ ok: true, data: null });
     mockCreateConversationAction.mockResolvedValue({
       ok: true,
       data: {
@@ -159,6 +162,8 @@ describe("AssistantView Component (F09 B13b)", () => {
     await waitFor(() => {
       expect(screen.getByTestId("assistant-answered-card")).toBeTruthy();
     });
+
+    expect(screen.queryByText("Nhập kho khi nào?")).toBeNull();
 
     // Chữ thường, không parse thẻ <b> thành HTML
     expect(container.querySelector('[data-testid="assistant-answer-segments"] b')).toBeNull();

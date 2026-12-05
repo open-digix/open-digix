@@ -28,6 +28,16 @@ export interface AiSourceSelection {
   applicationVersionId: string;
 }
 
+export interface AiFileListItem {
+  id: string;
+  originalName: string;
+  contentType: string;
+  sizeBytes: number;
+  checksumSha256: string;
+  scanStatus: "pending" | "clean" | "rejected" | "failed";
+  createdAt: string;
+}
+
 export interface AiSourceRevokeResult {
   sourceId: string;
   status: "revoked";

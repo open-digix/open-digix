@@ -50,6 +50,10 @@ import { parseModelJson } from './model-json';
 import { sanitizeAiAnswerText } from './ai-answer-sanitizer';
 import { isBuilderDataQuestion } from './builder-data.adapter';
 import {
+  AiEgressPolicyService,
+  type AiEgressKind,
+} from './ai-egress-policy.service';
+import {
   classifyRuntimeDomains,
   isRuntimeDataQuestion,
   RuntimeAiContextProvider,
@@ -148,6 +152,7 @@ export class AiAskService {
     private readonly audit: AuditService,
     @Inject(AI_CONFIG) private readonly config: AiConfig,
     private readonly conversations: AiConversationRepository,
+    private readonly egressPolicy?: AiEgressPolicyService,
   ) {}
 
   async createConversation(
@@ -262,6 +267,7 @@ export class AiAskService {
         outcome = 'unavailable';
         return this.withConversation(disabled, conversationId);
       }
+      await this.egressPolicy?.requireEnabled(tenantId);
       const version = await this.index.publishedVersion(
         tenantId,
         applicationId,
@@ -468,6 +474,10 @@ export class AiAskService {
       .sort((left, right) => right.chunk.score - left.chunk.score)
       .slice(0, 5);
     if (!chosen.length) return noEvidence;
+    await this.egressPolicy?.requireAllowed(
+      scope.tenantId,
+      chosen.map((item) => egressKind(item)),
+    );
     const evidence = JSON.stringify(
       chosen.map(({ chunk }, i) => ({
         citationIndex: i + 1,
@@ -593,4 +603,8 @@ export class AiAskService {
       citations: citations as [AiCitation, ...AiCitation[]],
     };
   }
+}
+
+function egressKind(evidence: EvidenceChunk): AiEgressKind {
+  return evidence.kind === 'runtime' ? 'runtime_data' : evidence.chunk.kind;
 }

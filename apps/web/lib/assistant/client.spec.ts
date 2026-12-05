@@ -36,6 +36,7 @@ vi.mock("../app-config/actions", () => ({
 
 import { askAiServer, suggestWorkflowServer } from "./server";
 import {
+  conversationToHistoryItem,
   formatAiAnswerText,
   formatAssistantTimestamp,
   listAiApps,
@@ -178,6 +179,62 @@ describe("lib/assistant (client helpers)", () => {
       /^\d{2}:\d{2} · \d{2}\/\d{2}\/\d{4}$/,
     );
     expect(formatAssistantTimestamp("not-a-date")).toBe("not-a-date");
+  });
+
+  it("phân nhóm lịch sử theo hôm nay, hôm qua, 7 ngày qua và trước đó", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-06T12:00:00+07:00"));
+
+    expect(
+      conversationToHistoryItem(
+        {
+          id: "today",
+          appId: APP_ID,
+          title: "Hôm nay",
+          createdAt: "2026-12-06T00:00:00Z",
+          updatedAt: "2026-12-06T04:00:00Z",
+        },
+        "Tổng hợp",
+      ).group,
+    ).toBe("today");
+    expect(
+      conversationToHistoryItem(
+        {
+          id: "recent",
+          appId: APP_ID,
+          title: "Hôm qua",
+          createdAt: "2026-12-05T00:00:00Z",
+          updatedAt: "2026-12-05T04:00:00Z",
+        },
+        "Tổng hợp",
+    ).group,
+    ).toBe("yesterday");
+    expect(
+      conversationToHistoryItem(
+        {
+          id: "recent",
+          appId: APP_ID,
+          title: "Gần đây",
+          createdAt: "2026-12-02T00:00:00Z",
+          updatedAt: "2026-12-02T04:00:00Z",
+        },
+        "Tổng hợp",
+      ).group,
+    ).toBe("past_7_days");
+    expect(
+      conversationToHistoryItem(
+        {
+          id: "older",
+          appId: APP_ID,
+          title: "Cũ hơn",
+          createdAt: "2026-11-20T00:00:00Z",
+          updatedAt: "2026-11-20T04:00:00Z",
+        },
+        "Tổng hợp",
+      ).group,
+    ).toBe("older");
+
+    vi.useRealTimers();
   });
 
   it("formatAiAnswerText chuẩn hóa role và quyền sang tiếng Việt", () => {

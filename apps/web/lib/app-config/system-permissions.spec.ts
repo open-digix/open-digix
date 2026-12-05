@@ -39,7 +39,9 @@ describe("system permissions (AI front)", () => {
     expect(SYSTEM_PERMISSIONS.map((p) => p.permission)).toEqual([
       "ai.ask",
       "ai.runtime_data.read",
+      "ai.runtime_data.read_all",
       "ai.sources.manage",
+      "ai.egress.manage",
       "share.manage",
     ]);
     expect(isSystemPermission("ai.ask")).toBe(true);

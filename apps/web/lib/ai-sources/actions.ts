@@ -23,6 +23,9 @@ import {
   mapAiSourceErrorVi,
   revokeAiSource,
   selectPublishedConfigSource,
+  listAiFiles,
+  uploadAiFile,
+  selectAiFileSource,
 } from "./client";
 import type {
   AiReaderRole,
@@ -31,6 +34,7 @@ import type {
   AiSourceDetail,
   AiSourceRevokeResult,
   AiSourceSelection,
+  AiFileListItem,
 } from "./types";
 
 function fail<T>(err: unknown, fallback: string): AiSourceActionResult<T> {
@@ -60,6 +64,43 @@ export async function listAiSourcesAction(
     return { ok: true, data: await listAiSources(appId) };
   } catch (err) {
     return fail(err, "Không thể tải danh sách nguồn AI.");
+  }
+}
+
+export async function listAiFilesAction(
+  appId: string,
+): Promise<AiSourceActionResult<AiFileListItem[]>> {
+  try {
+    return { ok: true, data: await listAiFiles(appId) };
+  } catch (err) {
+    return fail(err, "Không thể tải danh sách tệp nguồn AI.");
+  }
+}
+
+export async function uploadAiFileAction(
+  appId: string,
+  form: FormData,
+): Promise<AiSourceActionResult<AiFileListItem>> {
+  try {
+    return { ok: true, data: await uploadAiFile(appId, form) };
+  } catch (err) {
+    return fail(err, "Không thể tải tệp nguồn lên máy chủ.");
+  }
+}
+
+export async function selectAiFileSourceAction(
+  appId: string,
+  fileId: string,
+  readerRoleIds: string[],
+  idempotencyKey: string,
+): Promise<AiSourceActionResult<AiSourceSelection>> {
+  try {
+    return {
+      ok: true,
+      data: await selectAiFileSource(appId, fileId, readerRoleIds, idempotencyKey),
+    };
+  } catch (err) {
+    return fail(err, "Không thể thêm tệp làm nguồn AI.");
   }
 }
 

@@ -179,6 +179,29 @@ integration('B13a PostgreSQL/pgvector integration', () => {
     return fileId;
   }
 
+  async function standaloneFileFixture(
+    fileScope: AiScope,
+    scan: string,
+  ): Promise<string> {
+    const fileId = randomUUID();
+    await pool.query(
+      `INSERT INTO stored_files (id, tenant_id, application_id, storage_key,
+        original_name, content_type, size_bytes, checksum_sha256,
+        scan_status, created_by_membership_id)
+       VALUES ($1,$2,$3,$4,'standalone-policy.txt','text/plain',32,$5,$6,$7)`,
+      [
+        fileId,
+        fileScope.tenantId,
+        fileScope.applicationId,
+        fileId,
+        textHash('Chính sách nội bộ'),
+        scan,
+        fileScope.membershipId,
+      ],
+    );
+    return fileId;
+  }
+
   beforeAll(async () => {
     const database = process.env.AI_TEST_DB!;
     if (!database.endsWith('_test'))
@@ -743,7 +766,7 @@ integration('B13a PostgreSQL/pgvector integration', () => {
     ).rejects.toMatchObject({ code: 'SOURCE_UNAVAILABLE' });
   });
 
-  it('pins a file source to the exact application version in selector, reader, and worker', async () => {
+  it('pins record files to their version but keeps standalone app files readable after publish', async () => {
     const version2 = randomUUID();
     await pool.query(
       `INSERT INTO application_versions (id, tenant_id, application_id, version,
@@ -805,6 +828,36 @@ integration('B13a PostgreSQL/pgvector integration', () => {
     await expect(reader.read(source)).rejects.toMatchObject({
       code: 'SOURCE_UNAVAILABLE',
     });
+
+    const standalone = await standaloneFileFixture(scope, 'clean');
+    const selected = await service.selectCleanTextFile(scope, standalone, [
+      roleId,
+    ]);
+    expect(await worker().runOnce()).toBe(true);
+
+    const newerScope = { ...scope, applicationVersionId: version2 };
+    const results = await repo.search(newerScope, 'Chính sách', model, [1, 0]);
+    expect(results.map((result) => result.source_id)).toContain(
+      selected.sourceId,
+    );
+    expect(
+      await repo.isCurrentOwnChunk(
+        newerScope,
+        results.find((result) => result.source_id === selected.sourceId)!,
+      ),
+    ).toBe(true);
+
+    const configSource = await service.selectPublishedConfig(scope, [roleId]);
+    expect(await worker().runOnce()).toBe(true);
+    const newerResults = await repo.search(
+      newerScope,
+      'Chính sách',
+      model,
+      [1, 0],
+    );
+    expect(newerResults.map((result) => result.source_id)).toContain(
+      configSource.sourceId,
+    );
   });
 
   it('rejects dimension changes under the same model revision', async () => {
