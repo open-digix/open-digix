@@ -38,6 +38,7 @@ const REQUIRED_TABLES = [
   'customers',
   'identity_users',
   'idempotency_keys',
+  'employee_records',
   'inventory_receipt_lines',
   'inventory_receipts',
   'membership_roles',

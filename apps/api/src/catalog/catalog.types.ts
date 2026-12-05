@@ -19,7 +19,7 @@ export const CATALOG_SCHEMA_VERSION = 1 as const;
 
 export type CatalogSchemaVersion = typeof CATALOG_SCHEMA_VERSION;
 export type CatalogFeatureStatus = 'supported' | 'deprecated';
-export type CatalogDomain = 'erp' | 'crm';
+export type CatalogDomain = 'erp' | 'crm' | 'hr';
 export type CatalogComponent =
   'form' | 'table' | 'detail' | 'metric' | 'action';
 

@@ -112,6 +112,20 @@ export const CATALOG_FEATURES = Object.freeze([
     components: ['form', 'table', 'detail', 'metric', 'action'],
     status: 'supported',
   }),
+  feature({
+    id: 'hr.employees',
+    version: 1,
+    domain: 'hr',
+    resources: ['employees'],
+    actions: [
+      action('hr.employees', 'employees', 'create'),
+      action('hr.employees', 'employees', 'read'),
+      action('hr.employees', 'employees', 'update'),
+    ],
+    dependencies: [],
+    components: ['form', 'table', 'detail', 'action'],
+    status: 'supported',
+  }),
 ] satisfies readonly CatalogFeature[]);
 
 export const CATALOG_PRESETS = Object.freeze([

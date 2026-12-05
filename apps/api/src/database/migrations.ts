@@ -30,6 +30,7 @@ import { builderPublishPermissionMigration } from './migrations/0013-builder-pub
 import { appSharesMigration } from './migrations/0014-app-shares';
 import { applicationDataScopeMigration } from './migrations/0015-application-data-scope';
 import { storedFileApplicationScopeMigration } from './migrations/0016-stored-file-application-scope';
+import { employeeRecordsMigration } from './migrations/0017-employee-records';
 
 export interface Migration {
   id: string;
@@ -54,4 +55,5 @@ export const migrations: readonly Migration[] = [
   appSharesMigration,
   applicationDataScopeMigration,
   storedFileApplicationScopeMigration,
+  employeeRecordsMigration,
 ];

@@ -21,17 +21,18 @@ import { CatalogService } from './catalog.service';
 describe('CatalogService', () => {
   const service = new CatalogService();
 
-  it('returns the five supported features with a stable catalog version', () => {
+  it('returns the six supported features with a stable catalog version', () => {
     const response = service.getFeatures();
 
     expect(response.catalogVersion).toBe(CATALOG_VERSION);
-    expect(response.features).toHaveLength(5);
+    expect(response.features).toHaveLength(6);
     expect(response.features.map(({ id }) => id)).toEqual([
       'erp.materials',
       'erp.purchase_requests',
       'erp.inventory',
       'crm.customers',
       'crm.opportunities',
+      'hr.employees',
     ]);
   });
 

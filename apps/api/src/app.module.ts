@@ -44,6 +44,7 @@ import { PurchaseRequestsModule } from './purchase-requests/purchase-requests.mo
 import { RuntimeModule } from './runtime/runtime.module';
 import { AppShareModule } from './app-shares/app-share.module';
 import { TenantMemberModule } from './tenant-members/tenant-member.module';
+import { EmployeesModule } from './employees/employees.module';
 
 @Module({
   imports: [
@@ -67,6 +68,7 @@ import { TenantMemberModule } from './tenant-members/tenant-member.module';
     PurchaseRequestsModule,
     RuntimeModule,
     AppShareModule,
+    EmployeesModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

@@ -70,6 +70,43 @@ describe('RuntimeAiContextProvider', () => {
     ]);
   });
 
+  it('classifies employee questions and reads bounded current employee fields', async () => {
+    expect(
+      classifyRuntimeDomains('Liệt kê nhân viên phòng ban hiện tại'),
+    ).toEqual(['employees']);
+    query
+      .mockResolvedValueOnce({
+        rows: [
+          { version: 3, definition: { features: [{ id: 'hr.employees' }] } },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            employee_code: 'EMP-001',
+            full_name: 'Nguyễn Văn A',
+            work_email: 'a@example.test',
+            department_ref: 'engineering',
+            position_ref: 'developer',
+            employment_status: 'active',
+            effective_from: new Date('2026-12-01T00:00:00.000Z'),
+            effective_to: null,
+          },
+        ],
+      });
+
+    const result = await provider.resolve(scope, 'Liệt kê nhân viên hiện tại');
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.domain).toBe('employees');
+    expect(result[0]?.content).toContain('EMP-001');
+    expect(result[0]?.requiredPermissions).toEqual([
+      'hr.employees.employees.read',
+    ]);
+    expect(query.mock.calls[1][0]).toContain('FROM employee_records');
+    expect(query.mock.calls[1][0]).toContain('LIMIT 25');
+  });
+
   it('separates live-data intent from conceptual questions', () => {
     expect(isRuntimeDataQuestion('Tồn kho hiện tại bao nhiêu?')).toBe(true);
     expect(isRuntimeDataQuestion('Tồn kho tính thế nào?')).toBe(false);
