@@ -138,7 +138,8 @@ describe('AiAskService authorization and evidence', () => {
     );
   });
 
-  const ask = () => service.ask('tenant', 'app', 'member', 'Question?');
+  const ask = (question = 'Question?') =>
+    service.ask('tenant', 'app', 'member', question);
 
   it('requires ai.ask before model/index, even when disabled', async () => {
     authorize.mockRejectedValueOnce(new ForbiddenException());
@@ -183,6 +184,15 @@ describe('AiAskService authorization and evidence', () => {
         applicationId: 'app',
       }),
     );
+  });
+
+  it('does not fall back to published config for a runtime-data question', async () => {
+    runtimeResolve.mockResolvedValueOnce([]);
+
+    await expect(
+      ask('Liệt kê các bản ghi dữ liệu tùy biến hiện có'),
+    ).resolves.toEqual({ status: 'no_evidence', citations: [] });
+    expect(generate).not.toHaveBeenCalled();
   });
 
   it('returns a cited answer only after a second live read', async () => {

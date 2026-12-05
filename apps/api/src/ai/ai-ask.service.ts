@@ -48,7 +48,9 @@ import { ThirdPartyAiAdapter } from './third-party-ai.adapter';
 import { OwnSourceAccess } from './own-source-access';
 import { parseModelJson } from './model-json';
 import { sanitizeAiAnswerText } from './ai-answer-sanitizer';
+import { isBuilderDataQuestion } from './builder-data.adapter';
 import {
+  classifyRuntimeDomains,
   RuntimeAiContextProvider,
   type RuntimeAiEvidence,
 } from './runtime-ai-context.provider';
@@ -387,6 +389,9 @@ export class AiAskService {
   ): Promise<AskAiResponse> {
     const sharedReferences = await this.shared.discover(scope);
     const runtimeEvidence = await this.runtime.resolve(scope, question);
+    const runtimeQuestion =
+      isBuilderDataQuestion(question) ||
+      classifyRuntimeDomains(question).length > 0;
     const vector = (await this.model.embed([question]))[0];
     const semantic = await this.index.search(
       scope,
@@ -449,8 +454,10 @@ export class AiAskService {
       }
     }
     const chosen: EvidenceChunk[] = [
-      ...eligible.map((chunk): EvidenceChunk => ({ kind: 'own', chunk })),
-      ...sharedEligible,
+      ...(runtimeQuestion
+        ? []
+        : eligible.map((chunk): EvidenceChunk => ({ kind: 'own', chunk }))),
+      ...(runtimeQuestion ? [] : sharedEligible),
       ...runtimeEvidence.map((chunk): EvidenceChunk => ({
         kind: 'runtime',
         chunk,
