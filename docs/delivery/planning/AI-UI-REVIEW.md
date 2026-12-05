@@ -46,6 +46,41 @@ Khi nguồn không có bằng chứng phù hợp, UI hiển thị `no_evidence` 
 - Chat chưa cho quản trị viên upload file trực tiếp trong trang Trợ lý; file/source lifecycle vẫn quản lý ở Builder/API.
 - Citation hiện mở metadata và preview chunk được phép xem, không trả toàn bộ file gốc nếu API không cấp quyền.
 - Provider thật, model, quota, egress và điều khoản dữ liệu phải được phê duyệt riêng trước khi bật cho dữ liệu tenant thật.
+- Dữ liệu vật tư, tồn kho, yêu cầu mua hàng và phiếu nhập hiện còn gắn với `application_version_id`. Tạo version mới chỉ sao chép cấu hình Builder, chưa kế thừa dữ liệu nghiệp vụ; AI runtime vì vậy chỉ đọc bản ghi của version đang publish. Đây là giới hạn dữ liệu cần xử lý riêng, không phải lỗi permission của UI.
+
+## Cấu hình chạy AI bằng Docker
+
+AI thật hiện là cấu hình tùy chọn. File `compose.yaml` mặc định không truyền các biến `AI_*` vào API, vì vậy lệnh chạy cơ bản có thể khởi động hệ thống với AI ở trạng thái tắt. Muốn bật Cloudflare AI phải dùng thêm `compose.ai.yaml`.
+
+Khuyến nghị lưu API key trong một file secret local nằm ngoài repository. Trong `.env` chỉ cấu hình đường dẫn tới file:
+
+```env
+AI_ENABLED=true
+AI_PROVIDER=cloudflare
+AI_PROVIDER_APPROVED=true
+AI_CLOUDFLARE_ACCOUNT_ID=<cloudflare-account-id>
+AI_EMBEDDING_MODEL=@cf/baai/bge-m3
+AI_INFERENCE_MODEL=@cf/aisingapore/gemma-sea-lion-v4-27b-it
+AI_EMBEDDING_DIMENSIONS=1024
+AI_API_KEY_FILE_HOST=D:/duong-dan-local/cloudflare-ai.key
+```
+
+Chạy đầy đủ stack bằng một dòng PowerShell:
+
+```powershell
+docker compose -f compose.yaml -f compose.ai.yaml -f compose.ai-secret.yaml --profile ai-worker up -d --build --wait
+```
+
+`compose.ai-secret.yaml` ánh xạ `AI_API_KEY_FILE_HOST` vào `/run/secrets/ai_api_key` cho API và `ai-index-worker`. Không đặt đồng thời `AI_API_KEY` và `AI_API_KEY_FILE`; không commit API key hoặc đường dẫn secret cá nhân vào Git.
+
+Nếu thiếu key hoặc thiếu một trường bắt buộc, API sẽ dừng ngay với lỗi `AI requires approved provider, credentials, models and dimensions`. Web phụ thuộc điều kiện `api` healthy nên sẽ báo lỗi dependency theo, dù bản thân image web build thành công. Kiểm tra bằng:
+
+```powershell
+docker compose ps
+docker compose logs --tail=100 api web
+```
+
+Khi không có credential Cloudflare, dùng `.env.example` với `AI_ENABLED=false` để chạy phần còn lại của hệ thống; lúc đó không kỳ vọng hỏi đáp AI thật. Môi trường team muốn mọi người dùng AI cần cấp credential dev qua secret manager hoặc file local riêng cho từng máy.
 
 ## Kiểm thử UI cần giữ
 
