@@ -64,8 +64,8 @@ export default function RoleVisibilityPicker({
   onChange,
 }: RoleVisibilityPickerProps) {
   // Người dùng vừa bấm "Chỉ vai trò được chọn" nhưng danh sách vẫn trùng mặc định
-  const [forceCustom, setForceCustom] = useState(false);
-  const custom = forceCustom || !isAll;
+  const [forcedCustomIssueField, setForcedCustomIssueField] = useState<string | null>(null);
+  const custom = forcedCustomIssueField === issueField || !isAll;
   const name = `vis-${issueField}`;
 
   if (roles.length === 0) {
@@ -109,7 +109,7 @@ export default function RoleVisibilityPicker({
             disabled={!canEdit}
             checked={!custom}
             onChange={() => {
-              setForceCustom(false);
+              setForcedCustomIssueField(null);
               onChange(allValue);
             }}
           />
@@ -122,7 +122,7 @@ export default function RoleVisibilityPicker({
             disabled={!canEdit}
             checked={custom}
             onChange={() => {
-              setForceCustom(true);
+              setForcedCustomIssueField(issueField);
               onChange([...effectiveRoleIds]);
             }}
           />

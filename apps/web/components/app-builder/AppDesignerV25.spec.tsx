@@ -150,6 +150,32 @@ describe("AppDesignerV25 (F05 Trinh thiet ke & Xem truoc)", () => {
     expect(optionValues).not.toContain("crm.customers");
   });
 
+  it("luu lai vai tro duoc xem cua trang vao payload", async () => {
+    vi.mocked(actions.saveDraftV25Action).mockResolvedValueOnce({
+      ok: true,
+      newLockVersion: 2,
+    });
+
+    render(
+      <AppDesignerV25
+        initialDraft={sampleDraft}
+        initialLockVersion={1}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("tab-pages"));
+    fireEvent.click(screen.getAllByRole("radio")[1]!);
+    fireEvent.click(screen.getByTestId("btn-save-draft"));
+
+    await waitFor(() => {
+      expect(actions.saveDraftV25Action).toHaveBeenCalled();
+    });
+
+    const saveInput = vi.mocked(actions.saveDraftV25Action).mock.calls[0]?.[0];
+    expect(saveInput.definition.pages[0]?.visibleToRoles).toEqual(["buyer"]);
+  });
+
   it("xu ly 409 conflict: hien thong bao va nut Tai lai khong ghi de", async () => {
     vi.mocked(actions.saveDraftV25Action).mockResolvedValueOnce({
       ok: false,

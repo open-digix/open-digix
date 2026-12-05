@@ -110,4 +110,42 @@ describe("RoleVisibilityPicker", () => {
       "Vào thẻ Vai trò",
     );
   });
+
+  it("khong giu che do tuy chon cua picker khi chuyen sang trang khac", () => {
+    const { rerender } = render(
+      <RoleVisibilityPicker
+        title="Ai Ä‘Æ°á»£c tháº¥y trang nÃ y trÃªn menu?"
+        roles={ROLES}
+        value={undefined}
+        allLabel="Táº¥t cáº£ vai trÃ²"
+        isAll={true}
+        allValue={undefined}
+        effectiveRoleIds={ROLES.map((role) => role.id)}
+        canEdit={true}
+        issueField="page-0-visibleToRoles"
+        onChange={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getAllByRole("radio")[1]!);
+
+    rerender(
+      <RoleVisibilityPicker
+        title="Ai Ä‘Æ°á»£c tháº¥y trang nÃ y trÃªn menu?"
+        roles={ROLES}
+        value={undefined}
+        allLabel="Táº¥t cáº£ vai trÃ²"
+        isAll={true}
+        allValue={undefined}
+        effectiveRoleIds={ROLES.map((role) => role.id)}
+        canEdit={true}
+        issueField="page-1-visibleToRoles"
+        onChange={() => {}}
+      />,
+    );
+
+    const radios = screen.getAllByRole("radio");
+    expect(radios[0]).toBeChecked();
+    expect(radios[1]).not.toBeChecked();
+  });
 });

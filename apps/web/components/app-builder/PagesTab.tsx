@@ -732,6 +732,7 @@ export default function PagesTab({
                   </label>
 
                   <RoleVisibilityPicker
+                    key={`page-${activePage.id}-visibility`}
                     title="Ai được thấy trang này trên menu?"
                     roles={roles}
                     value={activePage.visibleToRoles}
@@ -1206,6 +1207,7 @@ export default function PagesTab({
                                   const v = componentVisibility(comp);
                                   return (
                                     <RoleVisibilityPicker
+                                      key={`component-${comp.id}-visibility`}
                                       title="Ai được thấy thành phần này?"
                                       roles={roles}
                                       value={comp.visibleToRoles}
