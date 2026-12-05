@@ -66,6 +66,9 @@ Contract này định nghĩa tập dữ liệu tối thiểu mà ứng dụng Em
 - Mapper allow-list: `employee-contract.mapper.ts`.
 - Validator: `employee-contract.validator.ts`.
 - Ranh giới provider cho Chấm công/Tiền lương: `employee-contract.port.ts`.
+- Facade fail-closed kiểm tra lại response của provider: `employee-contract.service.ts`.
+
+Consumer nên gọi `EmployeeContractService.read()` thay vì gọi provider trực tiếp. Facade kiểm tra lại record/app/grant, trạng thái `approved`, và khoảng hiệu lực tại thời điểm yêu cầu. Provider vẫn phải kiểm quyền database ở phía server; facade không thay thế authorization hoặc grant lookup.
 
 Phần provider thực tế sẽ được nối vào module Employee khi module đó có schema, permission và cơ chế grant đã được chốt. Chấm công và Tiền lương không nên tự query bảng Employee hoặc phụ thuộc vào `application_version_id` của dữ liệu nghiệp vụ.
 
