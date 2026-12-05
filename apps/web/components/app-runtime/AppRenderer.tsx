@@ -28,6 +28,7 @@ import { isPageVisible, resolveVisibleComponents } from "@/lib/app-runtime/visib
 import { getRoleLabel } from "@/lib/tenant/types";
 import SingleLayout from "./layouts/SingleLayout";
 import TwoColumnsLayout from "./layouts/TwoColumnsLayout";
+import { RUNTIME_ACCESS_ROLE_ID } from "../../lib/app-runtime/permissions";
 import RecordDetailView from "./RecordDetailView";
 import SharedDataSection from "./SharedDataSection";
 
@@ -305,7 +306,7 @@ export default function AppRenderer({
               {normalizedApp.name}
             </h2>
             <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              {roleId && (
+              {roleId && roleId !== RUNTIME_ACCESS_ROLE_ID && (
                 <span className="badge" style={{ fontSize: 11, background: "var(--ws-bg-soft)", color: "var(--ws-accent)", border: "1px solid var(--ws-border)" }}>
                   Vai trò: {getRoleLabel(roleId)}
                 </span>

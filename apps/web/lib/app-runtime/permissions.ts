@@ -61,3 +61,26 @@ export function hasSystemPermission(
   }
   return role.permissions.includes(systemPermission);
 }
+
+/** Id vai trò ảo dựng từ dữ liệu runtime B11 (B11 không trả danh sách vai trò). */
+export const RUNTIME_ACCESS_ROLE_ID = "__runtime_access__";
+
+/**
+ * Runtime B11 đã lọc sẵn: chỉ trả thành phần mà người dùng có quyền thao tác.
+ * Vì B11 không trả `roles`, suy ra quyền của người dùng từ các thành phần còn lại
+ * (`<featureId>.<resource>.<action|read>`) để màn chi tiết bật đúng nút Gửi duyệt / Duyệt / Nhập kho…
+ */
+export function deriveRuntimeAccessRole(app: {
+  pages?: ReadonlyArray<{
+    components?: ReadonlyArray<{ featureId?: string; resource?: string; action?: string; type?: string }>;
+  }>;
+}): AppRole {
+  const permissions = new Set<string>();
+  for (const page of app.pages ?? []) {
+    for (const c of page.components ?? []) {
+      if (!c.featureId || !c.resource) continue;
+      permissions.add(`${c.featureId}.${c.resource}.${c.action || "read"}`);
+    }
+  }
+  return { id: RUNTIME_ACCESS_ROLE_ID, permissions: [...permissions] };
+}

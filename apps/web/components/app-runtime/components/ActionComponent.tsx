@@ -31,6 +31,25 @@ export interface ActionComponentProps {
   userRoles?: string[];
 }
 
+const ACTION_LABELS: Record<string, string> = {
+  submit: "Gửi duyệt",
+  approve: "Phê duyệt",
+  reject: "Từ chối",
+  receive: "Nhập kho",
+  advance: "Chuyển giai đoạn",
+  update_note: "Cập nhật ghi chú",
+};
+
+const RESOURCE_LABELS: Record<string, string> = {
+  requests: "yêu cầu mua",
+  materials: "vật tư",
+  receipts: "phiếu nhập kho",
+  stock: "tồn kho",
+  customers: "khách hàng",
+  contacts: "người liên hệ",
+  opportunities: "cơ hội",
+};
+
 export default function ActionComponent({
   component,
   dataSource,
@@ -43,7 +62,14 @@ export default function ActionComponent({
   const [message, setMessage] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
 
-  const actionLabel = label || `Thực hiện: ${action} (${resource})`;
+  const actionLabel =
+    label ||
+    ACTION_LABELS[action] ||
+    `Thao tác "${action}" trên ${RESOURCE_LABELS[resource] ?? resource}`;
+  const resourceLabel = RESOURCE_LABELS[resource] ?? resource;
+  // Thao tác trên từng bản ghi (gửi duyệt, duyệt, nhập kho...) cần chọn bản ghi:
+  // với dữ liệu thật, hướng dẫn mở bản ghi trong bảng thay vì nút chạy không có bản ghi.
+  const needsRecord = !dataSource.isMock && !action.startsWith("create");
 
   const handleConfirm = async () => {
     setIsProcessing(true);
@@ -95,8 +121,9 @@ export default function ActionComponent({
             {actionLabel}
           </h4>
           <p style={{ margin: 0, fontSize: 12, color: "var(--ws-muted)" }}>
-            Hành động nghiệp vụ trên tài nguyên <strong style={{ color: "var(--ws-ink)" }}>{resource}</strong>.
-            Cần xác nhận trước khi hệ thống ghi nhận.
+            {needsRecord
+              ? `Bấm vào một ${resourceLabel} trong bảng để mở chi tiết, rồi chọn "${actionLabel}".`
+              : `Thao tác trên ${resourceLabel}. Cần xác nhận trước khi hệ thống ghi nhận.`}
           </p>
         </div>
 
@@ -115,25 +142,27 @@ export default function ActionComponent({
           </div>
         )}
 
-        <div>
-          <button
-            type="button"
-            disabled={isProcessing || readOnlyPreview}
-            aria-disabled={readOnlyPreview ? "true" : undefined}
-            onClick={() => {
-              if (!readOnlyPreview) setIsDialogOpen(true);
-            }}
-            className="button primary"
-          >
-            {isProcessing
-              ? "Đang xử lý..."
-              : action === "approve"
-              ? "Phê duyệt ngay"
-              : action === "advance"
-              ? "Chuyển giai đoạn"
-              : actionLabel}
-          </button>
-        </div>
+        {!needsRecord && (
+          <div>
+            <button
+              type="button"
+              disabled={isProcessing || readOnlyPreview}
+              aria-disabled={readOnlyPreview ? "true" : undefined}
+              onClick={() => {
+                if (!readOnlyPreview) setIsDialogOpen(true);
+              }}
+              className="button primary"
+            >
+              {isProcessing
+                ? "Đang xử lý..."
+                : action === "approve"
+                ? "Phê duyệt ngay"
+                : action === "advance"
+                ? "Chuyển giai đoạn"
+                : actionLabel}
+            </button>
+          </div>
+        )}
       </div>
 
       <ConfirmDialog

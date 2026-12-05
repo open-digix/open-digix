@@ -60,6 +60,8 @@ export interface PublishChecklistItem {
   passed: boolean;
   reason?: string;
   jumpTab?: BuilderTabId;
+  /** JSON Pointer tới đúng chỗ cần sửa, để Builder cuộn tới và viền đỏ (vd. `/pages/1/components`). */
+  jumpPath?: string;
 }
 
 export interface PublishChecklistSummary {
@@ -378,6 +380,7 @@ export function evaluatePublishChecklist(params: {
       passed: hasFeatures,
       reason: hasFeatures ? undefined : "Chưa bật chức năng nào.",
       jumpTab: "features",
+      jumpPath: "/features",
     },
     {
       id: "roles",
@@ -385,6 +388,7 @@ export function evaluatePublishChecklist(params: {
       passed: hasRoles,
       reason: hasRoles ? undefined : "Chưa khai báo vai trò nào.",
       jumpTab: "roles",
+      jumpPath: "/roles",
     },
     {
       id: "pages",
@@ -396,6 +400,11 @@ export function evaluatePublishChecklist(params: {
           ? `Trang "${emptyPages[0].label || emptyPages[0].id}" chưa có thành phần nào.`
           : undefined,
       jumpTab: "pages",
+      jumpPath: !hasPages
+        ? "/pages"
+        : emptyPages.length > 0
+          ? `/pages/${(draft.pages ?? []).indexOf(emptyPages[0])}/components`
+          : undefined,
     },
     {
       id: "validation",
