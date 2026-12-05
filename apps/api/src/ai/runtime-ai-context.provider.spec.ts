@@ -241,4 +241,45 @@ describe('RuntimeAiContextProvider', () => {
     expect(requirePermission).not.toHaveBeenCalled();
     expect(query).toHaveBeenCalledTimes(1);
   });
+
+  it('routes Builder data questions to the generic adapter', async () => {
+    query
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            version: 2,
+            definition: {
+              features: [{ id: 'erp.materials' }],
+              pages: [],
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            record_id: 'builder-record-1',
+            application_version_id: 'old-version-id',
+            status: 'approved',
+            data: { name: 'An' },
+            created_at: new Date('2026-12-05T10:00:00.000Z'),
+            updated_at: new Date('2026-12-05T10:00:00.000Z'),
+            total_count: 1,
+          },
+        ],
+      });
+
+    const result = await provider.resolve(
+      scope,
+      'Liệt kê các bản ghi dữ liệu tùy biến',
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.domain).toBe('builder_records');
+    expect(result[0]?.content).toContain('builder-record-1');
+    expect(requirePermission).toHaveBeenCalledWith(
+      expect.objectContaining({ applicationId: 'application-id' }),
+      'ai.runtime_data.read',
+    );
+  });
 });

@@ -54,6 +54,7 @@ interface BuilderMetadata {
   readonly features: readonly CatalogFeature[];
   readonly bindings: readonly string[];
   readonly fields: readonly string[];
+  readonly relations: readonly string[];
 }
 
 type QueryKind = 'list' | 'count' | 'sum';
@@ -200,7 +201,10 @@ export class BuilderDataAdapter {
         ),
       ),
     ].slice(0, MAX_METADATA_ITEMS);
-    return { features, bindings, fields };
+    const relations = [
+      ...new Set(features.flatMap((feature) => feature.dependencies)),
+    ].slice(0, MAX_METADATA_ITEMS);
+    return { features, bindings, fields, relations };
   }
 
   private async renderResult(
@@ -307,7 +311,10 @@ function renderMetadata(metadata: BuilderMetadata): string[] {
   lines.push(
     `- Trường dữ liệu tùy biến đã nhận diện: ${metadata.fields.length ? metadata.fields.join(', ') : 'chưa có'}`,
   );
-  lines.push('- Quan hệ: dữ liệu được giới hạn trong cùng tenant và ứng dụng.');
+  lines.push(
+    `- Quan hệ catalog: ${metadata.relations.length ? metadata.relations.join(', ') : 'không có phụ thuộc feature'}.`,
+  );
+  lines.push('- Phạm vi dữ liệu: cùng tenant và ứng dụng.');
   return lines;
 }
 

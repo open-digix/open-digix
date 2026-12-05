@@ -107,7 +107,16 @@ Luồng này phù hợp với các câu hỏi như tồn kho hiện tại hoặc
   - `file`: đọc file được chọn và scan sạch.
 - Thêm test khi feature bị tắt, permission bị thu hồi và version thay đổi trong lúc inference.
 
-MVP adapter Builder hiện chỉ đọc kho `business_records` do API quản lý. Nó chưa cấp cho AI quyền đọc tùy ý các bảng PostgreSQL và chưa biến một resource catalog mới thành adapter tự động; mỗi resource mới vẫn phải có contract, permission và adapter riêng.
+Generic Builder Data Adapter đã hoàn thiện ở phạm vi storage hiện tại:
+
+- Đọc metadata từ published definition và catalog đã pin: feature, resource, component binding và permission đọc.
+- Suy ra danh sách field an toàn từ `business_records.data`, loại bỏ key nhạy cảm trước khi đưa vào evidence.
+- Query xuyên các version `published`/`retired` của cùng tenant và application, không phụ thuộc version hiện tại của cấu hình.
+- Hỗ trợ danh sách bản ghi, lọc trạng thái, đếm chính xác và tổng trường số `quantity`/`amount` với giới hạn truy vấn.
+- Không cần viết adapter riêng cho từng feature catalog; mọi dữ liệu Builder dùng chung contract `business_records`.
+- Trả citation `runtime_data` và recheck `ai.runtime_data.read` trước khi trả lời.
+
+Ranh giới vẫn giữ nguyên: adapter không được tự dò hoặc cấp quyền đọc tùy ý bảng PostgreSQL. Catalog mới muốn có bảng nghiệp vụ riêng vẫn phải đăng ký contract, permission và adapter/domain tương ứng; đó là chủ ý để giữ open-core và tenant isolation.
 
 ## 5. Cloudflare egress theo tenant
 
