@@ -23,7 +23,6 @@ import { usePathname } from "next/navigation";
 import { getRuntimeMetaAction } from "../../lib/app-config/actions";
 import type { PublishedAppV25 } from "../../lib/app-runtime/types";
 import { normalizeApp } from "../../lib/app-runtime/normalize";
-import { hasSystemPermission } from "../../lib/app-runtime/permissions";
 import { buildSurfaceUrl } from "../../lib/surface";
 import { useSurface } from "./SurfaceProvider";
 
@@ -104,19 +103,6 @@ export default function Sidebar({
       ? runtimeState.app
       : null;
 
-  // Runtime B11 hiện chưa trả roles: khi chưa có dữ liệu vai trò thì vẫn hiện mục,
-  // trang Trợ lý sẽ báo rõ nếu người dùng không có quyền ai.ask hoặc AI chưa bật.
-  const canAskAi = Boolean(
-    currentAppId &&
-      (!Array.isArray(currentApp?.roles) ||
-        currentApp.roles.length === 0 ||
-        currentApp.roles.some((role) => hasSystemPermission(role, "ai.ask"))),
-  );
-  const isAppAssistantActive = Boolean(
-    currentAppId &&
-      (pathname === `/app/${currentAppId}/tro-ly` ||
-        pathname.startsWith(`/app/${currentAppId}/tro-ly/`)),
-  );
   const controlAppsHref = buildSurfaceUrl(controlUrl, "/apps");
 
   const [isSpinning, setIsSpinning] = useState(false);
@@ -302,30 +288,6 @@ export default function Sidebar({
                 );
               });
             })()}
-            {canAskAi && (
-              <Link
-                href={`/app/${currentAppId}/tro-ly`}
-                className={`nav-link ${isAppAssistantActive ? "active" : ""}`}
-                aria-current={isAppAssistantActive ? "page" : undefined}
-                data-tip="Trợ lý AI"
-                onClick={onClose}
-                onMouseEnter={handleTipEnter("Trợ lý AI")}
-                onMouseLeave={onHideTip}
-                onFocus={handleTipEnter("Trợ lý AI")}
-                onBlur={onHideTip}
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  aria-hidden="true"
-                >
-                  <path d="M12 2a10 10 0 0 1 10 10c0 5.523-4.477 10-10 10a9.96 9.96 0 0 1-4.7-1.16L2 22l1.16-5.3A9.96 9.96 0 0 1 2 12C2 6.477 6.477 2 12 2z" />
-                </svg>
-                <span className="lbl">Trợ lý AI</span>
-              </Link>
-            )}
           </div>
         )}
 

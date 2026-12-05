@@ -101,11 +101,9 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Yêu cầu mua")).toBeInTheDocument();
-      expect(screen.getByText("Trợ lý AI")).toBeInTheDocument();
     });
 
-    const aiLink = screen.getByText("Trợ lý AI").closest("a");
-    expect(aiLink).toHaveAttribute("href", `/app/${APP_ID}/tro-ly`);
+    expect(screen.queryByText("Trợ lý AI")).not.toBeInTheDocument();
 
     const backLink = screen.getByText("Về trang quản lý").closest("a");
     expect(backLink).toHaveAttribute("href", "http://localhost:3000/apps");
@@ -157,7 +155,8 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Trợ lý AI")).toBeInTheDocument();
+      expect(screen.getByText("Yêu cầu mua")).toBeInTheDocument();
     });
+    expect(screen.queryByText("Trợ lý AI")).not.toBeInTheDocument();
   });
 });

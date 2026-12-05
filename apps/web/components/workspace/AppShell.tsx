@@ -20,6 +20,7 @@ import { useState, useEffect, useRef, Suspense } from "react";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
 import WorkspacePageTransition from "./WorkspacePageTransition";
+import AssistantFloatingButton from "./AssistantFloatingButton";
 import { SurfaceProvider } from "./SurfaceProvider";
 import type { MeMembership, MeUser } from "../../lib/tenant/types";
 import type { DigiXTheme } from "../../lib/theme";
@@ -210,6 +211,7 @@ export default function AppShell({
 
       <div id="modal-root" />
       <div id="toast-root" role="status" aria-live="polite" />
+      <AssistantFloatingButton />
     </div>
     </SurfaceProvider>
   );
