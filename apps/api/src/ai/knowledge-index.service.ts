@@ -26,6 +26,7 @@ import {
   type EmbeddingModel,
 } from './ai.types';
 import type { IndexSource } from './knowledge-source.reader';
+import type { AiEgressPolicyService } from './ai-egress-policy.service';
 
 /** Internal control-plane primitives for B13c. No HTTP routes or automatic
  * source discovery. Every call requires current ai.sources.manage in this app.
@@ -37,6 +38,7 @@ export class KnowledgeIndexService {
     private readonly model: EmbeddingModel,
     private readonly pipeline: string,
     private readonly maxBytes: number,
+    private readonly egressPolicy?: AiEgressPolicyService,
   ) {}
 
   private authorize(scope: AiScope) {

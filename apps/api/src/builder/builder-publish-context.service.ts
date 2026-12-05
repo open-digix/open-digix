@@ -49,6 +49,7 @@ export class BuilderPublishContextService {
         'ai.ask',
         'ai.runtime_data.read',
         'ai.sources.manage',
+        'ai.egress.manage',
       ],
       componentVersions: {
         form: [1],

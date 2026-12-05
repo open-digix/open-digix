@@ -42,6 +42,11 @@ export const SYSTEM_PERMISSIONS: readonly SystemPermissionDef[] = [
     description: "Chọn hoặc thu hồi nguồn tài liệu mà trợ lý AI được đọc.",
   },
   {
+    permission: "ai.egress.manage",
+    label: "Quản lý chính sách dữ liệu AI",
+    description: "Cho phép quản trị tenant bật hoặc tắt từng loại dữ liệu gửi tới nhà cung cấp AI.",
+  },
+  {
     permission: "share.manage",
     label: "Quản lý chia sẻ",
     description: "Cấu hình chia sẻ dữ liệu của ứng dụng sang ứng dụng khác.",

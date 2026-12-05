@@ -19,6 +19,7 @@ import { aiIndexMigration } from './ai.migration';
 import { aiSourceGrantsMigration } from './ai-source-grants.migration';
 import { aiMaterialLinksMigration } from './ai-material-links.migration';
 import { aiConversationsMigration } from './ai-conversations.migration';
+import { aiEgressPolicyMigration } from './ai-egress-policy.migration';
 import { migrateAi } from './migrate-ai';
 
 describe('AI migration runner', () => {
@@ -47,6 +48,7 @@ describe('AI migration runner', () => {
     expect(query).toHaveBeenCalledWith(aiSourceGrantsMigration.sql);
     expect(query).toHaveBeenCalledWith(aiMaterialLinksMigration.sql);
     expect(query).toHaveBeenCalledWith(aiConversationsMigration.sql);
+    expect(query).toHaveBeenCalledWith(aiEgressPolicyMigration.sql);
     expect(query).toHaveBeenCalledWith(
       'INSERT INTO schema_migrations (id, checksum) VALUES ($1, $2)',
       ['0200_ai_index', expect.any(String)],
@@ -62,6 +64,10 @@ describe('AI migration runner', () => {
     expect(query).toHaveBeenCalledWith(
       'INSERT INTO schema_migrations (id, checksum) VALUES ($1, $2)',
       ['0203_ai_conversations', expect.any(String)],
+    );
+    expect(query).toHaveBeenCalledWith(
+      'INSERT INTO schema_migrations (id, checksum) VALUES ($1, $2)',
+      ['0204_ai_egress_policies', expect.any(String)],
     );
     expect(query).toHaveBeenCalledWith('COMMIT');
     expect(client.release).toHaveBeenCalled();

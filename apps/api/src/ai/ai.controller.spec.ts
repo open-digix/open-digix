@@ -16,10 +16,12 @@
 
 import { UnprocessableEntityException } from '@nestjs/common';
 import type { TenantContext } from '../identity/identity.types';
+import type { AppAuthorizationService } from '../identity/app-authorization.service';
 import { TENANT_CONTEXT_REQUIRED } from '../identity/tenant-context.decorator';
 import { AiController } from './ai.controller';
 import type { AiAskService } from './ai-ask.service';
 import type { AiSuggestionService } from './ai-suggestion.service';
+import type { AiEgressPolicyService } from './ai-egress-policy.service';
 
 describe('AI HTTP scope', () => {
   const ask = jest
@@ -31,6 +33,8 @@ describe('AI HTTP scope', () => {
   const createConversation = jest.fn();
   const listConversations = jest.fn();
   const getConversation = jest.fn();
+  const requirePermission = jest.fn().mockResolvedValue({});
+  const egressPolicy = { get: jest.fn(), update: jest.fn() };
   const controller = new AiController(
     {
       ask,
@@ -39,6 +43,8 @@ describe('AI HTTP scope', () => {
       getConversation,
     } as unknown as AiAskService,
     { suggest } as unknown as AiSuggestionService,
+    { requirePermission } as unknown as AppAuthorizationService,
+    egressPolicy as unknown as AiEgressPolicyService,
   );
   const appId = '22222222-2222-4222-8222-222222222222';
   const context = {

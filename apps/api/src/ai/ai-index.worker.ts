@@ -20,6 +20,7 @@ import { KnowledgeSourceReader } from './knowledge-source.reader';
 import { AiUnavailableError, type EmbeddingAdapter } from './ai.types';
 import { chunkText, textHash } from './chunk-text';
 import type { AiConfig } from './ai.config';
+import type { AiEgressPolicyService } from './ai-egress-policy.service';
 
 export function indexPipeline(config: AiConfig): string {
   return `unicode-nfc-v1:${config.chunkCharacters}:${config.overlapCharacters}:${config.maxChunks}:${config.indexRevision}`;
@@ -37,6 +38,7 @@ export class AiIndexWorker {
     private readonly reader: Pick<KnowledgeSourceReader, 'read'>,
     private readonly embedding: EmbeddingAdapter,
     private readonly config: AiConfig,
+    private readonly egressPolicy?: AiEgressPolicyService,
   ) {}
 
   /** A single bounded iteration, also useful for tests/one-shot operation.
@@ -84,6 +86,7 @@ export class AiIndexWorker {
         ) {
           throw new AiUnavailableError('SOURCE_UNAVAILABLE');
         }
+        await this.egressPolicy?.requireAllowed(job.tenant_id, [source.kind]);
         const chunks = chunkText(
           text,
           this.config.chunkCharacters,
