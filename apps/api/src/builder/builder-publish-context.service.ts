@@ -47,6 +47,7 @@ export class BuilderPublishContextService {
         'app.publish',
         'share.manage',
         'ai.ask',
+        'ai.runtime_data.read',
         'ai.sources.manage',
       ],
       componentVersions: {

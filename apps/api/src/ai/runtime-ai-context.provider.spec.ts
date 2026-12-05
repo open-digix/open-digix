@@ -18,6 +18,7 @@ import { ForbiddenException } from '@nestjs/common';
 import type { AppAuthorizationService } from '../identity/app-authorization.service';
 import {
   classifyRuntimeDomains,
+  isRuntimeDataQuestion,
   RuntimeAiContextProvider,
 } from './runtime-ai-context.provider';
 
@@ -64,7 +65,12 @@ describe('RuntimeAiContextProvider', () => {
     ]);
   });
 
-  it('returns version-scoped inventory evidence with live permission', async () => {
+  it('separates live-data intent from conceptual questions', () => {
+    expect(isRuntimeDataQuestion('Tồn kho hiện tại bao nhiêu?')).toBe(true);
+    expect(isRuntimeDataQuestion('Tồn kho tính thế nào?')).toBe(false);
+  });
+
+  it('returns cross-version inventory evidence with live permission', async () => {
     query
       .mockResolvedValueOnce({
         rows: [
@@ -99,11 +105,10 @@ describe('RuntimeAiContextProvider', () => {
     expect(query).toHaveBeenNthCalledWith(2, expect.any(String), [
       'tenant-id',
       'application-id',
-      'version-id',
     ]);
   });
 
-  it('reads all supported business domains with bounded, version-scoped queries', async () => {
+  it('reads all supported business domains with bounded cross-version queries', async () => {
     query.mockImplementation((sql: string) => {
       if (sql.includes('SELECT version'))
         return Promise.resolve({
@@ -190,7 +195,7 @@ describe('RuntimeAiContextProvider', () => {
       [string, unknown[]]
     >) {
       expect(call[0]).toContain('LIMIT 25');
-      expect(call[1]).toEqual(['tenant-id', 'application-id', 'version-id']);
+      expect(call[1]).toEqual(['tenant-id', 'application-id']);
     }
   });
 
@@ -240,5 +245,46 @@ describe('RuntimeAiContextProvider', () => {
     );
     expect(requirePermission).not.toHaveBeenCalled();
     expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('routes Builder data questions to the generic adapter', async () => {
+    query
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            version: 2,
+            definition: {
+              features: [{ id: 'erp.materials' }],
+              pages: [],
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            record_id: 'builder-record-1',
+            application_version_id: 'old-version-id',
+            status: 'approved',
+            data: { name: 'An' },
+            created_at: new Date('2026-12-05T10:00:00.000Z'),
+            updated_at: new Date('2026-12-05T10:00:00.000Z'),
+            total_count: 1,
+          },
+        ],
+      });
+
+    const result = await provider.resolve(
+      scope,
+      'Liệt kê các bản ghi dữ liệu tùy biến',
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.domain).toBe('builder_records');
+    expect(result[0]?.content).toContain('builder-record-1');
+    expect(requirePermission).toHaveBeenCalledWith(
+      expect.objectContaining({ applicationId: 'application-id' }),
+      'ai.runtime_data.read',
+    );
   });
 });

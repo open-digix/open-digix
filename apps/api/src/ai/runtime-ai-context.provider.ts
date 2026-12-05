@@ -17,10 +17,16 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { Pool, QueryResultRow } from 'pg';
 import type { AppAuthorizationService } from '../identity/app-authorization.service';
+import type { CatalogService } from '../catalog/catalog.service';
 import type { AiScope } from './ai.types';
+import { BuilderDataAdapter } from './builder-data.adapter';
 
 export type RuntimeAiDomain =
-  'materials' | 'inventory' | 'purchase_requests' | 'receipts';
+  | 'materials'
+  | 'inventory'
+  | 'purchase_requests'
+  | 'receipts'
+  | 'builder_records';
 
 export interface RuntimeAiEvidence {
   readonly id: string;
@@ -88,28 +94,35 @@ const FEATURES = {
 
 interface PublishedVersion {
   version: number;
+  definition: unknown;
   featureIds: ReadonlySet<string>;
 }
 
 /** Reads a bounded, read-only ERP snapshot for the current published version. */
 export class RuntimeAiContextProvider {
+  private readonly builderData: BuilderDataAdapter;
+
   constructor(
     private readonly pool: Pool,
     private readonly authorization: AppAuthorizationService,
-  ) {}
+    builderData?: BuilderDataAdapter,
+    catalog?: CatalogService,
+  ) {
+    this.builderData =
+      builderData ?? new BuilderDataAdapter(pool, authorization, catalog);
+  }
 
   async resolve(
     scope: AiScope,
     question: string,
   ): Promise<readonly RuntimeAiEvidence[]> {
     const domains = classifyRuntimeDomains(question);
-    if (!domains.length) return [];
-
     const published = await this.publishedVersion(scope);
     if (published === null) return [];
 
     const evidence: RuntimeAiEvidence[] = [];
     for (const domain of domains) {
+      if (domain === 'builder_records') continue;
       if (!published.featureIds.has(FEATURES[domain])) continue;
       if (!(await this.canReadPermissions(scope, [PERMISSIONS[domain]]))) {
         continue;
@@ -127,11 +140,23 @@ export class RuntimeAiContextProvider {
         requiredPermissions: [PERMISSIONS[domain]],
       });
     }
-    return evidence;
+    const builderEvidence = domains.length
+      ? []
+      : await this.builderData.resolve(scope, published, question);
+    return [
+      ...evidence,
+      ...builderEvidence.map((item): RuntimeAiEvidence => ({
+        ...item,
+        domain: item.domain,
+      })),
+    ];
   }
 
   async canRead(scope: AiScope, evidence: RuntimeAiEvidence): Promise<boolean> {
     const published = await this.publishedVersion(scope);
+    if (evidence.domain === 'builder_records') {
+      return this.builderData.canRead(scope, evidence, published);
+    }
     if (
       published === null ||
       published.version !== evidence.sourceVersion ||
@@ -186,6 +211,7 @@ export class RuntimeAiContextProvider {
     if (!row) return null;
     return {
       version: row.version,
+      definition: row.definition,
       featureIds: readFeatureIds(row.definition),
     };
   }
@@ -203,6 +229,8 @@ export class RuntimeAiContextProvider {
         return this.readPurchaseRequests(scope);
       case 'receipts':
         return this.readReceipts(scope);
+      case 'builder_records':
+        return null;
     }
   }
 
@@ -211,13 +239,17 @@ export class RuntimeAiContextProvider {
       `
         SELECT sku, name, unit, note
         FROM materials
-        WHERE tenant_id = $1
-          AND application_id = $2
-          AND application_version_id = $3
+        INNER JOIN application_versions av
+          ON av.tenant_id = materials.tenant_id
+         AND av.application_id = materials.application_id
+         AND av.id = materials.application_version_id
+        WHERE materials.tenant_id = $1
+          AND materials.application_id = $2
+          AND av.status IN ('published', 'retired')
         ORDER BY sku ASC
         LIMIT ${MAX_ROWS}
       `,
-      [scope.tenantId, scope.applicationId, scope.applicationVersionId],
+      [scope.tenantId, scope.applicationId],
     );
     if (!result.rows.length) return null;
     return [
@@ -240,16 +272,22 @@ export class RuntimeAiContextProvider {
         LEFT JOIN inventory_receipt_lines l
           ON l.tenant_id = m.tenant_id
          AND l.application_id = m.application_id
-         AND l.application_version_id = m.application_version_id
          AND l.material_id = m.id
         WHERE m.tenant_id = $1
           AND m.application_id = $2
-          AND m.application_version_id = $3
+          AND EXISTS (
+            SELECT 1
+            FROM application_versions av
+            WHERE av.tenant_id = m.tenant_id
+              AND av.application_id = m.application_id
+              AND av.id = m.application_version_id
+              AND av.status IN ('published', 'retired')
+          )
         GROUP BY m.id, m.sku, m.name, m.unit
         ORDER BY m.sku ASC
         LIMIT ${MAX_ROWS}
       `,
-      [scope.tenantId, scope.applicationId, scope.applicationVersionId],
+      [scope.tenantId, scope.applicationId],
     );
     if (!result.rows.length) return null;
     return [
@@ -271,23 +309,25 @@ export class RuntimeAiContextProvider {
                l.quantity,
                r.created_at
         FROM purchase_requests r
+        INNER JOIN application_versions rv
+          ON rv.tenant_id = r.tenant_id
+         AND rv.application_id = r.application_id
+         AND rv.id = r.application_version_id
         JOIN purchase_request_lines l
           ON l.tenant_id = r.tenant_id
          AND l.application_id = r.application_id
-         AND l.application_version_id = r.application_version_id
          AND l.purchase_request_id = r.id
         JOIN materials m
           ON m.tenant_id = l.tenant_id
          AND m.application_id = l.application_id
-         AND m.application_version_id = l.application_version_id
          AND m.id = l.material_id
         WHERE r.tenant_id = $1
           AND r.application_id = $2
-          AND r.application_version_id = $3
+          AND rv.status IN ('published', 'retired')
         ORDER BY r.created_at DESC, r.id DESC
         LIMIT ${MAX_ROWS}
       `,
-      [scope.tenantId, scope.applicationId, scope.applicationVersionId],
+      [scope.tenantId, scope.applicationId],
     );
     if (!result.rows.length) return null;
     return [
@@ -309,23 +349,25 @@ export class RuntimeAiContextProvider {
                l.quantity,
                r.created_at
         FROM inventory_receipts r
+        INNER JOIN application_versions rv
+          ON rv.tenant_id = r.tenant_id
+         AND rv.application_id = r.application_id
+         AND rv.id = r.application_version_id
         JOIN inventory_receipt_lines l
           ON l.tenant_id = r.tenant_id
          AND l.application_id = r.application_id
-         AND l.application_version_id = r.application_version_id
          AND l.receipt_id = r.id
         JOIN materials m
           ON m.tenant_id = l.tenant_id
          AND m.application_id = l.application_id
-         AND m.application_version_id = l.application_version_id
          AND m.id = l.material_id
         WHERE r.tenant_id = $1
           AND r.application_id = $2
-          AND r.application_version_id = $3
+          AND rv.status IN ('published', 'retired')
         ORDER BY r.created_at DESC, r.id DESC
         LIMIT ${MAX_ROWS}
       `,
-      [scope.tenantId, scope.applicationId, scope.applicationVersionId],
+      [scope.tenantId, scope.applicationId],
     );
     if (!result.rows.length) return null;
     return [
@@ -368,6 +410,14 @@ export function classifyRuntimeDomains(
   return [...new Set(domains)];
 }
 
+const RUNTIME_DATA_INTENT =
+  /(dữ liệu|du lieu|bản ghi|ban ghi|hồ sơ|ho so|giao dịch|giao dich|danh sách|danh sach|liệt kê|liet ke|bao nhiêu|bao nhieu|đếm|dem|tổng|tong|hiện có|hien co|gần đây|gan day|record|records|data)/i;
+
+/** Distinguishes a request for live records from a conceptual/policy question. */
+export function isRuntimeDataQuestion(question: string): boolean {
+  return RUNTIME_DATA_INTENT.test(question);
+}
+
 function runtimeDomainLabel(domain: RuntimeAiDomain): string {
   switch (domain) {
     case 'materials':
@@ -378,6 +428,8 @@ function runtimeDomainLabel(domain: RuntimeAiDomain): string {
       return 'yêu cầu mua hàng';
     case 'receipts':
       return 'phiếu nhập kho';
+    case 'builder_records':
+      return 'dữ liệu tùy biến';
   }
 }
 

@@ -174,9 +174,12 @@ export { AI_CONFIG } from './ai.config';
     },
     {
       provide: RuntimeAiContextProvider,
-      inject: [DATABASE_POOL, AppAuthorizationService],
-      useFactory: (pool: Pool, auth: AppAuthorizationService) =>
-        new RuntimeAiContextProvider(pool, auth),
+      inject: [DATABASE_POOL, AppAuthorizationService, CatalogService],
+      useFactory: (
+        pool: Pool,
+        auth: AppAuthorizationService,
+        catalog: CatalogService,
+      ) => new RuntimeAiContextProvider(pool, auth, undefined, catalog),
     },
     {
       provide: AiAskService,

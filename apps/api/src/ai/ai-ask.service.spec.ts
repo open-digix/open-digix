@@ -138,7 +138,8 @@ describe('AiAskService authorization and evidence', () => {
     );
   });
 
-  const ask = () => service.ask('tenant', 'app', 'member', 'Question?');
+  const ask = (question = 'Question?') =>
+    service.ask('tenant', 'app', 'member', question);
 
   it('requires ai.ask before model/index, even when disabled', async () => {
     authorize.mockRejectedValueOnce(new ForbiddenException());
@@ -185,6 +186,22 @@ describe('AiAskService authorization and evidence', () => {
     );
   });
 
+  it('does not fall back to published config for a runtime-data question', async () => {
+    runtimeResolve.mockResolvedValueOnce([]);
+
+    await expect(
+      ask('Liệt kê các bản ghi dữ liệu tùy biến hiện có'),
+    ).resolves.toEqual({ status: 'no_evidence', citations: [] });
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it('keeps indexed sources for conceptual questions about a runtime domain', async () => {
+    await expect(ask('Tồn kho tính thế nào?')).resolves.toEqual(
+      expect.objectContaining({ status: 'answered' }),
+    );
+    expect(generate).toHaveBeenCalled();
+  });
+
   it('returns a cited answer only after a second live read', async () => {
     const response = await ask();
     expect(response).toEqual({
@@ -215,6 +232,45 @@ describe('AiAskService authorization and evidence', () => {
     expect(
       (entry as { metadata: { citationCount: number } }).metadata.citationCount,
     ).toBe(1);
+  });
+
+  it('returns a runtime_data citation for Builder records', async () => {
+    search.mockResolvedValue([]);
+    runtimeResolve.mockResolvedValue([
+      {
+        id: 'runtime-builder-records-published-version',
+        sourceId: 'published-version',
+        sourceVersion: 4,
+        content: 'Dữ liệu tùy biến của ứng dụng: bản ghi nhân sự.',
+        score: 0.72,
+        title: 'Dữ liệu tùy biến của ứng dụng',
+        domain: 'builder_records',
+        requiredPermissions: ['ai.runtime_data.read'],
+      },
+    ]);
+    generate.mockResolvedValue(
+      JSON.stringify({
+        segments: [{ text: 'Có một bản ghi.', citationIndexes: [1] }],
+      }),
+    );
+
+    await expect(ask()).resolves.toEqual({
+      status: 'answered',
+      answer: 'Có một bản ghi.',
+      segments: [{ text: 'Có một bản ghi.', citationIndexes: [1] }],
+      citations: [
+        {
+          sourceType: 'own',
+          sourceKind: 'runtime_data',
+          sourceId: 'published-version',
+          sourceVersion: 4,
+          chunkRef: 'runtime-builder-records-published-version',
+          appId: 'app',
+          title: 'Dữ liệu tùy biến của ứng dụng',
+        },
+      ],
+    });
+    expect(runtimeCanRead).toHaveBeenCalled();
   });
 
   it('accepts a JSON answer wrapped in a single Markdown fence', async () => {

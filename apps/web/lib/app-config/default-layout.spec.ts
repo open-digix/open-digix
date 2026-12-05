@@ -39,6 +39,7 @@ describe("buildDefaultAppLayout", () => {
         "erp.purchase_requests.requests.create",
         "erp.purchase_requests.requests.submit",
         "ai.ask",
+        "ai.runtime_data.read",
       ]),
     );
     expect(buyer.permissions).not.toContain("erp.purchase_requests.requests.approve");

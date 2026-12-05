@@ -195,4 +195,19 @@ describe("lib/assistant (client helpers)", () => {
     );
     expect(formatted).toContain("Dữ liệu hiện có gồm inventory");
   });
+
+  it("ẩn mã tính năng nội bộ trong câu trả lời", () => {
+    const formatted = formatAiAnswerText(
+      "Ứng dụng có crm.customers, crm.opportunities, erp.inventory và erp.materials.",
+    );
+
+    expect(formatted).toContain("Quản lý khách hàng & Liên hệ");
+    expect(formatted).toContain("Cơ hội bán hàng");
+    expect(formatted).toContain("Quản lý kho & Nhập hàng");
+    expect(formatted).toContain("Quản lý vật tư");
+    expect(formatted).not.toContain("crm.customers");
+    expect(formatted).not.toContain("crm.opportunities");
+    expect(formatted).not.toContain("erp.inventory");
+    expect(formatted).not.toContain("erp.materials");
+  });
 });
