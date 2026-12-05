@@ -195,6 +195,7 @@ export function formatPermissionLabelVi(
   if (trimmed === "share.manage") return "Chia sẻ ứng dụng";
   if (trimmed === "ai.sources.manage") return "Quản lý nguồn tri thức AI";
   if (trimmed === "ai.ask") return "Dùng trợ lý AI";
+  if (trimmed === "ai.runtime_data.read") return "Cho AI đọc dữ liệu nghiệp vụ";
   return trimmed;
 }
 
