@@ -120,6 +120,7 @@ interface Page {
   readonly menuOrder?: number;
   readonly hidden?: boolean;
   readonly visibleToRoles?: readonly string[];
+  readonly visibilityMode?: 'all' | 'custom';
   readonly components: readonly Component[];
 }
 interface Component {
@@ -133,6 +134,7 @@ interface Component {
   readonly zone: 'main' | 'side';
   readonly order?: number;
   readonly visibleToRoles?: readonly string[];
+  readonly visibilityMode?: 'all' | 'custom';
 }
 
 const ajv = new Ajv2020({ allErrors: true, strict: true });

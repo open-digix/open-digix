@@ -174,6 +174,7 @@ describe("AppDesignerV25 (F05 Trinh thiet ke & Xem truoc)", () => {
 
     const saveInput = vi.mocked(actions.saveDraftV25Action).mock.calls[0]?.[0];
     expect(saveInput.definition.pages[0]?.visibleToRoles).toEqual(["buyer"]);
+    expect(saveInput.definition.pages[0]?.visibilityMode).toBe("custom");
   });
 
   it("xu ly 409 conflict: hien thong bao va nut Tai lai khong ghi de", async () => {

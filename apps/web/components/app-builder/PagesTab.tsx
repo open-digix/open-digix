@@ -411,9 +411,11 @@ export default function PagesTab({
       ? formatPermissionLabelVi(binding.permission, catalogFeatures)
       : "của thành phần";
     const isAll =
-      !comp.visibleToRoles ||
-      (comp.visibleToRoles.length === autoRoles.length &&
-        autoRoles.every((r) => comp.visibleToRoles!.includes(r)));
+      comp.visibilityMode === "all" ||
+      (comp.visibilityMode !== "custom" &&
+        (!comp.visibleToRoles ||
+          (comp.visibleToRoles.length === autoRoles.length &&
+            autoRoles.every((r) => comp.visibleToRoles!.includes(r)))));
     return {
       isAll,
       allLabel: `Mọi vai trò có quyền "${permLabel}"`,
@@ -736,6 +738,7 @@ export default function PagesTab({
                     title="Ai được thấy trang này trên menu?"
                     roles={roles}
                     value={activePage.visibleToRoles}
+                    visibilityMode={activePage.visibilityMode}
                     allLabel="Tất cả vai trò"
                     isAll={!activePage.visibleToRoles || activePage.visibleToRoles.length === 0}
                     allValue={undefined}
@@ -743,10 +746,11 @@ export default function PagesTab({
                     canEdit={canEdit}
                     issueField={`page-${safePageIdx}-visibleToRoles`}
                     hasError={isFieldError(safePageIdx, "visibleToRoles")}
-                    onChange={(next) =>
+                    onChange={(next, mode) =>
                       updatePageAt(safePageIdx, (p) => ({
                         ...p,
                         visibleToRoles: next && next.length > 0 ? next : undefined,
+                        visibilityMode: mode ?? p.visibilityMode,
                       }))
                     }
                   />
@@ -1211,6 +1215,7 @@ export default function PagesTab({
                                       title="Ai được thấy thành phần này?"
                                       roles={roles}
                                       value={comp.visibleToRoles}
+                                      visibilityMode={comp.visibilityMode}
                                       allLabel={v.allLabel}
                                       isAll={v.isAll}
                                       allValue={v.allValue}
@@ -1220,10 +1225,11 @@ export default function PagesTab({
                                       canEdit={canEdit}
                                       issueField={`page-${safePageIdx}-comp-${compIdx}-visibleToRoles`}
                                       hasError={isFieldError(safePageIdx, "visibleToRoles", compIdx)}
-                                      onChange={(next) =>
+                                      onChange={(next, mode) =>
                                         updateComponentAt(compIdx, (c) => ({
                                           ...c,
                                           visibleToRoles: next && next.length > 0 ? next : undefined,
+                                          visibilityMode: mode ?? c.visibilityMode,
                                         }))
                                       }
                                     />

@@ -65,7 +65,7 @@ describe("RoleVisibilityPicker", () => {
       />,
     );
     fireEvent.click(screen.getByLabelText("Chỉ các vai trò tôi chọn"));
-    expect(onChange).toHaveBeenCalledWith(["approver"]);
+    expect(onChange).toHaveBeenCalledWith(["approver"], "custom");
     // Vai trò thiếu quyền bị khoá, kèm lý do
     const buyer = screen.getByLabelText("Người mua hàng");
     expect(buyer).toBeDisabled();
@@ -147,5 +147,27 @@ describe("RoleVisibilityPicker", () => {
     const radios = screen.getAllByRole("radio");
     expect(radios[0]).toBeChecked();
     expect(radios[1]).not.toBeChecked();
+  });
+
+  it("giu radio tuy chon khi danh sach trung voi danh sach tu dong", () => {
+    render(
+      <RoleVisibilityPicker
+        title="Ai Ä‘Æ°á»£c tháº¥y thÃ nh pháº§n nÃ y?"
+        roles={ROLES}
+        value={["approver"]}
+        visibilityMode="custom"
+        allLabel='Má»i vai trÃ² cÃ³ quyá»n "YÃªu cáº§u mua: Duyá»‡t"'
+        isAll={true}
+        allValue={["approver"]}
+        effectiveRoleIds={["approver"]}
+        canEdit={true}
+        issueField="page-0-comp-1-visibleToRoles"
+        onChange={() => {}}
+      />,
+    );
+
+    const radios = screen.getAllByRole("radio");
+    expect(radios[0]).not.toBeChecked();
+    expect(radios[1]).toBeChecked();
   });
 });
