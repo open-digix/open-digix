@@ -30,7 +30,8 @@ do not register a feature, issue OIDC tokens or grant access.
 
 `apps/web/scripts/attendance-gateway-smoke.mjs` calls **GET only** via the
 configured APISIX origin. It checks active OIDC memberships, tenant headers,
-the Employee source reference and visibility of known assignment/event/request
+distinct self/approver OIDC identities, the Employee source reference and
+visibility of known assignment/event/request
 IDs. It cannot seed data, grant access or perform revocation. Run once while
 the grant is active, revoke through the authorized C2 service, then run again
 with `ATTENDANCE_GRANT_STATE=revoked`. The second run must not return any of the
