@@ -208,6 +208,27 @@ describe('ThirdPartyAiAdapter (test-double HTTP, not a real provider)', () => {
     );
   });
 
+  it('allows Builder AI to request a larger structured completion', async () => {
+    request.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '{"suggestion":{}}' } }],
+        }),
+      ),
+    );
+    await new ThirdPartyAiAdapter(config(), request).generate(
+      'policy',
+      'evidence',
+      'question',
+      undefined,
+      { maxTokens: 4096 },
+    );
+    const body = JSON.parse(request.mock.calls[0][1]!.body as string) as {
+      max_tokens: number;
+    };
+    expect(body.max_tokens).toBe(4096);
+  });
+
   it('does not grant model tool execution and does not stream', async () => {
     request.mockResolvedValue(
       new Response(

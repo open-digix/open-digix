@@ -38,7 +38,13 @@ export interface InferenceAdapter {
     evidence: string,
     question: string,
     signal?: AbortSignal,
+    options?: InferenceOptions,
   ): Promise<string>;
+}
+
+export interface InferenceOptions {
+  /** Override completion size for callers that need a structured document. */
+  readonly maxTokens?: number;
 }
 
 export interface SourceReference {

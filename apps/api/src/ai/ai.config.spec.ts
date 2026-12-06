@@ -78,6 +78,16 @@ describe('third-party AI config', () => {
     expect(() => loadAiConfig({ AI_INDEX_REVISION: 'bad revision' })).toThrow();
   });
 
+  it('uses a separate completion budget for Builder AI suggestions', () => {
+    expect(loadAiConfig({}).suggestionMaxTokens).toBe(4096);
+    expect(
+      loadAiConfig({ AI_SUGGESTION_MAX_TOKENS: '8192' }).suggestionMaxTokens,
+    ).toBe(8192);
+    expect(() => loadAiConfig({ AI_SUGGESTION_MAX_TOKENS: '9000' })).toThrow(
+      'AI_SUGGESTION_MAX_TOKENS',
+    );
+  });
+
   it('requires explicit 1024 dimensions for Cloudflare bge-m3 when enabled', () => {
     const base = {
       AI_ENABLED: 'true',

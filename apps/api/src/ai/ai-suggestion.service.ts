@@ -206,6 +206,8 @@ export class AiSuggestionService {
         })),
       ),
       JSON.stringify({ draft: definition, catalog }),
+      undefined,
+      { maxTokens: this.config.suggestionMaxTokens },
     );
     let parsed: unknown;
     try {

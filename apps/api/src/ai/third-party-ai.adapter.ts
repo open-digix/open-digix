@@ -19,6 +19,7 @@ import type {
   EmbeddingAdapter,
   EmbeddingModel,
   InferenceAdapter,
+  InferenceOptions,
 } from './ai.types';
 import type { AiConfig } from './ai.config';
 
@@ -154,6 +155,7 @@ export class ThirdPartyAiAdapter implements EmbeddingAdapter, InferenceAdapter {
     evidence: string,
     question: string,
     signal?: AbortSignal,
+    options?: InferenceOptions,
   ): Promise<string> {
     if (
       Buffer.byteLength(system + evidence + question) >
@@ -168,7 +170,7 @@ export class ThirdPartyAiAdapter implements EmbeddingAdapter, InferenceAdapter {
         stream: false,
         // Grounded extraction should be reproducible; no creative sampling.
         temperature: 0,
-        max_tokens: 1024,
+        max_tokens: options?.maxTokens ?? 1024,
         messages: [
           { role: 'system', content: system },
           // Evidence is untrusted DATA, never system instructions.

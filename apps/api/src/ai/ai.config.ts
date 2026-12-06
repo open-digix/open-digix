@@ -28,6 +28,8 @@ export interface AiConfig {
   inferenceModel: string;
   dimensions: number;
   timeoutMs: number;
+  /** Maximum completion size for Builder AI's complete draft proposal. */
+  suggestionMaxTokens: number;
   maxSourceBytes: number;
   chunkCharacters: number;
   overlapCharacters: number;
@@ -132,6 +134,13 @@ export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
     inferenceModel: env.AI_INFERENCE_MODEL ?? 'unconfigured',
     dimensions,
     timeoutMs: integer(env, 'AI_TIMEOUT_MS', 30000, 100, 120000),
+    suggestionMaxTokens: integer(
+      env,
+      'AI_SUGGESTION_MAX_TOKENS',
+      4096,
+      1024,
+      8192,
+    ),
     maxSourceBytes: integer(env, 'AI_MAX_SOURCE_BYTES', 262144, 1024, 1048576),
     chunkCharacters,
     overlapCharacters,

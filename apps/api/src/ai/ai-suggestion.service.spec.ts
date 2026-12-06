@@ -82,7 +82,7 @@ describe('workflow suggestions', () => {
         }),
       },
       { record } as unknown as AuditService,
-      { enabled: true } as AiConfig,
+      { enabled: true, suggestionMaxTokens: 4096 } as AiConfig,
       { requireEnabled, requireAllowed } as never,
       { readEvidence } as unknown as BuilderAiSourceService,
     );
@@ -120,6 +120,8 @@ describe('workflow suggestions', () => {
       expect.any(String),
       expect.stringContaining('Quy trình nghỉ phép'),
       expect.stringContaining('Quy trình nghỉ phép'),
+      undefined,
+      { maxTokens: 4096 },
     );
   });
 
@@ -220,7 +222,13 @@ describe('workflow suggestions', () => {
       'published_config',
     ]);
     expect(requireAllowed).toHaveBeenNthCalledWith(2, 'tenant', ['file']);
-    expect(generate.mock.calls[0][1]).toContain('Quy trinh phe duyet.txt');
+    expect(generate).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining('Quy trinh phe duyet.txt'),
+      expect.any(String),
+      undefined,
+      { maxTokens: 4096 },
+    );
   });
 
   it.each([
