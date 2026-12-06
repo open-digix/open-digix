@@ -139,8 +139,8 @@ describe("MembersTab (#150 Thành viên & vai trò)", () => {
     });
   });
 
-  it("hiện hướng dẫn xuất bản + nút sang thẻ Xuất bản khi chưa có vai trò nghiệp vụ", async () => {
-    const onJumpToPublishTab = vi.fn();
+  it("hiện hướng dẫn thêm vai trò + nút sang thẻ Vai trò khi chưa có vai trò nghiệp vụ", async () => {
+    const onJumpToRolesTab = vi.fn();
     mockListRolesAndMembers.mockResolvedValueOnce({
       ok: true,
       roles: [
@@ -154,7 +154,7 @@ describe("MembersTab (#150 Thành viên & vai trò)", () => {
       <MembersTab
         appId={APP_ID}
         appName="App Nháp Mới"
-        onJumpToPublishTab={onJumpToPublishTab}
+        onJumpToRolesTab={onJumpToRolesTab}
       />,
     );
 
@@ -163,9 +163,9 @@ describe("MembersTab (#150 Thành viên & vai trò)", () => {
     });
     expect(
       screen.getByTestId("members-no-business-roles-notice").textContent,
-    ).toContain("Xuất bản ứng dụng để tạo vai trò nghiệp vụ");
+    ).toContain("Chưa có vai trò nghiệp vụ nào");
 
-    fireEvent.click(screen.getByTestId("btn-jump-to-publish-from-members"));
-    expect(onJumpToPublishTab).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId("btn-jump-to-roles-from-members"));
+    expect(onJumpToRolesTab).toHaveBeenCalledTimes(1);
   });
 });

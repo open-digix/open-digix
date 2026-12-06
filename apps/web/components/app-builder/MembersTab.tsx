@@ -33,7 +33,7 @@ export interface MembersTabProps {
   appId: string;
   appName: string;
   currentMembershipId?: string;
-  onJumpToPublishTab?: () => void;
+  onJumpToRolesTab?: () => void;
 }
 
 function resolveRoleDisplayName(
@@ -51,7 +51,7 @@ export default function MembersTab({
   appId,
   appName,
   currentMembershipId,
-  onJumpToPublishTab,
+  onJumpToRolesTab,
 }: MembersTabProps) {
   const [roles, setRoles] = useState<AppRoleItem[]>([]);
   const [memberships, setMemberships] = useState<AppMembershipItem[]>([]);
@@ -253,7 +253,9 @@ export default function MembersTab({
           </h2>
           <p style={{ margin: 0, fontSize: 13, color: "var(--ws-muted)" }}>
             Gán vai trò nghiệp vụ hoặc quyền thiết kế cho thành viên trong doanh nghiệp để sử dụng ứng dụng.
-            
+          </p>
+          <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--ws-muted)" }}>
+            Vai trò mới thêm trong bản nháp cần được lưu trước khi gán; quyền chỉ có hiệu lực sau khi xuất bản.
           </p>
         </div>
         <button
@@ -267,7 +269,7 @@ export default function MembersTab({
         </button>
       </div>
 
-      {/* Hướng dẫn khi chưa có vai trò nghiệp vụ (chưa xuất bản hoặc xuất bản trước #149) */}
+      {/* Hướng dẫn khi chưa có vai trò nghiệp vụ (bản nháp chưa có vai trò) */}
       {!loading && !error && businessRoles.length === 0 && (
         <div
           className="panel"
@@ -284,17 +286,17 @@ export default function MembersTab({
           data-testid="members-no-business-roles-notice"
         >
           <span style={{ fontSize: 13 }}>
-            <strong>Xuất bản ứng dụng để tạo vai trò nghiệp vụ.</strong>{" "}
-            Các vai trò nghiệp vụ được đồng bộ tự động vào danh sách này ngay sau khi ứng dụng được xuất bản.
+            <strong>Chưa có vai trò nghiệp vụ nào.</strong>{" "}
+            Thêm vai trò ở thẻ Vai trò rồi lưu bản nháp để có thể gán cho thành viên.
           </span>
-          {onJumpToPublishTab && (
+          {onJumpToRolesTab && (
             <button
               type="button"
               className="button primary"
-              onClick={onJumpToPublishTab}
-              data-testid="btn-jump-to-publish-from-members"
+              onClick={onJumpToRolesTab}
+              data-testid="btn-jump-to-roles-from-members"
             >
-              Đi tới thẻ Xuất bản
+              Đi tới thẻ Vai trò
             </button>
           )}
         </div>
