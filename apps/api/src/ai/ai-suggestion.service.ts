@@ -273,8 +273,7 @@ export class AiSuggestionService {
     if (
       !definition ||
       typeof definition !== 'object' ||
-      !suggestion ||
-      typeof suggestion !== 'object' ||
+      !isRecord(suggestion) ||
       !('appId' in suggestion) ||
       suggestion.appId !== scope.applicationId ||
       !('version' in suggestion) ||
@@ -290,7 +289,8 @@ export class AiSuggestionService {
       return unavailable;
     }
     const context = this.publishContext.getContext();
-    const validation = this.validator.validate(suggestion, {
+    let patchOperations = parsed.patch as readonly JsonPatchOperation[];
+    let validation = this.validator.validate(suggestion, {
       target: 'draft',
       scope: {
         tenantId: scope.tenantId,
@@ -301,12 +301,56 @@ export class AiSuggestionService {
       ...context,
     });
     if (!validation.valid) {
+      const fallbackPatch = buildRolePermissionRepairPatch(
+        definition,
+        draftValidation.issues,
+      );
+      if (fallbackPatch.length > 0) {
+        try {
+          const fallbackSuggestion = applyJsonPatch(definition, fallbackPatch);
+          const fallbackValidation = this.validator.validate(
+            fallbackSuggestion,
+            {
+              target: 'draft',
+              scope: {
+                tenantId: scope.tenantId,
+                appId: scope.applicationId,
+                version,
+              },
+              catalog: this.catalog.getFeatures(),
+              ...context,
+            },
+          );
+          if (fallbackValidation.valid) {
+            this.logger.warn(
+              `builder_ai_fallback stage=role_permission_repair operations=${fallbackPatch.length}`,
+            );
+            suggestion = fallbackSuggestion;
+            patchOperations = fallbackPatch;
+            validation = fallbackValidation;
+          }
+        } catch {
+          this.logger.warn('builder_ai_failed stage=fallback_patch_apply');
+        }
+      }
+    }
+    if (!validation.valid) {
       const codes = validation.issues
         .slice(0, 8)
         .map((issue) => issue.code)
         .join(',');
+      const details = validation.issues
+        .slice(0, 4)
+        .map((issue) => `${issue.path}:${issue.message}`)
+        .join(' | ')
+        .replaceAll(/\s+/g, ' ')
+        .slice(0, 1000);
+      const patchSummary = patchOperations
+        .map((operation) => `${operation.op}:${operation.path}`)
+        .join(',')
+        .slice(0, 1000);
       this.logger.warn(
-        `builder_ai_failed stage=proposal_validation issues=${validation.issues.length} codes=${codes}`,
+        `builder_ai_failed stage=proposal_validation issues=${validation.issues.length} codes=${codes} details=${details} patch=${patchSummary}`,
       );
       return unavailable;
     }
@@ -355,10 +399,10 @@ export class AiSuggestionService {
     }
     return {
       status: 'suggested',
-      suggestion,
+      suggestion: suggestion as Record<string, unknown>,
       snapshotChecksum: checksum,
       lockVersion,
-      patch: parsed.patch,
+      patch: patchOperations,
       citations: citations as [AiCitation, ...AiCitation[]],
     };
   }
@@ -366,6 +410,88 @@ export class AiSuggestionService {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function buildRolePermissionRepairPatch(
+  definition: unknown,
+  issues: readonly { code: string; path: string; message: string }[],
+): readonly JsonPatchOperation[] {
+  if (!isRecord(definition) || !isUnknownArray(definition.roles)) return [];
+  const roles = definition.roles;
+  const patches: JsonPatchOperation[] = [];
+  const changedRolePermissions = new Set<string>();
+  const changedVisibility = new Set<string>();
+
+  for (const issue of issues) {
+    if (
+      issue.code !== 'ROLE_LACKS_PERMISSION' ||
+      !issue.path.endsWith('/visibleToRoles')
+    )
+      continue;
+    const match = /^Role (.+) lacks (.+)\.$/.exec(issue.message);
+    if (!match) continue;
+    const roleId = match[1];
+    const permission = match[2];
+    const visibleToRoles = readJsonPointer(definition, issue.path);
+    if (!isUnknownArray(visibleToRoles) || !visibleToRoles.includes(roleId))
+      continue;
+    if (changedVisibility.has(issue.path)) continue;
+
+    if (visibleToRoles.length > 1) {
+      patches.push({
+        op: 'replace',
+        path: issue.path,
+        value: visibleToRoles.filter((role) => role !== roleId),
+      });
+      changedVisibility.add(issue.path);
+      continue;
+    }
+
+    const roleIndex = roles.findIndex(
+      (role): role is Record<string, unknown> =>
+        isRecord(role) &&
+        role.id === roleId &&
+        isUnknownArray(role.permissions),
+    );
+    if (roleIndex < 0) continue;
+    const role = roles[roleIndex];
+    if (!isRecord(role) || !isUnknownArray(role.permissions)) continue;
+    const permissions = role.permissions;
+    if (permissions.includes(permission)) continue;
+    const permissionKey = `${roleId}:${permission}`;
+    if (changedRolePermissions.has(permissionKey)) continue;
+    patches.push({
+      op: 'add',
+      path: `/roles/${roleIndex}/permissions/-`,
+      value: permission,
+    });
+    changedRolePermissions.add(permissionKey);
+  }
+
+  return patches;
+}
+
+function readJsonPointer(root: unknown, path: string): unknown {
+  if (!path.startsWith('/')) return undefined;
+  let current = root;
+  for (const segment of path
+    .slice(1)
+    .split('/')
+    .map((value) => value.replaceAll('~1', '/').replaceAll('~0', '~'))) {
+    if (Array.isArray(current)) {
+      if (!/^\d+$/.test(segment)) return undefined;
+      current = current[Number(segment)];
+    } else if (isRecord(current)) {
+      current = current[segment];
+    } else {
+      return undefined;
+    }
+  }
+  return current;
+}
+
+function isUnknownArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
 }
 
 function isJsonPatchOperation(value: unknown): value is JsonPatchOperation {
