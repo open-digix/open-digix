@@ -407,12 +407,17 @@ export class BuilderDraftService {
     tenantId: string,
     applicationId: string,
     version: number,
+    definitionOverride?:
+      BuilderApplicationDefinitionV1 | Record<string, unknown>,
   ): Promise<BuilderValidationResult> {
     const draft = await this.getDraft(tenantId, applicationId, version);
-    const snapshotChecksum = draft.snapshotChecksum;
+    const definition = definitionOverride ?? draft.definition;
+    const snapshotChecksum = definitionOverride
+      ? builderJsonChecksum(definitionOverride)
+      : draft.snapshotChecksum;
 
     if (draft.schemaVersion === '2.5') {
-      const result = this.appV2Validator.validate(draft.definition, {
+      const result = this.appV2Validator.validate(definition, {
         target: 'draft',
         scope: { tenantId, appId: applicationId, version },
         catalog: this.catalog.getFeatures(),
@@ -430,7 +435,7 @@ export class BuilderDraftService {
       };
     }
 
-    const schemaResult = this.schemaValidator.validate(draft.definition);
+    const schemaResult = this.schemaValidator.validate(definition);
     if (!schemaResult.valid) {
       return {
         valid: false,

@@ -46,6 +46,7 @@ import {
 import { parsePatchDraftBody } from './patch-draft.input';
 import { parsePreviewDraftBody } from './preview-draft.input';
 import { parsePublishDraftBody } from './publish-draft.input';
+import { parseValidateDraftBody } from './validate-draft.input';
 
 export interface NormalizedDraftResponse {
   readonly revisionId: string;
@@ -340,15 +341,18 @@ export class BuilderDraftController {
   async validate(
     @Param('appId') appId: string,
     @Param('version') versionParam: string,
+    @Body() body: unknown,
     @CurrentTenantContext() context: TenantContext,
   ): Promise<BuilderValidationResult> {
     const applicationId = parseApplicationId(appId);
     const version = parseDraftVersion(versionParam);
+    const input = parseValidateDraftBody(body);
 
     return this.draftService.validateDraft(
       context.membership.tenant.id,
       applicationId,
       version,
+      input.definition,
     );
   }
 

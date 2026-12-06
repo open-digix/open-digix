@@ -1295,5 +1295,42 @@ describe('BuilderDraftService', () => {
       expect(schemaValidator.validate).not.toHaveBeenCalled();
       expect(semanticValidator.validate).not.toHaveBeenCalled();
     });
+
+    it('validates an unsaved v2.5 definition when provided', async () => {
+      const storedDefinition = {
+        schemaVersion: '2.5',
+        tenantId,
+        appId: applicationId,
+        version: 1,
+        name: 'Stored draft',
+        features: [],
+        roles: [],
+        pages: [],
+      };
+      const unsavedDefinition = {
+        ...storedDefinition,
+        name: 'Unsaved draft',
+      };
+
+      repository.findDraftDetails.mockResolvedValueOnce({
+        ...repository.findDraftDetails.mock.results[0]?.value,
+        schemaVersion: '2.5',
+        definition: storedDefinition,
+        snapshotChecksum: 'c'.repeat(64),
+      });
+
+      const res = await service.validateDraft(
+        tenantId,
+        applicationId,
+        1,
+        unsavedDefinition,
+      );
+
+      expect(res.snapshotChecksum).not.toBe('c'.repeat(64));
+      expect(appV2Validator.validate).toHaveBeenCalledWith(
+        unsavedDefinition,
+        expect.objectContaining({ target: 'draft' }),
+      );
+    });
   });
 });

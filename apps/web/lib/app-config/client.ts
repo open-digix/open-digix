@@ -317,6 +317,7 @@ export async function patchDraft(
 export async function validateDraft(
   appId: string,
   version = 1,
+  definition?: AppDraftDefinitionV25,
 ): Promise<ValidateDraftResponse> {
   await requireTenant();
 
@@ -326,6 +327,7 @@ export async function validateDraft(
     `/v1/apps/${safeAppId}/drafts/${safeVer}/validate`,
     {
       method: "POST",
+      ...(definition ? { body: { definition } } : {}),
     },
   );
 }

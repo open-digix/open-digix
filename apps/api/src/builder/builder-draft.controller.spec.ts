@@ -443,18 +443,41 @@ describe('BuilderDraftController', () => {
 
   describe('POST :appId/drafts/:version/validate', () => {
     it('validates draft using verified tenant context', async () => {
-      const response = await controller.validate(appId, '1', context);
+      const response = await controller.validate(appId, '1', {}, context);
 
       expect(validateDraft).toHaveBeenCalledWith(
         context.membership.tenant.id,
         appId,
         1,
+        undefined,
       );
       expect(response).toEqual({
         valid: true,
         snapshotChecksum: 'a'.repeat(64),
         issues: [],
       });
+    });
+
+    it('passes an unsaved definition to the validator when provided', async () => {
+      const definition = {
+        schemaVersion: '2.5',
+        tenantId: context.membership.tenant.id,
+        appId,
+        version: 1,
+        name: 'Unsaved draft',
+        features: [],
+        roles: [],
+        pages: [],
+      };
+
+      await controller.validate(appId, '1', { definition }, context);
+
+      expect(validateDraft).toHaveBeenCalledWith(
+        context.membership.tenant.id,
+        appId,
+        1,
+        definition,
+      );
     });
 
     it('uses app permission and tenant context without tenant role guard', () => {

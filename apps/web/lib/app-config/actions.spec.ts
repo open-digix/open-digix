@@ -314,7 +314,7 @@ describe("app-config Server Actions role enforcement", () => {
         definition: mockDraftDef,
       });
 
-      expect(client.validateDraft).toHaveBeenCalledWith("app-123");
+      expect(client.validateDraft).toHaveBeenCalledWith("app-123", 1, mockDraftDef);
       expect(client.patchDraft).not.toHaveBeenCalled();
       expect(client.previewDraft).not.toHaveBeenCalled();
       expect(res.ok).toBe(true);
