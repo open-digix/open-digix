@@ -25,6 +25,51 @@ vi.mock("next/navigation", () => ({
 }));
 
 describe("Employee detail", () => {
+  it("hien thi thong tin nghiep vu va an UUID vao chi tiet ky thuat", async () => {
+    const employee = {
+      id: "11111111-1111-4111-8111-111111111111",
+      tenantId: "22222222-2222-4222-8222-222222222222",
+      applicationId: "33333333-3333-4333-8333-333333333333",
+      applicationVersionId: "44444444-4444-4444-8444-444444444444",
+      employeeCode: "EMP-001",
+      fullName: "Nguyen Van A",
+      workEmail: "a@example.com",
+      workPhone: "0900000000",
+      departmentRef: "HR",
+      positionRef: "Manager",
+      employmentStatus: "active",
+      effectiveFrom: "2026-12-01T00:00:00.000Z",
+      effectiveTo: null,
+      lockVersion: 1,
+    };
+    const dataSource = {
+      isMock: false,
+      get: vi.fn().mockResolvedValue(employee),
+      list: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+      submit: vi.fn(),
+      runAction: vi.fn(),
+    } as unknown as DataSource;
+
+    render(
+      <RecordDetailView
+        appId={employee.applicationId}
+        pageId="employees"
+        recordId={employee.id}
+        resource="employees"
+        featureId="hr.employees"
+        dataSource={dataSource}
+      />,
+    );
+
+    expect((await screen.findAllByText("Nguyen Van A")).length).toBeGreaterThan(0);
+    expect(screen.getByText("EMP-001")).toBeInTheDocument();
+    const technicalDetails = screen.getByTestId("employee-technical-details");
+    expect(technicalDetails).not.toHaveAttribute("open");
+    const mainInfo = screen.getByTestId("record-hpdi-d");
+    expect(mainInfo).not.toHaveTextContent(employee.tenantId);
+    expect(mainInfo).not.toHaveTextContent(employee.applicationId);
+  });
+
   it("cho phep cap nhat nhan vien voi lock version", async () => {
     const employee = {
       id: "11111111-1111-4111-8111-111111111111",
