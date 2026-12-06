@@ -58,6 +58,9 @@ export class BuilderPublishContextService {
         detail: [1],
         metric: [1],
         action: [1],
+        my_tasks: [1],
+        process_guard: [1],
+        context_assistant: [1],
       },
     };
   }
