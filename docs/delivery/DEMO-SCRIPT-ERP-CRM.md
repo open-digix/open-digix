@@ -32,9 +32,35 @@ Script không xóa dữ liệu, không chạy trong production, không tạo app
 ## Chuẩn bị
 
 1. Chạy stack local và chờ `api`, `gateway`, `web`, `web-app` healthy.
-2. Seed và assign tài khoản F10 theo hướng dẫn trong `apps/api/src/dev/demo-users/README.md`.
+
+### Tạo và lấy mật khẩu tài khoản demo
+
+Mật khẩu được sinh tự động và lưu ngoài repository. Không đặt mật khẩu vào Git hoặc gửi lên provider.
+
+```powershell
+New-Item -ItemType Directory -Force "D:\open-digix-test\secrets-local"
+
+$env:DEMO_USERS_ENABLED = "true"
+$env:DEMO_USERS_SECRET_DIR = "D:/open-digix-test/secrets-local"
+```
+
+Chạy seed tài khoản:
+
+```powershell
+docker compose --profile demo run --rm --build demo-users
+```
+
+Xem thông tin đăng nhập:
+
+```powershell
+Get-Content "D:\open-digix-test\secrets-local\demo-users.json"
+```
+
+File `demo-users.json` chứa mật khẩu của `admin.a`, `buyer.a`, `approver.a`, `warehouse.a`, `sales.a`, `viewer.a` và các tài khoản tenant B. Giữ file này ở máy local.
+
+2. Assign role cho tài khoản demo theo hướng dẫn trong `apps/api/src/dev/demo-users/README.md`.
 3. Đăng nhập `admin.a`, tạo và publish `erp-a`/`crm-a` với đúng feature và role trong manifest.
-4. Trong PowerShell bật cờ seed:
+4. Trong PowerShell bật cờ seed dữ liệu nghiệp vụ:
 
 ```powershell
 $env:DEMO_DATA_ENABLED = "true"
