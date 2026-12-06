@@ -104,6 +104,7 @@ export const ACTION_LABELS: Record<string, string> = {
   import: "nhập dữ liệu",
   compute: "tính lương",
   update: "cập nhật",
+  link_account: "liên kết tài khoản",
 };
 
 export function formatResourceLabel(resource: string): string {

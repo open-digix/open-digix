@@ -55,7 +55,8 @@ export interface EmployeeHistoryProjection {
 }
 
 export type EmployeeReadResponse = EmployeeRecord | EmployeeRecordProjection;
-export type EmployeeHistoryResponse = EmployeeHistory | EmployeeHistoryProjection;
+export type EmployeeHistoryResponse =
+  EmployeeHistory | EmployeeHistoryProjection;
 export interface EmployeeListResponse {
   readonly items: readonly EmployeeReadResponse[];
   readonly nextCursor: string | null;

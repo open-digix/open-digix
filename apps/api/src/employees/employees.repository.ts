@@ -219,6 +219,41 @@ export class EmployeesRepository {
           input.createdByMembershipId,
         ],
       );
+      if (input.body.accountMembershipId) {
+        const membership = await client.query<{ id: string }>(
+          `
+            SELECT id
+            FROM tenant_memberships
+            WHERE tenant_id = $1
+              AND id = $2
+              AND status = 'active'
+            FOR KEY SHARE
+          `,
+          [input.tenantId, input.body.accountMembershipId],
+        );
+        if (!membership.rows[0]) throw new EmployeeMembershipNotFoundError();
+        await client.query(
+          `
+            INSERT INTO employee_membership_links (
+              tenant_id,
+              application_id,
+              employee_id,
+              membership_id,
+              status,
+              linked_at,
+              created_by_membership_id
+            )
+            VALUES ($1, $2, $3, $4, 'linked', now(), $5)
+          `,
+          [
+            input.tenantId,
+            input.applicationId,
+            id,
+            input.body.accountMembershipId,
+            input.createdByMembershipId,
+          ],
+        );
+      }
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
@@ -309,6 +344,7 @@ export class EmployeesRepository {
       await client.query('BEGIN');
       const current = await client.query<{
         id: string;
+        account_membership_id: string | null;
         department_ref: string | null;
         position_ref: string | null;
         effective_from: Date;
@@ -316,7 +352,7 @@ export class EmployeesRepository {
         lock_version: number;
       }>(
         `
-          SELECT id, department_ref, position_ref, effective_from, effective_to,
+          SELECT id, account_membership_id, department_ref, position_ref, effective_from, effective_to,
                  lock_version
           FROM employee_records
           WHERE tenant_id = $1 AND application_id = $2 AND id = $3
@@ -339,6 +375,15 @@ export class EmployeesRepository {
           (input.body.effectiveTo
             ? new Date(input.body.effectiveTo).getTime()
             : null);
+      const accountLinkChanged =
+        employee.account_membership_id !== input.body.accountMembershipId;
+      if (
+        assignmentChanged &&
+        new Date(input.body.effectiveFrom).getTime() <
+          employee.effective_from.getTime()
+      ) {
+        throw new EmployeeAssignmentConflictError();
+      }
 
       const result = await client.query<{ id: string }>(
         `
@@ -394,7 +439,7 @@ export class EmployeesRepository {
               AND application_id = $2
               AND employee_id = $3
               AND effective_to IS NULL
-              AND effective_from < $4::timestamptz
+              AND effective_from <= $4::timestamptz
           `,
           [
             input.tenantId,
@@ -428,6 +473,54 @@ export class EmployeesRepository {
             input.updatedByMembershipId,
           ],
         );
+      }
+      if (accountLinkChanged) {
+        await client.query(
+          `
+            UPDATE employee_membership_links
+            SET status = 'revoked', revoked_at = now(), updated_at = now()
+            WHERE tenant_id = $1
+              AND application_id = $2
+              AND employee_id = $3
+              AND status IN ('pending', 'linked')
+          `,
+          [input.tenantId, input.applicationId, input.employeeId],
+        );
+        if (input.body.accountMembershipId) {
+          const membership = await client.query<{ id: string }>(
+            `
+              SELECT id
+              FROM tenant_memberships
+              WHERE tenant_id = $1
+                AND id = $2
+                AND status = 'active'
+              FOR KEY SHARE
+            `,
+            [input.tenantId, input.body.accountMembershipId],
+          );
+          if (!membership.rows[0]) throw new EmployeeMembershipNotFoundError();
+          await client.query(
+            `
+              INSERT INTO employee_membership_links (
+                tenant_id,
+                application_id,
+                employee_id,
+                membership_id,
+                status,
+                linked_at,
+                created_by_membership_id
+              )
+              VALUES ($1, $2, $3, $4, 'linked', now(), $5)
+            `,
+            [
+              input.tenantId,
+              input.applicationId,
+              input.employeeId,
+              input.body.accountMembershipId,
+              input.updatedByMembershipId,
+            ],
+          );
+        }
       }
       await client.query('COMMIT');
     } catch (error) {
@@ -644,6 +737,15 @@ export class EmployeeAccountLinkConflictError extends Error {
   ) {
     super(`Employee account link conflict: ${reason}.`);
     this.name = 'EmployeeAccountLinkConflictError';
+  }
+}
+
+export class EmployeeAssignmentConflictError extends Error {
+  constructor() {
+    super(
+      'Employee assignments cannot be backdated over the current assignment.',
+    );
+    this.name = 'EmployeeAssignmentConflictError';
   }
 }
 

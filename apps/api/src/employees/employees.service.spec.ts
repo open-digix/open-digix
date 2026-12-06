@@ -16,7 +16,10 @@
 
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { IdempotencyService } from '../idempotency/idempotency.service';
-import { EmployeesRepository } from './employees.repository';
+import {
+  EmployeeAssignmentConflictError,
+  EmployeesRepository,
+} from './employees.repository';
 import { EmployeesService } from './employees.service';
 import type { EmployeeRecord } from './employees.types';
 
@@ -330,5 +333,40 @@ describe('EmployeesService', () => {
       }),
     ).resolves.toBe(employee);
     expect(authorization.requireAppAccess).toHaveBeenCalled();
+  });
+
+  it('returns a conflict instead of creating overlapping assignment history', async () => {
+    optimisticVersion.update.mockRejectedValueOnce(
+      new EmployeeAssignmentConflictError(),
+    );
+
+    await expect(
+      service.update({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+        actorMembershipId: employee.createdByMembershipId,
+        employeeId: employee.id,
+        idempotencyKey: 'employee-update-backdated-1',
+        body: {
+          employeeCode: employee.employeeCode,
+          fullName: employee.fullName,
+          workEmail: employee.workEmail,
+          workPhone: employee.workPhone,
+          departmentRef: 'old-dept',
+          positionRef: employee.positionRef,
+          accountMembershipId: employee.accountMembershipId,
+          approverMembershipId: employee.approverMembershipId,
+          employmentStatus: employee.employmentStatus,
+          effectiveFrom: '2026-11-01T00:00:00.000Z',
+          effectiveTo: null,
+          expectedVersion: 1,
+        },
+      }),
+    ).rejects.toMatchObject({
+      response: {
+        error: { code: 'ASSIGNMENT_EFFECTIVE_DATE_CONFLICT' },
+      },
+    });
+    expect(idempotency.fail).toHaveBeenCalled();
   });
 });

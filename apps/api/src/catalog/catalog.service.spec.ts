@@ -104,6 +104,12 @@ describe('CatalogService', () => {
         'context_assistant',
       ],
     });
+    expect(features[5]).toMatchObject({ id: 'hr.employees' });
+    expect(features[5].actions).toContainEqual({
+      resource: 'employees',
+      action: 'link_account',
+      permission: 'hr.employees.employees.link_account',
+    });
   });
 
   it('publishes the required feature dependencies', () => {

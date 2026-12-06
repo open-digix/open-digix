@@ -137,7 +137,7 @@ export class EmployeesController {
   @Post(':employeeId/actions/link-account')
   @TenantScoped()
   @HttpCode(HttpStatus.OK)
-  @RequireAppPermission('hr.employees.employees.update')
+  @RequireAppPermission('hr.employees.employees.link_account')
   linkAccount(
     @Param('appId') appId: string,
     @Param('employeeId') employeeId: string,

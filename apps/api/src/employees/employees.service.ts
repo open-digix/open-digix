@@ -28,6 +28,7 @@ import { OptimisticVersionService } from '../versioning/optimistic-version.servi
 import { EmployeesRepository } from './employees.repository';
 import {
   EmployeeAccountLinkConflictError,
+  EmployeeAssignmentConflictError,
   EmployeeMembershipNotFoundError,
 } from './employees.repository';
 import { AppAuthorizationService } from '../identity/app-authorization.service';
@@ -46,9 +47,7 @@ import type {
   ListEmployeesQuery,
   UpdateEmployeeBody,
 } from './employees.input';
-import type {
-  EmployeeRecord,
-} from './employees.types';
+import type { EmployeeRecord } from './employees.types';
 
 const EMPLOYEE_FEATURE_ID = 'hr.employees';
 
@@ -112,7 +111,8 @@ export class EmployeesService {
   }): Promise<EmployeeListResponse> {
     await this.requireFeature(input.tenantId, input.applicationId);
     const access = await this.readAccess(input);
-    const full = !access || isFullEmployeeAccess(access.roleCodes, access.permissions);
+    const full =
+      !access || isFullEmployeeAccess(access.roleCodes, access.permissions);
     const result = await this.repository.list(
       input.tenantId,
       input.applicationId,
@@ -186,20 +186,24 @@ export class EmployeesService {
         },
       });
     }
-    const history = await this.repository.history(
-      input.tenantId,
-      input.applicationId,
-      input.employeeId,
-    );
     const access = await this.readAccess(input);
     if (
       !access ||
       isFullEmployeeAccess(access.roleCodes, access.permissions) ||
       !input.actorMembershipId
     ) {
-      return history;
+      return this.repository.history(
+        input.tenantId,
+        input.applicationId,
+        input.employeeId,
+      );
     }
     this.requireRowAccess(employee, input.actorMembershipId);
+    const history = await this.repository.history(
+      input.tenantId,
+      input.applicationId,
+      input.employeeId,
+    );
     return projectEmployeeHistory(history);
   }
 
@@ -218,15 +222,18 @@ export class EmployeesService {
 
   private async readResponse(
     employee: EmployeeRecord,
-    input: { tenantId: string; applicationId: string; actorMembershipId?: string },
+    input: {
+      tenantId: string;
+      applicationId: string;
+      actorMembershipId?: string;
+    },
   ): Promise<EmployeeReadResponse> {
     if (!this.authorization || !input.actorMembershipId) return employee;
-    const access = await this.authorization
-      .requireAppAccess({
-        tenantId: input.tenantId,
-        applicationId: input.applicationId,
-        membershipId: input.actorMembershipId,
-      });
+    const access = await this.authorization.requireAppAccess({
+      tenantId: input.tenantId,
+      applicationId: input.applicationId,
+      membershipId: input.actorMembershipId,
+    });
     if (isFullEmployeeAccess(access.roleCodes, access.permissions)) {
       return employee;
     }
@@ -420,6 +427,15 @@ export class EmployeesService {
 }
 
 function normalizeEmployeeError(error: unknown): unknown {
+  if (error instanceof EmployeeAssignmentConflictError) {
+    return new ConflictException({
+      error: {
+        code: 'ASSIGNMENT_EFFECTIVE_DATE_CONFLICT',
+        message:
+          'The new assignment effective date cannot be earlier than the current assignment.',
+      },
+    });
+  }
   if (error instanceof EmployeeMembershipNotFoundError) {
     return new NotFoundException({
       error: {
