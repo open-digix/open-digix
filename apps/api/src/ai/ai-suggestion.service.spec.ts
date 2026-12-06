@@ -82,7 +82,11 @@ describe('workflow suggestions', () => {
         }),
       },
       { record } as unknown as AuditService,
-      { enabled: true, suggestionMaxTokens: 4096 } as AiConfig,
+      {
+        enabled: true,
+        suggestionMaxTokens: 4096,
+        suggestionTimeoutMs: 120000,
+      } as AiConfig,
       { requireEnabled, requireAllowed } as never,
       { readEvidence } as unknown as BuilderAiSourceService,
     );
@@ -120,7 +124,7 @@ describe('workflow suggestions', () => {
       expect.any(String),
       expect.stringContaining('Quy trình nghỉ phép'),
       expect.stringContaining('Quy trình nghỉ phép'),
-      undefined,
+      expect.any(AbortSignal),
       { maxTokens: 4096 },
     );
   });
@@ -226,7 +230,7 @@ describe('workflow suggestions', () => {
       expect.any(String),
       expect.stringContaining('Quy trinh phe duyet.txt'),
       expect.any(String),
-      undefined,
+      expect.any(AbortSignal),
       { maxTokens: 4096 },
     );
   });

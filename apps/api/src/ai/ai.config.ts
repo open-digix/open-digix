@@ -30,6 +30,8 @@ export interface AiConfig {
   timeoutMs: number;
   /** Maximum completion size for Builder AI's complete draft proposal. */
   suggestionMaxTokens: number;
+  /** Builder AI may need longer for a complete multi-page draft response. */
+  suggestionTimeoutMs: number;
   maxSourceBytes: number;
   chunkCharacters: number;
   overlapCharacters: number;
@@ -140,6 +142,13 @@ export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
       4096,
       1024,
       8192,
+    ),
+    suggestionTimeoutMs: integer(
+      env,
+      'AI_SUGGESTION_TIMEOUT_MS',
+      120000,
+      100,
+      120000,
     ),
     maxSourceBytes: integer(env, 'AI_MAX_SOURCE_BYTES', 262144, 1024, 1048576),
     chunkCharacters,

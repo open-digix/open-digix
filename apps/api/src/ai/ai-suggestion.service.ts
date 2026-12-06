@@ -206,7 +206,7 @@ export class AiSuggestionService {
         })),
       ),
       JSON.stringify({ draft: definition, catalog }),
-      undefined,
+      AbortSignal.timeout(this.config.suggestionTimeoutMs),
       { maxTokens: this.config.suggestionMaxTokens },
     );
     let parsed: unknown;
