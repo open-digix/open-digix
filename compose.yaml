@@ -172,6 +172,7 @@ services:
       ["sh", "-c", "node dist/database/migrate.js && exec node dist/main.js"]
     environment:
       APP_ENV: ${APP_ENV:-development}
+      ATTENDANCE_ENABLED: ${ATTENDANCE_ENABLED:-false}
       PORT: 3000
       DB_HOST: db
       DB_PORT: 5432
@@ -355,6 +356,8 @@ services:
   web:
     build: ./apps/web
     environment:
+      APP_ENV: ${APP_ENV:-development}
+      ATTENDANCE_ENABLED: ${ATTENDANCE_ENABLED:-false}
       GATEWAY_INTERNAL_URL: http://gateway:9080
       API_INTERNAL_URL: http://gateway:9080
       AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env}
@@ -389,6 +392,8 @@ services:
   web-app:
     build: ./apps/web
     environment:
+      APP_ENV: ${APP_ENV:-development}
+      ATTENDANCE_ENABLED: ${ATTENDANCE_ENABLED:-false}
       API_INTERNAL_URL: http://gateway:9080
       AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env}
       AUTH_URL: ${WEB_APP_AUTH_URL:-http://localhost:3002}

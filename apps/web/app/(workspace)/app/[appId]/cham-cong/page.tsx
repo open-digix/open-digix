@@ -14,6 +14,8 @@ interface AttendancePageProps {
 
 export default async function AttendancePage({ params }: AttendancePageProps) {
   const attendanceEnabled =
+    (process.env.APP_ENV === "development" &&
+      process.env.ATTENDANCE_ENABLED === "true") ||
     (process.env.APP_ENV === "integration" &&
       process.env.ATTENDANCE_INTEGRATION_ENABLED === "true") ||
     (process.env.APP_ENV === "production" &&

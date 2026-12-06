@@ -16,5 +16,8 @@ export function attendanceRuntimeEnabled(
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
   if (attendanceIntegrationEnabled(env)) return true;
+  if (env.APP_ENV === 'development' && env.ATTENDANCE_ENABLED === 'true') {
+    return true;
+  }
   return env.APP_ENV === 'production' && env.ATTENDANCE_ENABLED === 'true';
 }

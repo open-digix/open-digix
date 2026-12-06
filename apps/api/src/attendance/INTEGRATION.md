@@ -15,6 +15,13 @@ the rollout checklist below has been reviewed and completed.
 sh apps/api/src/attendance/start-integration-environment.sh
 ```
 
+For the regular local Compose stack (not the synthetic isolated project), set
+`ATTENDANCE_ENABLED=true` in `.env` and restart `api`, `web` and `web-app`.
+`APP_ENV` remains `development`; the API migration command will append the two
+Attendance migrations and the Web/API will expose the opt-in catalog feature.
+The local stack uses its own Employee data and still requires an authorized
+C2 grant before reading or assigning any employee.
+
 The script generates random DB/OIDC/Web secrets in a mode-0600 file outside
 the repository at `/tmp/opencode/digix-attendance-integration.env`. It starts
 Compose project `digix-attendance-integration` on localhost ports 3200–3202,

@@ -51,8 +51,14 @@ describe('attendance integration runtime gate', () => {
     expect(
       attendanceRuntimeEnabled({
         APP_ENV: 'development',
-        ATTENDANCE_ENABLED: 'true',
+        ATTENDANCE_ENABLED: 'false',
       }),
     ).toBe(false);
+    expect(
+      attendanceRuntimeEnabled({
+        APP_ENV: 'development',
+        ATTENDANCE_ENABLED: 'true',
+      }),
+    ).toBe(true);
   });
 });

@@ -1,11 +1,12 @@
 # Attendance slice (An) — integration handoff
 
-**Opt-in implementation.** Integration requires `APP_ENV=integration` and
-`ATTENDANCE_INTEGRATION_ENABLED=true`. Production requires `APP_ENV=production`
-and `ATTENDANCE_ENABLED=true` in both API and Web deployments. Every other
-environment stays disabled. Attendance uses the scoped/audited C2 Employee
-source; absent, expired or revoked grants fail closed. Production still requires
-its migration and release checklist in `INTEGRATION.md`.
+**Opt-in implementation.** Local development requires `APP_ENV=development`
+and `ATTENDANCE_ENABLED=true`; integration requires `APP_ENV=integration` and
+`ATTENDANCE_INTEGRATION_ENABLED=true`; production requires
+`APP_ENV=production` and `ATTENDANCE_ENABLED=true`. Every environment is off by
+default. Attendance uses the scoped/audited C2 Employee source; absent, expired
+or revoked grants fail closed. Production still requires its migration and
+release checklist in `INTEGRATION.md`.
 
 For a separate deployment's OIDC/Gateway/UI gate, see
 [`INTEGRATION.md`](INTEGRATION.md) and its read-only smoke CLI.
