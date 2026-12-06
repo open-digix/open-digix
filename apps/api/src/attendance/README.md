@@ -29,9 +29,15 @@ working attendance app until the integration PR lands.
   actor authorization and grant revision before/after the source read. Tests
   cover revoke and revision changes during a read. This is **not wired**:
   existing material `app_shares` has no field projection/expiry and cannot
-  satisfy this port. C2 must implement the port with current grant + target
-  role checks, minimal Employee projection, revision-atomic read and audit;
-  only then may integration replace `UnavailableEmployeeSource`.
+  satisfy this port. A standalone proposed C2 implementation lives in
+  `apps/api/src/app-shares/hr-employee-read.{migration,service}.ts` and uses
+  `EmployeesService.get` behind a tenant/app/role/record/field-scoped grant;
+  it never joins Employee records from Attendance. The migration ID
+  `0021_attendance_employee_read_grants` is provisional. Grant and revoke
+  have a DB history trigger, reads use the shared-access audit service.
+  No C2 module/controller or production migration is registered yet. C2 owner
+  must approve the share schema, publication/role permissions and integration
+  before replacing `UnavailableEmployeeSource`.
 - `attendance.service.ts`: source check, self-only web clock events, assigned
   approver distinct from requester, optimistic request actions, confirmation
   and explicit reconciliation revision for late events.
@@ -74,9 +80,14 @@ The present `app_shares` material-ID example cannot be reused unchanged.
    Nest HTTP test exercises create/assign, self clock, request approval and
    period confirmation against the test database with a synthetic projection
    source and test-only app permissions; revocation blocks reconfirmation.
-   It does **not** exercise real OIDC, C2 sharing, Gateway or the Web UI. Those
-   E2E tests remain necessary before calling the product complete. No production
-   attendance migration has run.
+   That synthetic-source HTTP test does **not** exercise real OIDC, C2
+   sharing, Gateway or the Web UI. Those E2E tests remain necessary before
+   calling the product complete. No production attendance migration has run.
+   A separate test in the same suite uses the **actual C2 PostgreSQL grant
+   service** and source-owned Employee record through Nest HTTP: authorized
+   self clock/read succeeds, wrong actor is denied, grant revoke hides the
+   prior event on new reads and rejects a new clock event. Test-only identity
+   and role providers are still used; this is not a Gateway/OIDC test.
 4. **Web transport fixture**: `apps/web/lib/attendance/attendance.integration.spec.tsx`
    uses a local synthetic HTTP server to exercise the actual Web server actions,
    API transport and UI refresh (tenant/auth headers, idempotency, 401/422/503,

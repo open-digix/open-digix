@@ -3,7 +3,9 @@ import { Pool, type PoolClient } from 'pg';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import {
+  ConflictException,
   ForbiddenException,
+  NotFoundException,
   ServiceUnavailableException,
   type INestApplication,
 } from '@nestjs/common';
@@ -16,6 +18,14 @@ import { DATABASE_POOL } from '../database/database.module';
 import { getDatabaseConfig } from '../database/database.config';
 import { migrateDatabase } from '../database/migration-runner';
 import { attendanceMigration } from './attendance.migration';
+import { attendanceEmployeeShareMigration } from '../app-shares/hr-employee-read.migration';
+import { HrEmployeeReadService } from '../app-shares/hr-employee-read.service';
+import { C2EmployeeProjectionSource } from './attendance.c2-source';
+import { EmployeesRepository } from '../employees/employees.repository';
+import { EmployeesService } from '../employees/employees.service';
+import type { AuditService } from '../audit/audit.service';
+import type { IdempotencyService } from '../idempotency/idempotency.service';
+import type { OptimisticVersionService } from '../versioning/optimistic-version.service';
 import { projectConfirmedAttendance } from './attendance.contract';
 import { confirmSnapshot } from './attendance.logic';
 import { AttendanceRepository } from './attendance.repository';
@@ -63,6 +73,7 @@ integration('Attendance PostgreSQL integration', () => {
     // The attendance migration is not registered in production. Roll it back
     // along with all synthetic tenant/app/employee fixtures at suite end.
     await client.query(attendanceMigration.sql);
+    await client.query(attendanceEmployeeShareMigration.sql);
     repository = new AttendanceRepository(pool);
     for (const id of [tenantId, otherTenantId]) {
       await client.query(
@@ -672,5 +683,293 @@ integration('Attendance PostgreSQL integration', () => {
     } finally {
       await app.close();
     }
+  });
+
+  it('reads a real Employee record only through a field-scoped C2 grant and stops after revoke', async () => {
+    const sourceVersionId = randomUUID();
+    const sharedEmployeeId = randomUUID();
+    await client.query(
+      `INSERT INTO application_versions
+        (id, tenant_id, application_id, version, schema_version, status,
+         definition, definition_checksum, created_by_membership_id)
+       VALUES ($1,$2,$3,1,'2.5','published',$4::jsonb,$5,$6)`,
+      [
+        sourceVersionId,
+        tenantId,
+        sourceAppId,
+        JSON.stringify({ features: [{ id: 'hr.employees', version: 1 }] }),
+        'd'.repeat(64),
+        actorId,
+      ],
+    );
+    await client.query(
+      `INSERT INTO employee_records
+        (id, tenant_id, application_id, application_version_id,
+         employee_code, full_name, work_email, department_ref, position_ref,
+         account_membership_id, approver_membership_id, employment_status,
+         effective_from, created_by_membership_id)
+       VALUES ($1,$2,$3,$4,'C2-001','Private employee name',
+         'private@example.test','unit-a','role-a',$5,$6,'active',$7,$5)`,
+      [
+        sharedEmployeeId,
+        tenantId,
+        sourceAppId,
+        sourceVersionId,
+        actorId,
+        approverId,
+        '2026-01-01T00:00:00Z',
+      ],
+    );
+    const testPool = {
+      query: (sql: string, params?: unknown[]) => client.query(sql, params),
+    } as unknown as Pool;
+    const auth = {
+      requireAppAccess: jest
+        .fn()
+        .mockImplementation(
+          (input: {
+            tenantId: string;
+            applicationId: string;
+            membershipId: string;
+          }) => {
+            if (
+              input.tenantId !== tenantId ||
+              input.applicationId !== appId ||
+              input.membershipId !== actorId
+            ) {
+              return Promise.reject(
+                new ForbiddenException('Wrong target role.'),
+              );
+            }
+            return Promise.resolve({ roleCodes: ['employee'] });
+          },
+        ),
+      requirePermission: jest.fn().mockResolvedValue({
+        roleCodes: ['publisher'],
+        permissions: ['hr.employees.employees.update'],
+      }),
+      requireApplication: jest.fn().mockResolvedValue({ id: appId }),
+    } as unknown as AppAuthorizationService;
+    const employees = new EmployeesService(
+      new EmployeesRepository(testPool),
+      {} as IdempotencyService,
+      {} as OptimisticVersionService,
+    );
+    const audit = {
+      record: jest.fn().mockResolvedValue(undefined),
+    } as unknown as AuditService;
+    const reader = new HrEmployeeReadService(testPool, auth, employees, audit);
+    const source = new C2EmployeeProjectionSource(reader);
+    const actor = { tenantId, membershipId: actorId };
+    const resolve = {
+      targetAppId: appId,
+      actorMembershipId: actorId,
+      employee: { tenantId, sourceAppId, employeeId: sharedEmployeeId },
+      at: '2026-12-06T09:00:00Z',
+    };
+    const narrowGrant = await client.query<{ id: string }>(
+      `INSERT INTO hr_employee_read_grants
+        (tenant_id, source_application_id, target_application_id,
+         record_ids, fields, target_roles, expires_at,
+         created_by_membership_id)
+       VALUES ($1,$2,$3,ARRAY[$4::uuid],ARRAY['employmentStatus']::text[],
+         ARRAY['employee']::text[],'2099-01-01T00:00:00Z',$5)
+       RETURNING id`,
+      [tenantId, sourceAppId, appId, sharedEmployeeId, actorId],
+    );
+    await expect(source.resolve(resolve)).rejects.toThrow(NotFoundException);
+    const expiredGrant = await client.query<{ id: string }>(
+      `INSERT INTO hr_employee_read_grants
+        (tenant_id, source_application_id, target_application_id,
+         record_ids, fields, target_roles, effective_from, expires_at,
+         created_by_membership_id)
+       VALUES ($1,$2,$3,ARRAY[$4::uuid],
+         ARRAY['accountMembershipId','approverMembershipId','employmentStatus',
+           'effectiveFrom','effectiveTo','lockVersion',
+           'departmentRef','positionRef']::text[],
+         ARRAY['employee']::text[], '2020-01-01T00:00:00Z',
+         '2021-01-01T00:00:00Z',$5)
+       RETURNING id`,
+      [tenantId, sourceAppId, appId, sharedEmployeeId, actorId],
+    );
+    await expect(source.resolve(resolve)).rejects.toThrow(NotFoundException);
+    expect(narrowGrant.rows[0].id).not.toBe(expiredGrant.rows[0].id);
+    const grantId = await reader.grant(actor, {
+      sourceAppId,
+      targetAppId: appId,
+      employeeIds: [sharedEmployeeId],
+      targetRoles: ['employee'],
+      expiresAt: '2099-01-01T00:00:00Z',
+    });
+    const projection = await source.resolve(resolve);
+    expect(projection).toMatchObject({
+      ref: resolve.employee,
+      membershipId: actorId,
+      approverMembershipId: approverId,
+      sourceVersion: 1,
+      grantId,
+    });
+    expect(JSON.stringify(projection)).not.toContain('private@example.test');
+    expect(JSON.stringify(projection)).not.toContain('Private employee name');
+    await expect(
+      source.resolve({
+        ...resolve,
+        employee: { ...resolve.employee, employeeId: randomUUID() },
+      }),
+    ).rejects.toThrow(NotFoundException);
+    await expect(
+      source.resolve({
+        ...resolve,
+        actorMembershipId: approverId,
+      }),
+    ).rejects.toThrow(ForbiddenException);
+    class C2HttpRepository extends AttendanceRepository {
+      override async transaction<T>(
+        fn: (connection: PoolClient) => Promise<T>,
+      ): Promise<T> {
+        await client.query('SAVEPOINT attendance_c2_http');
+        try {
+          const result = await fn(client);
+          await client.query('RELEASE SAVEPOINT attendance_c2_http');
+          return result;
+        } catch (error) {
+          await client.query('ROLLBACK TO SAVEPOINT attendance_c2_http');
+          throw error;
+        }
+      }
+    }
+    const moduleRef = await Test.createTestingModule({
+      controllers: [AttendanceController],
+      providers: [
+        {
+          provide: AttendanceRepository,
+          useValue: new C2HttpRepository(testPool),
+        },
+        AttendanceService,
+        {
+          provide: EmployeeSourceAdapter,
+          useValue: new EmployeeSourceAdapter(source),
+        },
+        { provide: AppAuthorizationService, useValue: auth },
+        AppPermissionGuard,
+        { provide: APP_GUARD, useExisting: AppPermissionGuard },
+      ],
+    }).compile();
+    const app: INestApplication<App> = moduleRef.createNestApplication();
+    app.use((req: Request, _res: Response, next: NextFunction) => {
+      const member = req.headers['x-test-member'];
+      if (member === actorId || member === approverId) {
+        const context: TenantContext = {
+          user: {
+            id: member,
+            subject: member,
+            email: null,
+            displayName: null,
+            status: 'active',
+          },
+          membership: {
+            id: member,
+            status: 'active',
+            tenant: {
+              id: tenantId,
+              slug: 'synthetic',
+              name: 'Synthetic tenant',
+              status: 'active',
+            },
+            roles: [],
+          },
+        };
+        Object.assign(req, { tenantContext: context });
+      }
+      next();
+    });
+    await app.init();
+    const eventAt = new Date().toISOString();
+    const eventFrom = new Date(Date.now() - 60_000).toISOString();
+    const eventTo = new Date(Date.now() + 60_000).toISOString();
+    const base = `/v1/apps/${appId}/attendance`;
+    const http = () => request(app.getHttpServer());
+    const eventBody = {
+      employee: { sourceAppId, employeeId: sharedEmployeeId },
+      kind: 'in',
+      eventAt,
+    };
+    try {
+      await http()
+        .post(`${base}/events`)
+        .set('x-test-member', approverId)
+        .set('idempotency-key', randomUUID())
+        .send(eventBody)
+        .expect(403);
+      const recorded = await http()
+        .post(`${base}/events`)
+        .set('x-test-member', actorId)
+        .set('idempotency-key', randomUUID())
+        .send(eventBody)
+        .expect(201);
+      const recordedId = (recorded.body as { id: string }).id;
+      const before = await http()
+        .get(`${base}/events`)
+        .query({ from: eventFrom, to: eventTo })
+        .set('x-test-member', actorId)
+        .expect(200);
+      expect(before.body).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: recordedId })]),
+      );
+      await reader.revoke(actor, grantId, 1);
+      const after = await http()
+        .get(`${base}/events`)
+        .query({ from: eventFrom, to: eventTo })
+        .set('x-test-member', actorId)
+        .expect(200);
+      expect(after.body).not.toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: recordedId })]),
+      );
+      await http()
+        .post(`${base}/events`)
+        .set('x-test-member', actorId)
+        .set('idempotency-key', randomUUID())
+        .send(eventBody)
+        .expect(404);
+      const persisted = await client.query<{ count: number }>(
+        `SELECT count(*)::int AS count FROM attendance_events
+         WHERE tenant_id=$1 AND application_id=$2 AND employee_id=$3
+           AND event_at=$4`,
+        [tenantId, appId, sharedEmployeeId, eventAt],
+      );
+      expect(persisted.rows[0].count).toBe(1);
+    } finally {
+      await app.close();
+    }
+    await expect(source.resolve(resolve)).rejects.toThrow(NotFoundException);
+    await expect(
+      reader.readProjection({
+        ...resolve,
+        grantId,
+        grantRevision: 1,
+      }),
+    ).resolves.toBeNull();
+    await expect(reader.revoke(actor, grantId, 1)).rejects.toThrow(
+      ConflictException,
+    );
+    const stored = await client.query<{ revision: number; status: string }>(
+      `SELECT revision, status FROM hr_employee_read_grants WHERE id=$1`,
+      [grantId],
+    );
+    expect(stored.rows).toEqual([{ revision: 2, status: 'revoked' }]);
+    const history = await client.query<{
+      action: string;
+      revision: number;
+      actor_membership_id: string;
+    }>(
+      `SELECT action, revision, actor_membership_id
+       FROM hr_employee_read_grant_history WHERE grant_id=$1
+       ORDER BY revision`,
+      [grantId],
+    );
+    expect(history.rows).toEqual([
+      { action: 'granted', revision: 1, actor_membership_id: actorId },
+      { action: 'revoked', revision: 2, actor_membership_id: actorId },
+    ]);
   });
 });

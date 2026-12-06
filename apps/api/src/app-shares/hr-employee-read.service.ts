@@ -1,0 +1,291 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { Inject } from '@nestjs/common';
+import type { Pool, QueryResultRow } from 'pg';
+import { DATABASE_POOL } from '../database/database.module';
+import { AppAuthorizationService } from '../identity/app-authorization.service';
+import { EmployeesService } from '../employees/employees.service';
+import { AuditService } from '../audit/audit.service';
+import {
+  AuditAction,
+  AuditResult,
+} from '../audit/constants/audit-policy.constants';
+import type {
+  C2EmployeeReadPort,
+  EmployeeReadGrant,
+  SharedEmployeeFields,
+} from '../attendance/attendance.c2-source';
+import type { EmployeeRef } from '../attendance/attendance.types';
+
+const fieldsRequired = [
+  'accountMembershipId',
+  'approverMembershipId',
+  'employmentStatus',
+  'effectiveFrom',
+  'effectiveTo',
+  'lockVersion',
+  'departmentRef',
+  'positionRef',
+] as const;
+
+type ReadInput = {
+  targetAppId: string;
+  actorMembershipId: string;
+  employee: EmployeeRef;
+  at: string;
+};
+
+interface GrantRow extends QueryResultRow {
+  id: string;
+  revision: number;
+  tenant_id: string;
+  source_application_id: string;
+  target_application_id: string;
+  status: 'active' | 'revoked';
+  resource_type: 'employees';
+  allowed_actions: string[];
+  record_ids: string[];
+  fields: string[];
+  target_roles: string[];
+  expires_at: Date;
+}
+
+function grantFrom(row: GrantRow, actorAuthorized: boolean): EmployeeReadGrant {
+  return {
+    id: row.id,
+    revision: row.revision,
+    tenantId: row.tenant_id,
+    sourceAppId: row.source_application_id,
+    targetAppId: row.target_application_id,
+    status: row.status,
+    resourceType: row.resource_type,
+    allowedActions: row.allowed_actions,
+    actorAuthorized,
+    recordIds: row.record_ids,
+    fields: row.fields,
+    expiresAt: row.expires_at.toISOString(),
+  };
+}
+
+/**
+ * Standalone C2 implementation, not registered in production. It uses the
+ * source-owned EmployeesService, never a cross-app Attendance SQL join.
+ */
+@Injectable()
+export class HrEmployeeReadService implements C2EmployeeReadPort {
+  constructor(
+    @Inject(DATABASE_POOL) private readonly pool: Pool,
+    private readonly authorization: AppAuthorizationService,
+    private readonly employees: EmployeesService,
+    private readonly audit: AuditService,
+  ) {}
+
+  currentGrant = async (
+    input: ReadInput,
+  ): Promise<EmployeeReadGrant | null> => {
+    const access = await this.authorization.requireAppAccess({
+      tenantId: input.employee.tenantId,
+      applicationId: input.targetAppId,
+      membershipId: input.actorMembershipId,
+    });
+    const result = await this.pool.query<GrantRow>(
+      `SELECT * FROM hr_employee_read_grants
+       WHERE tenant_id=$1 AND source_application_id=$2
+         AND target_application_id=$3 AND $4::uuid = ANY(record_ids)
+         AND status='active' AND effective_from <= now()
+         AND expires_at > now()
+         AND fields @> $5::text[]
+       ORDER BY created_at DESC, id LIMIT 100`,
+      [
+        input.employee.tenantId,
+        input.employee.sourceAppId,
+        input.targetAppId,
+        input.employee.employeeId,
+        [...fieldsRequired],
+      ],
+    );
+    const row = result.rows.find((candidate) =>
+      candidate.target_roles.some((role) => access.roleCodes.includes(role)),
+    );
+    return row ? grantFrom(row, true) : null;
+  };
+
+  readProjection = async (
+    input: ReadInput & { grantId: string; grantRevision: number },
+  ): Promise<SharedEmployeeFields | null> => {
+    const access = await this.authorization.requireAppAccess({
+      tenantId: input.employee.tenantId,
+      applicationId: input.targetAppId,
+      membershipId: input.actorMembershipId,
+    });
+    const result = await this.pool.query<GrantRow>(
+      `SELECT * FROM hr_employee_read_grants
+       WHERE id=$1 AND revision=$2 AND tenant_id=$3
+         AND source_application_id=$4 AND target_application_id=$5
+         AND $6::uuid = ANY(record_ids)
+         AND status='active' AND effective_from <= now()
+         AND expires_at > now() AND fields @> $7::text[]`,
+      [
+        input.grantId,
+        input.grantRevision,
+        input.employee.tenantId,
+        input.employee.sourceAppId,
+        input.targetAppId,
+        input.employee.employeeId,
+        [...fieldsRequired],
+      ],
+    );
+    const grant = result.rows[0];
+    if (
+      !grant ||
+      !grant.target_roles.some((role) => access.roleCodes.includes(role))
+    ) {
+      return null;
+    }
+    // The C2 side invokes the source service after grant authorization and
+    // returns only the approved projection (no name, contact or private notes).
+    const employee = await this.employees.get({
+      tenantId: input.employee.tenantId,
+      applicationId: input.employee.sourceAppId,
+      employeeId: input.employee.employeeId,
+    });
+    const projection: SharedEmployeeFields = {
+      ref: input.employee,
+      accountMembershipId: employee.accountMembershipId,
+      approverMembershipId: employee.approverMembershipId,
+      employmentStatus: employee.employmentStatus,
+      effectiveFrom: employee.effectiveFrom.toISOString(),
+      effectiveTo: employee.effectiveTo?.toISOString() ?? null,
+      lockVersion: employee.lockVersion,
+      departmentRef: employee.departmentRef,
+      positionRef: employee.positionRef,
+    };
+    await this.audit.record({
+      tenantId: input.employee.tenantId,
+      actorMembershipId: input.actorMembershipId,
+      action: AuditAction.SHARE_ACCESSED,
+      resourceType: 'shared_employee',
+      resourceId: input.employee.employeeId,
+      result: AuditResult.SUCCESS,
+      metadata: {
+        grantId: grant.id,
+        revision: grant.revision,
+        sourceAppId: input.employee.sourceAppId,
+        targetAppId: input.targetAppId,
+      },
+    });
+    return projection;
+  };
+
+  async grant(
+    actor: { tenantId: string; membershipId: string },
+    input: {
+      sourceAppId: string;
+      targetAppId: string;
+      employeeIds: string[];
+      targetRoles: string[];
+      expiresAt: string;
+    },
+  ): Promise<string> {
+    if (
+      input.sourceAppId === input.targetAppId ||
+      input.employeeIds.length === 0 ||
+      input.targetRoles.length === 0 ||
+      !Number.isFinite(Date.parse(input.expiresAt)) ||
+      Date.parse(input.expiresAt) <= Date.now()
+    ) {
+      throw new UnprocessableEntityException('Invalid employee read grant.');
+    }
+    const sourceAccess = await this.authorization.requirePermission(
+      {
+        tenantId: actor.tenantId,
+        applicationId: input.sourceAppId,
+        membershipId: actor.membershipId,
+      },
+      'hr.employees.employees.update',
+    );
+    if (
+      !sourceAccess.roleCodes.some((role) =>
+        ['publisher', 'tenant_admin'].includes(role),
+      )
+    ) {
+      throw new ForbiddenException('Source owner approval required.');
+    }
+    await this.authorization.requireApplication(
+      actor.tenantId,
+      input.targetAppId,
+    );
+    for (const employeeId of input.employeeIds) {
+      await this.employees.get({
+        tenantId: actor.tenantId,
+        applicationId: input.sourceAppId,
+        employeeId,
+      });
+    }
+    const result = await this.pool.query<{ id: string }>(
+      `INSERT INTO hr_employee_read_grants
+        (tenant_id, source_application_id, target_application_id,
+         record_ids, fields, target_roles, expires_at,
+         created_by_membership_id)
+       VALUES ($1,$2,$3,$4::uuid[],$5::text[],$6::text[],$7,$8)
+       RETURNING id`,
+      [
+        actor.tenantId,
+        input.sourceAppId,
+        input.targetAppId,
+        input.employeeIds,
+        [...fieldsRequired],
+        input.targetRoles,
+        input.expiresAt,
+        actor.membershipId,
+      ],
+    );
+    return result.rows[0].id;
+  }
+
+  async revoke(
+    actor: { tenantId: string; membershipId: string },
+    grantId: string,
+    expectedRevision: number,
+  ): Promise<void> {
+    const current = await this.pool.query<{
+      source_application_id: string;
+    }>(
+      `SELECT source_application_id FROM hr_employee_read_grants
+       WHERE tenant_id=$1 AND id=$2`,
+      [actor.tenantId, grantId],
+    );
+    if (!current.rows[0]) throw new NotFoundException('Grant not found.');
+    const access = await this.authorization.requirePermission(
+      {
+        tenantId: actor.tenantId,
+        applicationId: current.rows[0].source_application_id,
+        membershipId: actor.membershipId,
+      },
+      'hr.employees.employees.update',
+    );
+    if (
+      !access.roleCodes.some((role) =>
+        ['publisher', 'tenant_admin'].includes(role),
+      )
+    ) {
+      throw new ForbiddenException('Source owner approval required.');
+    }
+    const changed = await this.pool.query(
+      `UPDATE hr_employee_read_grants
+       SET status='revoked', revision=revision+1,
+           revoked_by_membership_id=$4, revoked_at=now()
+       WHERE tenant_id=$1 AND id=$2 AND revision=$3 AND status='active'
+       RETURNING id`,
+      [actor.tenantId, grantId, expectedRevision, actor.membershipId],
+    );
+    if (changed.rowCount !== 1) {
+      throw new ConflictException('Grant revision changed or already revoked.');
+    }
+  }
+}
