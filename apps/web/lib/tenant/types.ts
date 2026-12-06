@@ -64,6 +64,7 @@ export const ROLE_LABELS: Record<string, string> = {
   warehouse: "Thủ kho",
   sales: "Nhân viên kinh doanh",
   hr_manager: "Quản lý nhân sự",
+  attendance_manager: "Quản lý chấm công",
   viewer: "Người xem",
   payroll_maker: "Người lập lương",
   payroll_approver: "Người duyệt lương",
