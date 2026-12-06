@@ -17,8 +17,14 @@
 import {
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { AuditService } from '../audit/audit.service';
+import {
+  AuditAction,
+  AuditResult,
+} from '../audit/constants/audit-policy.constants';
 import {
   IdempotencyService,
   replayIdempotencyClaim,
@@ -53,11 +59,14 @@ const EMPLOYEE_FEATURE_ID = 'hr.employees';
 
 @Injectable()
 export class EmployeesService {
+  private readonly logger = new Logger(EmployeesService.name);
+
   constructor(
     private readonly repository: EmployeesRepository,
     private readonly idempotency: IdempotencyService,
     private readonly optimisticVersion: OptimisticVersionService,
     private readonly authorization?: AppAuthorizationService,
+    private readonly audit?: AuditService,
   ) {}
 
   async create(input: {
@@ -94,6 +103,18 @@ export class EmployeesService {
           },
         });
       }
+      await this.recordAudit({
+        tenantId: input.tenantId,
+        actorMembershipId: input.actorMembershipId,
+        action: AuditAction.EMPLOYEE_CREATED,
+        resourceId: employee.id,
+        metadata: {
+          applicationId: input.applicationId,
+          employeeCode: employee.employeeCode,
+          employmentStatus: employee.employmentStatus,
+          hasAccount: employee.accountMembershipId !== null,
+        },
+      });
       await this.idempotency.complete(scope, payload, 201, employee);
       return employee;
     } catch (error) {
@@ -301,6 +322,19 @@ export class EmployeesService {
             input.employeeId,
           ),
       });
+      await this.recordAudit({
+        tenantId: input.tenantId,
+        actorMembershipId: input.actorMembershipId,
+        action: AuditAction.EMPLOYEE_UPDATED,
+        resourceId: input.employeeId,
+        metadata: {
+          applicationId: input.applicationId,
+          changedKeys: employeeChangedKeys(input.body),
+          lockVersion: employee.lockVersion,
+          employmentStatus: employee.employmentStatus,
+          hasAccount: employee.accountMembershipId !== null,
+        },
+      });
       await this.idempotency.complete(scope, payload, 200, employee);
       return employee;
     } catch (error) {
@@ -351,6 +385,17 @@ export class EmployeesService {
           },
         });
       }
+      await this.recordAudit({
+        tenantId: input.tenantId,
+        actorMembershipId: input.actorMembershipId,
+        action: AuditAction.EMPLOYEE_ACCOUNT_LINKED,
+        resourceId: employee.id,
+        metadata: {
+          applicationId: input.applicationId,
+          membershipId: input.body.membershipId,
+          lockVersion: employee.lockVersion,
+        },
+      });
       await this.idempotency.complete(scope, payload, 200, employee);
       return employee;
     } catch (error) {
@@ -424,6 +469,38 @@ export class EmployeesService {
       },
     );
   }
+
+  private async recordAudit(input: {
+    tenantId: string;
+    actorMembershipId: string;
+    action: string;
+    resourceId: string;
+    metadata: Record<string, unknown>;
+  }): Promise<void> {
+    if (!this.audit) return;
+    try {
+      await this.audit.record({
+        tenantId: input.tenantId,
+        actorMembershipId: input.actorMembershipId,
+        action: input.action,
+        resourceType: 'employee',
+        resourceId: input.resourceId,
+        result: AuditResult.SUCCESS,
+        metadata: input.metadata,
+      });
+    } catch (error) {
+      // Auditing must not turn a committed employee mutation into a retryable
+      // business failure. The audit service already removes unsafe metadata.
+      this.logger.warn(
+        `employee_audit_failed action=${input.action} resource=${input.resourceId}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
+  }
+}
+
+function employeeChangedKeys(body: UpdateEmployeeBody): string[] {
+  return Object.keys(body).filter((key) => key !== 'expectedVersion');
 }
 
 function normalizeEmployeeError(error: unknown): unknown {

@@ -60,6 +60,7 @@ describe('EmployeesService', () => {
   };
   let idempotency: { claim: jest.Mock; complete: jest.Mock; fail: jest.Mock };
   let optimisticVersion: { update: jest.Mock };
+  let audit: { record: jest.Mock };
 
   beforeEach(() => {
     repository = {
@@ -83,11 +84,14 @@ describe('EmployeesService', () => {
       fail: jest.fn().mockResolvedValue(undefined),
     };
     optimisticVersion = { update: jest.fn().mockResolvedValue(employee) };
+    audit = { record: jest.fn().mockResolvedValue(undefined) };
     repository.linkExistingMembership = jest.fn().mockResolvedValue(employee);
     service = new EmployeesService(
       repository as unknown as EmployeesRepository,
       idempotency as unknown as IdempotencyService,
       optimisticVersion,
+      undefined,
+      audit as never,
     );
   });
 
@@ -167,6 +171,53 @@ describe('EmployeesService', () => {
       200,
       employee,
     );
+  });
+
+  it('audits mutations without storing employee PII', async () => {
+    await service.create({
+      tenantId: employee.tenantId,
+      applicationId: employee.applicationId,
+      actorMembershipId: employee.createdByMembershipId,
+      idempotencyKey: 'employee-audit-create-1',
+      body: {
+        employeeCode: employee.employeeCode,
+        fullName: employee.fullName,
+        workEmail: employee.workEmail,
+        workPhone: employee.workPhone,
+        departmentRef: employee.departmentRef,
+        positionRef: employee.positionRef,
+        accountMembershipId: employee.accountMembershipId,
+        approverMembershipId: employee.approverMembershipId,
+        employmentStatus: employee.employmentStatus,
+        effectiveFrom: employee.effectiveFrom.toISOString(),
+        effectiveTo: employee.effectiveTo?.toISOString() ?? null,
+      },
+    });
+
+    expect(audit.record).toHaveBeenCalledTimes(1);
+    const rawAuditCalls: unknown = audit.record.mock.calls;
+    const auditCalls = rawAuditCalls as Array<
+      [
+        {
+          tenantId: string;
+          actorMembershipId: string;
+          resourceType: string;
+          resourceId: string;
+          metadata: Record<string, unknown>;
+        },
+      ]
+    >;
+    const auditInput = auditCalls[0]?.[0];
+    if (!auditInput) throw new Error('Expected an employee audit event.');
+    expect(auditInput.tenantId).toBe(employee.tenantId);
+    expect(auditInput.actorMembershipId).toBe(employee.createdByMembershipId);
+    expect(auditInput.resourceType).toBe('employee');
+    expect(auditInput.resourceId).toBe(employee.id);
+    expect(auditInput.metadata.applicationId).toBe(employee.applicationId);
+    expect(auditInput.metadata.employeeCode).toBe(employee.employeeCode);
+    expect(auditInput.metadata).not.toHaveProperty('fullName');
+    expect(auditInput.metadata).not.toHaveProperty('workEmail');
+    expect(auditInput.metadata).not.toHaveProperty('workPhone');
   });
 
   it('returns a scoped not-found error', async () => {
