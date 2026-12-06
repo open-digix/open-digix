@@ -30,7 +30,7 @@ describe("AppRenderer", () => {
         app={FIXTURE_ERP_A}
         roleId="buyer"
         dataSource={dataSource}
-      />
+      />,
     );
 
     expect(screen.getByText("Vật tư và mua hàng")).toBeDefined();
@@ -45,7 +45,7 @@ describe("AppRenderer", () => {
         app={FIXTURE_ERP_A}
         roleId="warehouse"
         dataSource={dataSource}
-      />
+      />,
     );
 
     const stockTab = screen.getByText("Tồn kho");
@@ -60,7 +60,7 @@ describe("AppRenderer", () => {
         app={FIXTURE_ERP_A}
         roleId="buyer"
         dataSource={dataSource}
-      />
+      />,
     );
     fireEvent.click(screen.getByText("Yêu cầu mua"));
 
@@ -77,7 +77,7 @@ describe("AppRenderer", () => {
         app={FIXTURE_ERP_A}
         roleId="approver"
         dataSource={dataSource}
-      />
+      />,
     );
     fireEvent.click(screen.getByText("Yêu cầu mua"));
 
@@ -88,6 +88,42 @@ describe("AppRenderer", () => {
     expect(queryByTestId("form-purchase_form")).toBeNull();
   });
 
+  it("hiện tab Chấm công chỉ khi feature, role permission và integration gate đều bật", () => {
+    const app = {
+      ...FIXTURE_ERP_A,
+      features: [
+        ...FIXTURE_ERP_A.features,
+        { id: "hr.attendance", version: 1 },
+      ],
+      roles: [
+        ...FIXTURE_ERP_A.roles,
+        {
+          id: "employee",
+          permissions: ["hr.attendance.events.record_self"],
+        },
+      ],
+    };
+    const { rerender } = render(
+      <AppRenderer
+        app={app}
+        roleId="employee"
+        dataSource={dataSource}
+        attendanceIntegrationEnabled
+      />,
+    );
+    expect(screen.getByTestId("tab-attendance").textContent).toBe("Chấm công");
+
+    rerender(
+      <AppRenderer
+        app={app}
+        roleId="employee"
+        dataSource={dataSource}
+        attendanceIntegrationEnabled={false}
+      />,
+    );
+    expect(screen.queryByTestId("tab-attendance")).toBeNull();
+  });
+
   it("render ở viewport 375px thu gọn container và gán data-viewport=375", () => {
     render(
       <AppRenderer
@@ -95,7 +131,7 @@ describe("AppRenderer", () => {
         roleId="sales"
         dataSource={dataSource}
         viewport="375"
-      />
+      />,
     );
 
     const root = screen.getByTestId("app-renderer-root");

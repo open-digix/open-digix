@@ -88,6 +88,39 @@ function setup() {
 }
 
 describe('PostgreSQL C2 Employee read service (isolated port)', () => {
+  it('derives the self Employee ref only from an active linked record and C2 grant', async () => {
+    const { service, query, requireAppAccess } = setup();
+    query.mockResolvedValueOnce({
+      rows: [
+        {
+          source_application_id: input.employee.sourceAppId,
+          employee_id: input.employee.employeeId,
+        },
+      ],
+      rowCount: 1,
+    });
+    await expect(
+      service.selfEmployeeRef({
+        tenantId: input.employee.tenantId,
+        targetAppId: input.targetAppId,
+        actorMembershipId: input.actorMembershipId,
+      }),
+    ).resolves.toEqual(input.employee);
+    expect(requireAppAccess).toHaveBeenCalledWith({
+      tenantId: input.employee.tenantId,
+      applicationId: input.targetAppId,
+      membershipId: input.actorMembershipId,
+    });
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('e.account_membership_id=$3'),
+      expect.any(Array),
+    );
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining("g.status='active'"),
+      expect.any(Array),
+    );
+  });
+
   it('checks actor target roles and returns only minimal Employee fields', async () => {
     const { service, query, get, record } = setup();
     await expect(service.currentGrant(input)).resolves.toMatchObject({
@@ -177,9 +210,9 @@ describe('PostgreSQL C2 Employee read service (isolated port)', () => {
     query.mockResolvedValueOnce({
       rows: [{ source_application_id: input.employee.sourceAppId }],
     });
-    await expect(service.revoke(actor, 'grant-a', 1)).rejects.toThrow(
-      'Source owner approval required.',
-    );
+    await expect(
+      service.revoke(actor, input.employee.sourceAppId, 'grant-a', 1),
+    ).rejects.toThrow('Source owner approval required.');
     expect(query).toHaveBeenCalledTimes(1);
   });
 });

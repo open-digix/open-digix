@@ -16,10 +16,7 @@
 
 import Link from "next/link";
 import { getTenantContext } from "@/lib/api/server";
-import {
-  getRuntimeDetailed,
-  listApps,
-} from "@/lib/app-config/client";
+import { getRuntimeDetailed, listApps } from "@/lib/app-config/client";
 import { groupAppVersions } from "@/lib/app-config/app-list";
 import { listIncomingShares } from "@/lib/app-sharing/client";
 import type { ListIncomingSharesResult } from "@/lib/app-sharing/types";
@@ -72,7 +69,10 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
               lineHeight: 1.6,
             }}
           >
-            Hệ thống chưa cấu hình biến môi trường <code>RUNTIME_ERP_APP_ID</code> để kết nối ứng dụng ERP trong cơ sở dữ liệu. Vui lòng cấu hình <code>RUNTIME_ERP_APP_ID</code> trong tệp <code>.env</code>.
+            Hệ thống chưa cấu hình biến môi trường{" "}
+            <code>RUNTIME_ERP_APP_ID</code> để kết nối ứng dụng ERP trong cơ sở
+            dữ liệu. Vui lòng cấu hình <code>RUNTIME_ERP_APP_ID</code> trong tệp{" "}
+            <code>.env</code>.
           </p>
           <Link href="/apps" className="button secondary">
             ← Quay lại danh mục ứng dụng
@@ -109,7 +109,10 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
               lineHeight: 1.6,
             }}
           >
-            Hệ thống chưa cấu hình biến môi trường <code>RUNTIME_CRM_APP_ID</code> để kết nối ứng dụng CRM trong cơ sở dữ liệu. Vui lòng cấu hình <code>RUNTIME_CRM_APP_ID</code> trong tệp <code>.env</code>.
+            Hệ thống chưa cấu hình biến môi trường{" "}
+            <code>RUNTIME_CRM_APP_ID</code> để kết nối ứng dụng CRM trong cơ sở
+            dữ liệu. Vui lòng cấu hình <code>RUNTIME_CRM_APP_ID</code> trong tệp{" "}
+            <code>.env</code>.
           </p>
           <Link href="/apps" className="button secondary">
             ← Quay lại danh mục ứng dụng
@@ -168,9 +171,17 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
                 lineHeight: 1.6,
               }}
             >
-              Ứng dụng này hiện mới ở dạng bản nháp và chưa có phiên bản xuất bản để vận hành.
+              Ứng dụng này hiện mới ở dạng bản nháp và chưa có phiên bản xuất
+              bản để vận hành.
             </p>
-            <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+            <div
+              style={{
+                display: "flex",
+                gap: 10,
+                justifyContent: "center",
+                flexWrap: "wrap",
+              }}
+            >
               {hasBuilderAccess && (
                 <Link
                   href={`/builder/${appId}`}
@@ -215,9 +226,17 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
               lineHeight: 1.5,
             }}
           >
-            Ứng dụng này không tồn tại hoặc tài khoản của bạn chưa được cấp quyền truy cập.
+            Ứng dụng này không tồn tại hoặc tài khoản của bạn chưa được cấp
+            quyền truy cập.
           </p>
-          <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+          <div
+            style={{
+              display: "flex",
+              gap: 10,
+              justifyContent: "center",
+              flexWrap: "wrap",
+            }}
+          >
             {hasBuilderAccess && (
               <Link href="/builder" className="button secondary">
                 Về Thiết kế ứng dụng
@@ -241,17 +260,20 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
   const normalized = normalizeApp(app);
 
   // Chọn vai trò phù hợp nhất với quyền của người dùng trong app (dùng cho chế độ mẫu)
-  const matchingRole = (normalized.roles || []).find((r) =>
-    roles.includes(r.id) ||
-    (roles.includes("employee") && (r.id === "buyer" || r.id === "sales")) ||
-    (roles.includes("manager") && (r.id === "approver" || r.id === "manager")) ||
-    roles.some((userRole) => ["admin", "owner", "tenant_admin", "designer"].includes(userRole))
+  const matchingRole = (normalized.roles || []).find(
+    (r) =>
+      roles.includes(r.id) ||
+      (roles.includes("employee") && (r.id === "buyer" || r.id === "sales")) ||
+      (roles.includes("manager") &&
+        (r.id === "approver" || r.id === "manager")) ||
+      roles.some((userRole) =>
+        ["admin", "owner", "tenant_admin", "designer"].includes(userRole),
+      ),
   );
   const activeRoleId = matchingRole?.id || normalized.roles?.[0]?.id;
 
   // Server B11 đã lọc sẵn trang/thành phần theo vai trò -> không lọc lại ở client
   const visiblePages = normalized.pages;
-
 
   const currentMembershipId = context?.currentMembership?.id;
 
@@ -279,7 +301,9 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
   const isRequestedSharedTab =
     requestedPageSlug === "du-lieu-chia-se" && hasIncomingShares;
   const matchedPage = requestedPageSlug
-    ? visiblePages.find((p) => p.path === requestedPageSlug || p.id === requestedPageSlug)
+    ? visiblePages.find(
+        (p) => p.path === requestedPageSlug || p.id === requestedPageSlug,
+      )
     : undefined;
 
   // Chặn deep link tới trang không có trong runtime (bị ẩn / không có quyền / sai đường dẫn) — không render dữ liệu.
@@ -316,9 +340,17 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
               lineHeight: 1.6,
             }}
           >
-            Đường dẫn trang bạn yêu cầu không nằm trong phạm vi hiển thị của ứng dụng hoặc tài khoản hiện tại chưa được cấp quyền truy cập.
+            Đường dẫn trang bạn yêu cầu không nằm trong phạm vi hiển thị của ứng
+            dụng hoặc tài khoản hiện tại chưa được cấp quyền truy cập.
           </p>
-          <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+          <div
+            style={{
+              display: "flex",
+              gap: 10,
+              justifyContent: "center",
+              flexWrap: "wrap",
+            }}
+          >
             <Link
               href={firstPageHref}
               className="button primary"
@@ -348,6 +380,14 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
       recordId={recordId}
       roleId={activeRoleId}
       initialIncomingShares={initialIncomingShares}
+      attendanceIntegrationEnabled={
+        (process.env.APP_ENV === "development" &&
+          process.env.ATTENDANCE_ENABLED === "true") ||
+        (process.env.APP_ENV === "integration" &&
+          process.env.ATTENDANCE_INTEGRATION_ENABLED === "true") ||
+        (process.env.APP_ENV === "production" &&
+          process.env.ATTENDANCE_ENABLED === "true")
+      }
     />
   );
 }

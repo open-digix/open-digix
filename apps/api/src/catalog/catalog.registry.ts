@@ -19,6 +19,7 @@ import type {
   CatalogFeature,
   CatalogPreset,
 } from './catalog.types';
+import { attendanceRuntimeEnabled } from '../attendance/attendance.integration-gate';
 
 const action = (
   featureId: string,
@@ -158,6 +159,37 @@ export const CATALOG_FEATURES = Object.freeze([
     components: ['form', 'table', 'detail', 'action'],
     status: 'supported',
   }),
+  ...(attendanceRuntimeEnabled()
+    ? [
+        feature({
+          id: 'hr.attendance',
+          version: 1,
+          domain: 'hr',
+          resources: ['shifts', 'assignments', 'events', 'requests', 'periods'],
+          actions: [
+            action('hr.attendance', 'shifts', 'create'),
+            action('hr.attendance', 'shifts', 'read'),
+            action('hr.attendance', 'assignments', 'create'),
+            action('hr.attendance', 'assignments', 'read'),
+            action('hr.attendance', 'events', 'record_self'),
+            action('hr.attendance', 'events', 'read'),
+            action('hr.attendance', 'requests', 'create_self'),
+            action('hr.attendance', 'requests', 'read'),
+            action('hr.attendance', 'requests', 'submit'),
+            action('hr.attendance', 'requests', 'approve'),
+            action('hr.attendance', 'requests', 'reject'),
+            action('hr.attendance', 'periods', 'create'),
+            action('hr.attendance', 'periods', 'read'),
+            action('hr.attendance', 'periods', 'review'),
+            action('hr.attendance', 'periods', 'confirm'),
+            action('hr.attendance', 'periods', 'reconcile'),
+          ],
+          dependencies: ['hr.employees'],
+          components: ['table', 'detail', 'action', 'my_tasks'],
+          status: 'supported',
+        }),
+      ]
+    : []),
 ] satisfies readonly CatalogFeature[]);
 
 export const CATALOG_PRESETS = Object.freeze([

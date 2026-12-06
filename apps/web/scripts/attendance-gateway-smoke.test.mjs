@@ -30,8 +30,16 @@ function fixture(state = "granted") {
     assert.equal(options.headers["X-Tenant-Id"], values.ATTENDANCE_TENANT_ID);
     const path = url.pathname;
     const token = options.headers.Authorization;
+    const memberId = token === "Bearer self-secret"
+      ? "f1000000-0000-4000-8000-000000000001"
+      : "f1000000-0000-4000-8000-000000000002";
     const member = {
-      memberships: [{ tenant: { id: values.ATTENDANCE_TENANT_ID }, status: "active" }],
+      user: { id: memberId },
+      memberships: [{
+        id: memberId,
+        tenant: { id: values.ATTENDANCE_TENANT_ID },
+        status: "active",
+      }],
     };
     const employee = {
       sourceAppId: values.ATTENDANCE_SOURCE_APP_ID,
@@ -66,6 +74,10 @@ test("refuses missing opt-in, direct API, invalid IDs and absent tokens", () => 
     /UUID/);
   assert.throws(() => smokeConfig({ ...values, ATTENDANCE_SELF_TOKEN: "" }),
     /SELF_TOKEN/);
+  assert.throws(() => smokeConfig({
+    ...values,
+    ATTENDANCE_APPROVER_TOKEN: values.ATTENDANCE_SELF_TOKEN,
+  }), /distinct OIDC tokens/);
 });
 
 test("checks granted source references through the read-only Gateway transport", async () => {
@@ -94,4 +106,23 @@ test("fails when the Gateway does not return authorized API responses", async ()
       Response.json({ error: { code: "APP_PERMISSION_REQUIRED" } }, { status: 403 })),
     /HTTP 403/,
   );
+});
+
+test("rejects different tokens for the same OIDC actor before reading Attendance", async () => {
+  const calls = [];
+  await assert.rejects(
+    runAttendanceGatewaySmoke(smokeConfig(values), async (url) => {
+      calls.push(url.pathname);
+      return Response.json({
+        user: { id: "f1000000-0000-4000-8000-000000000001" },
+        memberships: [{
+          id: "f1000000-0000-4000-8000-000000000001",
+          tenant: { id: values.ATTENDANCE_TENANT_ID },
+          status: "active",
+        }],
+      });
+    }),
+    /distinct OIDC identities/,
+  );
+  assert.deepEqual(calls, ["/v1/me", "/v1/me"]);
 });

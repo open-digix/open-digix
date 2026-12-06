@@ -30,7 +30,10 @@
  * | viewer     | mọi hành động read                                                                             |
  */
 
-import { isSystemPermission, splitSystemPermissions } from "./system-permissions";
+import {
+  isSystemPermission,
+  splitSystemPermissions,
+} from "./system-permissions";
 import type { AppDraftRole, CatalogFeature, FeatureAction } from "./types";
 import { getRoleLabel } from "../tenant/types";
 
@@ -48,6 +51,7 @@ export const ROLE_PRESET_IDS = [
   "payroll_approver",
   "employee",
   "hr_manager",
+  "attendance_manager",
   "manager",
   "viewer",
 ] as const;
@@ -71,6 +75,10 @@ const EXPLICIT_PRESET_PAIRS: Record<string, ReadonlySet<string>> = {
     "requests:read",
     "requests:approve",
     "requests:reject",
+    "shifts:read",
+    "assignments:read",
+    "events:read",
+    "periods:read",
   ]),
   warehouse: new Set([
     // Thủ kho quản lý danh mục vật tư: app ERP mới cần có người tạo được vật tư
@@ -114,11 +122,35 @@ const EXPLICIT_PRESET_PAIRS: Record<string, ReadonlySet<string>> = {
     "runs:reject",
     "payslips:read",
   ]),
-  employee: new Set(["payslips:read"]),
+  employee: new Set([
+    "payslips:read",
+    "shifts:read",
+    "assignments:read",
+    "events:record_self",
+    "events:read",
+    "requests:create_self",
+    "requests:read",
+    "requests:submit",
+  ]),
   hr_manager: new Set([
     "employees:create",
     "employees:read",
     "employees:update",
+  ]),
+  attendance_manager: new Set([
+    "shifts:create",
+    "shifts:read",
+    "assignments:create",
+    "assignments:read",
+    "events:read",
+    "requests:read",
+    "requests:approve",
+    "requests:reject",
+    "periods:create",
+    "periods:read",
+    "periods:review",
+    "periods:reconcile",
+    "periods:confirm",
   ]),
 };
 
@@ -193,7 +225,9 @@ export function isRoleAutoPreset(
   if (manuallyUnlockedRoleIds?.has(role.id)) return false;
   const expected = presetPermissions(role.id, enabledFeatures);
   // Quyền hệ thống (ai.ask, share.manage...) chọn riêng, không làm vai trò mất chế độ tự động
-  const featurePerms = (role.permissions || []).filter((p) => !isSystemPermission(p));
+  const featurePerms = (role.permissions || []).filter(
+    (p) => !isSystemPermission(p),
+  );
   return samePermissionSet(featurePerms, expected);
 }
 
@@ -227,7 +261,10 @@ export function syncAutoPresetRolesForFeatures(params: {
       const { system } = splitSystemPermissions(role.permissions || []);
       return {
         ...role,
-        permissions: [...presetPermissions(role.id, nextEnabledFeatures), ...system],
+        permissions: [
+          ...presetPermissions(role.id, nextEnabledFeatures),
+          ...system,
+        ],
       };
     }
     if (disabledFeatureCleanup && removeSet) {

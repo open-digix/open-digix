@@ -24,4 +24,21 @@ describe('AttendanceRepository period boundary', () => {
       ['tenant-a', 'app-a', from, to],
     );
   });
+
+  it('lists only submitted requests assigned to the current approver', async () => {
+    const query = jest.fn().mockResolvedValue({ rows: [] });
+    const repository = new AttendanceRepository({ query } as unknown as Pool);
+
+    await repository.approvalInbox(
+      { tenantId: 'tenant-a', applicationId: 'attendance-a' },
+      'approver-a',
+    );
+
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "approver_membership_id=$3 AND status='submitted'",
+      ),
+      ['tenant-a', 'attendance-a', 'approver-a'],
+    );
+  });
 });

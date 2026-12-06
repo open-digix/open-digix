@@ -39,6 +39,15 @@ export class AttendanceController {
     };
   }
 
+  @Get('me/employee')
+  @RequireAppPermission('hr.attendance.events.record_self')
+  selfEmployee(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.attendance.selfEmployeeRef(this.scope(appId, context));
+  }
+
   @Post('shifts')
   @RequireAppPermission('hr.attendance.shifts.create')
   createShift(
@@ -140,6 +149,15 @@ export class AttendanceController {
     return this.attendance.requests(this.scope(appId, context), from, to);
   }
 
+  @Get('requests/inbox')
+  @RequireAppPermission('hr.attendance.requests.approve')
+  approvalInbox(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.attendance.approvalInbox(this.scope(appId, context));
+  }
+
   @Post('requests/:requestId/actions/submit')
   @RequireAppPermission('hr.attendance.requests.submit')
   submit(
@@ -205,6 +223,16 @@ export class AttendanceController {
     @CurrentTenantContext() context: TenantContext,
   ) {
     return this.attendance.periods(this.scope(appId, context));
+  }
+
+  @Get('policy')
+  @RequireAppPermission('hr.attendance.periods.read')
+  policy(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    this.scope(appId, context);
+    return this.attendance.policy();
   }
 
   @Get('periods/:periodId/review')

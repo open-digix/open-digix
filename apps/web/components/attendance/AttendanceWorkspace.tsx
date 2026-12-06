@@ -9,12 +9,14 @@ import {
   createAttendanceShift,
   decideAttendanceRequest,
   listAttendance,
+  listAttendanceApprovalInbox,
   recordAttendance,
   reconcileAttendancePeriod,
   reviewAttendancePeriod,
 } from "@/lib/attendance/actions";
 import type {
   Assignment,
+  AttendancePolicy,
   Event,
   Period,
   Request,
@@ -46,6 +48,8 @@ interface AttendanceWorkspaceProps {
   myEmployee?: { sourceAppId: string; employeeId: string };
   canManage?: boolean;
   canApprove?: boolean;
+  initialApprovalInbox?: Request[];
+  policy?: AttendancePolicy;
 }
 
 export default function AttendanceWorkspace({
@@ -53,6 +57,8 @@ export default function AttendanceWorkspace({
   myEmployee,
   canManage = false,
   canApprove = false,
+  initialApprovalInbox = [],
+  policy,
 }: AttendanceWorkspaceProps) {
   const [range, setRange] = useState(() => {
     const now = new Date();
@@ -69,6 +75,8 @@ export default function AttendanceWorkspace({
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
   const [requests, setRequests] = useState<Request[]>([]);
+  const [approvalInbox, setApprovalInbox] =
+    useState<Request[]>(initialApprovalInbox);
   const [periods, setPeriods] = useState<Period[]>([]);
   const [review, setReview] = useState<Review | null>(null);
   const [loading, setLoading] = useState(true);
@@ -82,10 +90,13 @@ export default function AttendanceWorkspace({
   const [assignedShift, setAssignedShift] = useState("");
   const [sourceAppId, setSourceAppId] = useState("");
   const [employeeId, setEmployeeId] = useState("");
-  const [requestType, setRequestType] = useState<"correction" | "leave" | "overtime">("correction");
+  const [requestType, setRequestType] = useState<
+    "correction" | "leave" | "overtime"
+  >("correction");
   const [requestReason, setRequestReason] = useState("");
-  const [rejectionReason, setRejectionReason] = useState("");
-  const [ruleVersion, setRuleVersion] = useState("");
+  const [inboxRejectionReasons, setInboxRejectionReasons] = useState<
+    Record<string, string>
+  >({});
   const [reconciliationReason, setReconciliationReason] = useState("");
   const pendingPunch = useRef<{
     kind: "in" | "out";
@@ -101,7 +112,10 @@ export default function AttendanceWorkspace({
 
   const refresh = useCallback(async () => {
     setLoading(true);
-    const result = await listAttendance(appId, range.from, range.to);
+    const [result, inboxResult] = await Promise.all([
+      listAttendance(appId, range.from, range.to),
+      canApprove ? listAttendanceApprovalInbox(appId) : Promise.resolve(null),
+    ]);
     if (activeApp.current !== appId) return;
     if (result.ok) {
       setShifts(result.data.shifts);
@@ -120,9 +134,13 @@ export default function AttendanceWorkspace({
       setReview(null);
       setMessage(result.message);
     }
+    setApprovalInbox(inboxResult?.ok ? inboxResult.data : []);
+    if (inboxResult && !inboxResult.ok && result.ok) {
+      setMessage(inboxResult.message);
+    }
     setDataScope(appId);
     setLoading(false);
-  }, [appId, range.from, range.to]);
+  }, [appId, canApprove, range.from, range.to]);
 
   useEffect(() => {
     // Schedule outside the synchronous effect body; old app data stays gated.
@@ -131,8 +149,8 @@ export default function AttendanceWorkspace({
 
   async function mutate<T>(
     work: () => Promise<
-      { ok: true; data: T } |
-      { ok: false; status: number; code: string; message: string }
+      | { ok: true; data: T }
+      | { ok: false; status: number; code: string; message: string }
     >,
     success: string,
   ) {
@@ -147,7 +165,9 @@ export default function AttendanceWorkspace({
       await refresh();
       setMessage(success);
     } catch {
-      setMessage("Dữ liệu ngày giờ không hợp lệ. Vui lòng kiểm tra và thử lại.");
+      setMessage(
+        "Dữ liệu ngày giờ không hợp lệ. Vui lòng kiểm tra và thử lại.",
+      );
     } finally {
       setBusy(false);
     }
@@ -190,7 +210,9 @@ export default function AttendanceWorkspace({
       if (result.ok) {
         pendingPunch.current = null;
         await refresh();
-        setMessage(kind === "in" ? "Đã ghi nhận giờ vào." : "Đã ghi nhận giờ ra.");
+        setMessage(
+          kind === "in" ? "Đã ghi nhận giờ vào." : "Đã ghi nhận giờ ra.",
+        );
       } else {
         setMessage(result.message);
       }
@@ -200,19 +222,37 @@ export default function AttendanceWorkspace({
   }
 
   if (dataScope !== appId) {
-    return <section aria-label="Chấm công" role="status">Đang tải dữ liệu ứng dụng…</section>;
+    return (
+      <section aria-label="Chấm công" role="status">
+        Đang tải dữ liệu ứng dụng…
+      </section>
+    );
   }
 
   return (
     <section aria-label="Chấm công" className="panel" style={{ padding: 24 }}>
       <h1>Chấm công</h1>
-      <p>Ca → sự kiện/đơn → đối soát → xác nhận công. Chưa tính lương tại đây.</p>
+      <p>
+        Ca → sự kiện/đơn → đối soát → xác nhận công. Chưa tính lương tại đây.
+      </p>
+      {policy && (
+        <p>
+          Quy tắc {policy.version}: kỳ tháng theo {policy.timeZone}; ca mẫu{" "}
+          {policy.officeShift.startsAt}–{policy.officeShift.endsAt}, nghỉ{" "}
+          {policy.officeShift.breakStartsAt}–{policy.officeShift.breakEndsAt};
+          ân hạn cảnh báo {policy.lateGraceMinutes} phút; hạn bổ sung 17:00 ngày
+          làm việc thứ {policy.cutoffWorkingDays} sau kỳ (thứ Hai–thứ Sáu; HR
+          kiểm tra ngày lễ). Nghỉ, làm thêm và điều chỉnh phải duyệt; thiếu chấm
+          công là ngoại lệ, không tự tính lương.
+        </p>
+      )}
       <label>
         Kỳ xem
         <input
           type="month"
           value={new Date(new Date(range.from).getTime() + 7 * 3_600_000)
-            .toISOString().slice(0, 7)}
+            .toISOString()
+            .slice(0, 7)}
           onChange={(event) => {
             const [year, month] = event.target.value.split("-").map(Number);
             if (!year || !month) return;
@@ -221,13 +261,20 @@ export default function AttendanceWorkspace({
           }}
         />
       </label>
-      <button type="button" onClick={() => void refresh()} disabled={loading || busy}>
+      <button
+        type="button"
+        onClick={() => void refresh()}
+        disabled={loading || busy}
+      >
         Tải lại
       </button>
       {loading && <p role="status">Đang tải dữ liệu có quyền…</p>}
       {message && <p role="status">{message}</p>}
       {!loading && !shifts.length && !message && (
-        <p>Chưa có ca. Người phụ trách cần cấu hình và cấp quyền nguồn nhân viên trước khi phân ca.</p>
+        <p>
+          Chưa có ca. Người phụ trách cần cấu hình và cấp quyền nguồn nhân viên
+          trước khi phân ca.
+        </p>
       )}
 
       <h2>Ca và phân ca</h2>
@@ -238,12 +285,80 @@ export default function AttendanceWorkspace({
           </li>
         ))}
       </ul>
+      {canApprove && (
+        <section aria-label="Hộp việc duyệt">
+          <h3>Hộp việc duyệt</h3>
+          {approvalInbox.length === 0 ? (
+            <p>Không có đơn đang chờ bạn duyệt.</p>
+          ) : (
+            <ul>
+              {approvalInbox.map((request) => (
+                <li key={`inbox-${request.id}`}>
+                  {request.type} · {request.startsAt} → {request.endsAt} ·{" "}
+                  {request.employee.employeeId}
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      void mutate(
+                        () =>
+                          decideAttendanceRequest(
+                            appId,
+                            request.id,
+                            "approve",
+                            request.lockVersion,
+                          ),
+                        "Đã duyệt đơn trong hộp việc.",
+                      )
+                    }
+                  >
+                    Duyệt đơn
+                  </button>
+                  <label>
+                    Lý do từ chối
+                    <input
+                      value={inboxRejectionReasons[request.id] ?? ""}
+                      onChange={(event) =>
+                        setInboxRejectionReasons((reasons) => ({
+                          ...reasons,
+                          [request.id]: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                  <button
+                    disabled={
+                      busy ||
+                      (inboxRejectionReasons[request.id] ?? "").trim().length <
+                        3
+                    }
+                    onClick={() =>
+                      void mutate(
+                        () =>
+                          decideAttendanceRequest(
+                            appId,
+                            request.id,
+                            "reject",
+                            request.lockVersion,
+                            inboxRejectionReasons[request.id],
+                          ),
+                        "Đã từ chối đơn trong hộp việc.",
+                      )
+                    }
+                  >
+                    Từ chối đơn
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       {canManage && (
         <details>
           <summary>Tạo ca và phân ca</summary>
           <p>
-            Điểm nối Employee chưa được kích hoạt: chỉ phân ca khi API xác minh
-            quyền chia sẻ và mã tham chiếu nhân viên. Nhập UUID không tự cấp quyền.
+            Chỉ phân ca cho Employee được liên kết và chia sẻ đúng phạm vi. API
+            xác minh quyền; nhập UUID không tự cấp quyền.
           </p>
           <form
             onSubmit={(event) => {
@@ -260,9 +375,32 @@ export default function AttendanceWorkspace({
               );
             }}
           >
-            <label>Tên ca <input required value={shiftName} onChange={(event) => setShiftName(event.target.value)} /></label>
-            <label>Bắt đầu (giờ Việt Nam, UTC+07) <input required type="datetime-local" value={shiftFrom} onChange={(event) => setShiftFrom(event.target.value)} /></label>
-            <label>Kết thúc (giờ Việt Nam, UTC+07) <input required type="datetime-local" value={shiftTo} onChange={(event) => setShiftTo(event.target.value)} /></label>
+            <label>
+              Tên ca{" "}
+              <input
+                required
+                value={shiftName}
+                onChange={(event) => setShiftName(event.target.value)}
+              />
+            </label>
+            <label>
+              Bắt đầu (giờ Việt Nam, UTC+07){" "}
+              <input
+                required
+                type="datetime-local"
+                value={shiftFrom}
+                onChange={(event) => setShiftFrom(event.target.value)}
+              />
+            </label>
+            <label>
+              Kết thúc (giờ Việt Nam, UTC+07){" "}
+              <input
+                required
+                type="datetime-local"
+                value={shiftTo}
+                onChange={(event) => setShiftTo(event.target.value)}
+              />
+            </label>
             <button disabled={busy}>Tạo ca</button>
           </form>
           <form
@@ -278,12 +416,37 @@ export default function AttendanceWorkspace({
               );
             }}
           >
-            <label>Ca <select required value={assignedShift} onChange={(event) => setAssignedShift(event.target.value)}>
-              <option value="">Chọn ca</option>
-              {shifts.map((shift) => <option key={shift.id} value={shift.id}>{shift.name}</option>)}
-            </select></label>
-            <label>App nhân viên (UUID) <input required value={sourceAppId} onChange={(event) => setSourceAppId(event.target.value)} /></label>
-            <label>Nhân viên (UUID) <input required value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} /></label>
+            <label>
+              Ca{" "}
+              <select
+                required
+                value={assignedShift}
+                onChange={(event) => setAssignedShift(event.target.value)}
+              >
+                <option value="">Chọn ca</option>
+                {shifts.map((shift) => (
+                  <option key={shift.id} value={shift.id}>
+                    {shift.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              App nhân viên (UUID){" "}
+              <input
+                required
+                value={sourceAppId}
+                onChange={(event) => setSourceAppId(event.target.value)}
+              />
+            </label>
+            <label>
+              Nhân viên (UUID){" "}
+              <input
+                required
+                value={employeeId}
+                onChange={(event) => setEmployeeId(event.target.value)}
+              />
+            </label>
             <button disabled={busy}>Phân ca</button>
           </form>
         </details>
@@ -291,19 +454,26 @@ export default function AttendanceWorkspace({
       <p>{assignments.length} phân ca được phép xem trong kỳ.</p>
 
       <h2>Sự kiện và đơn</h2>
-      <p>{events.length} sự kiện · {requests.length} đơn được phép xem. Thiếu sự kiện không tự coi là vắng mặt.</p>
+      <p>
+        {events.length} sự kiện · {requests.length} đơn được phép xem. Thiếu sự
+        kiện không tự coi là vắng mặt.
+      </p>
       {myEmployee ? (
         <>
           <button
             type="button"
             disabled={busy}
             onClick={() => void punch("in")}
-          >Chấm vào</button>
+          >
+            Chấm vào
+          </button>
           <button
             type="button"
             disabled={busy}
             onClick={() => void punch("out")}
-          >Chấm ra</button>
+          >
+            Chấm ra
+          </button>
           <details>
             <summary>Tạo đơn</summary>
             <form
@@ -322,14 +492,45 @@ export default function AttendanceWorkspace({
                 );
               }}
             >
-              <label>Loại <select value={requestType} onChange={(event) => setRequestType(event.target.value as typeof requestType)}>
-                <option value="correction">Cập nhật công</option>
-                <option value="leave">Nghỉ</option>
-                <option value="overtime">Làm thêm</option>
-              </select></label>
-              <label>Bắt đầu (giờ Việt Nam, UTC+07) <input required type="datetime-local" value={shiftFrom} onChange={(event) => setShiftFrom(event.target.value)} /></label>
-              <label>Kết thúc (giờ Việt Nam, UTC+07) <input required type="datetime-local" value={shiftTo} onChange={(event) => setShiftTo(event.target.value)} /></label>
-              <label>Lý do <input required value={requestReason} onChange={(event) => setRequestReason(event.target.value)} /></label>
+              <label>
+                Loại{" "}
+                <select
+                  value={requestType}
+                  onChange={(event) =>
+                    setRequestType(event.target.value as typeof requestType)
+                  }
+                >
+                  <option value="correction">Cập nhật công</option>
+                  <option value="leave">Nghỉ</option>
+                  <option value="overtime">Làm thêm</option>
+                </select>
+              </label>
+              <label>
+                Bắt đầu (giờ Việt Nam, UTC+07){" "}
+                <input
+                  required
+                  type="datetime-local"
+                  value={shiftFrom}
+                  onChange={(event) => setShiftFrom(event.target.value)}
+                />
+              </label>
+              <label>
+                Kết thúc (giờ Việt Nam, UTC+07){" "}
+                <input
+                  required
+                  type="datetime-local"
+                  value={shiftTo}
+                  onChange={(event) => setShiftTo(event.target.value)}
+                />
+              </label>
+              <label>
+                Lý do{" "}
+                <input
+                  required
+                  value={requestReason}
+                  onChange={(event) => setRequestReason(event.target.value)}
+                />
+              </label>
               <button disabled={busy}>Tạo đơn nháp</button>
             </form>
           </details>
@@ -342,32 +543,27 @@ export default function AttendanceWorkspace({
           <li key={request.id}>
             {request.type} · {request.status} · {request.startsAt}
             {request.status === "draft" && (
-              <button disabled={busy} onClick={() => void mutate(
-                () => decideAttendanceRequest(appId, request.id, "submit", request.lockVersion),
-                "Đã gửi đơn.",
-              )}>Gửi đơn</button>
-            )}
-            {request.status === "submitted" && canApprove && (
-              <>
-                <button disabled={busy} onClick={() => void mutate(
-                  () => decideAttendanceRequest(appId, request.id, "approve", request.lockVersion),
-                  "Đã duyệt đơn.",
-                )}>Duyệt</button>
-                <button disabled={busy} onClick={() => void mutate(
-                  () => decideAttendanceRequest(appId, request.id, "reject", request.lockVersion, rejectionReason),
-                  "Đã từ chối đơn.",
-                )}>Từ chối</button>
-              </>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void mutate(
+                    () =>
+                      decideAttendanceRequest(
+                        appId,
+                        request.id,
+                        "submit",
+                        request.lockVersion,
+                      ),
+                    "Đã gửi đơn.",
+                  )
+                }
+              >
+                Gửi đơn
+              </button>
             )}
           </li>
         ))}
       </ul>
-      {canApprove && requests.some((request) => request.status === "submitted") && (
-        <label>
-          Lý do từ chối (bắt buộc khi từ chối)
-          <input value={rejectionReason} onChange={(event) => setRejectionReason(event.target.value)} />
-        </label>
-      )}
 
       {canManage && (
         <>
@@ -380,60 +576,111 @@ export default function AttendanceWorkspace({
                   createAttendancePeriod(appId, {
                     startsAt: range.from,
                     endsAt: range.to,
-                    timeZone: "Asia/Ho_Chi_Minh",
-                    ruleVersion,
+                    timeZone: policy?.timeZone ?? "Asia/Ho_Chi_Minh",
+                    ruleVersion: policy?.version ?? "",
                   }),
                 "Đã tạo kỳ công; cần đối soát trước khi xác nhận.",
               );
             }}
           >
-            <label>Phiên bản quy tắc đã duyệt <input required value={ruleVersion} onChange={(event) => setRuleVersion(event.target.value)} /></label>
-            <button disabled={busy}>Tạo kỳ công</button>
+            <p>Phiên bản quy tắc: {policy?.version ?? "Chưa có cấu hình"}</p>
+            <button disabled={busy || !policy}>Tạo kỳ công</button>
           </form>
-          <label>Kỳ công
-            <select value={selectedPeriod} onChange={(event) => { setSelectedPeriod(event.target.value); setReview(null); }}>
+          <label>
+            Kỳ công
+            <select
+              value={selectedPeriod}
+              onChange={(event) => {
+                setSelectedPeriod(event.target.value);
+                setReview(null);
+              }}
+            >
               <option value="">Chọn kỳ công</option>
-              {periods.map((period) => <option key={period.id} value={period.id}>{period.startsAt} — {period.endsAt}</option>)}
+              {periods.map((period) => (
+                <option key={period.id} value={period.id}>
+                  {period.startsAt} — {period.endsAt}
+                </option>
+              ))}
             </select>
           </label>
-          {selectedPeriod && (periods.find((period) => period.id === selectedPeriod)?.latestRevision ?? 0) > 0 && (
-            <p>Đã xác nhận. Dữ liệu đến muộn cần lập phiên đối soát mới có lý do.</p>
-          )}
-          <button disabled={!selectedPeriod || busy} onClick={() => void reviewSelected()}>
+          {selectedPeriod &&
+            (periods.find((period) => period.id === selectedPeriod)
+              ?.latestRevision ?? 0) > 0 && (
+              <p>
+                Đã xác nhận. Dữ liệu đến muộn cần lập phiên đối soát mới có lý
+                do.
+              </p>
+            )}
+          <button
+            disabled={!selectedPeriod || busy}
+            onClick={() => void reviewSelected()}
+          >
             Đối soát
           </button>
           {review && (
             <div>
-              <p>{review.lines.length} dòng nguồn, {review.exceptions.length} ngoại lệ.</p>
+              <p>
+                {review.lines.length} dòng nguồn, {review.exceptions.length}{" "}
+                ngoại lệ.
+              </p>
               <ul>
                 {review.exceptions.map((issue, index) => (
-                  <li key={`${issue.code}-${issue.assignmentId ?? index}`}>{issue.code} · {issue.employee.employeeId}</li>
+                  <li key={`${issue.code}-${issue.assignmentId ?? index}`}>
+                    {issue.code} · {issue.employee.employeeId}
+                  </li>
                 ))}
               </ul>
-              {(periods.find((period) => period.id === selectedPeriod)?.latestRevision ?? 0) > 0 ? (
+              {(periods.find((period) => period.id === selectedPeriod)
+                ?.latestRevision ?? 0) > 0 ? (
                 <>
-                  <label>Lý do đối soát kỳ đã chốt
-                    <input required minLength={10} value={reconciliationReason} onChange={(event) => setReconciliationReason(event.target.value)} />
+                  <label>
+                    Lý do đối soát kỳ đã chốt
+                    <input
+                      required
+                      minLength={10}
+                      value={reconciliationReason}
+                      onChange={(event) =>
+                        setReconciliationReason(event.target.value)
+                      }
+                    />
                   </label>
                   <button
-                    disabled={review.exceptions.length > 0 || busy || reconciliationReason.trim().length < 10}
-                    onClick={() => void mutate(
-                      () => reconcileAttendancePeriod(appId, selectedPeriod, {
-                        expectedRevision: periods.find((period) => period.id === selectedPeriod)?.latestRevision ?? 0,
-                        reason: reconciliationReason,
-                      }),
-                      "Đã tạo phiên đối soát mới; bản chốt cũ vẫn được giữ.",
-                    )}
-                  >Lập phiên đối soát</button>
+                    disabled={
+                      review.exceptions.length > 0 ||
+                      busy ||
+                      reconciliationReason.trim().length < 10
+                    }
+                    onClick={() =>
+                      void mutate(
+                        () =>
+                          reconcileAttendancePeriod(appId, selectedPeriod, {
+                            expectedRevision:
+                              periods.find(
+                                (period) => period.id === selectedPeriod,
+                              )?.latestRevision ?? 0,
+                            reason: reconciliationReason,
+                          }),
+                        "Đã tạo phiên đối soát mới; bản chốt cũ vẫn được giữ.",
+                      )
+                    }
+                  >
+                    Lập phiên đối soát
+                  </button>
                 </>
               ) : (
                 <button
-                  disabled={review.exceptions.length > 0 || busy || !selectedPeriod}
-                  onClick={() => void mutate(
-                    () => confirmAttendancePeriod(appId, selectedPeriod),
-                    "Đã xác nhận bảng công. Chưa phải đã tính lương.",
-                  )}
-                >Xác nhận bảng công</button>
+                  disabled={
+                    review.exceptions.length > 0 || busy || !selectedPeriod
+                  }
+                  onClick={() =>
+                    void mutate(
+                      () => confirmAttendancePeriod(appId, selectedPeriod),
+                      "Đã xác nhận bảng công. Chưa phải đã tính lương.",
+                    )
+                  }
+                >
+                  Xác nhận bảng công
+                </button>
               )}
             </div>
           )}

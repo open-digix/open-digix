@@ -7,6 +7,11 @@ import type { EmployeeProjection, EmployeeRef } from './attendance.types';
 
 /** Never accept an employee ref from a client as proof of sharing or identity. */
 export interface EmployeeProjectionSource {
+  selfEmployeeRef?(input: {
+    tenantId: string;
+    targetAppId: string;
+    actorMembershipId: string;
+  }): Promise<EmployeeRef | null>;
   resolve(input: {
     targetAppId: string;
     actorMembershipId: string;

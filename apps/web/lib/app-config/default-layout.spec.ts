@@ -30,6 +30,41 @@ const ERP = pick("erp.materials", "erp.purchase_requests", "erp.inventory");
 const CRM = pick("crm.customers", "crm.opportunities");
 
 describe("buildDefaultAppLayout", () => {
+  it("adds an attendance approval inbox only for an approver role", () => {
+    const attendance: CatalogFeature = {
+      id: "hr.attendance",
+      version: 1,
+      domain: "hr",
+      resources: ["requests"],
+      actions: [
+        {
+          resource: "requests",
+          action: "read",
+          permission: "hr.attendance.requests.read",
+        },
+        {
+          resource: "requests",
+          action: "approve",
+          permission: "hr.attendance.requests.approve",
+        },
+      ],
+      permissions: [
+        "hr.attendance.requests.read",
+        "hr.attendance.requests.approve",
+      ],
+      components: ["table", "my_tasks"],
+      dependencies: [],
+      status: "supported",
+    };
+    const { pages } = buildDefaultAppLayout([attendance]);
+    const tasks = pages
+      .flatMap((page) => page.components)
+      .find((component) => component.id === "attendance_my_tasks");
+    expect(tasks?.type).toBe("my_tasks");
+    expect(tasks?.visibleToRoles).toContain("approver");
+    expect(tasks?.visibleToRoles).not.toContain("employee");
+  });
+
   it("ERP: tao san buyer, approver, warehouse voi quyen mau va Dung tro ly AI", () => {
     const { roles } = buildDefaultAppLayout(ERP);
     expect(roles.map((r) => r.id)).toEqual(["buyer", "approver", "warehouse"]);
@@ -42,16 +77,24 @@ describe("buildDefaultAppLayout", () => {
         "ai.runtime_data.read",
       ]),
     );
-    expect(buyer.permissions).not.toContain("erp.purchase_requests.requests.approve");
+    expect(buyer.permissions).not.toContain(
+      "erp.purchase_requests.requests.approve",
+    );
     // Không đưa vai trò hệ thống hay vai trò CRM vào app ERP
-    expect(roles.some((r) => ["designer", "publisher", "sales"].includes(r.id))).toBe(false);
+    expect(
+      roles.some((r) => ["designer", "publisher", "sales"].includes(r.id)),
+    ).toBe(false);
   });
 
   it("CRM: chi co sales va du trang Tong quan HPDI + nghiep vu", () => {
     const { roles, pages } = buildDefaultAppLayout(CRM);
     expect(roles.map((r) => r.id)).toEqual(["sales"]);
     // Liên hệ nằm trong chi tiết khách hàng, không có trang riêng (cần khách hàng cha)
-    expect(pages.map((p) => p.label)).toEqual(["Tổng quan", "Khách hàng", "Cơ hội"]);
+    expect(pages.map((p) => p.label)).toEqual([
+      "Tổng quan",
+      "Khách hàng",
+      "Cơ hội",
+    ]);
     expect(pages[0].layout).toBe("hpdi_overview");
   });
 
@@ -62,19 +105,23 @@ describe("buildDefaultAppLayout", () => {
       purchase.components.find((c) => c.action === a && (!t || c.type === t))!;
     expect(byAction("create", "form").visibleToRoles).toEqual(["buyer"]);
     expect(byAction("approve").visibleToRoles).toEqual(["approver"]);
-    expect(purchase.components.find((c) => c.type === "table")!.visibleToRoles).toEqual([
-      "buyer",
-      "approver",
+    expect(
+      purchase.components.find((c) => c.type === "table")!.visibleToRoles,
+    ).toEqual(["buyer", "approver", "warehouse"]);
+    expect(pages.find((p) => p.id === "nhap-kho")!.visibleToRoles).toEqual([
       "warehouse",
     ]);
-    expect(pages.find((p) => p.id === "nhap-kho")!.visibleToRoles).toEqual(["warehouse"]);
 
     // Mọi vai trò được xem khối đều có đúng quyền của khối đó
     for (const page of pages) {
       for (const comp of page.components) {
         const feature = ERP.find((f) => f.id === comp.featureId);
-        expect(rolesForComponent(roles, feature, comp)).toEqual(comp.visibleToRoles);
-        expect(comp.visibleToRoles!.every((r) => page.visibleToRoles!.includes(r))).toBe(true);
+        expect(rolesForComponent(roles, feature, comp)).toEqual(
+          comp.visibleToRoles,
+        );
+        expect(
+          comp.visibleToRoles!.every((r) => page.visibleToRoles!.includes(r)),
+        ).toBe(true);
       }
     }
   });
@@ -89,8 +136,12 @@ describe("buildDefaultAppLayout", () => {
 
   it("nut thao tac co nhan tieng Viet", () => {
     const { pages } = buildDefaultAppLayout(ERP);
-    const labels = pages.flatMap((p) => p.components.filter((c) => c.type === "action").map((c) => c.label));
-    expect(labels).toEqual(expect.arrayContaining(["Gửi duyệt", "Phê duyệt", "Từ chối", "Nhập kho"]));
+    const labels = pages.flatMap((p) =>
+      p.components.filter((c) => c.type === "action").map((c) => c.label),
+    );
+    expect(labels).toEqual(
+      expect.arrayContaining(["Gửi duyệt", "Phê duyệt", "Từ chối", "Nhập kho"]),
+    );
   });
 
   it("app trong (khong chuc nang) khong tao gi", () => {
@@ -125,7 +176,9 @@ describe("applyAutoRolesToComponent (#188)", () => {
 
   it("khong vai tro nao co quyen thi de trong, khong doi trang", () => {
     // Chỉ còn buyer: không ai có quyền tạo vật tư
-    const roles = buildDefaultAppLayout(ERP).roles.filter((r) => r.id === "buyer");
+    const roles = buildDefaultAppLayout(ERP).roles.filter(
+      (r) => r.id === "buyer",
+    );
     const page: AppDraftPage = {
       id: "trang",
       label: "Trang",

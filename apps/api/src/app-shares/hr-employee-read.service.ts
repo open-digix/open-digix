@@ -85,6 +85,61 @@ export class HrEmployeeReadService implements C2EmployeeReadPort {
     private readonly audit: AuditService,
   ) {}
 
+  async selfEmployeeRef(input: {
+    tenantId: string;
+    targetAppId: string;
+    actorMembershipId: string;
+  }): Promise<{
+    tenantId: string;
+    sourceAppId: string;
+    employeeId: string;
+  } | null> {
+    const access = await this.authorization.requireAppAccess({
+      tenantId: input.tenantId,
+      applicationId: input.targetAppId,
+      membershipId: input.actorMembershipId,
+    });
+    const result = await this.pool.query<{
+      source_application_id: string;
+      employee_id: string;
+    }>(
+      `SELECT DISTINCT e.application_id AS source_application_id,
+              e.id AS employee_id
+       FROM employee_records e
+       JOIN hr_employee_read_grants g
+         ON g.tenant_id=e.tenant_id
+        AND g.source_application_id=e.application_id
+        AND g.target_application_id=$2
+        AND e.id=ANY(g.record_ids)
+       WHERE e.tenant_id=$1
+         AND e.account_membership_id=$3
+         AND e.employment_status='active'
+         AND e.effective_from <= now()
+         AND (e.effective_to IS NULL OR e.effective_to > now())
+         AND g.status='active'
+         AND g.effective_from <= now()
+         AND g.expires_at > now()
+         AND g.fields @> $4::text[]
+         AND g.target_roles && $5::text[]
+       ORDER BY e.application_id, e.id
+       LIMIT 2`,
+      [
+        input.tenantId,
+        input.targetAppId,
+        input.actorMembershipId,
+        [...fieldsRequired],
+        access.roleCodes,
+      ],
+    );
+    // Ambiguous account links are not safe to infer; fail closed.
+    if (result.rows.length !== 1) return null;
+    return {
+      tenantId: input.tenantId,
+      sourceAppId: result.rows[0].source_application_id,
+      employeeId: result.rows[0].employee_id,
+    };
+  }
+
   currentGrant = async (
     input: ReadInput,
   ): Promise<EmployeeReadGrant | null> => {
@@ -250,6 +305,7 @@ export class HrEmployeeReadService implements C2EmployeeReadPort {
 
   async revoke(
     actor: { tenantId: string; membershipId: string },
+    sourceAppId: string,
     grantId: string,
     expectedRevision: number,
   ): Promise<void> {
@@ -257,8 +313,8 @@ export class HrEmployeeReadService implements C2EmployeeReadPort {
       source_application_id: string;
     }>(
       `SELECT source_application_id FROM hr_employee_read_grants
-       WHERE tenant_id=$1 AND id=$2`,
-      [actor.tenantId, grantId],
+       WHERE tenant_id=$1 AND source_application_id=$2 AND id=$3`,
+      [actor.tenantId, sourceAppId, grantId],
     );
     if (!current.rows[0]) throw new NotFoundException('Grant not found.');
     const access = await this.authorization.requirePermission(

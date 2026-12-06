@@ -187,6 +187,25 @@ describe("Attendance Web → synthetic HTTP API (no production runtime)", () => 
       .toEqual({ expectedVersion: 2 });
   });
 
+  it("enables self punch only with the server-provided Employee ref", async () => {
+    const user = userEvent.setup();
+    render(
+      <AttendanceWorkspace
+        appId={appId}
+        myEmployee={employee}
+      />,
+    );
+    const punch = await screen.findByRole("button", { name: "Chấm vào" });
+    await user.click(punch);
+    await waitFor(() => {
+      expect(
+        received.find((item) => item.method === "POST" && item.path.endsWith("/events")),
+      ).toMatchObject({
+        body: { employee, kind: "in" },
+      });
+    });
+  });
+
   it("fails closed on revoke and clears personnel data displayed by the Web component", async () => {
     const user = userEvent.setup();
     render(<AttendanceWorkspace appId={appId} />);

@@ -18,13 +18,13 @@
 
 import React, { useMemo, useState, useEffect } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import type {
-  PublishedAppV25,
-  DataSource,
-} from "@/lib/app-runtime/types";
+import type { PublishedAppV25, DataSource } from "@/lib/app-runtime/types";
 import type { ListIncomingSharesResult } from "@/lib/app-sharing/types";
 import { normalizeApp } from "@/lib/app-runtime/normalize";
-import { isPageVisible, resolveVisibleComponents } from "@/lib/app-runtime/visibility";
+import {
+  isPageVisible,
+  resolveVisibleComponents,
+} from "@/lib/app-runtime/visibility";
 import { getRoleLabel } from "@/lib/tenant/types";
 import SingleLayout from "./layouts/SingleLayout";
 import TwoColumnsLayout from "./layouts/TwoColumnsLayout";
@@ -51,6 +51,7 @@ export interface AppRendererProps {
   /** Khi chạy API thật, server B11 đã lọc trang & thành phần -> bỏ lọc lại ở client */
   skipClientRoleFilter?: boolean;
   aiEnabled?: boolean;
+  attendanceIntegrationEnabled?: boolean;
 }
 
 export default function AppRenderer({
@@ -68,6 +69,7 @@ export default function AppRenderer({
   initialIncomingShares,
   skipClientRoleFilter = false,
   aiEnabled = true,
+  attendanceIntegrationEnabled = false,
 }: AppRendererProps) {
   const normalizedApp = useMemo(() => normalizeApp(app), [app]);
 
@@ -81,7 +83,7 @@ export default function AppRenderer({
   const visiblePages = useMemo(() => {
     if (skipClientRoleFilter) return normalizedApp.pages;
     return normalizedApp.pages.filter((p) =>
-      isPageVisible(p, normalizedApp, roleId)
+      isPageVisible(p, normalizedApp, roleId),
     );
   }, [normalizedApp, roleId, skipClientRoleFilter]);
 
@@ -95,7 +97,9 @@ export default function AppRenderer({
     pageId: string;
   }>({ sourceControlled: controlledPageId, pageId: "" });
   const internalPageId =
-    pageSelection.sourceControlled === controlledPageId ? pageSelection.pageId : "";
+    pageSelection.sourceControlled === controlledPageId
+      ? pageSelection.pageId
+      : "";
   const [actionCompletedVersion, setActionCompletedVersion] = useState(0);
   const [showResetModal, setShowResetModal] = useState(false);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
@@ -106,16 +110,23 @@ export default function AppRenderer({
 
   const showSharedDataTab = Boolean(
     !readOnlyPreview &&
-      initialIncomingShares &&
-      initialIncomingShares.items.length > 0,
+    initialIncomingShares &&
+    initialIncomingShares.items.length > 0,
+  );
+  const showAttendanceTab = Boolean(
+    attendanceIntegrationEnabled &&
+    normalizedApp.features.some((feature) => feature.id === "hr.attendance") &&
+    currentRole?.permissions.some((permission) =>
+      permission.startsWith("hr.attendance."),
+    ),
   );
 
   const isSharedDataTab = Boolean(
     showSharedDataTab &&
-      (internalPageId === SHARED_DATA_TAB_ID ||
-        (!internalPageId &&
-          (urlTab === SHARED_DATA_TAB_ID ||
-            controlledPageId === SHARED_DATA_TAB_ID))),
+    (internalPageId === SHARED_DATA_TAB_ID ||
+      (!internalPageId &&
+        (urlTab === SHARED_DATA_TAB_ID ||
+          controlledPageId === SHARED_DATA_TAB_ID))),
   );
 
   const activePage = useMemo(() => {
@@ -139,7 +150,12 @@ export default function AppRenderer({
   const visibleComponents = useMemo(() => {
     if (!activePage) return [];
     if (skipClientRoleFilter) return activePage.components;
-    return resolveVisibleComponents(activePage, normalizedApp, currentRole, roleId);
+    return resolveVisibleComponents(
+      activePage,
+      normalizedApp,
+      currentRole,
+      roleId,
+    );
   }, [activePage, normalizedApp, currentRole, roleId, skipClientRoleFilter]);
 
   const handleSelectPage = (pageId: string) => {
@@ -180,7 +196,8 @@ export default function AppRenderer({
     }
   }, [activePage?.id, isSharedDataTab, visiblePages]);
 
-  const isMock = showMockBanner !== undefined ? showMockBanner : dataSource.isMock;
+  const isMock =
+    showMockBanner !== undefined ? showMockBanner : dataSource.isMock;
 
   return (
     <div
@@ -201,49 +218,105 @@ export default function AppRenderer({
           role="status"
           aria-label="Thông báo chế độ xem trước"
           className="info-banner"
-          style={{ marginBottom: 16, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}
+          style={{
+            marginBottom: 16,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 10,
+          }}
           data-testid="preview-readonly-banner"
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              flexWrap: "wrap",
+            }}
+          >
             <strong>XEM TRƯỚC – dữ liệu thử, chỉ xem</strong>
           </div>
         </div>
-      ) : isMock && (
-        <div
-          role="status"
-          aria-label="Thông báo chế độ mẫu thử"
-          className="info-banner"
-          style={{ marginBottom: 16, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}
-          data-testid="mock-preview-banner"
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
-              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-              <line x1="12" y1="9" x2="12" y2="13" />
-              <line x1="12" y1="17" x2="12.01" y2="17" />
-            </svg>
-            <strong style={{ whiteSpace: "nowrap", flexShrink: 0 }}>MẪU THỬ</strong>
-            <span>– Dữ liệu mẫu chỉ giữ trong phiên này, thao tác không ghi vào cơ sở dữ liệu thật.</span>
-          </div>
-          {typeof dataSource.resetData === "function" && (
-            <button
-              type="button"
-              onClick={() => {
-                setResetNotice(null);
-                setShowResetModal(true);
+      ) : (
+        isMock && (
+          <div
+            role="status"
+            aria-label="Thông báo chế độ mẫu thử"
+            className="info-banner"
+            style={{
+              marginBottom: 16,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: 10,
+            }}
+            data-testid="mock-preview-banner"
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                flexWrap: "wrap",
               }}
-              className="button secondary"
-              style={{ padding: "5px 12px", fontSize: 12, height: "auto", whiteSpace: "nowrap" }}
-              data-testid="btn-reset-mock-data"
             >
-              Đặt lại dữ liệu mẫu
-            </button>
-          )}
-        </div>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                style={{ flexShrink: 0 }}
+              >
+                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                <line x1="12" y1="9" x2="12" y2="13" />
+                <line x1="12" y1="17" x2="12.01" y2="17" />
+              </svg>
+              <strong style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
+                MẪU THỬ
+              </strong>
+              <span>
+                – Dữ liệu mẫu chỉ giữ trong phiên này, thao tác không ghi vào cơ
+                sở dữ liệu thật.
+              </span>
+            </div>
+            {typeof dataSource.resetData === "function" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setResetNotice(null);
+                  setShowResetModal(true);
+                }}
+                className="button secondary"
+                style={{
+                  padding: "5px 12px",
+                  fontSize: 12,
+                  height: "auto",
+                  whiteSpace: "nowrap",
+                }}
+                data-testid="btn-reset-mock-data"
+              >
+                Đặt lại dữ liệu mẫu
+              </button>
+            )}
+          </div>
+        )
       )}
 
       {resetNotice && (
-        <div role="status" className="info-banner" style={{ marginBottom: 16 }} data-testid="mock-reset-notice">
+        <div
+          role="status"
+          className="info-banner"
+          style={{ marginBottom: 16 }}
+          data-testid="mock-reset-notice"
+        >
           {resetNotice}
         </div>
       )}
@@ -276,8 +349,17 @@ export default function AppRenderer({
               </button>
             </div>
             <div className="modal-body">
-              <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: "var(--ws-text)" }}>
-                Thao tác này sẽ xóa toàn bộ thay đổi bạn đã thực hiện trong phiên này và đưa dữ liệu mẫu về trạng thái ban đầu. Bạn có chắc chắn muốn tiếp tục?
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: 13,
+                  lineHeight: 1.6,
+                  color: "var(--ws-text)",
+                }}
+              >
+                Thao tác này sẽ xóa toàn bộ thay đổi bạn đã thực hiện trong
+                phiên này và đưa dữ liệu mẫu về trạng thái ban đầu. Bạn có chắc
+                chắn muốn tiếp tục?
               </p>
             </div>
             <div className="modal-actions">
@@ -303,18 +385,59 @@ export default function AppRenderer({
 
       {/* Header ứng dụng & Tabs chuyển trang */}
       <div className="panel" style={{ padding: "16px 20px", marginBottom: 20 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: "var(--ws-text)" }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginBottom: 14,
+            flexWrap: "wrap",
+            gap: 10,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+              flexWrap: "wrap",
+            }}
+          >
+            <h2
+              style={{
+                margin: 0,
+                fontSize: 18,
+                fontWeight: 700,
+                color: "var(--ws-text)",
+              }}
+            >
               {normalizedApp.name}
             </h2>
-            <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <div
+              style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+            >
               {roleId && roleId !== RUNTIME_ACCESS_ROLE_ID && (
-                <span className="badge" style={{ fontSize: 11, background: "var(--ws-bg-soft)", color: "var(--ws-accent)", border: "1px solid var(--ws-border)" }}>
+                <span
+                  className="badge"
+                  style={{
+                    fontSize: 11,
+                    background: "var(--ws-bg-soft)",
+                    color: "var(--ws-accent)",
+                    border: "1px solid var(--ws-border)",
+                  }}
+                >
                   Vai trò: {getRoleLabel(roleId)}
                 </span>
               )}
-              <span className="badge" style={{ fontSize: 11, background: "var(--ws-bg-surface-2)", color: "var(--ws-text-muted)", border: "1px solid var(--ws-border)" }}>
+              <span
+                className="badge"
+                style={{
+                  fontSize: 11,
+                  background: "var(--ws-bg-surface-2)",
+                  color: "var(--ws-text-muted)",
+                  border: "1px solid var(--ws-border)",
+                }}
+              >
                 v{normalizedApp.version}
               </span>
             </div>
@@ -322,7 +445,9 @@ export default function AppRenderer({
         </div>
 
         {/* Thanh tab trang của hệ thống */}
-        {(visiblePages.length > 0 || showSharedDataTab) && (
+        {(visiblePages.length > 0 ||
+          showSharedDataTab ||
+          showAttendanceTab) && (
           <div
             ref={tabsNavRef}
             role="tablist"
@@ -349,6 +474,21 @@ export default function AppRenderer({
                 </button>
               );
             })}
+            {showAttendanceTab && (
+              <button
+                type="button"
+                role="tab"
+                id="tab-attendance"
+                aria-selected={false}
+                onClick={() =>
+                  router.push(`/app/${normalizedApp.appId}/cham-cong`)
+                }
+                className="tab"
+                data-testid="tab-attendance"
+              >
+                Chấm công
+              </button>
+            )}
             {showSharedDataTab && (
               <button
                 type="button"
@@ -423,16 +563,21 @@ export default function AppRenderer({
             recordId={recordId}
             resource={
               (searchParams?.get("resource") as string) ||
-              activePage.components.find((c) => c.resource)?.resource || "customers"
+              activePage.components.find((c) => c.resource)?.resource ||
+              "customers"
             }
-            featureId={activePage.components.find((c) => c.featureId)?.featureId}
+            featureId={
+              activePage.components.find((c) => c.featureId)?.featureId
+            }
             dataSource={dataSource}
             currentRole={currentRole}
             currentMembershipId={currentMembershipId}
             userRoles={userRoles}
             aiEnabled={aiEnabled}
             onBack={() =>
-              router.push(`/app/${normalizedApp.appId}/${activePage.path || activePage.id}`)
+              router.push(
+                `/app/${normalizedApp.appId}/${activePage.path || activePage.id}`,
+              )
             }
           />
         ) : activePage.layout === "hpdi_overview" ? (
@@ -452,8 +597,11 @@ export default function AppRenderer({
               visiblePages.flatMap((page) =>
                 page.components
                   .filter((component) => component.type === "table")
-                  .map((component) => [component.resource, page.path || page.id])
-              )
+                  .map((component) => [
+                    component.resource,
+                    page.path || page.id,
+                  ]),
+              ),
             )}
           />
         ) : activePage.layout === "two_columns" ? (

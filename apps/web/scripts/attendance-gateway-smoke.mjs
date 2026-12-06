@@ -59,6 +59,9 @@ export function smokeConfig(env) {
   if (env.ATTENDANCE_APP_ID === env.ATTENDANCE_SOURCE_APP_ID) {
     throw new Error("Employee source and Attendance target must be distinct apps.");
   }
+  if (env.ATTENDANCE_SELF_TOKEN === env.ATTENDANCE_APPROVER_TOKEN) {
+    throw new Error("Self and approver must use distinct OIDC tokens.");
+  }
   return {
     gateway: base.origin,
     tenantId: env.ATTENDANCE_TENANT_ID,
@@ -92,16 +95,23 @@ export async function runAttendanceGatewaySmoke(config, fetcher = fetch) {
     return response.json();
   }
   const context = await get("/v1/me", config.selfToken);
-  if (!context.memberships?.some((item) =>
+  const selfMembership = context.memberships?.find((item) =>
     item.tenant?.id === config.tenantId && item.status === "active",
-  )) {
+  );
+  if (!selfMembership?.id) {
     throw new Error("OIDC self token has no active membership in this tenant.");
   }
   const approverContext = await get("/v1/me", config.approverToken);
-  if (!approverContext.memberships?.some((item) =>
+  const approverMembership = approverContext.memberships?.find((item) =>
     item.tenant?.id === config.tenantId && item.status === "active",
-  )) {
+  );
+  if (!approverMembership?.id) {
     throw new Error("OIDC approver token has no active membership in this tenant.");
+  }
+  if (!context.user?.id || !approverContext.user?.id ||
+      selfMembership.id === approverMembership.id ||
+      context.user?.id === approverContext.user?.id) {
+    throw new Error("Self and approver must be distinct OIDC identities.");
   }
   const base = `/v1/apps/${config.appId}/attendance`;
   const query = new URLSearchParams({ from: config.from, to: config.to });

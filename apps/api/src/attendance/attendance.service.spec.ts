@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { AttendanceService } from './attendance.service';
 import { AttendanceRepository } from './attendance.repository';
+import { VIETNAM_ATTENDANCE_POLICY } from './attendance.policy';
 import type {
   Assignment,
   AttendanceEvent,
@@ -107,6 +108,23 @@ function setup() {
   );
   return { service, repo, source };
 }
+
+describe('AttendanceService Vietnam period cutoff', () => {
+  it('does not confirm a new monthly period before the policy cutoff', async () => {
+    const { service, repo } = setup();
+    repo.period.mockResolvedValue({
+      id: 'period-a',
+      starts_at: new Date('2098-11-30T17:00:00.000Z'),
+      ends_at: new Date('2098-12-31T17:00:00.000Z'),
+      application_version_id: 'version-a',
+      rule_version: VIETNAM_ATTENDANCE_POLICY.version,
+    });
+    await expect(service.confirmPeriod(actor, 'period-a')).rejects.toThrow(
+      ConflictException,
+    );
+    expect(repo.saveSnapshot).not.toHaveBeenCalled();
+  });
+});
 
 describe('AttendanceService source and state guards', () => {
   beforeEach(() => {

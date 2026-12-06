@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "tenants": [
+    {
+      "slug": "attendance_integration",
+      "name": "Synthetic Attendance Integration"
+    }
+  ],
+  "users": [
+    {
+      "tenantSlug": "attendance_integration",
+      "username": "attendance.admin",
+      "email": "attendance.admin@example.test",
+      "displayName": "Attendance Integration Admin",
+      "tenantRoles": ["tenant_admin"],
+      "appRoles": []
+    },
+    {
+      "tenantSlug": "attendance_integration",
+      "username": "attendance.employee",
+      "email": "attendance.employee@example.test",
+      "displayName": "Synthetic Attendance Employee",
+      "tenantRoles": [],
+      "appRoles": []
+    },
+    {
+      "tenantSlug": "attendance_integration",
+      "username": "attendance.approver",
+      "email": "attendance.approver@example.test",
+      "displayName": "Synthetic Attendance Approver",
+      "tenantRoles": [],
+      "appRoles": []
+    }
+  ]
+}

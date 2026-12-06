@@ -618,6 +618,17 @@ integration('Attendance PostgreSQL integration', () => {
         .set('x-test-member', actorId)
         .send({ expectedVersion: 1 })
         .expect(201);
+      const inbox = await http()
+        .get(`${base}/requests/inbox`)
+        .set('x-test-member', approverId)
+        .expect(200);
+      expect(inbox.body).toEqual([
+        expect.objectContaining({ id: requestId, status: 'submitted' }),
+      ]);
+      await http()
+        .get(`${base}/requests/inbox`)
+        .set('x-test-member', actorId)
+        .expect(403);
       await http()
         .post(`${base}/requests/${requestId}/actions/approve`)
         .set('x-test-member', actorId)
@@ -916,7 +927,7 @@ integration('Attendance PostgreSQL integration', () => {
       expect(before.body).toEqual(
         expect.arrayContaining([expect.objectContaining({ id: recordedId })]),
       );
-      await reader.revoke(actor, grantId, 1);
+      await reader.revoke(actor, sourceAppId, grantId, 1);
       const after = await http()
         .get(`${base}/events`)
         .query({ from: eventFrom, to: eventTo })
@@ -949,7 +960,7 @@ integration('Attendance PostgreSQL integration', () => {
         grantRevision: 1,
       }),
     ).resolves.toBeNull();
-    await expect(reader.revoke(actor, grantId, 1)).rejects.toThrow(
+    await expect(reader.revoke(actor, sourceAppId, grantId, 1)).rejects.toThrow(
       ConflictException,
     );
     const stored = await client.query<{ revision: number; status: string }>(

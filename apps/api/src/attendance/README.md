@@ -1,10 +1,12 @@
 # Attendance slice (An) — integration handoff
 
-**Isolated implementation; not enabled in production.** The module and migration
-are deliberately **not registered** in shared `AppModule`, `catalog.registry.ts`,
-`database/migrations.ts`, the runtime menu or the Gateway. This keeps the three
-owners' PRs from editing the same integration files. Do not present the UI as a
-working attendance app until the integration PR lands.
+**Opt-in implementation.** Local development requires `APP_ENV=development`
+and `ATTENDANCE_ENABLED=true`; integration requires `APP_ENV=integration` and
+`ATTENDANCE_INTEGRATION_ENABLED=true`; production requires
+`APP_ENV=production` and `ATTENDANCE_ENABLED=true`. Every environment is off by
+default. Attendance uses the scoped/audited C2 Employee source; absent, expired
+or revoked grants fail closed. Production still requires its migration and
+release checklist in `INTEGRATION.md`.
 
 For a separate deployment's OIDC/Gateway/UI gate, see
 [`INTEGRATION.md`](INTEGRATION.md) and its read-only smoke CLI.
@@ -25,33 +27,26 @@ For a separate deployment's OIDC/Gateway/UI gate, see
 - `attendance.contract.ts` projects **confirmed** snapshots for a synthetic
   Payroll consumer with tenant/app/version, revision, approval provenance,
   checksum and source refs. It contains observed minutes only. It is a pure
-  contract function, **not an exposed API**; C2 must authorize source→target
-  reads before integration calls it.
+  contract function, **not an exposed API**; Payroll must authorize source→target
+  reads before using it.
 - `attendance.c2-source.ts` defines the narrow C2→Attendance port and validates
   read-only grant, target/source/tenant, record ID, required fields, expiry,
   actor authorization and grant revision before/after the source read. Tests
-  cover revoke and revision changes during a read. This is **not wired**:
-  existing material `app_shares` has no field projection/expiry and cannot
-  satisfy this port. A standalone proposed C2 implementation lives in
+  cover revoke and revision changes during a read. The C2 implementation lives in
   `apps/api/src/app-shares/hr-employee-read.{migration,service}.ts` and uses
   `EmployeesService.get` behind a tenant/app/role/record/field-scoped grant;
   it never joins Employee records from Attendance. The migration ID
-  `0021_attendance_employee_read_grants` is provisional. Grant and revoke
-  have a DB history trigger, reads use the shared-access audit service.
-  No C2 module/controller or production migration is registered yet. C2 owner
-  must approve the share schema, publication/role permissions and integration
-  before replacing `UnavailableEmployeeSource`.
+  `0021_attendance_employee_read_grants` is append-only. Grant and revoke have
+  a DB history trigger; reads use the shared-access audit service.
 - `attendance.service.ts`: source check, self-only web clock events, assigned
   approver distinct from requester, optimistic request actions, confirmation
   and explicit reconciliation revision for late events.
 - `attendance.controller.ts`: `/v1/apps/:appId/attendance/*` under app
   permissions `hr.attendance.{shifts,assignments,events,requests,periods}.*`.
-  Permissions and catalog feature must be registered by the integration PR.
-- Web: `apps/web/components/attendance/AttendanceWorkspace.tsx` with server
-  actions in `apps/web/lib/attendance/`. Component intentionally has **no
-  runtime route/menu** until published feature, safe Employee share and source
-  mapping are available. Pass the `myEmployee` prop only from a server-verified
-  membership projection, and key the component by app/tenant when mounting.
+  Permissions and catalog feature are registered only under the runtime gate.
+- Web: `apps/web/components/attendance/AttendanceWorkspace.tsx` and
+  `AttendanceTasks.tsx`, with server actions in `apps/web/lib/attendance/`.
+  Runtime menu and route require the matching API/Web environment opt-in.
 
 ## Fail-closed source boundary
 
@@ -67,10 +62,17 @@ The present `app_shares` material-ID example cannot be reused unchanged.
 
 ## Decisions that block a real rollout
 
-1. **Q4**: approved attendance rule version, cutoff/time zone, correction
-   evidence and adjustment semantics, overtime and partial leave policy.
-   Approved corrections currently yield `UNRESOLVED_CORRECTION` so no snapshot
-   silently interprets them as a clock event. There is no paid-minute formula.
+1. **Q4 baseline approved (2026-12-06):** monthly calendar periods in the
+   worksite IANA time zone; overnight shifts use actual instants across DST;
+   missing clock evidence is an exception, never an inferred absence/pay
+   deduction; late/early grace is policy-configured; leave/overtime affect
+   attendance only after approval; request creator cannot approve their own
+   request; confirmed snapshots are immutable and late corrections create an
+   audited new revision. Each tenant still needs explicit rule values for
+   time zone, cutoff, shift templates, grace thresholds, leave/overtime policy,
+   approvers and correction evidence before a period can be confirmed. Approved
+   corrections currently yield `UNRESOLVED_CORRECTION` pending a versioned
+   rule implementation; no paid-minute formula exists.
 2. **C1/C2**: published `hr.attendance` catalog feature, per-action roles,
    migration number/registration, Employee projection source + field-scoped
    share/expiry/revocation and app-scoped UI route. None is provided by this PR.

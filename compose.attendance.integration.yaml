@@ -1,0 +1,68 @@
+# Isolated local-only Attendance integration. Always combine with compose.yaml.
+services:
+  db:
+    ports:
+      - "127.0.0.1:3203:5432"
+
+  keycloak:
+    volumes:
+      - ./infra/keycloak-attendance-integration:/opt/keycloak/data/import:ro
+
+  api:
+    environment:
+      APP_ENV: integration
+      ATTENDANCE_INTEGRATION_ENABLED: "true"
+      OIDC_ISSUER: http://localhost:8280/realms/digix
+      OIDC_JWKS_URI: http://keycloak:8080/realms/digix/protocol/openid-connect/certs
+
+  web:
+    environment:
+      APP_ENV: integration
+      ATTENDANCE_INTEGRATION_ENABLED: "true"
+      AUTH_URL: http://localhost:3200
+      AUTH_KEYCLOAK_ISSUER: http://localhost:8280/realms/digix
+      AUTH_KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      WEB_CONTROL_PUBLIC_URL: http://localhost:3200
+      WEB_APP_PUBLIC_URL: http://localhost:3202
+    ports:
+      - "127.0.0.1:3200:3000"
+
+  web-app:
+    environment:
+      APP_ENV: integration
+      ATTENDANCE_INTEGRATION_ENABLED: "true"
+      AUTH_URL: http://localhost:3202
+      AUTH_KEYCLOAK_ISSUER: http://localhost:8280/realms/digix
+      AUTH_KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      WEB_CONTROL_PUBLIC_URL: http://localhost:3200
+      WEB_APP_PUBLIC_URL: http://localhost:3202
+    ports:
+      - "127.0.0.1:3202:3000"
+
+  gateway:
+    ports:
+      - "127.0.0.1:3201:9080"
+
+  auth-demo-seed:
+    environment:
+      APP_ENV: integration
+
+  demo-users:
+    environment:
+      APP_ENV: integration
+      ATTENDANCE_INTEGRATION_ENABLED: "true"
+      OIDC_ISSUER: http://localhost:8280/realms/digix
+      GATEWAY_URL: http://gateway:9080
+      DEMO_API_BASE_URL: http://gateway:9080
+      DEMO_USERS_ENABLED: "true"
+      DEMO_USERS_SECRET_DIR: /run/demo-users-secrets
+    command:
+      - sh
+      - -c
+      - >-
+        node dist/database/migrate.js &&
+        exec node dist/dev/demo-users/seed-cli.js
+        --manifest=/run/attendance-integration.manifest.json
+    volumes:
+      - /tmp/opencode/digix-attendance-integration-secrets:/run/demo-users-secrets
+      - ./apps/api/src/dev/demo-users/attendance-integration.manifest.json:/run/attendance-integration.manifest.json:ro

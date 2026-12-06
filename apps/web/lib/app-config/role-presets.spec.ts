@@ -24,12 +24,45 @@ import {
   syncAutoPresetRolesForFeatures,
 } from "./role-presets";
 import { getRoleLabel } from "../tenant/types";
+import type { CatalogFeature } from "./types";
 
 const erpFull = CATALOG_FIXTURE_FEATURES.filter((f) => f.domain === "erp");
 const erpNoInventory = CATALOG_FIXTURE_FEATURES.filter(
   (f) => f.id === "erp.materials" || f.id === "erp.purchase_requests",
 );
 const crmFull = CATALOG_FIXTURE_FEATURES.filter((f) => f.domain === "crm");
+const attendanceFeature: CatalogFeature = {
+  id: "hr.attendance",
+  version: 1,
+  domain: "hr",
+  dependencies: ["hr.employees"],
+  resources: ["shifts", "assignments", "events", "requests", "periods"],
+  components: ["table", "action", "my_tasks"],
+  status: "supported",
+  permissions: [],
+  actions: [
+    ["shifts", "create"],
+    ["shifts", "read"],
+    ["assignments", "create"],
+    ["assignments", "read"],
+    ["events", "record_self"],
+    ["events", "read"],
+    ["requests", "create_self"],
+    ["requests", "read"],
+    ["requests", "submit"],
+    ["requests", "approve"],
+    ["requests", "reject"],
+    ["periods", "create"],
+    ["periods", "read"],
+    ["periods", "review"],
+    ["periods", "confirm"],
+    ["periods", "reconcile"],
+  ].map(([resource, action]) => ({
+    resource,
+    action,
+    permission: `hr.attendance.${resource}.${action}`,
+  })),
+};
 
 describe("presetPermissions (Issue #136)", () => {
   it("điền đúng quyền cho 6 vai trò mẫu với ERP đủ 3 chức năng", () => {
@@ -122,6 +155,50 @@ describe("presetPermissions (Issue #136)", () => {
     expect(presetPermissions("buyer", crmFull)).toEqual([]);
   });
 
+  it("cấp quyền Attendance theo nguyên tắc least privilege cho ba vai trò", () => {
+    expect(presetPermissions("employee", [attendanceFeature])).toEqual([
+      "hr.attendance.shifts.read",
+      "hr.attendance.assignments.read",
+      "hr.attendance.events.record_self",
+      "hr.attendance.events.read",
+      "hr.attendance.requests.create_self",
+      "hr.attendance.requests.read",
+      "hr.attendance.requests.submit",
+    ]);
+    expect(presetPermissions("approver", [attendanceFeature])).toEqual([
+      "hr.attendance.shifts.read",
+      "hr.attendance.assignments.read",
+      "hr.attendance.events.read",
+      "hr.attendance.requests.read",
+      "hr.attendance.requests.approve",
+      "hr.attendance.requests.reject",
+      "hr.attendance.periods.read",
+    ]);
+    expect(
+      presetPermissions("attendance_manager", [attendanceFeature]),
+    ).toEqual([
+      "hr.attendance.shifts.create",
+      "hr.attendance.shifts.read",
+      "hr.attendance.assignments.create",
+      "hr.attendance.assignments.read",
+      "hr.attendance.events.read",
+      "hr.attendance.requests.read",
+      "hr.attendance.requests.approve",
+      "hr.attendance.requests.reject",
+      "hr.attendance.periods.create",
+      "hr.attendance.periods.read",
+      "hr.attendance.periods.review",
+      "hr.attendance.periods.confirm",
+      "hr.attendance.periods.reconcile",
+    ]);
+    expect(presetPermissions("employee", [attendanceFeature])).not.toContain(
+      "hr.attendance.shifts.create",
+    );
+    expect(presetPermissions("approver", [attendanceFeature])).not.toContain(
+      "hr.attendance.events.record_self",
+    );
+  });
+
   it("không tự ghi đè nháp cũ có quyền khác mẫu hoặc vai trò đã mở khóa tùy chỉnh", () => {
     const legacyBuyer = {
       id: "buyer",
@@ -134,7 +211,9 @@ describe("presetPermissions (Issue #136)", () => {
       permissions: presetPermissions("buyer", erpNoInventory),
     };
     expect(isRoleAutoPreset(autoBuyer, erpNoInventory)).toBe(true);
-    expect(isRoleAutoPreset(autoBuyer, erpNoInventory, new Set(["buyer"]))).toBe(false);
+    expect(
+      isRoleAutoPreset(autoBuyer, erpNoInventory, new Set(["buyer"])),
+    ).toBe(false);
 
     // Khi bật thêm erp.inventory: autoBuyer tự thêm stock.read, legacyBuyer giữ nguyên
     const synced = syncAutoPresetRolesForFeatures({
@@ -151,6 +230,7 @@ describe("presetPermissions (Issue #136)", () => {
     expect(getRoleLabel("approver")).toBe("Người duyệt");
     expect(getRoleLabel("warehouse")).toBe("Thủ kho");
     expect(getRoleLabel("sales")).toBe("Nhân viên kinh doanh");
+    expect(getRoleLabel("attendance_manager")).toBe("Quản lý chấm công");
     expect(getRoleLabel("manager")).toBe("Quản lý");
     expect(getRoleLabel("viewer")).toBe("Người xem");
   });
