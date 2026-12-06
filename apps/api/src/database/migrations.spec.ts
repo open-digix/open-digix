@@ -37,6 +37,7 @@ describe('database migrations', () => {
       '0016_stored_file_application_scope',
       '0017_employee_records',
       '0018_employee_records_detach_version',
+      '0019_draft_role_acl_backfill',
     ]);
   });
 

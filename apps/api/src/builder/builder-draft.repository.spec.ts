@@ -300,6 +300,10 @@ describe('BuilderDraftRepository', () => {
       });
       expect(clientRelease).toHaveBeenCalled();
       expect(auditRecord).toHaveBeenCalledTimes(1);
+      expect(clientQuery).not.toHaveBeenCalledWith(
+        expect.stringContaining('INSERT INTO application_roles'),
+        expect.anything(),
+      );
       expect(auditRecord).toHaveBeenCalledWith(
         expect.objectContaining({
           tenantId,
@@ -314,6 +318,62 @@ describe('BuilderDraftRepository', () => {
         }),
         expect.objectContaining({ query: clientQuery }),
       );
+    });
+
+    it('upserts business roles from a v2.5 draft without granting permissions yet', async () => {
+      const v25Definition = {
+        ...dummyDefinition,
+        schemaVersion: '2.5',
+        roles: [
+          {
+            id: 'admin',
+            name: 'Quản trị viên',
+            permissions: ['erp.materials.materials.read'],
+          },
+        ],
+      } as unknown as BuilderApplicationDefinitionV1;
+
+      clientQuery
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce({ rows: [{ lock_version: 1 }] })
+        .mockResolvedValueOnce({ rows: [{ next_rev: 2 }] })
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              id: draftRevisionId,
+              revision_no: 2,
+              created_at: createdAt,
+            },
+          ],
+        })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ lock_version: 2 }] })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ id: 'role-admin' }] })
+        .mockResolvedValueOnce(undefined);
+
+      await repository.saveNormalizedDraft({
+        tenantId,
+        applicationId,
+        applicationVersionId: versionId,
+        version: 1,
+        sourceRevisionId,
+        definition: v25Definition,
+        sourceMappings: [],
+        openIssues: [],
+        snapshotChecksum: 'a'.repeat(64),
+        createdByMembershipId,
+      });
+
+      expect(clientQuery).toHaveBeenCalledWith(
+        expect.stringContaining('INSERT INTO application_roles'),
+        [tenantId, applicationId, 'admin', 'Quản trị viên'],
+      );
+      expect(clientQuery).not.toHaveBeenCalledWith(
+        expect.stringContaining('INSERT INTO application_role_permissions'),
+        expect.anything(),
+      );
+      expect(clientQuery).toHaveBeenLastCalledWith('COMMIT');
     });
 
     it('rolls back transaction on error', async () => {
@@ -394,6 +454,57 @@ describe('BuilderDraftRepository', () => {
         }),
         expect.objectContaining({ query: clientQuery }),
       );
+    });
+
+    it('upserts business roles when an existing v2.5 draft is updated', async () => {
+      const v25Definition = {
+        ...dummyDefinition,
+        schemaVersion: '2.5',
+        roles: [
+          { id: 'admin', name: 'Quản trị viên', permissions: [] },
+        ],
+      } as unknown as BuilderApplicationDefinitionV1;
+
+      clientQuery
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce({ rows: [{ lock_version: 2 }] })
+        .mockResolvedValueOnce({ rows: [{ next_rev: 3 }] })
+        .mockResolvedValueOnce({
+          rows: [
+            {
+              id: draftRevisionId,
+              revision_no: 3,
+              created_at: createdAt,
+            },
+          ],
+        })
+        .mockResolvedValueOnce({ rows: [{ lock_version: 3 }] })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ id: 'role-admin' }] })
+        .mockResolvedValueOnce(undefined);
+
+      await repository.updateDraftRevision({
+        tenantId,
+        applicationId,
+        applicationVersionId: versionId,
+        version: 1,
+        lockVersion: 2,
+        definition: v25Definition,
+        sourceMappings: [],
+        openIssues: [],
+        snapshotChecksum: 'c'.repeat(64),
+        createdByMembershipId,
+      });
+
+      expect(clientQuery).toHaveBeenCalledWith(
+        expect.stringContaining('INSERT INTO application_roles'),
+        [tenantId, applicationId, 'admin', 'Quản trị viên'],
+      );
+      expect(clientQuery).not.toHaveBeenCalledWith(
+        expect.stringContaining('INSERT INTO application_role_permissions'),
+        expect.anything(),
+      );
+      expect(clientQuery).toHaveBeenLastCalledWith('COMMIT');
     });
 
     it('rolls back the draft update when its audit insert fails', async () => {

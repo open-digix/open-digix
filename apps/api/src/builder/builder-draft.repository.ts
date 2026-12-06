@@ -647,6 +647,8 @@ export class BuilderDraftRepository {
         input.applicationId,
       ]);
 
+      await syncDraftRoleRows(client, input, input.definition);
+
       await this.audit.record(
         {
           tenantId: input.tenantId,
@@ -754,6 +756,8 @@ export class BuilderDraftRepository {
         input.tenantId,
         input.applicationId,
       ]);
+
+      await syncDraftRoleRows(client, input, input.definition);
 
       await this.audit.record(
         {
@@ -950,12 +954,18 @@ export class BuilderDraftRepository {
   }
 }
 
-async function syncApplicationRoles(
-  client: PoolClient,
-  input: Pick<PublishDraftInput, 'tenantId' | 'applicationId'>,
+interface DraftDefinitionRole {
+  readonly id: string;
+  readonly name?: string;
+  readonly permissions: readonly string[];
+}
+
+function extractDefinitionRoles(
   rawDefinition: unknown,
-): Promise<void> {
-  if (!isRecord(rawDefinition) || !Array.isArray(rawDefinition.roles)) return;
+): DraftDefinitionRole[] | null {
+  if (!isRecord(rawDefinition) || !Array.isArray(rawDefinition.roles)) {
+    return null;
+  }
   const roles = rawDefinition.roles.filter(
     (role): role is { id: string; name?: string; permissions: string[] } =>
       isRecord(role) &&
@@ -964,7 +974,75 @@ async function syncApplicationRoles(
       role.permissions.every((permission) => typeof permission === 'string'),
   );
   // The legacy v1 contract uses string role names and has no permission list.
-  if (roles.length !== rawDefinition.roles.length) return;
+  if (roles.length !== rawDefinition.roles.length) return null;
+  return roles;
+}
+
+/**
+ * Make roles saved in a draft available to the app role assignment screen.
+ * Only the role rows are written here: permissions still come from the
+ * published version when the draft is published, so an unpublished role never
+ * grants access at runtime.
+ */
+async function syncDraftRoleRows(
+  client: PoolClient,
+  input: Pick<PublishDraftInput, 'tenantId' | 'applicationId'>,
+  rawDefinition: unknown,
+): Promise<void> {
+  const roles = extractDefinitionRoles(rawDefinition);
+  if (!roles) return;
+  await upsertApplicationRoles(client, input, roles, false);
+}
+
+async function upsertApplicationRoles(
+  client: PoolClient,
+  input: Pick<PublishDraftInput, 'tenantId' | 'applicationId'>,
+  roles: readonly DraftDefinitionRole[],
+  syncPermissions: boolean,
+): Promise<void> {
+  for (const role of roles) {
+    const upsert = await client.query<{ id: string }>(
+      `INSERT INTO application_roles
+         (tenant_id, application_id, code, name, is_system)
+       VALUES ($1, $2, $3, $4, false)
+       ON CONFLICT (tenant_id, application_id, code)
+       ${
+         syncPermissions
+           ? `DO UPDATE SET name = EXCLUDED.name, updated_at = now()
+              WHERE application_roles.is_system = false`
+           : 'DO NOTHING'
+       }
+       RETURNING id`,
+      [input.tenantId, input.applicationId, role.id, role.name ?? role.id],
+    );
+    const row = upsert.rows[0];
+    // Never overwrite or grant definition permissions to a system role.
+    if (!row || !syncPermissions) continue;
+    await client.query(
+      `DELETE FROM application_role_permissions
+       WHERE tenant_id = $1 AND application_id = $2 AND role_id = $3`,
+      [input.tenantId, input.applicationId, row.id],
+    );
+    if (role.permissions.length > 0) {
+      await client.query(
+        `INSERT INTO application_role_permissions
+           (tenant_id, application_id, role_id, permission)
+         SELECT $1, $2, $3, permission
+         FROM unnest($4::text[]) AS permission
+         ON CONFLICT DO NOTHING`,
+        [input.tenantId, input.applicationId, row.id, role.permissions],
+      );
+    }
+  }
+}
+
+async function syncApplicationRoles(
+  client: PoolClient,
+  input: Pick<PublishDraftInput, 'tenantId' | 'applicationId'>,
+  rawDefinition: unknown,
+): Promise<void> {
+  const roles = extractDefinitionRoles(rawDefinition);
+  if (!roles) return;
   const roleCodes = roles.map((role) => role.id);
 
   await client.query(
@@ -990,36 +1068,7 @@ async function syncApplicationRoles(
     [input.tenantId, input.applicationId, roleCodes],
   );
 
-  for (const role of roles) {
-    const upsert = await client.query<{ id: string }>(
-      `INSERT INTO application_roles
-         (tenant_id, application_id, code, name, is_system)
-       VALUES ($1, $2, $3, $4, false)
-       ON CONFLICT (tenant_id, application_id, code)
-       DO UPDATE SET name = EXCLUDED.name, updated_at = now()
-       WHERE application_roles.is_system = false
-       RETURNING id`,
-      [input.tenantId, input.applicationId, role.id, role.name ?? role.id],
-    );
-    const row = upsert.rows[0];
-    // Never overwrite or grant definition permissions to a system role.
-    if (!row) continue;
-    await client.query(
-      `DELETE FROM application_role_permissions
-       WHERE tenant_id = $1 AND application_id = $2 AND role_id = $3`,
-      [input.tenantId, input.applicationId, row.id],
-    );
-    if (role.permissions.length > 0) {
-      await client.query(
-        `INSERT INTO application_role_permissions
-           (tenant_id, application_id, role_id, permission)
-         SELECT $1, $2, $3, permission
-         FROM unnest($4::text[]) AS permission
-         ON CONFLICT DO NOTHING`,
-        [input.tenantId, input.applicationId, row.id, role.permissions],
-      );
-    }
-  }
+  await upsertApplicationRoles(client, input, roles, true);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

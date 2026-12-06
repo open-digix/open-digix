@@ -32,6 +32,7 @@ import { applicationDataScopeMigration } from './migrations/0015-application-dat
 import { storedFileApplicationScopeMigration } from './migrations/0016-stored-file-application-scope';
 import { employeeRecordsMigration } from './migrations/0017-employee-records';
 import { employeeRecordsDetachVersionMigration } from './migrations/0018-employee-records-detach-version';
+import { draftRoleAclBackfillMigration } from './migrations/0019-draft-role-acl';
 
 export interface Migration {
   id: string;
@@ -58,4 +59,5 @@ export const migrations: readonly Migration[] = [
   storedFileApplicationScopeMigration,
   employeeRecordsMigration,
   employeeRecordsDetachVersionMigration,
+  draftRoleAclBackfillMigration,
 ];
