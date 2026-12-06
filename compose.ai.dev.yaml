@@ -1,0 +1,48 @@
+# Copyright 2026 DigiX Lab
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Development override for the opt-in AI stack. Mount API source for hot reload.
+services:
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile.dev
+    command:
+      [
+        "sh",
+        "-c",
+        "npm run db:migrate && exec npm run start:dev -- --path tsconfig.dev.json",
+      ]
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./apps/api:/app
+      - api_dev_node_modules:/app/node_modules
+      - api_dev_build:/app/.dev-build
+
+  ai-index-worker:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile.dev
+    command: ["npm", "run", "ai:worker"]
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./apps/api:/app
+      - api_dev_node_modules:/app/node_modules
+      - api_dev_build:/app/.dev-build
+
+volumes:
+  api_dev_node_modules:
+  api_dev_build:
