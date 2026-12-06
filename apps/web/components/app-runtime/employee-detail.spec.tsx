@@ -220,4 +220,35 @@ describe("Employee detail", () => {
       "Temp-12345!",
     );
   });
+
+  it("hien thi luong cap tai khoan cho tenant admin khi runtime khong tra app role", async () => {
+    const employee = {
+      id: "11111111-1111-4111-8111-111111111111",
+      employeeCode: "EMP-002",
+      fullName: "Nguyen Van B",
+      accountMembershipId: null,
+      lockVersion: 1,
+    };
+    const dataSource = {
+      isMock: false,
+      get: vi.fn().mockResolvedValue(employee),
+      list: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+      submit: vi.fn(),
+      runAction: vi.fn().mockResolvedValue({ success: true, data: {} }),
+    } as unknown as DataSource;
+
+    render(
+      <RecordDetailView
+        appId="22222222-2222-4222-8222-222222222222"
+        pageId="employees"
+        recordId={employee.id}
+        resource="employees"
+        featureId="hr.employees"
+        dataSource={dataSource}
+        userRoles={["tenant_admin"]}
+      />,
+    );
+
+    expect(await screen.findByTestId("employee-provision-panel")).toBeInTheDocument();
+  });
 });

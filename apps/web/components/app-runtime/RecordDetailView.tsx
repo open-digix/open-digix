@@ -89,6 +89,7 @@ export default function RecordDetailView({
   onBack,
   currentRole,
   currentMembershipId,
+  userRoles,
   aiEnabled = true,
 }: RecordDetailViewProps) {
   const [record, setRecord] = useState<Record<string, unknown> | null>(null);
@@ -934,6 +935,11 @@ export default function RecordDetailView({
     resource: "employees",
     action: "link_account",
   });
+  // Runtime B11 không trả app roles nên currentRole có thể là role ảo chỉ gồm
+  // các quyền của component đang hiển thị. Tenant admin vẫn cần thấy luồng
+  // quản trị tài khoản; backend sẽ kiểm tra lại app permission khi submit.
+  const isTenantAdmin = userRoles?.includes("tenant_admin") === true;
+  const canProvisionEmployee = hasEmployeeLinkPerm || isTenantAdmin;
   const employeeAccountLinked = Boolean(
     record?.accountLinked ??
       record?.accountMembershipId ??
@@ -2080,7 +2086,7 @@ export default function RecordDetailView({
         </div>
       )}
 
-      {isEmployeeResource && hasEmployeeLinkPerm && !employeeAccountLinked && (
+      {isEmployeeResource && canProvisionEmployee && !employeeAccountLinked && (
         <div className="panel" style={{ padding: 20, marginBottom: 20 }} data-testid="employee-provision-panel">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
             <div>
