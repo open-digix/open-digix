@@ -93,6 +93,7 @@ export interface AppDraftComponent {
   label?: string; // Optional per schema draft/published
   order?: number;
   visibleToRoles?: string[];
+  visibilityMode?: "all" | "custom";
   hidden?: boolean;
 }
 
@@ -103,6 +104,7 @@ export interface AppDraftPage {
   layout: "single" | "two_columns";
   menuOrder?: number;
   visibleToRoles?: string[];
+  visibilityMode?: "all" | "custom";
   hidden?: boolean;
   components: AppDraftComponent[];
 }

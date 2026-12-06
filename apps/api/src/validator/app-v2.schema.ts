@@ -48,6 +48,7 @@ const component = {
       uniqueItems: true,
       items: { $ref: '#/$defs/id' },
     },
+    visibilityMode: { enum: ['all', 'custom'] },
     hidden: { type: 'boolean', default: false },
   },
 };
@@ -67,6 +68,7 @@ const page = {
       uniqueItems: true,
       items: { $ref: '#/$defs/id' },
     },
+    visibilityMode: { enum: ['all', 'custom'] },
     hidden: { type: 'boolean', default: false },
     components: { type: 'array', items: { $ref: '#/$defs/component' } },
   },

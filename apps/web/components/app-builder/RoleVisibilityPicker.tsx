@@ -26,6 +26,7 @@ export interface RoleVisibilityPickerProps {
   roles: readonly AppDraftRole[];
   /** Giá trị đang lưu (`visibleToRoles`), undefined = không giới hạn. */
   value: readonly string[] | undefined;
+  visibilityMode?: "all" | "custom";
   /** Nhãn của lựa chọn mặc định, vd. "Tất cả vai trò". */
   allLabel: string;
   /** Đang ở lựa chọn mặc định hay không. */
@@ -41,7 +42,7 @@ export interface RoleVisibilityPickerProps {
   canEdit: boolean;
   issueField: string;
   hasError?: boolean;
-  onChange: (next: string[] | undefined) => void;
+  onChange: (next: string[] | undefined, mode?: "all" | "custom") => void;
 }
 
 /**
@@ -52,6 +53,7 @@ export default function RoleVisibilityPicker({
   title,
   roles,
   value,
+  visibilityMode,
   allLabel,
   isAll,
   allValue,
@@ -64,8 +66,10 @@ export default function RoleVisibilityPicker({
   onChange,
 }: RoleVisibilityPickerProps) {
   // Người dùng vừa bấm "Chỉ vai trò được chọn" nhưng danh sách vẫn trùng mặc định
-  const [forceCustom, setForceCustom] = useState(false);
-  const custom = forceCustom || !isAll;
+  const [forcedCustomIssueField, setForcedCustomIssueField] = useState<string | null>(null);
+  const custom =
+    visibilityMode === "custom" ||
+    (visibilityMode !== "all" && (forcedCustomIssueField === issueField || !isAll));
   const name = `vis-${issueField}`;
 
   if (roles.length === 0) {
@@ -109,8 +113,8 @@ export default function RoleVisibilityPicker({
             disabled={!canEdit}
             checked={!custom}
             onChange={() => {
-              setForceCustom(false);
-              onChange(allValue);
+              setForcedCustomIssueField(null);
+              onChange(allValue, "all");
             }}
           />
           {allLabel}
@@ -122,8 +126,8 @@ export default function RoleVisibilityPicker({
             disabled={!canEdit}
             checked={custom}
             onChange={() => {
-              setForceCustom(true);
-              onChange([...effectiveRoleIds]);
+              setForcedCustomIssueField(issueField);
+              onChange([...effectiveRoleIds], "custom");
             }}
           />
           Chỉ các vai trò tôi chọn

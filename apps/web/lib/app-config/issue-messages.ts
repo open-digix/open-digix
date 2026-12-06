@@ -404,12 +404,18 @@ export function sanitizeDraftDefinitionV25(
         if (visibleRoles.length > 0) {
           cleanComp.visibleToRoles = visibleRoles;
         }
+        if (c.visibilityMode === "all" || c.visibilityMode === "custom") {
+          cleanComp.visibilityMode = c.visibilityMode;
+        }
         return cleanComp;
       }),
     };
     const visiblePageRoles = Array.from(new Set((p.visibleToRoles || []).filter(Boolean)));
     if (visiblePageRoles.length > 0) {
       cleanPage.visibleToRoles = visiblePageRoles;
+    }
+    if (p.visibilityMode === "all" || p.visibilityMode === "custom") {
+      cleanPage.visibilityMode = p.visibilityMode;
     }
     return cleanPage;
   });
