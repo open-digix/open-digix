@@ -327,6 +327,7 @@ describe('BuilderDraftController', () => {
         lockVersion: 2,
         snapshotChecksum: patchedResult.snapshotChecksum,
         createdAt: createdAt.toISOString(),
+        issues: [],
       });
     });
 

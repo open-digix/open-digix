@@ -80,6 +80,11 @@ export interface PatchedDraftResponse {
   readonly lockVersion: number;
   readonly snapshotChecksum: string;
   readonly createdAt: string;
+  readonly issues: readonly {
+    readonly code: string;
+    readonly path: string;
+    readonly message: string;
+  }[];
 }
 
 export type PreviewDraftResponse = Awaited<
@@ -566,6 +571,11 @@ function toPatchedDraftResponse(result: {
   readonly lockVersion: number;
   readonly snapshotChecksum: string;
   readonly createdAt: Date;
+  readonly validationIssues?: readonly {
+    readonly code: string;
+    readonly path: string;
+    readonly message: string;
+  }[];
 }): PatchedDraftResponse {
   return {
     revisionId: result.revisionId,
@@ -573,6 +583,7 @@ function toPatchedDraftResponse(result: {
     lockVersion: result.lockVersion,
     snapshotChecksum: result.snapshotChecksum,
     createdAt: result.createdAt.toISOString(),
+    issues: result.validationIssues ?? [],
   };
 }
 

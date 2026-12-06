@@ -297,9 +297,15 @@ export default function AppDesignerV25({
       setSnapshotChecksum(res.snapshotChecksum);
     }
     setPendingIdempotencyKey("");
-    setIssues([]);
+    const savedIssues = res.issues ?? [];
+    setIssues(savedIssues);
+    setValidationValid(savedIssues.length === 0);
     setHighlightedTarget(null);
-    setSaveMessage("Đã lưu bản nháp thành công.");
+    setSaveMessage(
+      savedIssues.length > 0
+        ? `Đã lưu bản nháp nhưng còn ${savedIssues.length} lỗi cần sửa. Bản nháp chưa thể xem trước hoặc xuất bản.`
+        : "Đã lưu bản nháp thành công.",
+    );
     return true;
   }, [effectiveCanEdit, isSaving, pendingIdempotencyKey, draft, lockVersion, catalogFeatures]);
 
@@ -499,10 +505,8 @@ export default function AppDesignerV25({
     setAiSuggestApplyConflict(false);
 
     if (isDirty) {
-      setSaveError(
-        "Bản nháp có thay đổi chưa lưu. Vui lòng bấm Lưu trước khi yêu cầu gợi ý bằng AI.",
-      );
-      return;
+      const saved = await handleSave();
+      if (!saved) return;
     }
 
     setIsRequestingAiSuggest(true);
@@ -547,7 +551,7 @@ export default function AppDesignerV25({
     } finally {
       setIsRequestingAiSuggest(false);
     }
-  }, [effectiveCanEdit, isRequestingAiSuggest, isDirty, draft.appId, draft.version]);
+  }, [effectiveCanEdit, isRequestingAiSuggest, isDirty, draft.appId, draft.version, handleSave]);
 
   const handleApplyAiSuggestion = useCallback(async () => {
     if (!aiSuggestionState || isApplyingAiSuggest) return;
@@ -593,10 +597,15 @@ export default function AppDesignerV25({
       if (res.snapshotChecksum) {
         setSnapshotChecksum(res.snapshotChecksum);
       }
-      setIssues([]);
-      setValidationValid(null);
+      const appliedIssues = res.issues ?? [];
+      setIssues(appliedIssues);
+      setValidationValid(appliedIssues.length === 0);
       setAiSuggestionState(null);
-      setSaveMessage("Đã áp dụng và lưu gợi ý cấu hình từ AI.");
+      setSaveMessage(
+        appliedIssues.length > 0
+          ? `Đã áp dụng và lưu gợi ý, nhưng còn ${appliedIssues.length} lỗi cần sửa.`
+          : "Đã áp dụng và lưu gợi ý cấu hình từ AI.",
+      );
     } catch {
       setAiSuggestError("Không thể kết nối máy chủ để lưu gợi ý cấu hình.");
     } finally {
@@ -898,7 +907,7 @@ export default function AppDesignerV25({
             }}
           >
             <strong style={{ color: "var(--ws-danger)", fontSize: 14 }}>
-              Phát hiện {groupedIssues.length} nhóm lỗi cần sửa trước khi lưu / xem trước
+              Phát hiện {groupedIssues.length} nhóm lỗi cần sửa trước khi xem trước / xuất bản
             </strong>
           </div>
           <ul

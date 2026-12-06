@@ -294,6 +294,7 @@ export async function patchDraftFeaturesAction(
       newLockVersion: updated.lockVersion,
       snapshotChecksum: updated.snapshotChecksum,
       definition: updated.definition,
+      issues: updated.issues ?? [],
     };
   } catch (err: unknown) {
     const errorObj = err as {
@@ -386,6 +387,7 @@ export async function saveDraftV25Action(input: {
       newLockVersion: updated.lockVersion,
       snapshotChecksum: updated.snapshotChecksum,
       definition: updated.definition,
+      issues: updated.issues ?? [],
     };
   } catch (err: unknown) {
     const errorObj = err as {

@@ -985,6 +985,7 @@ describe('BuilderDraftService', () => {
         lockVersion: 2,
         snapshotChecksum: 'b'.repeat(64),
         createdAt,
+        validationIssues: [],
       });
     });
 
@@ -1057,7 +1058,7 @@ describe('BuilderDraftService', () => {
       expect(repository.updateDraftRevision).toHaveBeenCalled();
     });
 
-    it('rejects invalid v2.5 drafts without persisting', async () => {
+    it('persists semantic v2.5 issues for Builder AI to repair', async () => {
       repository.findApplicationVersion.mockResolvedValueOnce({
         ...appVersionRecord,
         schemaVersion: '2.5',
@@ -1074,28 +1075,42 @@ describe('BuilderDraftService', () => {
         ],
       });
 
-      await expect(
-        service.patchDraft({
+      const result = await service.patchDraft({
+        tenantId,
+        applicationId,
+        version: 1,
+        lockVersion: 1,
+        createdByMembershipId,
+        definition: {
+          schemaVersion: '2.5',
           tenantId,
-          applicationId,
+          appId: applicationId,
           version: 1,
-          lockVersion: 1,
-          createdByMembershipId,
-          definition: {
-            schemaVersion: '2.5',
-            tenantId,
-            appId: applicationId,
-            version: 1,
-            name: 'Laptop Request',
-            features: [],
-            roles: [],
-            pages: [],
-          },
-        }),
-      ).rejects.toMatchObject({
-        response: { error: { code: 'DRAFT_VALIDATION_FAILED' } },
+          name: 'Laptop Request',
+          features: [],
+          roles: [],
+          pages: [],
+        },
       });
-      expect(repository.updateDraftRevision).not.toHaveBeenCalled();
+      expect(result.validationIssues).toEqual([
+        {
+          code: 'UNKNOWN_PERMISSION',
+          path: '/roles/0/permissions/0',
+          message: 'Permission is not registered.',
+        },
+      ]);
+      expect(repository.updateDraftRevision).toHaveBeenCalledWith(
+        expect.objectContaining({
+          openIssues: [
+            {
+              code: 'UNKNOWN_PERMISSION',
+              targetId: '/roles/0/permissions/0',
+              message: 'Permission is not registered.',
+              blocking: true,
+            },
+          ],
+        }),
+      );
     });
 
     it('rejects v2.5 definitions outside the verified route scope', async () => {

@@ -45,6 +45,8 @@ export interface InferenceAdapter {
 export interface InferenceOptions {
   /** Override completion size for callers that need a structured document. */
   readonly maxTokens?: number;
+  /** Per-call timeout; falls back to the adapter default when omitted. */
+  readonly timeoutMs?: number;
 }
 
 export interface SourceReference {

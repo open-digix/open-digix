@@ -213,6 +213,7 @@ export interface DraftResponseV25 {
   lockVersion: number;
   snapshotChecksum?: string;
   updatedAt?: string;
+  issues?: ValidateDraftIssue[];
 }
 
 export interface CreateDraftVersionResponse {

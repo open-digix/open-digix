@@ -125,7 +125,7 @@ describe('workflow suggestions', () => {
       expect.stringContaining('Quy trình nghỉ phép'),
       expect.stringContaining('Quy trình nghỉ phép'),
       expect.any(AbortSignal),
-      { maxTokens: 4096 },
+      { maxTokens: 4096, timeoutMs: 120000 },
     );
   });
 
@@ -149,7 +149,7 @@ describe('workflow suggestions', () => {
       ],
     });
     expect(getDraft).toHaveBeenCalledTimes(2);
-    expect(validate).toHaveBeenCalledTimes(1);
+    expect(validate).toHaveBeenCalledTimes(2);
     expect(validate).toHaveBeenCalledWith(
       definition,
       expect.objectContaining({
@@ -165,6 +165,7 @@ describe('workflow suggestions', () => {
   });
 
   it('rejects invalid schema and another app draft', async () => {
+    validate.mockReturnValueOnce({ valid: true, issues: [] });
     validate.mockReturnValueOnce({
       valid: false,
       issues: [{ code: 'INVALID' }],
@@ -231,7 +232,7 @@ describe('workflow suggestions', () => {
       expect.stringContaining('Quy trinh phe duyet.txt'),
       expect.any(String),
       expect.any(AbortSignal),
-      { maxTokens: 4096 },
+      { maxTokens: 4096, timeoutMs: 120000 },
     );
   });
 
@@ -255,7 +256,7 @@ describe('workflow suggestions', () => {
         retryable: true,
         citations: [],
       });
-      expect(validate).not.toHaveBeenCalled();
+      expect(validate).toHaveBeenCalledTimes(1);
     },
   );
 
