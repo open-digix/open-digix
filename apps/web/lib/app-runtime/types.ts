@@ -60,6 +60,7 @@ export interface NormalizedComponent extends ComponentConfig {
 export interface PageConfig {
   id: string;
   label: string;
+  icon?: string;
   path: string;
   layout: LayoutType;
   menuOrder?: number;
