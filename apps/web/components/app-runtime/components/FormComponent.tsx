@@ -79,7 +79,8 @@ export default function FormComponent({
     resource === "requests" ||
     resource === "purchase-requests" ||
     resource === "purchase_requests";
-  const isEmployeeResource = resource === "employees";
+  const isEmployeeResource =
+    resource === "employees" || featureId === "hr.employees";
 
   const ACTION_TITLES: Record<string, string> = {
     "requests:create": "Tạo yêu cầu mua",

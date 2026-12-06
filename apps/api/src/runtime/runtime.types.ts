@@ -51,6 +51,8 @@ export interface PublishedRuntimeSnapshot {
   readonly name: string;
   readonly pinnedCatalogVersion: string | null;
   readonly snapshotChecksum: string;
+  readonly effectiveRoleCodes: readonly string[];
+  readonly effectivePermissions: readonly string[];
   readonly features: readonly RuntimeFeature[];
   readonly pages: readonly RuntimePage[];
 }

@@ -170,7 +170,8 @@ export default function RecordDetailView({
     resource === "requests" ||
     resource === "purchase-requests" ||
     resource === "purchase_requests";
-  const isEmployeeResource = resource === "employees";
+  const isEmployeeResource =
+    resource === "employees" || featureId === "hr.employees";
 
   const fetchRecord = useCallback(async () => {
     setLoading(true);
@@ -360,7 +361,7 @@ export default function RecordDetailView({
 
   useEffect(() => {
     let isMounted = true;
-    if (resource === "employees" && record) {
+    if (isEmployeeResource && record) {
       Promise.resolve(
         undefined,
       )
@@ -409,7 +410,7 @@ export default function RecordDetailView({
     return () => {
       isMounted = false;
     };
-  }, [dataSource, record, recordId, resource]);
+  }, [dataSource, isEmployeeResource, record, recordId]);
 
   // CRM: Advance opportunity handler
   const handleAdvance = async () => {
@@ -856,7 +857,7 @@ export default function RecordDetailView({
   }
 
   // Record field extractors
-  const recordName = resource === "employees"
+  const recordName = isEmployeeResource
     ? String(record.fullName || record.full_name || record.employeeCode || record.employee_code || recordId)
     : String(
         record.name ||
@@ -868,7 +869,7 @@ export default function RecordDetailView({
         record.code ||
         recordId
       );
-  const codeVal = resource === "employees"
+  const codeVal = isEmployeeResource
     ? String(record.employeeCode || record.employee_code || record.id || recordId)
     : String(
         record.customer_code ||
@@ -1481,7 +1482,7 @@ export default function RecordDetailView({
           <h4 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Thông tin chi tiết</h4>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16 }}>
-          {resource === "employees" ? (
+          {isEmployeeResource ? (
             <>
               <div>
                 <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
@@ -1792,7 +1793,7 @@ export default function RecordDetailView({
         </div>
       </div>
 
-      {resource === "employees" && (
+      {isEmployeeResource && (
         <details
           className="panel"
           style={{ padding: 20, marginBottom: 20 }}
@@ -1837,7 +1838,7 @@ export default function RecordDetailView({
         </details>
       )}
 
-      {resource === "employees" && (
+      {isEmployeeResource && (
         <div
           className="panel"
           style={{ padding: 20, marginBottom: 20 }}

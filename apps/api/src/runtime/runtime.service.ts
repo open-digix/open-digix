@@ -333,6 +333,8 @@ export class RuntimeService {
       name: definition.name,
       pinnedCatalogVersion: record.pinnedCatalogVersion,
       snapshotChecksum: record.snapshotChecksum,
+      effectiveRoleCodes: [...access.roleCodes],
+      effectivePermissions: [...access.permissions],
       features: enabledFeatures.filter((feature) =>
         visibleFeatureIds.has(feature.id),
       ),

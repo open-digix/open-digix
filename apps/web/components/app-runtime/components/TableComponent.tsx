@@ -326,15 +326,26 @@ export default function TableComponent({
     });
   }, [items, isTaskResource, now, searchTerm]);
 
-  const isPayrollResource =
-    resource === "periods" || resource === "rules" || resource === "payslips";
-  const isEmployeeResource = resource === "employees";
-
   // Determine columns
   const rawKeys = useMemo(
     () => (items.length > 0 ? Object.keys(items[0]) : []),
     [items]
   );
+  const isPayrollResource =
+    resource === "periods" || resource === "rules" || resource === "payslips";
+  // Published drafts created before the employee catalog was normalized may
+  // carry an alias (or no feature id) even though the API returns the
+  // employee contract. Detect that shape as a safe presentation fallback.
+  const isEmployeeResource =
+    resource === "employees" ||
+    resource === "employee" ||
+    resource === "employee_records" ||
+    resource === "employee-records" ||
+    featureId === "hr.employees" ||
+    rawKeys.includes("employeeCode") ||
+    rawKeys.includes("employee_code") ||
+    rawKeys.includes("fullName") ||
+    rawKeys.includes("full_name");
   const hasCodeOrSku = useMemo(
     () =>
       rawKeys.includes("code") ||

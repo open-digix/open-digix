@@ -75,6 +75,50 @@ describe("components", () => {
     expect(screen.queryByText(employeeId)).toBeNull();
   });
 
+  it("recognizes an older employee resource alias from the returned contract", async () => {
+    const employeeId = "22222222-2222-4222-8222-222222222222";
+    const dataSource = {
+      isMock: false,
+      list: vi.fn().mockResolvedValue({
+        items: [
+          {
+            id: employeeId,
+            employeeCode: "NV-002",
+            fullName: "Tran Thi B",
+            workEmail: "b@example.com",
+          },
+        ],
+        nextCursor: null,
+      }),
+      get: vi.fn(),
+      submit: vi.fn(),
+      runAction: vi.fn(),
+    } as unknown as import("@/lib/app-runtime/types").DataSource;
+    const component: NormalizedComponent = {
+      id: "table_employee_alias",
+      type: "table",
+      componentVersion: 1,
+      featureId: "hr.employee_records",
+      resource: "employee-records",
+      zone: "main",
+      order: 0,
+      hidden: false,
+    };
+
+    render(
+      <TableComponent
+        component={component}
+        dataSource={dataSource}
+        appId="app-1"
+        pageId="nhan-su"
+      />,
+    );
+
+    expect((await screen.findAllByText("NV-002")).length).toBeGreaterThan(0);
+    expect(screen.getByText("Mã nhân viên")).toBeInTheDocument();
+    expect(screen.queryByText(employeeId)).toBeNull();
+  });
+
   it("FormComponent submit dữ liệu và hiển thị thông báo thành công", async () => {
     const dataSource = new MockDataSource();
     const comp: NormalizedComponent = {

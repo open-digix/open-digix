@@ -193,6 +193,10 @@ describe('RuntimeService', () => {
     expect(overview?.components.map((component) => component.zone)).toEqual(
       expect.arrayContaining(['H', 'P', 'D', 'I']),
     );
+    expect(runtime.effectiveRoleCodes).toEqual(['warehouse']);
+    expect(runtime.effectivePermissions).toEqual([
+      'erp.materials.materials.read',
+    ]);
     await expect(
       service.listRuntimeApplications(tenantId, membershipId),
     ).resolves.toEqual([expect.objectContaining({ appId: applicationId })]);
