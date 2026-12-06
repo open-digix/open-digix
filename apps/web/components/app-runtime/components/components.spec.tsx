@@ -26,6 +26,55 @@ import { MockDataSource } from "@/lib/app-runtime/data-source";
 import type { NormalizedComponent } from "@/lib/app-runtime/types";
 
 describe("components", () => {
+  it("renders employee business columns without exposing the UUID", async () => {
+    const employeeId = "11111111-1111-4111-8111-111111111111";
+    const dataSource = {
+      isMock: false,
+      list: vi.fn().mockResolvedValue({
+        items: [
+          {
+            id: employeeId,
+            employeeCode: "NV-001",
+            fullName: "Nguyen Van A",
+            workEmail: "a@example.com",
+            workPhone: "0900000000",
+            departmentRef: "HR",
+            employmentStatus: "active",
+          },
+        ],
+        nextCursor: null,
+      }),
+      get: vi.fn(),
+      submit: vi.fn(),
+      runAction: vi.fn(),
+    } as unknown as import("@/lib/app-runtime/types").DataSource;
+    const component: NormalizedComponent = {
+      id: "table_employees",
+      type: "table",
+      componentVersion: 1,
+      featureId: "hr.employees",
+      resource: "employees",
+      zone: "main",
+      order: 0,
+      hidden: false,
+    };
+
+    render(
+      <TableComponent
+        component={component}
+        dataSource={dataSource}
+        appId="app-1"
+        pageId="nhan-su"
+      />,
+    );
+
+    expect((await screen.findAllByText("NV-001")).length).toBeGreaterThan(0);
+    expect(screen.getByText("Mã nhân viên")).toBeInTheDocument();
+    expect(screen.getByText("Họ và tên")).toBeInTheDocument();
+    expect(screen.getByText("Email công việc")).toBeInTheDocument();
+    expect(screen.queryByText(employeeId)).toBeNull();
+  });
+
   it("FormComponent submit dữ liệu và hiển thị thông báo thành công", async () => {
     const dataSource = new MockDataSource();
     const comp: NormalizedComponent = {

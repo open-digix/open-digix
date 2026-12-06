@@ -938,6 +938,9 @@ export default function RecordDetailView({
   // Runtime B11 không trả app roles nên currentRole có thể là role ảo chỉ gồm
   // các quyền của component đang hiển thị. Tenant admin vẫn cần thấy luồng
   // quản trị tài khoản; backend sẽ kiểm tra lại app permission khi submit.
+  // The provisioning endpoint requires the canonical tenant role. App roles
+  // such as "admin" or "owner" must not make the button appear when the API
+  // would reject the request with ROLE_REQUIRED.
   const isTenantAdmin = userRoles?.includes("tenant_admin") === true;
   const canProvisionEmployee = hasEmployeeLinkPerm || isTenantAdmin;
   const employeeAccountLinked = Boolean(
@@ -1532,7 +1535,7 @@ export default function RecordDetailView({
                   <span className={`app-badge ${(record.accountLinked ?? Boolean(record.accountMembershipId || record.account_membership_id)) ? "published" : "draft"}`}>
                     {(record.accountLinked ?? Boolean(record.accountMembershipId || record.account_membership_id)) ? "Đã liên kết" : "Chưa liên kết"}
                   </span>
-                  {canProvisionEmployee && !employeeAccountLinked && (
+                  {canProvisionEmployee && !employeeAccountLinked ? (
                     <button
                       type="button"
                       className="button secondary"
@@ -1541,7 +1544,14 @@ export default function RecordDetailView({
                     >
                       Tạo tài khoản
                     </button>
-                  )}
+                  ) : !employeeAccountLinked ? (
+                    <span
+                      data-testid="employee-provision-permission-hint"
+                      style={{ color: "var(--ws-muted)", fontSize: 12 }}
+                    >
+                      Cần quyền liên kết tài khoản của ứng dụng và vai trò Quản trị doanh nghiệp.
+                    </span>
+                  ) : null}
                 </div>
               </div>
               <div>

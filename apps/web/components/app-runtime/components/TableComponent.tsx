@@ -328,6 +328,7 @@ export default function TableComponent({
 
   const isPayrollResource =
     resource === "periods" || resource === "rules" || resource === "payslips";
+  const isEmployeeResource = resource === "employees";
 
   // Determine columns
   const rawKeys = useMemo(
@@ -376,6 +377,28 @@ export default function TableComponent({
       const available = rcCols.filter((c) => rawKeys.includes(c));
       if (available.length > 0) return available;
     }
+    if (isEmployeeResource) {
+      const employeeCols = [
+        "employeeCode",
+        "employee_code",
+        "fullName",
+        "full_name",
+        "workEmail",
+        "work_email",
+        "workPhone",
+        "work_phone",
+        "departmentRef",
+        "department_ref",
+        "positionRef",
+        "position_ref",
+        "employmentStatus",
+        "employment_status",
+        "accountLinked",
+        "account_linked",
+      ];
+      const available = employeeCols.filter((column) => rawKeys.includes(column));
+      if (available.length > 0) return available.slice(0, 6);
+    }
     const payrollCols: Record<string, string[]> = {
       periods: ["code", "name", "startDate", "endDate", "status"],
       rules: ["code", "revision", "name", "status", "approvedAt"],
@@ -416,7 +439,7 @@ export default function TableComponent({
         return true;
       })
       .slice(0, 5);
-  }, [rawKeys, isRequestResource, resource, isTaskResource, hasCodeOrSku, component.zone]);
+  }, [rawKeys, isRequestResource, resource, isTaskResource, hasCodeOrSku, component.zone, isEmployeeResource]);
 
   const getRecordDetailUrl = (row: Record<string, unknown>): string | null => {
     if (readOnlyPreview) return null;
@@ -450,6 +473,42 @@ export default function TableComponent({
       }
       if (col === "gross" || col === "deductions" || col === "net") {
         return formatVndAmount(typeof val === "string" ? val : null);
+      }
+    }
+
+    if (isEmployeeResource) {
+      if (col === "employmentStatus" || col === "employment_status") {
+        const status = String(val).toLowerCase();
+        return (
+          <span className={`app-badge ${status === "active" ? "published" : "draft"}`}>
+            {status === "active" ? "Đang làm việc" : status === "inactive" ? "Đã nghỉ" : String(val)}
+          </span>
+        );
+      }
+      if (col === "accountLinked" || col === "account_linked") {
+        return (
+          <span className={`app-badge ${val ? "published" : "draft"}`}>
+            {val ? "Đã liên kết" : "Chưa liên kết"}
+          </span>
+        );
+      }
+      if (
+        col === "effectiveFrom" ||
+        col === "effective_from" ||
+        col === "effectiveTo" ||
+        col === "effective_to"
+      ) {
+        return formatDate(val);
+      }
+      if (col === "employeeCode" || col === "employee_code") {
+        const detailUrl = getRecordDetailUrl(row);
+        return detailUrl ? (
+          <Link href={detailUrl} style={{ color: "var(--ws-accent)", fontWeight: 700, whiteSpace: "nowrap" }}>
+            {String(val)}
+          </Link>
+        ) : (
+          String(val)
+        );
       }
     }
 
@@ -801,6 +860,7 @@ export default function TableComponent({
           processedItems.map((row, idx) => {
             const detailUrl = getRecordDetailUrl(row);
             const code = String(
+              (isEmployeeResource && (row.employeeCode || row.employee_code)) ||
               row.businessRecordId ||
               row.customer_code ||
               row.customerCode ||
@@ -811,7 +871,13 @@ export default function TableComponent({
             );
             const title = isRequestResource
               ? getMaterialsSummary(row, materialsMap)
-              : String(row.name || row.title || row.customerName || "Bản ghi");
+              : String(
+                  (isEmployeeResource && (row.fullName || row.full_name)) ||
+                    row.name ||
+                    row.title ||
+                    row.customerName ||
+                    "Bản ghi",
+                );
             const statusVal = row.status || row.stage || row.requestStatus;
             const creator = isRequestResource
               ? renderMembershipText(

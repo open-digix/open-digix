@@ -136,6 +136,7 @@ const EXPLICIT_PRESET_PAIRS: Record<string, ReadonlySet<string>> = {
     "employees:create",
     "employees:read",
     "employees:update",
+    "employees:link_account",
   ]),
   attendance_manager: new Set([
     "shifts:create",
