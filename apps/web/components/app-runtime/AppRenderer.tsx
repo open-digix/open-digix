@@ -28,6 +28,7 @@ import { isPageVisible, resolveVisibleComponents } from "@/lib/app-runtime/visib
 import { getRoleLabel } from "@/lib/tenant/types";
 import SingleLayout from "./layouts/SingleLayout";
 import TwoColumnsLayout from "./layouts/TwoColumnsLayout";
+import HpdiOverviewLayout from "./layouts/HpdiOverviewLayout";
 import { RUNTIME_ACCESS_ROLE_ID } from "../../lib/app-runtime/permissions";
 import RecordDetailView from "./RecordDetailView";
 import SharedDataSection from "./SharedDataSection";
@@ -49,6 +50,7 @@ export interface AppRendererProps {
   initialIncomingShares?: ListIncomingSharesResult;
   /** Khi chạy API thật, server B11 đã lọc trang & thành phần -> bỏ lọc lại ở client */
   skipClientRoleFilter?: boolean;
+  aiEnabled?: boolean;
 }
 
 export default function AppRenderer({
@@ -65,6 +67,7 @@ export default function AppRenderer({
   userRoles,
   initialIncomingShares,
   skipClientRoleFilter = false,
+  aiEnabled = true,
 }: AppRendererProps) {
   const normalizedApp = useMemo(() => normalizeApp(app), [app]);
 
@@ -427,9 +430,31 @@ export default function AppRenderer({
             currentRole={currentRole}
             currentMembershipId={currentMembershipId}
             userRoles={userRoles}
+            aiEnabled={aiEnabled}
             onBack={() =>
               router.push(`/app/${normalizedApp.appId}/${activePage.path || activePage.id}`)
             }
+          />
+        ) : activePage.layout === "hpdi_overview" ? (
+          <HpdiOverviewLayout
+            key={actionCompletedVersion}
+            components={visibleComponents}
+            dataSource={dataSource}
+            onActionCompleted={handleActionCompleted}
+            appId={normalizedApp.appId}
+            pageId={activePage.path || activePage.id}
+            readOnlyPreview={readOnlyPreview}
+            currentMembershipId={currentMembershipId}
+            userRoles={userRoles}
+            viewport={viewport}
+            aiEnabled={aiEnabled}
+            resourcePagePaths={Object.fromEntries(
+              visiblePages.flatMap((page) =>
+                page.components
+                  .filter((component) => component.type === "table")
+                  .map((component) => [component.resource, page.path || page.id])
+              )
+            )}
           />
         ) : activePage.layout === "two_columns" ? (
           <TwoColumnsLayout

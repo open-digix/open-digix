@@ -62,6 +62,7 @@ describe("AppRenderer", () => {
         dataSource={dataSource}
       />
     );
+    fireEvent.click(screen.getByText("Yêu cầu mua"));
 
     // buyer không có quyền erp.purchase_requests.approve
     expect(queryByTestId("action-approve_request")).toBeNull();
@@ -78,6 +79,7 @@ describe("AppRenderer", () => {
         dataSource={dataSource}
       />
     );
+    fireEvent.click(screen.getByText("Yêu cầu mua"));
 
     // approver có quyền erp.purchase_requests.approve
     expect(queryByTestId("action-approve_request")).not.toBeNull();

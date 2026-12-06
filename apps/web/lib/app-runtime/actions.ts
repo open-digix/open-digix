@@ -18,6 +18,7 @@
 
 import { apiCall, ApiError, formatApiErrorVi } from "../api/server";
 import { resolveEndpoint, isValidUuid } from "./endpoint-mapping";
+import type { SourcedMetricResult } from "./types";
 
 export interface ActionResult<T = unknown> {
   ok: boolean;
@@ -48,6 +49,30 @@ export interface RuntimeGetActionParams {
   resource: string;
   id: string;
   parentId?: string;
+}
+
+const METRIC_PATHS: Record<string, string> = {
+  requests: "purchase-requests",
+  stock: "stock",
+  customers: "customers",
+  opportunities: "opportunities",
+};
+
+export async function runtimeMetricsAction(
+  appId: string,
+  resource: string
+): Promise<ActionResult<SourcedMetricResult>> {
+  if (!isValidUuid(appId) || !Object.hasOwn(METRIC_PATHS, resource)) {
+    return { ok: false, status: 422, code: "VALIDATION_FAILED", message: "Nguồn chỉ số không hợp lệ." };
+  }
+  try {
+    const data = await apiCall<SourcedMetricResult>(
+      `/v1/apps/${encodeURIComponent(appId)}/${METRIC_PATHS[resource]}/metrics`
+    );
+    return { ok: true, status: 200, data };
+  } catch (err) {
+    return handleApiError(err);
+  }
 }
 
 export interface RuntimeSubmitActionParams {

@@ -14,9 +14,18 @@
  * limitations under the License.
  */
 
-export type LayoutType = "single" | "two_columns";
-export type ComponentZone = "main" | "side";
-export type ComponentType = "form" | "table" | "detail" | "metric" | "action" | string;
+export type LayoutType = "single" | "two_columns" | "hpdi_overview";
+export type ComponentZone = "main" | "side" | "H" | "P" | "D" | "I";
+export type ComponentType =
+  | "form"
+  | "table"
+  | "detail"
+  | "metric"
+  | "action"
+  | "my_tasks"
+  | "process_guard"
+  | "context_assistant"
+  | string;
 
 export interface AppRole {
   id: string;
@@ -128,10 +137,26 @@ export interface DataSourceOperationResult<T = Record<string, unknown>> {
   issues?: readonly Record<string, unknown>[];
 }
 
+export interface SourcedMetricResult {
+  total: number;
+  activeCount?: number;
+  pendingCount?: number;
+  openCount?: number;
+  lowStockCount?: number;
+  updatedAt: string;
+  source: string;
+  definition: string;
+  filterQuery: Record<string, unknown>;
+}
+
 export interface DataSource {
   isMock: boolean;
   resetData?(): void;
   list(resource: string, query?: DataSourceQuery): Promise<DataSourceListResult>;
+  getMetrics?(
+    resource: string,
+    options?: { featureId?: string }
+  ): Promise<SourcedMetricResult>;
   get(
     resource: string,
     id: string,

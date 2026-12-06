@@ -29,6 +29,7 @@ import {
   formatHistoryResultVi,
   formatHistoryActionVi,
 } from "@/lib/app-runtime/display";
+import ContextAssistantCard from "./components/ContextAssistantCard";
 
 export interface RecordDetailViewProps {
   appId: string;
@@ -41,6 +42,7 @@ export interface RecordDetailViewProps {
   currentRole?: AppRole;
   currentMembershipId?: string;
   userRoles?: string[];
+  aiEnabled?: boolean;
 }
 
 type EmployeeEditForm = {
@@ -81,6 +83,7 @@ export default function RecordDetailView({
   onBack,
   currentRole,
   currentMembershipId,
+  aiEnabled = true,
 }: RecordDetailViewProps) {
   const [record, setRecord] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -338,7 +341,9 @@ export default function RecordDetailView({
   const handleAdvance = async () => {
     if (!record || advancing) return;
     const currentStage = String(record.stage || "new");
-    if (currentStage === "won") return;
+    const workflow = record.workflow as { canAdvance?: boolean; blockedReasons?: string[] } | undefined;
+    if (currentStage === "won" || workflow?.canAdvance === false || Boolean(workflow?.blockedReasons?.length) ||
+      !hasPermission(currentRole, { featureId: "crm.opportunities", resource: "opportunities", action: "advance" })) return;
 
     const currentVersion = Number(record.lock_version ?? record.lockVersion ?? 1);
     setAdvancing(true);
@@ -350,6 +355,7 @@ export default function RecordDetailView({
         ? crypto.randomUUID()
         : `adv-${Date.now()}`;
 
+    try {
     const res = await dataSource.runAction(
       "opportunities",
       "advance",
@@ -365,8 +371,6 @@ export default function RecordDetailView({
       }
     );
 
-    setAdvancing(false);
-
     if (res.success) {
       setActionSuccess("Đã chuyển giai đoạn thành công.");
       await fetchRecord();
@@ -379,6 +383,11 @@ export default function RecordDetailView({
       } else {
         setErrorMessage(res.message || "Không thể chuyển giai đoạn.");
       }
+    }
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Không thể chuyển giai đoạn.");
+    } finally {
+      setAdvancing(false);
     }
   };
 
@@ -662,7 +671,7 @@ export default function RecordDetailView({
   }
 
   // 2. 404 Not Found State
-  if (errorStatus === 404 || !record) {
+  if (errorStatus === 404) {
     return (
       <div className="panel" style={{ padding: 36, textAlign: "center" }} data-testid="detail-not-found">
         <div className="info-banner" style={{ marginBottom: 16 }} role="alert">
@@ -693,6 +702,9 @@ export default function RecordDetailView({
         </button>
       </div>
     );
+  }
+  if (!record) {
+    return <div className="panel" role="alert">{errorMessage || "Không thể tải bản ghi."}</div>;
   }
 
   // Record field extractors
@@ -770,6 +782,10 @@ export default function RecordDetailView({
   // CRM Next stage calculation
   const isWon = currentStage === "won";
   const nextStage = getNextStage(currentStage);
+  const workflow = record.workflow as { canAdvance?: boolean; workflowVersion?: number; nextStage?: string; blockedReasons?: string[] } | undefined;
+  const canAdvance = Boolean(nextStage) && workflow?.canAdvance !== false &&
+    !workflow?.blockedReasons?.length &&
+    hasPermission(currentRole, { featureId: "crm.opportunities", resource: "opportunities", action: "advance" });
 
   return (
     <div
@@ -809,18 +825,18 @@ export default function RecordDetailView({
               )}
               {lockVersion !== undefined && (
                 <span className="badge" style={{ fontSize: 11 }}>
-                  Phiên bản v{String(lockVersion)}
+                  Phiên bản bản ghi v{String(lockVersion)}
                 </span>
               )}
             </div>
           </div>
 
           {/* Action Button: Advance stage for opportunities */}
-          {resource === "opportunities" && (
+           {resource === "opportunities" && canAdvance && (
             <div>
               <button
                 type="button"
-                disabled={isWon || advancing}
+                disabled={advancing}
                 onClick={handleAdvance}
                 className="button primary"
                 style={{ height: 38 }}
@@ -1154,9 +1170,146 @@ export default function RecordDetailView({
         </div>
       )}
 
+      {/* HPDI [H] & [P] Summary Grid for ERP & CRM */}
+      {(isRequestResource ||
+        resource === "materials" ||
+        resource === "receipts" ||
+        resource === "customers" ||
+        resource === "opportunities") && (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
+            gap: 16,
+            marginBottom: 20,
+          }}
+        >
+          <section className="panel" style={{ padding: 18 }} data-testid="record-hpdi-h">
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+              <span
+                className="badge"
+                style={{
+                  background: "var(--ws-bg-soft)",
+                  color: "var(--ws-accent)",
+                  border: "1px solid var(--ws-border)",
+                  fontWeight: 700,
+                  fontSize: 11,
+                }}
+              >
+                H · Con người
+              </span>
+              <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Trách nhiệm & Vai trò</h4>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
+              <div>
+                <span style={{ color: "var(--ws-muted)" }}>Vai trò của tôi: </span>
+                <strong>{currentRole?.id || "Thành viên"}</strong>
+              </div>
+              {isRequestResource && (
+                <>
+                  <div>
+                    <span style={{ color: "var(--ws-muted)" }}>Người đề xuất: </span>
+                    <strong>{renderMembershipText(requesterId, currentMembershipId)}</strong>
+                  </div>
+                  <div>
+                    <span style={{ color: "var(--ws-muted)" }}>Người phê duyệt: </span>
+                    <strong>{renderMembershipText(approverId, currentMembershipId)}</strong>
+                  </div>
+                </>
+              )}
+              {resource === "opportunities" && (
+                <div>
+                  <span style={{ color: "var(--ws-muted)" }}>Người phụ trách: </span>
+                  <strong>
+                    {renderMembershipText(
+                      (record.assignee_membership_id || record.created_by_membership_id) as string | undefined,
+                      currentMembershipId
+                    )}
+                  </strong>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section className="panel" style={{ padding: 18 }} data-testid="record-hpdi-p">
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span
+                  className="badge"
+                  style={{
+                    background: "var(--ws-bg-soft)",
+                    color: "var(--ws-teal)",
+                    border: "1px solid var(--ws-border)",
+                    fontWeight: 700,
+                    fontSize: 11,
+                  }}
+                >
+                  P · Quy trình
+                </span>
+                <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Bước & Rào chắn Poka-yoke</h4>
+              </div>
+              <span style={{ fontSize: 11, color: "var(--ws-muted)" }}>
+                {isRequestResource ? "Quy trình mua hàng" : resource === "opportunities"
+                  ? `Quy trình v${String(workflow?.workflowVersion ?? "—")}` : "Bản ghi dữ liệu"}
+              </span>
+            </div>
+            {isRequestResource ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
+                <div>
+                  Bước hiện tại:{" "}
+                  <strong>{REQUEST_STATUS_CONFIG[requestStatus]?.label || requestStatus}</strong>
+                </div>
+                <div style={{ fontSize: 12, color: "var(--ws-muted)" }}>
+                  Luồng chuẩn: Nháp → Chờ duyệt → Đã duyệt → Nhập kho (chặn tự duyệt đơn tự tạo).
+                </div>
+              </div>
+            ) : resource === "opportunities" ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
+                <div>
+                  Giai đoạn: <strong>{STAGE_LABELS[currentStage] || currentStage}</strong>
+                   {workflow?.nextStage || nextStage
+                     ? ` → Bước kế: ${STAGE_LABELS[workflow?.nextStage || nextStage || ""] || workflow?.nextStage || nextStage}`
+                     : " (Giai đoạn cuối)"}
+                </div>
+                {Array.isArray((record.workflow as { blockedReasons?: unknown[] } | undefined)?.blockedReasons) &&
+                ((record.workflow as { blockedReasons: string[] }).blockedReasons.length > 0) ? (
+                  <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: "var(--ws-warning)" }}>
+                    {(record.workflow as { blockedReasons: string[] }).blockedReasons.map((reason) => (
+                      <li key={reason}>{reason}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div style={{ fontSize: 12, color: "var(--ws-muted)" }}>
+                    Đủ điều kiện chuyển giai đoạn theo quy trình v1.
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div style={{ fontSize: 12, color: "var(--ws-muted)" }}>
+                Bản ghi dữ liệu gốc tuân thủ kiểm soát quyền & truy vết phiên bản ứng dụng.
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
       {/* Main Info Card */}
-      <div className="panel" style={{ padding: 20, marginBottom: 20 }}>
-        <h4 style={{ margin: "0 0 16px", fontSize: 15, fontWeight: 600 }}>Thông tin chi tiết</h4>
+      <div className="panel" style={{ padding: 20, marginBottom: 20 }} data-testid="record-hpdi-d">
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
+          <span
+            className="badge"
+            style={{
+              background: "var(--ws-bg-soft)",
+              color: "var(--ws-teal)",
+              border: "1px solid var(--ws-border)",
+              fontWeight: 700,
+              fontSize: 11,
+            }}
+          >
+            D · Dữ liệu
+          </span>
+          <h4 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Thông tin chi tiết</h4>
+        </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16 }}>
           {resource === "customers" ? (
             <>
@@ -1801,6 +1954,27 @@ export default function RecordDetailView({
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* HPDI [I] Context Assistant for ERP & CRM record detail */}
+      {(isRequestResource ||
+        resource === "materials" ||
+        resource === "receipts" ||
+        resource === "customers" ||
+        resource === "opportunities") && (
+        <div style={{ marginTop: 20 }}>
+          <ContextAssistantCard
+            appId={appId}
+            featureId={featureId}
+            resource={resource}
+            recordId={recordId}
+            roleId={currentRole?.id}
+            aiEnabled={aiEnabled}
+            isMock={dataSource.isMock}
+            label="Trợ lý ngữ cảnh bản ghi"
+            testId="record-hpdi-i"
+          />
         </div>
       )}
     </div>
