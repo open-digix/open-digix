@@ -100,6 +100,7 @@ export interface AppDraftComponent {
 export interface AppDraftPage {
   id: string;
   label: string;
+  icon?: string;
   path: string;
   layout: "single" | "two_columns" | "hpdi_overview";
   menuOrder?: number;
