@@ -31,7 +31,11 @@ import type {
   ListEmployeesQuery,
   UpdateEmployeeBody,
 } from './employees.input';
-import type { EmployeeListResult, EmployeeRecord } from './employees.types';
+import type {
+  EmployeeHistory,
+  EmployeeListResult,
+  EmployeeRecord,
+} from './employees.types';
 
 const EMPLOYEE_FEATURE_ID = 'hr.employees';
 
@@ -119,6 +123,32 @@ export class EmployeesService {
       });
     }
     return employee;
+  }
+
+  async history(input: {
+    tenantId: string;
+    applicationId: string;
+    employeeId: string;
+  }): Promise<EmployeeHistory> {
+    await this.requireFeature(input.tenantId, input.applicationId);
+    const employee = await this.repository.findById(
+      input.tenantId,
+      input.applicationId,
+      input.employeeId,
+    );
+    if (!employee) {
+      throw new NotFoundException({
+        error: {
+          code: 'EMPLOYEE_NOT_FOUND',
+          message: 'The employee was not found in the selected application.',
+        },
+      });
+    }
+    return this.repository.history(
+      input.tenantId,
+      input.applicationId,
+      input.employeeId,
+    );
   }
 
   async update(input: {

@@ -94,6 +94,21 @@ export class EmployeesController {
     });
   }
 
+  @Get(':employeeId/history')
+  @TenantScoped()
+  @RequireAppPermission('hr.employees.employees.read')
+  history(
+    @Param('appId') appId: string,
+    @Param('employeeId') employeeId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.employees.history({
+      tenantId: context.membership.tenant.id,
+      applicationId: parseAppId(appId),
+      employeeId: parseEmployeeId(employeeId),
+    });
+  }
+
   @Post(':employeeId/actions/update')
   @TenantScoped()
   @HttpCode(HttpStatus.OK)

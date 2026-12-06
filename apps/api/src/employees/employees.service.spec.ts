@@ -50,6 +50,7 @@ describe('EmployeesService', () => {
     create: jest.Mock;
     list: jest.Mock;
     findById: jest.Mock;
+    history: jest.Mock;
     updateIfVersionMatches: jest.Mock;
     currentVersion: jest.Mock;
   };
@@ -64,6 +65,9 @@ describe('EmployeesService', () => {
         .fn()
         .mockResolvedValue({ items: [employee], nextCursor: null }),
       findById: jest.fn().mockResolvedValue(employee),
+      history: jest
+        .fn()
+        .mockResolvedValue({ assignments: [], membershipLinks: [] }),
       updateIfVersionMatches: jest.fn().mockResolvedValue(employee),
       currentVersion: jest.fn().mockResolvedValue(1),
     };
@@ -170,6 +174,24 @@ describe('EmployeesService', () => {
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(repository.findById).toHaveBeenCalledWith(
+      employee.tenantId,
+      employee.applicationId,
+      employee.id,
+    );
+  });
+
+  it('returns assignment and membership-link history in the same app scope', async () => {
+    const history = { assignments: [], membershipLinks: [] };
+    repository.history.mockResolvedValueOnce(history);
+
+    await expect(
+      service.history({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+        employeeId: employee.id,
+      }),
+    ).resolves.toBe(history);
+    expect(repository.history).toHaveBeenCalledWith(
       employee.tenantId,
       employee.applicationId,
       employee.id,

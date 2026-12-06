@@ -83,4 +83,23 @@ describe('EmployeesRepository', () => {
       ]),
     );
   });
+
+  it('loads assignment and membership-link history by tenant, app and employee', async () => {
+    const query = jest
+      .fn()
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] });
+    const repository = new EmployeesRepository({ query } as unknown as Pool);
+
+    await expect(
+      repository.history(row.tenant_id, row.application_id, row.id),
+    ).resolves.toEqual({ assignments: [], membershipLinks: [] });
+    expect(query).toHaveBeenCalledTimes(2);
+    for (const [sql, params] of query.mock.calls as [string, unknown[]][]) {
+      expect(sql).toContain('tenant_id = $1');
+      expect(sql).toContain('application_id = $2');
+      expect(sql).toContain('employee_id = $3');
+      expect(params).toEqual([row.tenant_id, row.application_id, row.id]);
+    }
+  });
 });

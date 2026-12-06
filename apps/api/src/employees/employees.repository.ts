@@ -23,7 +23,13 @@ import type {
   ListEmployeesQuery,
   UpdateEmployeeBody,
 } from './employees.input';
-import type { EmployeeListResult, EmployeeRecord } from './employees.types';
+import type {
+  EmployeeAssignment,
+  EmployeeHistory,
+  EmployeeListResult,
+  EmployeeMembershipLink,
+  EmployeeRecord,
+} from './employees.types';
 
 interface EmployeeRow extends QueryResultRow {
   id: string;
@@ -46,6 +52,34 @@ interface EmployeeRow extends QueryResultRow {
   lock_version: number;
   created_at: Date;
   created_at_cursor: string;
+  updated_at: Date;
+}
+
+interface EmployeeAssignmentRow extends QueryResultRow {
+  id: string;
+  tenant_id: string;
+  application_id: string;
+  employee_id: string;
+  department_ref: string | null;
+  position_ref: string | null;
+  effective_from: Date;
+  effective_to: Date | null;
+  created_by_membership_id: string;
+  created_at: Date;
+}
+
+interface EmployeeMembershipLinkRow extends QueryResultRow {
+  id: string;
+  tenant_id: string;
+  application_id: string;
+  employee_id: string;
+  membership_id: string;
+  status: EmployeeMembershipLink['status'];
+  failure_code: string | null;
+  linked_at: Date | null;
+  revoked_at: Date | null;
+  created_by_membership_id: string;
+  created_at: Date;
   updated_at: Date;
 }
 
@@ -282,6 +316,64 @@ export class EmployeesRepository {
     );
     return result.rows[0]?.lock_version ?? null;
   }
+
+  async history(
+    tenantId: string,
+    applicationId: string,
+    employeeId: string,
+  ): Promise<EmployeeHistory> {
+    const [assignments, membershipLinks] = await Promise.all([
+      this.pool.query<EmployeeAssignmentRow>(
+        `
+          SELECT
+            id,
+            tenant_id,
+            application_id,
+            employee_id,
+            department_ref,
+            position_ref,
+            effective_from,
+            effective_to,
+            created_by_membership_id,
+            created_at
+          FROM employee_assignments
+          WHERE tenant_id = $1
+            AND application_id = $2
+            AND employee_id = $3
+          ORDER BY effective_from DESC, created_at DESC, id DESC
+        `,
+        [tenantId, applicationId, employeeId],
+      ),
+      this.pool.query<EmployeeMembershipLinkRow>(
+        `
+          SELECT
+            id,
+            tenant_id,
+            application_id,
+            employee_id,
+            membership_id,
+            status,
+            failure_code,
+            linked_at,
+            revoked_at,
+            created_by_membership_id,
+            created_at,
+            updated_at
+          FROM employee_membership_links
+          WHERE tenant_id = $1
+            AND application_id = $2
+            AND employee_id = $3
+          ORDER BY created_at DESC, id DESC
+        `,
+        [tenantId, applicationId, employeeId],
+      ),
+    ]);
+
+    return {
+      assignments: assignments.rows.map(toEmployeeAssignment),
+      membershipLinks: membershipLinks.rows.map(toEmployeeMembershipLink),
+    };
+  }
 }
 
 function toEmployee(row: EmployeeRow): EmployeeRecord {
@@ -304,6 +396,40 @@ function toEmployee(row: EmployeeRow): EmployeeRecord {
     effectiveTo: row.effective_to,
     createdByMembershipId: row.created_by_membership_id,
     lockVersion: row.lock_version,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toEmployeeAssignment(row: EmployeeAssignmentRow): EmployeeAssignment {
+  return {
+    id: row.id,
+    tenantId: row.tenant_id,
+    applicationId: row.application_id,
+    employeeId: row.employee_id,
+    departmentRef: row.department_ref,
+    positionRef: row.position_ref,
+    effectiveFrom: row.effective_from,
+    effectiveTo: row.effective_to,
+    createdByMembershipId: row.created_by_membership_id,
+    createdAt: row.created_at,
+  };
+}
+
+function toEmployeeMembershipLink(
+  row: EmployeeMembershipLinkRow,
+): EmployeeMembershipLink {
+  return {
+    id: row.id,
+    tenantId: row.tenant_id,
+    applicationId: row.application_id,
+    employeeId: row.employee_id,
+    membershipId: row.membership_id,
+    status: row.status,
+    failureCode: row.failure_code,
+    linkedAt: row.linked_at,
+    revokedAt: row.revoked_at,
+    createdByMembershipId: row.created_by_membership_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
