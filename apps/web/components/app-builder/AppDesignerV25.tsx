@@ -504,6 +504,13 @@ export default function AppDesignerV25({
     setAiSuggestError(null);
     setAiSuggestApplyConflict(false);
 
+    if (validationValid === true) {
+      setSaveMessage(
+        "Bản nháp hiện tại đã hợp lệ, không có lỗi cần gợi ý bằng AI.",
+      );
+      return;
+    }
+
     setIsRequestingAiSuggest(true);
     try {
       const res = await suggestAction(draft.appId, draft.version, {
@@ -556,6 +563,7 @@ export default function AppDesignerV25({
     draft,
     lockVersion,
     snapshotChecksum,
+    validationValid,
   ]);
 
   const handleApplyAiSuggestion = useCallback(async () => {
