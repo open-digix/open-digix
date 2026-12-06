@@ -44,7 +44,10 @@ describe('BuilderPublishContextService', () => {
 
   it('accepts the HPDI ERP draft with the server-owned component versions', () => {
     const definition: unknown = JSON.parse(
-      readFileSync(resolve(process.cwd(), '..', '..', 'docs/examples/erp-a-app-v2.5.json'), 'utf8'),
+      readFileSync(
+        resolve(process.cwd(), '..', '..', 'docs/examples/erp-a-app-v2.5.json'),
+        'utf8',
+      ),
     );
     const result = new AppV2Validator().validate(definition, {
       target: 'draft',
