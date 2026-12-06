@@ -196,7 +196,7 @@ export class BuilderDraftService {
     }
 
     if (
-      appVersion.appStatus !== 'draft' ||
+      !['draft', 'active'].includes(appVersion.appStatus) ||
       appVersion.versionStatus !== 'draft'
     ) {
       throw new BadRequestException({
@@ -277,7 +277,7 @@ export class BuilderDraftService {
     }
 
     if (
-      appVersion.appStatus !== 'draft' ||
+      !['draft', 'active'].includes(appVersion.appStatus) ||
       appVersion.versionStatus !== 'draft'
     ) {
       throw new BadRequestException({

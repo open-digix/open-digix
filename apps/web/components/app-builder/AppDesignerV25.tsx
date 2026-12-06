@@ -1187,7 +1187,7 @@ export default function AppDesignerV25({
             appId={draft.appId}
             appName={draft.name}
             currentMembershipId={currentMembershipId}
-            onJumpToPublishTab={() => setActiveTab("publish")}
+            onJumpToRolesTab={() => setActiveTab("roles")}
           />
         )}
       </div>

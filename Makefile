@@ -24,7 +24,7 @@ $(error ENV must be dev or prod (got '$(ENV)'))
 endif
 
 DC = docker compose -f compose.yaml $(if $(filter dev,$(ENV)),-f compose.dev.yaml)
-DC_AI = docker compose -f compose.yaml -f compose.ai.yaml -f compose.ai-secret.yaml
+DC_AI = docker compose -f compose.yaml -f compose.ai.yaml -f compose.ai-secret.yaml -f compose.ai.dev.yaml
 INFRA = db keycloak workflow-engine object-storage
 
 .PHONY: help setup up down down-v purge restart ps build rebuild pull logs sh exec \
@@ -60,11 +60,11 @@ up: ## Start the selected stack and wait for healthchecks
 	$(DC) up -d --wait
 
 ai-migrate: ## Apply the opt-in AI schema using the AI Compose configuration
-	$(DC_AI) run --rm api npm run ai:migrate:prod
+	$(DC_AI) run --rm --build api npm run ai:migrate
 
 ai-up: ## Start API, web and the AI index worker with the approved secret
 	$(MAKE) ai-migrate
-	$(DC_AI) --profile ai-worker up -d --build --wait
+	$(DC_AI) --profile ai-worker up -d --build --wait api gateway ai-index-worker
 
 ai-down: ## Stop the opt-in AI stack without deleting volumes
 	$(DC_AI) --profile ai-worker down
