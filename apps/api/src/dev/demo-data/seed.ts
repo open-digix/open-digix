@@ -52,15 +52,23 @@ interface Memberships {
   sales: string;
 }
 
+interface ApplicationRoleAssignment {
+  readonly roleCode: string;
+  readonly membershipId: string;
+}
+
 const DEFAULTS = {
   tenant: 'demo_a',
+  tenantB: 'demo_b',
   erpApp: 'erp-a',
   crmApp: 'crm-a',
   admin: 'admin.a@example.test',
+  adminB: 'admin.b@example.test',
   buyer: 'buyer.a@example.test',
   approver: 'approver.a@example.test',
   warehouse: 'warehouse.a@example.test',
   sales: 'sales.a@example.test',
+  salesB: 'sales.b@example.test',
 };
 
 interface DemoAppDefinition {
@@ -361,6 +369,56 @@ async function resolveMemberships(
   };
 }
 
+async function resolveTenantBMemberships(
+  client: PoolClient,
+  env: NodeJS.ProcessEnv,
+): Promise<{ admin: string; sales: string; tenantId: string }> {
+  const tenantSlug = requiredEnv(
+    env,
+    'DEMO_DATA_TENANT_B_SLUG',
+    DEFAULTS.tenantB,
+  );
+  const emails = {
+    admin: requiredEnv(
+      env,
+      'DEMO_DATA_TENANT_B_ADMIN_EMAIL',
+      DEFAULTS.adminB,
+    ).toLowerCase(),
+    sales: requiredEnv(
+      env,
+      'DEMO_DATA_TENANT_B_SALES_EMAIL',
+      DEFAULTS.salesB,
+    ).toLowerCase(),
+  };
+  const result = await client.query<{
+    tenantId: string;
+    email: string;
+    membershipId: string;
+  }>(
+    `SELECT t.id AS "tenantId", lower(iu.email) AS email, tm.id AS "membershipId"
+       FROM tenants t
+       JOIN tenant_memberships tm ON tm.tenant_id = t.id AND tm.status = 'active'
+       JOIN identity_users iu ON iu.id = tm.user_id AND iu.status = 'active'
+      WHERE t.slug = $1 AND lower(iu.email) = ANY($2::text[])`,
+    [tenantSlug, Object.values(emails)],
+  );
+  const byEmail = new Map(
+    result.rows.map((row) => [row.email, row.membershipId]),
+  );
+  for (const [role, email] of Object.entries(emails)) {
+    if (!byEmail.get(email)) {
+      throw new Error(
+        `Active demo membership not found for ${role} (${email}) in ${tenantSlug}. Run demo-users seed first.`,
+      );
+    }
+  }
+  return {
+    tenantId: result.rows[0].tenantId,
+    admin: byEmail.get(emails.admin)!,
+    sales: byEmail.get(emails.sales)!,
+  };
+}
+
 function buildDemoDefinition(
   tenantId: string,
   applicationId: string,
@@ -396,8 +454,9 @@ async function ensureApplicationDataScope(
 async function ensureApplication(
   client: PoolClient,
   tenantId: string,
-  memberships: Memberships,
+  adminMembershipId: string,
   config: DemoAppDefinition,
+  assignments: readonly ApplicationRoleAssignment[],
 ): Promise<Scope> {
   const application = await client.query<{ id: string }>(
     `SELECT id FROM applications WHERE tenant_id=$1 AND app_key=$2`,
@@ -462,7 +521,7 @@ async function ensureApplication(
         version,
         JSON.stringify(definition),
         builderJsonChecksum(definition),
-        memberships.admin,
+        adminMembershipId,
       ],
     );
     versionId = inserted.rows[0].id;
@@ -481,7 +540,7 @@ async function ensureApplication(
         JSON.stringify(definition),
         JSON.stringify({ sourceMappings: [], openIssues: [] }),
         builderJsonChecksum(definition),
-        memberships.admin,
+        adminMembershipId,
       ],
     );
     await client.query(
@@ -495,8 +554,8 @@ async function ensureApplication(
     client,
     tenantId,
     applicationId,
-    memberships,
-    config,
+    adminMembershipId,
+    assignments,
   );
   return { tenantId, applicationId, versionId, version };
 }
@@ -541,26 +600,21 @@ async function assignDemoApplicationRoles(
   client: PoolClient,
   tenantId: string,
   applicationId: string,
-  memberships: Memberships,
-  config: DemoAppDefinition,
+  adminMembershipId: string,
+  assignments: readonly ApplicationRoleAssignment[],
 ): Promise<void> {
-  const assignments =
-    config.appKey === DEFAULTS.erpApp
-      ? [
-          ['buyer', memberships.buyer],
-          ['approver', memberships.approver],
-          ['warehouse', memberships.warehouse],
-        ]
-      : [['sales', memberships.sales]];
-  assignments.push(['designer', memberships.admin]);
-  assignments.push(['publisher', memberships.admin]);
-  for (const [roleCode, membershipId] of assignments) {
+  const allAssignments = [
+    ...assignments,
+    { roleCode: 'designer', membershipId: adminMembershipId },
+    { roleCode: 'publisher', membershipId: adminMembershipId },
+  ];
+  for (const { roleCode, membershipId } of allAssignments) {
     await client.query(
       `INSERT INTO app_membership_roles (tenant_id, application_id, membership_id, role_id, assigned_by_membership_id)
        SELECT $1,$2,$3,id,$4 FROM application_roles
         WHERE tenant_id=$1 AND application_id=$2 AND code=$5
        ON CONFLICT DO NOTHING`,
-      [tenantId, applicationId, membershipId, memberships.admin, roleCode],
+      [tenantId, applicationId, membershipId, adminMembershipId, roleCode],
     );
   }
 }
@@ -764,20 +818,34 @@ export async function runDemoDataSeed(
     const erp = await ensureApplication(
       client,
       tenantRow.rows[0].id,
-      memberships,
+      memberships.admin,
       {
         ...ERP_DEFINITION,
         appKey: erpApp,
       },
+      [
+        { roleCode: 'buyer', membershipId: memberships.buyer },
+        { roleCode: 'approver', membershipId: memberships.approver },
+        { roleCode: 'warehouse', membershipId: memberships.warehouse },
+      ],
     );
     const crm = await ensureApplication(
       client,
       tenantRow.rows[0].id,
-      memberships,
+      memberships.admin,
       {
         ...CRM_DEFINITION,
         appKey: crmApp,
       },
+      [{ roleCode: 'sales', membershipId: memberships.sales }],
+    );
+    const tenantB = await resolveTenantBMemberships(client, env);
+    await ensureApplication(
+      client,
+      tenantB.tenantId,
+      tenantB.admin,
+      { ...CRM_DEFINITION, appKey: 'crm-b', name: 'CRM Demo B' },
+      [{ roleCode: 'sales', membershipId: tenantB.sales }],
     );
     const erpSummary = await seedErp(client, erp, memberships);
     const crmSummary = await seedCrm(client, crm, memberships);

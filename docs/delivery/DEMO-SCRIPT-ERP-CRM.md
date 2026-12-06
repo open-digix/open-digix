@@ -74,7 +74,8 @@ $env:DEMO_DATA_ENABLED = "true"
 2. Nếu app chưa có published version, tạo cấu hình `v2.5` gồm feature, page, component và role demo rồi publish trực tiếp cho môi trường local.
 3. Tạo role `buyer`, `approver`, `warehouse`, `sales` cùng quyền tương ứng; gán `admin.a` vào role `designer` và `publisher`.
 4. Gán role nghiệp vụ cho `buyer.a`, `approver.a`, `warehouse.a`, `sales.a`.
-5. Seed vật tư, yêu cầu mua hàng, phiếu nhập, tồn kho, khách hàng, liên hệ và cơ hội bán hàng.
+5. Tạo `crm-b` trong tenant `demo_b`, gán `admin.b` vào role `designer`/`publisher` và `sales.b` vào role `sales` để demo tenant isolation.
+6. Seed vật tư, yêu cầu mua hàng, phiếu nhập, tồn kho, khách hàng, liên hệ và cơ hội bán hàng cho `demo_a`.
 
 Nếu app đã có published version, script giữ nguyên version đó và không ghi đè cấu hình hiện tại; script chỉ bổ sung role/gán role còn thiếu và dữ liệu demo chưa có. Muốn có đúng cấu hình mẫu từ đầu, hãy reset database local trước khi chạy.
 
