@@ -4,29 +4,48 @@
     <img src="docs/assets/branding/digix-logo-wordmark-a.svg" alt="DigiX Lab" width="300">
   </picture>
 
-  <p><strong>Nền tảng cấu hình ứng dụng doanh nghiệp và quy trình vận hành.</strong></p>
+  <p><strong>Lắp ghép ứng dụng ERP/CRM vừa đủ trên một lõi DX-OS dùng chung.</strong></p>
   <p><a href="README.md">English</a> · Tiếng Việt</p>
 </div>
 
 ## Giới thiệu
 
-DigiX Lab kết hợp ứng dụng web, API có phân quyền theo tenant, hệ thống định danh, workflow và kho tệp trong một môi trường local có thể tái lập. Kho mã cũng chứa đặc tả sản phẩm và thiết kế cho bộ công cụ cấu hình ứng dụng ERP/CRM.
+DigiX Lab là bản triển khai mã nguồn mở của mô hình **DX-OS Lab** trong *Hệ điều hành doanh nghiệp số (DX-OS)*. DX-OS không phải hệ điều hành máy tính; đây là kiến trúc doanh nghiệp tinh gọn, liên kết bốn không gian điều khiển **H · P · D · I**, để mỗi doanh nghiệp lắp ghép **ứng dụng ERP/CRM vừa đủ nhu cầu** trên một lõi dùng chung thay vì mua một ERP nguyên khối.
+
+Dự án theo **kiến trúc lắp ghép** của DX-OS: một trục dữ liệu lõi ổn định và liên thông; các năng lực nghiệp vụ được cắm vào qua hợp đồng đã công bố; và một tầng giao diện mà tenant có thể cấu hình lại mà không phải fork lõi. Hướng tiến hóa là con đường **nhả khớp** của DX-OS — quyền điều khiển chuyển từ bản năng con người (H) sang quy trình (P), dữ liệu (D) và trí tuệ (I) — trong khi **H vẫn nằm trong vòng lặp**: trí tuệ chỉ đề xuất trong đúng quyền, con người giữ quyết định cuối.
 
 **Đây là môi trường phát triển, không phải bản triển khai production hay khẳng định đã hoàn tất toàn bộ đặc tả sản phẩm.** API có các chức năng draft/publish ứng dụng, runtime, nghiệp vụ và kiểm soát truy cập theo tenant. Web mặc định chạy với `APP_CONFIG_API_MODE=mock`; muốn kết nối runtime với ứng dụng đã publish cần cấu hình và dữ liệu tương ứng. AI bên thứ ba là tùy chọn và mặc định tắt. Xem [mục lục tài liệu](docs/README.md) để biết tài liệu thiết kế và trạng thái triển khai ghi trong từng tài liệu.
 
-### Kiến trúc
+### Kiến trúc DX-OS Lab ba tầng
+
+| Tầng | Vai trò DX-OS | Trong kho mã này | Ranh giới |
+| --- | --- | --- | --- |
+| **1 — Lõi dịch vụ headless** | Dịch vụ dùng chung cho mọi tenant và ứng dụng | Định danh Keycloak/OIDC, APISIX Gateway, API NestJS có cách ly tenant, migration PostgreSQL có phiên bản, workflow Flowable, tệp SeaweedFS, quét ClamAV, audit | Không chứa giao diện nghiệp vụ cho người dùng cuối; Gateway không thay thế kiểm tra quyền trong API |
+| **2 — Không gian thiết kế và làm việc H-P-D-I** | Nơi tenant lắp ghép giao diện và vận hành ứng dụng đã publish | Ứng dụng Next.js, builder trang/bố cục/thành phần, runtime theo quyền, không gian làm việc H-P-D-I | Chỉ truy cập dữ liệu qua Gateway và API có kiểm tra lại quyền |
+| **3 — Danh mục chức năng và đầu nối** | Năng lực ERP/CRM có thể chọn | Các mô-đun như nhân sự, chấm công, tiền lương, CRM, tồn kho, vật tư và đề nghị mua hàng | Không dựng lại SSO/Gateway; không mô-đun nào đọc dữ liệu của tenant khác |
 
 ```text
-Trình duyệt → Next.js / Auth.js → APISIX Gateway → NestJS API → PostgreSQL
-                       ↘ Keycloak (OIDC)                ↘ Flowable (workflow)
-                                                         ↘ SeaweedFS (tệp S3-compatible)
-                                                         ↘ ClamAV (quét tệp)
+Tầng 2  Trình duyệt → Next.js / Auth.js ─┐
+                                         ▼
+Tầng 1  APISIX Gateway → NestJS API → PostgreSQL
+              ↘ Keycloak (OIDC)  ↘ Flowable (workflow)
+                                 ↘ SeaweedFS (tệp S3-compatible)
+                                 ↘ ClamAV (quét tệp)
+Tầng 3  Mô-đun chức năng và đầu nối ── chỉ qua API của Tầng 1
 ```
 
-- **Web:** giao diện Next.js, đăng nhập, đăng ký, dashboard và màn hình ứng dụng.
-- **Gateway và định danh:** APISIX định tuyến và xác minh token Keycloak; API kiểm tra lại quyền và membership theo tenant.
-- **API và dữ liệu:** dịch vụ NestJS, migration PostgreSQL có phiên bản, dữ liệu nghiệp vụ theo tenant và cấu hình ứng dụng.
-- **Dịch vụ hỗ trợ:** Flowable xử lý quy trình, SeaweedFS lưu tệp riêng tư và ClamAV quét tệp tải lên.
+### H-P-D-I trong hệ thống đang chạy
+
+| Không gian điều khiển | Câu hỏi trên sản phẩm | Cách DigiX thể hiện |
+| --- | --- | --- |
+| **H · Con người** | Ai chịu trách nhiệm, tôi được làm gì, việc nào đang chờ tôi? | Membership và vai trò theo tenant, phân công, bước duyệt, và người thực hiện được audit trên mọi thay đổi |
+| **P · Quy trình** | Hồ sơ đang ở bước nào, điều kiện và đầu ra của bước là gì? | Cấu hình ứng dụng có phiên bản, định nghĩa Flowable, vòng đời nháp → xuất bản và chuyển trạng thái idempotent |
+| **D · Dữ liệu** | Bằng chứng này lấy từ đâu, cập nhật lúc nào? | Bản ghi PostgreSQL theo tenant, migration có phiên bản, kho tệp S3-compatible, nguồn gốc và audit |
+| **I · Trí tuệ** | Có gợi ý nào kèm nguồn, trong đúng quyền của tôi? | Trợ lý tùy chọn trên các nguồn được phép; mặc định tắt; không tự duyệt, không tự cấp quyền, không gửi dữ liệu ra ngoài |
+
+### DTI và HPDI: những gì README này không khẳng định
+
+**DTI** đo tài sản số doanh nghiệp đã có; **HPDI** đo quyền điều khiển thực sự đang nằm ở đâu. Đây không phải cùng một thang, và DTI cao không chứng minh sức thủ công đã được giải phóng. DigiX không suy ra tỉ lệ HPDI hay điểm DTI từ số mô-đun, số màn hình hay số ứng dụng đã publish: công thức ánh xạ trong tài liệu nguồn chưa được công bố, và đặc tả sản phẩm không yêu cầu dashboard chấm điểm HPDI. Trạng thái triển khai được ghi riêng trong từng tài liệu ở [mục lục tài liệu](docs/README.md).
 
 ## Bắt đầu nhanh
 
