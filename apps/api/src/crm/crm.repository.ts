@@ -39,7 +39,10 @@ function missing(): never {
     error: { code: 'CRM_NOT_FOUND', message: 'Resource not found.' },
   });
 }
-function conflict(code: string, message = 'CRM operation conflicts with current state.'): never {
+function conflict(
+  code: string,
+  message = 'CRM operation conflicts with current state.',
+): never {
   throw new ConflictException({
     error: { code, message },
   });
@@ -156,7 +159,10 @@ export class CrmRepository {
     definition: string;
     filterQuery: Record<string, unknown>;
   }> {
-    const result = await this.pool.query<{ total: number; updated_at: Date | null }>(
+    const result = await this.pool.query<{
+      total: number;
+      updated_at: Date | null;
+    }>(
       `SELECT COUNT(*)::int AS total, MAX(updated_at) AS updated_at
        FROM customers
        WHERE tenant_id = $1 AND application_id = $2`,
@@ -470,7 +476,11 @@ export class CrmRepository {
       );
       const customerId = opp.rows[0]?.customer_id;
       if (!customerId) missing();
-      const hasContact = await this.hasPrimaryContact(scope, customerId, client);
+      const hasContact = await this.hasPrimaryContact(
+        scope,
+        customerId,
+        client,
+      );
       if (!hasContact) {
         unprocessable(
           'POKAYOKE_CONTACT_REQUIRED',

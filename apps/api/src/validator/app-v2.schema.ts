@@ -34,7 +34,18 @@ const component = {
   required: ['id', 'type', 'featureId', 'resource', 'zone'],
   properties: {
     id: { $ref: '#/$defs/id' },
-    type: { enum: ['form', 'table', 'detail', 'metric', 'action', 'my_tasks', 'process_guard', 'context_assistant'] },
+    type: {
+      enum: [
+        'form',
+        'table',
+        'detail',
+        'metric',
+        'action',
+        'my_tasks',
+        'process_guard',
+        'context_assistant',
+      ],
+    },
     componentVersion: { type: 'integer', minimum: 1, default: 1 },
     featureId: { $ref: '#/$defs/featureId' },
     resource: { $ref: '#/$defs/id' },

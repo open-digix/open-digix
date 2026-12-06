@@ -51,38 +51,34 @@ export default function ContextAssistantCard({
   label,
   testId = "hpdi-i-context-assistant",
 }: ContextAssistantCardProps) {
-  const isCrm = Boolean(featureId?.startsWith("crm.") || ["customers", "contacts", "opportunities"].includes(resource || ""));
+  const isCrm = Boolean(
+    featureId?.startsWith("crm.") ||
+    ["customers", "contacts", "opportunities"].includes(resource || ""),
+  );
   const [showEvidence, setShowEvidence] = useState(false);
-  const [state, setState] = useState<AssistantState>(() => {
-    if (!aiEnabled) {
-      return {
-        status: "ai_off",
-        summary: "Trợ lý tạm ngừng (AI-off).",
-        reason: "Tính năng AI đang tắt hoặc chưa được bật cho không gian này. Các thao tác H / P / D vẫn hoạt động bình thường.",
-      };
-    }
-    return {
-      status: "loading",
-      summary: "Đang kiểm tra ngữ cảnh và nguồn được duyệt...",
-    };
+  const [state, setState] = useState<AssistantState>({
+    status: "loading",
+    summary: "Đang kiểm tra ngữ cảnh và nguồn được duyệt...",
   });
 
-  useEffect(() => {
-    if (!aiEnabled) {
-      setState({
+  const staticState: AssistantState | null = !aiEnabled
+    ? {
         status: "ai_off",
         summary: "Trợ lý tạm ngừng (AI-off).",
-        reason: "Tính năng AI đang tắt hoặc chưa được bật cho không gian này. Các thao tác H / P / D vẫn hoạt động bình thường.",
-      });
-      return;
-    }
+        reason:
+          "Tính năng AI đang tắt hoặc chưa được bật cho không gian này. Các thao tác H / P / D vẫn hoạt động bình thường.",
+      }
+    : readOnlyPreview || isMock || !appId
+      ? {
+          status: "no_source",
+          summary: "Chưa có nguồn AI được duyệt",
+          reason:
+            "Chế độ xem trước/mô phỏng không cung cấp bằng chứng AI thật.",
+        }
+      : null;
 
-    if (readOnlyPreview || isMock || !appId) {
-      setState({
-        status: "no_source",
-        summary: "Chưa có nguồn AI được duyệt",
-        reason: "Chế độ xem trước/mô phỏng không cung cấp bằng chứng AI thật.",
-      });
+  useEffect(() => {
+    if (!aiEnabled || readOnlyPreview || isMock || !appId) {
       return;
     }
 
@@ -93,7 +89,8 @@ export default function ContextAssistantCard({
       setState({
         status: "ai_off",
         summary: "Trợ lý tạm ngừng (AI-off).",
-        reason: "Trợ lý không phản hồi kịp thời. Các thao tác H / P / D vẫn hoạt động bình thường.",
+        reason:
+          "Trợ lý không phản hồi kịp thời. Các thao tác H / P / D vẫn hoạt động bình thường.",
       });
     }, 15000);
     const question = recordId
@@ -108,12 +105,17 @@ export default function ContextAssistantCard({
         clearTimeout(timeout);
         if (!result.ok) {
           setState({
-            status: result.status === 403 || result.status === 404 ? "no_source" : "ai_off",
+            status:
+              result.status === 403 || result.status === 404
+                ? "no_source"
+                : "ai_off",
             summary:
               result.status === 403 || result.status === 404
                 ? "Chưa có nguồn AI được duyệt"
                 : "Trợ lý tạm ngừng (AI-off)",
-            reason: result.error || "Các thao tác H / P / D vẫn hoạt động bình thường.",
+            reason:
+              result.error ||
+              "Các thao tác H / P / D vẫn hoạt động bình thường.",
           });
           return;
         }
@@ -122,7 +124,10 @@ export default function ContextAssistantCard({
           setState({
             status: "ai_off",
             summary: "Trợ lý tạm ngừng (AI-off).",
-            reason: data.reason === "disabled" ? "AI chưa được bật cho ứng dụng." : "Dịch vụ AI tạm thời không khả dụng.",
+            reason:
+              data.reason === "disabled"
+                ? "AI chưa được bật cho ứng dụng."
+                : "Dịch vụ AI tạm thời không khả dụng.",
           });
           return;
         }
@@ -130,7 +135,8 @@ export default function ContextAssistantCard({
           setState({
             status: "no_source",
             summary: "Chưa có nguồn AI được duyệt",
-            reason: "Chưa có tài liệu hoặc dữ liệu nguồn hợp lệ trong phạm vi quyền của bạn.",
+            reason:
+              "Chưa có tài liệu hoặc dữ liệu nguồn hợp lệ trong phạm vi quyền của bạn.",
           });
           return;
         }
@@ -146,7 +152,8 @@ export default function ContextAssistantCard({
         setState({
           status: "ai_off",
           summary: "Trợ lý tạm ngừng (AI-off).",
-          reason: "Không thể kết nối dịch vụ trợ lý. Các thao tác H / P / D vẫn hoạt động bình thường.",
+          reason:
+            "Không thể kết nối dịch vụ trợ lý. Các thao tác H / P / D vẫn hoạt động bình thường.",
         });
       });
 
@@ -156,6 +163,8 @@ export default function ContextAssistantCard({
     };
   }, [aiEnabled, appId, isCrm, isMock, readOnlyPreview, recordId, resource]);
 
+  const displayState = staticState ?? state;
+
   return (
     <section
       className="panel"
@@ -163,13 +172,24 @@ export default function ContextAssistantCard({
       data-testid={testId}
       aria-label={label || "I · Trợ lý ngữ cảnh"}
     >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+          flexWrap: "wrap",
+        }}
+      >
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span
             className="badge"
             style={{
               background: "var(--ws-bg-soft)",
-              color: state.status === "ready" ? "var(--ws-teal)" : "var(--ws-muted)",
+              color:
+                displayState.status === "ready"
+                  ? "var(--ws-teal)"
+                  : "var(--ws-muted)",
               border: "1px solid var(--ws-border)",
               fontWeight: 700,
               fontSize: 11,
@@ -177,7 +197,14 @@ export default function ContextAssistantCard({
           >
             I · Trí tuệ
           </span>
-          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "var(--ws-ink)" }}>
+          <h3
+            style={{
+              margin: 0,
+              fontSize: 15,
+              fontWeight: 700,
+              color: "var(--ws-ink)",
+            }}
+          >
             {label || (isCrm ? "Trợ lý ngữ cảnh CRM" : "Trợ lý ngữ cảnh ERP")}
           </h3>
         </div>
@@ -186,38 +213,55 @@ export default function ContextAssistantCard({
           style={{ fontSize: 11, border: "1px solid var(--ws-border)" }}
           data-testid="context-assistant-status"
         >
-          {state.status === "ready"
+          {displayState.status === "ready"
             ? "AI-on · Có dẫn nguồn"
-            : state.status === "loading"
+            : displayState.status === "loading"
               ? "Đang kiểm tra"
-              : state.status === "no_source"
+              : displayState.status === "no_source"
                 ? "Chưa có nguồn AI"
                 : "AI-off"}
         </span>
       </div>
 
-      <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: "var(--ws-text)" }}>
-        {state.summary}
+      <p
+        style={{
+          margin: 0,
+          fontSize: 13,
+          lineHeight: 1.5,
+          color: "var(--ws-text)",
+        }}
+      >
+        {displayState.summary}
       </p>
 
-      {state.reason && (
-        <p style={{ margin: 0, fontSize: 12, color: "var(--ws-muted)" }} data-testid="context-assistant-reason">
-          {state.reason}
+      {displayState.reason && (
+        <p
+          style={{ margin: 0, fontSize: 12, color: "var(--ws-muted)" }}
+          data-testid="context-assistant-reason"
+        >
+          {displayState.reason}
         </p>
       )}
 
-      {showEvidence && state.citation && (
+      {showEvidence && displayState.citation && (
         <div
           className="info-banner"
           style={{ fontSize: 12, padding: "8px 12px" }}
           data-testid="context-assistant-citation"
         >
-          <strong>Căn cứ:</strong> {state.citation}
+          <strong>Căn cứ:</strong> {displayState.citation}
         </div>
       )}
 
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        {state.status === "ready" && state.citation && (
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          flexWrap: "wrap",
+        }}
+      >
+        {displayState.status === "ready" && displayState.citation && (
           <button
             type="button"
             className="button secondary"
@@ -231,7 +275,12 @@ export default function ContextAssistantCard({
           <Link
             href={`/app/${appId}/tro-ly`}
             className="button secondary"
-            style={{ fontSize: 12, padding: "5px 10px", height: "auto", textDecoration: "none" }}
+            style={{
+              fontSize: 12,
+              padding: "5px 10px",
+              height: "auto",
+              textDecoration: "none",
+            }}
           >
             Hỏi tiếp ở Trợ lý
           </Link>

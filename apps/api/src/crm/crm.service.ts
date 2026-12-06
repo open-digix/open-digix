@@ -120,7 +120,8 @@ export class CrmService {
     await this.repository.version(scope, 'crm.opportunities');
     const row = await this.repository.detail('opportunities', scope, id);
     const history = await this.repository.history(scope, id);
-    const customerId = typeof row.customer_id === 'string' ? row.customer_id : '';
+    const customerId =
+      typeof row.customer_id === 'string' ? row.customer_id : '';
     const hasPrimaryContact = customerId
       ? await this.repository.hasPrimaryContact(scope, customerId)
       : false;
@@ -134,7 +135,10 @@ export class CrmService {
     const blockedReasons: string[] = [];
     if (stage === 'won') {
       blockedReasons.push('Cơ hội đã ở giai đoạn kết thúc (won).');
-    } else if ((stage === 'qualified' || stage === 'proposal') && !hasPrimaryContact) {
+    } else if (
+      (stage === 'qualified' || stage === 'proposal') &&
+      !hasPrimaryContact
+    ) {
       blockedReasons.push(
         'Khách hàng chưa có liên hệ chính; cần bổ sung liên hệ trước khi chuyển giai đoạn.',
       );

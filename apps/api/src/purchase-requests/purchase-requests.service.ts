@@ -94,10 +94,7 @@ export class PurchaseRequestsService {
     }
   }
 
-  async metrics(input: {
-    tenantId: string;
-    applicationId: string;
-  }) {
+  async metrics(input: { tenantId: string; applicationId: string }) {
     await this.requireFeature(input.tenantId, input.applicationId);
     return this.repository.metrics(input.tenantId, input.applicationId);
   }

@@ -127,9 +127,17 @@ export default function MyTasksComponent({
   userRoles,
 }: MyTasksComponentProps) {
   const router = useRouter();
-  const [tasks, setTasks] = useState<Record<string, unknown>[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const requestKey = JSON.stringify([
+    component.resource,
+    component.featureId,
+    userRoles,
+    currentMembershipId,
+  ]);
+  const [result, setResult] = useState<{
+    key: string;
+    tasks: Record<string, unknown>[];
+    errorMsg: string | null;
+  } | null>(null);
 
   const primaryRole = userRoles && userRoles.length > 0 ? userRoles[0] : undefined;
   const roleDisplay =
@@ -139,8 +147,6 @@ export default function MyTasksComponent({
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setErrorMsg(null);
     dataSource
       .list(component.resource, {
         limit: 100,
@@ -158,23 +164,28 @@ export default function MyTasksComponent({
           userRoles,
           currentMembershipId
         );
-        setTasks(filtered.slice(0, 5));
-        setLoading(false);
+        setResult({ key: requestKey, tasks: filtered.slice(0, 5), errorMsg: null });
       })
       .catch((err: unknown) => {
         if (!active) return;
         const status = (err as { status?: number })?.status;
-        setErrorMsg(
-          status === 403
-            ? "Bạn chưa có quyền xem danh sách việc của mục này."
-            : "Không thể tải danh sách việc cần xử lý."
-        );
-        setLoading(false);
+        setResult({
+          key: requestKey,
+          tasks: [],
+          errorMsg:
+            status === 403
+              ? "Bạn chưa có quyền xem danh sách việc của mục này."
+              : "Không thể tải danh sách việc cần xử lý.",
+        });
       });
     return () => {
       active = false;
     };
-  }, [component.resource, component.featureId, dataSource, userRoles, currentMembershipId]);
+  }, [component.resource, component.featureId, dataSource, userRoles, currentMembershipId, requestKey]);
+
+  const loading = result?.key !== requestKey;
+  const tasks = loading ? [] : result.tasks;
+  const errorMsg = loading ? null : result.errorMsg;
 
   const targetPageSlug =
     component.resource === "requests"

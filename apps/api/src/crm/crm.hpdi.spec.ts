@@ -20,7 +20,9 @@ describe('CRM HPDI process guard', () => {
   });
 
   it('blocks advancing without contact even without a client guard flag', async () => {
-    const query = jest.fn().mockResolvedValue({ rows: [{ customer_id: 'customer' }], rowCount: 1 });
+    const query = jest
+      .fn()
+      .mockResolvedValue({ rows: [{ customer_id: 'customer' }], rowCount: 1 });
     const repository = new CrmRepository({ query } as unknown as Pool);
     jest.spyOn(repository, 'hasPrimaryContact').mockResolvedValue(false);
 
@@ -33,6 +35,10 @@ describe('CRM HPDI process guard', () => {
         1,
       ),
     ).rejects.toMatchObject({ status: 422 });
-    expect(query.mock.calls.every(([sql]: [string]) => !sql.includes('UPDATE opportunities'))).toBe(true);
+    expect(
+      query.mock.calls.every(
+        ([sql]: [string]) => !sql.includes('UPDATE opportunities'),
+      ),
+    ).toBe(true);
   });
 });

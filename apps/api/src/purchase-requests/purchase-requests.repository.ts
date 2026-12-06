@@ -116,8 +116,7 @@ export class PurchaseRequestsRepository {
       approvedCount: row?.approved_count ?? 0,
       updatedAt: (row?.updated_at ?? new Date()).toISOString(),
       source: 'requests',
-      definition:
-        'Tổng số yêu cầu mua hàng và số yêu cầu đang chờ phê duyệt.',
+      definition: 'Tổng số yêu cầu mua hàng và số yêu cầu đang chờ phê duyệt.',
       filterQuery: {},
     };
   }

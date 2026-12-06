@@ -172,7 +172,9 @@ describe('AppV2Validator', () => {
   it('accepts ERP without inventory, CRM with materials and blank after selection', () => {
     const erp = load('erp-a-app-v2.5.json');
     erp.features = erp.features.filter((f) => f.id !== 'erp.inventory');
-    erp.pages[0].components = erp.pages[0].components.filter((c) => c.featureId !== 'erp.inventory');
+    erp.pages[0].components = erp.pages[0].components.filter(
+      (c) => c.featureId !== 'erp.inventory',
+    );
     erp.pages.splice(2, 1);
     erp.roles[2].permissions = ['erp.materials.materials.read'];
     expect(validate(erp)).toEqual({ valid: true, issues: [] });

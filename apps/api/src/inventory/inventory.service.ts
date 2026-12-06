@@ -90,10 +90,7 @@ export class InventoryService {
     }
   }
 
-  async stockMetrics(input: {
-    tenantId: string;
-    applicationId: string;
-  }) {
+  async stockMetrics(input: { tenantId: string; applicationId: string }) {
     await this.requireFeature(input.tenantId, input.applicationId);
     return this.repository.stockMetrics(input.tenantId, input.applicationId);
   }

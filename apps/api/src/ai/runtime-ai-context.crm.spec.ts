@@ -32,9 +32,9 @@ describe('RuntimeAiContextProvider CRM & TC-HPDI-03', () => {
   });
 
   it('TC-HPDI-03: does not leak CRM data when querying an ERP application', async () => {
-    const query = jest.fn(async (sql: string) => {
+    const query = jest.fn((sql: string) => {
       if (sql.includes('FROM application_versions')) {
-        return {
+        return Promise.resolve({
           rows: [
             {
               version: 1,
@@ -43,12 +43,12 @@ describe('RuntimeAiContextProvider CRM & TC-HPDI-03', () => {
               },
             },
           ],
-        };
+        });
       }
-      return { rows: [] };
+      return Promise.resolve({ rows: [] });
     });
     const authorization = {
-      requirePermission: jest.fn(async () => undefined),
+      requirePermission: jest.fn(() => Promise.resolve(undefined)),
     } as unknown as AppAuthorizationService;
 
     const provider = new RuntimeAiContextProvider(
@@ -74,9 +74,9 @@ describe('RuntimeAiContextProvider CRM & TC-HPDI-03', () => {
   });
 
   it('TC-HPDI-03: resolves CRM opportunities & customers only when permitted in CRM app', async () => {
-    const query = jest.fn(async (sql: string) => {
+    const query = jest.fn((sql: string) => {
       if (sql.includes('FROM application_versions')) {
-        return {
+        return Promise.resolve({
           rows: [
             {
               version: 1,
@@ -88,15 +88,15 @@ describe('RuntimeAiContextProvider CRM & TC-HPDI-03', () => {
               },
             },
           ],
-        };
+        });
       }
       if (sql.includes('FROM customers')) {
-        return {
+        return Promise.resolve({
           rows: [{ customer_code: 'KH-01', name: 'Công ty ABC' }],
-        };
+        });
       }
       if (sql.includes('FROM opportunities o')) {
-        return {
+        return Promise.resolve({
           rows: [
             {
               id: 'opp-1',
@@ -106,12 +106,12 @@ describe('RuntimeAiContextProvider CRM & TC-HPDI-03', () => {
               customer_name: 'Công ty ABC',
             },
           ],
-        };
+        });
       }
-      return { rows: [] };
+      return Promise.resolve({ rows: [] });
     });
     const authorization = {
-      requirePermission: jest.fn(async () => undefined),
+      requirePermission: jest.fn(() => Promise.resolve(undefined)),
     } as unknown as AppAuthorizationService;
 
     const provider = new RuntimeAiContextProvider(
