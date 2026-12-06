@@ -1,0 +1,185 @@
+import type { Pool } from 'pg';
+import type { AppAuthorizationService } from '../identity/app-authorization.service';
+import type { EmployeesService } from '../employees/employees.service';
+import type { AuditService } from '../audit/audit.service';
+import { HrEmployeeReadService } from './hr-employee-read.service';
+
+const input = {
+  targetAppId: 'attendance-app',
+  actorMembershipId: 'member-a',
+  employee: {
+    tenantId: 'tenant-a',
+    sourceAppId: 'employee-app',
+    employeeId: 'employee-a',
+  },
+  at: '2026-12-06T09:00:00Z',
+};
+const grantRow = {
+  id: 'grant-a',
+  revision: 1,
+  tenant_id: input.employee.tenantId,
+  source_application_id: input.employee.sourceAppId,
+  target_application_id: input.targetAppId,
+  status: 'active',
+  resource_type: 'employees',
+  allowed_actions: ['read'],
+  record_ids: [input.employee.employeeId],
+  fields: [
+    'accountMembershipId',
+    'approverMembershipId',
+    'employmentStatus',
+    'effectiveFrom',
+    'effectiveTo',
+    'lockVersion',
+    'departmentRef',
+    'positionRef',
+  ],
+  target_roles: ['employee'],
+  expires_at: new Date('2099-01-01T00:00:00Z'),
+};
+
+function setup() {
+  const query = jest.fn().mockResolvedValue({ rows: [grantRow], rowCount: 1 });
+  const requireAppAccess = jest.fn().mockResolvedValue({
+    roleCodes: ['employee'],
+  });
+  const requirePermission = jest.fn().mockResolvedValue({
+    roleCodes: ['publisher'],
+    permissions: ['hr.employees.employees.update'],
+  });
+  const requireApplication = jest
+    .fn()
+    .mockResolvedValue({ id: input.targetAppId });
+  const get = jest.fn().mockResolvedValue({
+    id: input.employee.employeeId,
+    tenantId: input.employee.tenantId,
+    applicationId: input.employee.sourceAppId,
+    accountMembershipId: 'member-a',
+    approverMembershipId: 'manager-a',
+    employmentStatus: 'active',
+    effectiveFrom: new Date('2026-01-01T00:00:00Z'),
+    effectiveTo: null,
+    lockVersion: 3,
+    departmentRef: 'unit-a',
+    positionRef: 'position-a',
+    fullName: 'Private name',
+    workEmail: 'private@example.test',
+  });
+  const record = jest.fn().mockResolvedValue(undefined);
+  const service = new HrEmployeeReadService(
+    { query } as unknown as Pool,
+    {
+      requireAppAccess,
+      requirePermission,
+      requireApplication,
+    } as unknown as AppAuthorizationService,
+    { get } as unknown as EmployeesService,
+    { record } as unknown as AuditService,
+  );
+  return {
+    service,
+    query,
+    requireAppAccess,
+    requirePermission,
+    requireApplication,
+    get,
+    record,
+  };
+}
+
+describe('PostgreSQL C2 Employee read service (isolated port)', () => {
+  it('checks actor target roles and returns only minimal Employee fields', async () => {
+    const { service, query, get, record } = setup();
+    await expect(service.currentGrant(input)).resolves.toMatchObject({
+      id: 'grant-a',
+      actorAuthorized: true,
+      recordIds: [input.employee.employeeId],
+    });
+    const projected = await service.readProjection({
+      ...input,
+      grantId: 'grant-a',
+      grantRevision: 1,
+    });
+    expect(projected).toMatchObject({
+      ref: input.employee,
+      accountMembershipId: 'member-a',
+      lockVersion: 3,
+    });
+    expect(JSON.stringify(projected)).not.toMatch(
+      /Private name|private@example.test/,
+    );
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('fields @> $7::text[]'),
+      expect.arrayContaining([
+        'grant-a',
+        1,
+        input.employee.tenantId,
+        input.employee.sourceAppId,
+        input.targetAppId,
+        input.employee.employeeId,
+      ]),
+    );
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        resourceType: 'shared_employee',
+        resourceId: input.employee.employeeId,
+      }),
+    );
+  });
+
+  it('does not read Employee records when grant role or revision is missing', async () => {
+    const { service, query, requireAppAccess, get } = setup();
+    requireAppAccess.mockResolvedValue({ roleCodes: ['outsider'] });
+    await expect(service.currentGrant(input)).resolves.toBeNull();
+    await expect(
+      service.readProjection({
+        ...input,
+        grantId: 'grant-a',
+        grantRevision: 1,
+      }),
+    ).resolves.toBeNull();
+    expect(get).not.toHaveBeenCalled();
+    requireAppAccess.mockResolvedValue({ roleCodes: ['employee'] });
+    query.mockResolvedValue({ rows: [], rowCount: 0 });
+    await expect(
+      service.readProjection({
+        ...input,
+        grantId: 'grant-a',
+        grantRevision: 2,
+      }),
+    ).resolves.toBeNull();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('requires a source publisher before issuing or revoking a grant', async () => {
+    const { service, query, get, requirePermission } = setup();
+    const actor = {
+      tenantId: input.employee.tenantId,
+      membershipId: input.actorMembershipId,
+    };
+    requirePermission.mockResolvedValue({
+      roleCodes: ['employee'],
+      permissions: ['hr.employees.employees.update'],
+    });
+    await expect(
+      service.grant(actor, {
+        sourceAppId: input.employee.sourceAppId,
+        targetAppId: input.targetAppId,
+        employeeIds: [input.employee.employeeId],
+        targetRoles: ['employee'],
+        expiresAt: '2099-01-01T00:00:00Z',
+      }),
+    ).rejects.toThrow('Source owner approval required.');
+    expect(get).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+
+    query.mockResolvedValueOnce({
+      rows: [{ source_application_id: input.employee.sourceAppId }],
+    });
+    await expect(service.revoke(actor, 'grant-a', 1)).rejects.toThrow(
+      'Source owner approval required.',
+    );
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+});

@@ -1,0 +1,188 @@
+"use server";
+
+import { apiCall, ApiError } from "@/lib/api/server";
+import type {
+  ActionResult,
+  Assignment,
+  Event,
+  Period,
+  Request,
+  Review,
+  Shift,
+} from "./types";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function id(value: string): string {
+  if (!UUID.test(value)) {
+    throw new ApiError(422, "INVALID_ATTENDANCE_ID", "ID không hợp lệ.");
+  }
+  return value;
+}
+
+function resultError(error: unknown): ActionResult<never> {
+  if (error instanceof ApiError) {
+    const message =
+      error.status === 401 ? "Vui lòng đăng nhập lại." :
+      error.status === 403 ? "Bạn không có quyền xem hoặc thực hiện thao tác này." :
+      error.status === 404 ? "Không tìm thấy dữ liệu được phép xem." :
+      error.status === 409 ? "Dữ liệu đã thay đổi; vui lòng tải lại trước khi thao tác." :
+      error.status === 422 ? "Dữ liệu chưa hợp lệ hoặc còn ngoại lệ cần xử lý." :
+      "Nguồn dữ liệu hiện chưa sẵn sàng.";
+    return { ok: false, status: error.status, code: error.code, message };
+  }
+  return {
+    ok: false,
+    status: 503,
+    code: "ATTENDANCE_UNAVAILABLE",
+    message: "Không thể tải dữ liệu Chấm công.",
+  };
+}
+
+async function run<T>(task: () => Promise<T>): Promise<ActionResult<T>> {
+  try {
+    return { ok: true, data: await task() };
+  } catch (error) {
+    return resultError(error);
+  }
+}
+
+function base(appId: string): string {
+  return `/v1/apps/${id(appId)}/attendance`;
+}
+
+export async function listAttendance(
+  appId: string,
+  from: string,
+  to: string,
+): Promise<ActionResult<{
+  shifts: Shift[];
+  assignments: Assignment[];
+  events: Event[];
+  requests: Request[];
+  periods: Period[];
+}>> {
+  return run(async () => {
+    const path = base(appId);
+    const query = new URLSearchParams({ from, to }).toString();
+    const [shifts, assignments, events, requests, periods] = await Promise.all([
+      apiCall<Shift[]>(`${path}/shifts`),
+      apiCall<Assignment[]>(`${path}/assignments?${query}`),
+      apiCall<Event[]>(`${path}/events?${query}`),
+      apiCall<Request[]>(`${path}/requests?${query}`),
+      apiCall<Period[]>(`${path}/periods`),
+    ]);
+    return { shifts, assignments, events, requests, periods };
+  });
+}
+
+export async function createAttendanceShift(
+  appId: string,
+  input: { name: string; timeZone: string; startsAt: string; endsAt: string },
+): Promise<ActionResult<Shift>> {
+  return run(() =>
+    apiCall<Shift>(`${base(appId)}/shifts`, { method: "POST", body: input }),
+  );
+}
+
+export async function assignAttendanceShift(
+  appId: string,
+  shiftId: string,
+  employee: { sourceAppId: string; employeeId: string },
+): Promise<ActionResult<Assignment>> {
+  return run(() =>
+    apiCall<Assignment>(`${base(appId)}/shifts/${id(shiftId)}/assignments`, {
+      method: "POST", body: employee,
+    }),
+  );
+}
+
+export async function recordAttendance(
+  appId: string,
+  input: {
+    employee: { sourceAppId: string; employeeId: string };
+    kind: "in" | "out";
+    eventAt: string;
+    idempotencyKey: string;
+  },
+): Promise<ActionResult<Event>> {
+  const { idempotencyKey, ...body } = input;
+  return run(() =>
+    apiCall<Event>(`${base(appId)}/events`, {
+      method: "POST", body,
+      headers: { "Idempotency-Key": idempotencyKey },
+    }),
+  );
+}
+
+export async function createAttendanceRequest(
+  appId: string,
+  input: {
+    employee: { sourceAppId: string; employeeId: string };
+    type: "correction" | "leave" | "overtime";
+    startsAt: string;
+    endsAt: string;
+    reason: string;
+  },
+): Promise<ActionResult<Request>> {
+  return run(() =>
+    apiCall<Request>(`${base(appId)}/requests`, { method: "POST", body: input }),
+  );
+}
+
+export async function decideAttendanceRequest(
+  appId: string,
+  requestId: string,
+  action: "submit" | "approve" | "reject",
+  expectedVersion: number,
+  reason?: string,
+): Promise<ActionResult<Request>> {
+  return run(() =>
+    apiCall<Request>(`${base(appId)}/requests/${id(requestId)}/actions/${action}`, {
+      method: "POST", body: { expectedVersion, ...(reason ? { reason } : {}) },
+    }),
+  );
+}
+
+export async function createAttendancePeriod(
+  appId: string,
+  input: { startsAt: string; endsAt: string; timeZone: string; ruleVersion: string },
+): Promise<ActionResult<Period>> {
+  return run(() =>
+    apiCall<Period>(`${base(appId)}/periods`, { method: "POST", body: input }),
+  );
+}
+
+export async function reviewAttendancePeriod(
+  appId: string,
+  periodId: string,
+): Promise<ActionResult<Review>> {
+  return run(() =>
+    apiCall<Review>(`${base(appId)}/periods/${id(periodId)}/review`),
+  );
+}
+
+export async function confirmAttendancePeriod(
+  appId: string,
+  periodId: string,
+): Promise<ActionResult<{ revision: number; checksum: string }>> {
+  return run(() =>
+    apiCall<{ revision: number; checksum: string }>(
+      `${base(appId)}/periods/${id(periodId)}/actions/confirm`,
+      { method: "POST" },
+    ),
+  );
+}
+
+export async function reconcileAttendancePeriod(
+  appId: string,
+  periodId: string,
+  input: { expectedRevision: number; reason: string },
+): Promise<ActionResult<{ revision: number; checksum: string }>> {
+  return run(() =>
+    apiCall<{ revision: number; checksum: string }>(
+      `${base(appId)}/periods/${id(periodId)}/actions/reconcile`,
+      { method: "POST", body: input },
+    ),
+  );
+}
