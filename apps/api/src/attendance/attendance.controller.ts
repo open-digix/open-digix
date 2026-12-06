@@ -225,6 +225,16 @@ export class AttendanceController {
     return this.attendance.periods(this.scope(appId, context));
   }
 
+  @Get('policy')
+  @RequireAppPermission('hr.attendance.periods.read')
+  policy(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    this.scope(appId, context);
+    return this.attendance.policy();
+  }
+
   @Get('periods/:periodId/review')
   @RequireAppPermission('hr.attendance.periods.review')
   review(

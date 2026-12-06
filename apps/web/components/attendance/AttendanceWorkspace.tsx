@@ -16,6 +16,7 @@ import {
 } from "@/lib/attendance/actions";
 import type {
   Assignment,
+  AttendancePolicy,
   Event,
   Period,
   Request,
@@ -48,6 +49,7 @@ interface AttendanceWorkspaceProps {
   canManage?: boolean;
   canApprove?: boolean;
   initialApprovalInbox?: Request[];
+  policy?: AttendancePolicy;
 }
 
 export default function AttendanceWorkspace({
@@ -56,6 +58,7 @@ export default function AttendanceWorkspace({
   canManage = false,
   canApprove = false,
   initialApprovalInbox = [],
+  policy,
 }: AttendanceWorkspaceProps) {
   const [range, setRange] = useState(() => {
     const now = new Date();
@@ -94,7 +97,6 @@ export default function AttendanceWorkspace({
   const [inboxRejectionReasons, setInboxRejectionReasons] = useState<
     Record<string, string>
   >({});
-  const [ruleVersion, setRuleVersion] = useState("");
   const [reconciliationReason, setReconciliationReason] = useState("");
   const pendingPunch = useRef<{
     kind: "in" | "out";
@@ -233,6 +235,17 @@ export default function AttendanceWorkspace({
       <p>
         Ca → sự kiện/đơn → đối soát → xác nhận công. Chưa tính lương tại đây.
       </p>
+      {policy && (
+        <p>
+          Quy tắc {policy.version}: kỳ tháng theo {policy.timeZone}; ca mẫu{" "}
+          {policy.officeShift.startsAt}–{policy.officeShift.endsAt}, nghỉ{" "}
+          {policy.officeShift.breakStartsAt}–{policy.officeShift.breakEndsAt};
+          ân hạn cảnh báo {policy.lateGraceMinutes} phút; hạn bổ sung 17:00 ngày
+          làm việc thứ {policy.cutoffWorkingDays} sau kỳ (thứ Hai–thứ Sáu; HR
+          kiểm tra ngày lễ). Nghỉ, làm thêm và điều chỉnh phải duyệt; thiếu chấm
+          công là ngoại lệ, không tự tính lương.
+        </p>
+      )}
       <label>
         Kỳ xem
         <input
@@ -563,22 +576,15 @@ export default function AttendanceWorkspace({
                   createAttendancePeriod(appId, {
                     startsAt: range.from,
                     endsAt: range.to,
-                    timeZone: "Asia/Ho_Chi_Minh",
-                    ruleVersion,
+                    timeZone: policy?.timeZone ?? "Asia/Ho_Chi_Minh",
+                    ruleVersion: policy?.version ?? "",
                   }),
                 "Đã tạo kỳ công; cần đối soát trước khi xác nhận.",
               );
             }}
           >
-            <label>
-              Phiên bản quy tắc đã duyệt{" "}
-              <input
-                required
-                value={ruleVersion}
-                onChange={(event) => setRuleVersion(event.target.value)}
-              />
-            </label>
-            <button disabled={busy}>Tạo kỳ công</button>
+            <p>Phiên bản quy tắc: {policy?.version ?? "Chưa có cấu hình"}</p>
+            <button disabled={busy || !policy}>Tạo kỳ công</button>
           </form>
           <label>
             Kỳ công

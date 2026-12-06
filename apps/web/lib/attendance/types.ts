@@ -41,6 +41,24 @@ export interface Period {
   ruleVersion: string;
   latestRevision: number;
 }
+export interface AttendancePolicy {
+  version: string;
+  timeZone: string;
+  period: "calendar_month";
+  cutoffWorkingDays: number;
+  cutoffHour: number;
+  lateGraceMinutes: number;
+  officeShift: {
+    startsAt: string;
+    endsAt: string;
+    breakStartsAt: string;
+    breakEndsAt: string;
+  };
+  approvalRequiredFor: readonly string[];
+  selfApprovalAllowed: boolean;
+  missingPunchIsException: boolean;
+  correctionRequiresEvidence: boolean;
+}
 export interface Review {
   lines: Array<{
     assignmentId: string;

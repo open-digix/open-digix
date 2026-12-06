@@ -3,6 +3,7 @@
 import { apiCall, ApiError } from "@/lib/api/server";
 import type {
   ActionResult,
+  AttendancePolicy,
   Assignment,
   Event,
   Period,
@@ -107,6 +108,12 @@ export async function listAttendanceApprovalInbox(
   appId: string,
 ): Promise<ActionResult<Request[]>> {
   return run(() => apiCall<Request[]>(`${base(appId)}/requests/inbox`));
+}
+
+export async function getAttendancePolicy(
+  appId: string,
+): Promise<ActionResult<AttendancePolicy>> {
+  return run(() => apiCall<AttendancePolicy>(`${base(appId)}/policy`));
 }
 
 export async function createAttendanceShift(

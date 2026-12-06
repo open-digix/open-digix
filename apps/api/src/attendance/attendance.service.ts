@@ -17,6 +17,11 @@ import {
   reconcile,
 } from './attendance.logic';
 import { attendanceChecksum } from './attendance.checksum';
+import {
+  VIETNAM_ATTENDANCE_POLICY,
+  validateVietnamPeriod,
+  vietnamCutoff,
+} from './attendance.policy';
 import type { EmployeeProjection, EmployeeRef } from './attendance.types';
 
 interface ActorScope {
@@ -418,6 +423,7 @@ export class AttendanceService {
   ) {
     assertInterval(input.startsAt, input.endsAt);
     assertTimeZone(input.timeZone);
+    validateVietnamPeriod(input);
     if (!input.ruleVersion.trim() || input.ruleVersion.length > 80) {
       throw new UnprocessableEntityException(
         'A reviewed rule version is required.',
@@ -438,6 +444,10 @@ export class AttendanceService {
 
   periods(scope: ActorScope) {
     return this.repository.periods(scope);
+  }
+
+  policy() {
+    return VIETNAM_ATTENDANCE_POLICY;
   }
 
   async reviewPeriod(scope: ActorScope, id: string) {
@@ -465,6 +475,15 @@ export class AttendanceService {
       await this.repository.lockApp(client, scope);
       const period = await this.repository.period(scope, id, client);
       if (!period) throw new NotFoundException('Period not found.');
+      if (
+        period.rule_version === VIETNAM_ATTENDANCE_POLICY.version &&
+        Date.now() < vietnamCutoff(period.ends_at.toISOString()).getTime()
+      ) {
+        conflict(
+          'PERIOD_CUTOFF_PENDING',
+          'The attendance cutoff has not passed.',
+        );
+      }
       const previous = await this.repository.latestSnapshot(client, scope, id);
       const from = period.starts_at.toISOString();
       const to = period.ends_at.toISOString();

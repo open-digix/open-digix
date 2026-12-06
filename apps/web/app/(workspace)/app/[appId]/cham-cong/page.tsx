@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import AttendanceWorkspace from "../../../../../components/attendance/AttendanceWorkspace";
 import {
   getSelfAttendanceEmployee,
+  getAttendancePolicy,
   listAttendanceApprovalInbox,
 } from "../../../../../lib/attendance/actions";
 import { getRuntimeDetailed } from "../../../../../lib/app-config/client";
@@ -15,10 +16,11 @@ export default async function AttendancePage({ params }: AttendancePageProps) {
   if (process.env.ATTENDANCE_INTEGRATION_ENABLED !== "true") notFound();
 
   const { appId } = await params;
-  const [myEmployee, runtime, inbox] = await Promise.all([
+  const [myEmployee, runtime, inbox, policy] = await Promise.all([
     getSelfAttendanceEmployee(appId),
     getRuntimeDetailed(appId),
     listAttendanceApprovalInbox(appId),
+    getAttendancePolicy(appId),
   ]);
   if (
     !runtime.ok ||
@@ -41,6 +43,7 @@ export default async function AttendancePage({ params }: AttendancePageProps) {
       }
       canApprove={inbox.ok}
       initialApprovalInbox={inbox.ok ? inbox.data : []}
+      policy={policy.ok ? policy.data : undefined}
     />
   );
 }
