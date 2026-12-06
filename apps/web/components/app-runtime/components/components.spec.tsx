@@ -15,7 +15,7 @@
  */
 
 import React from "react";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import FormComponent from "./FormComponent";
 import TableComponent from "./TableComponent";
@@ -54,6 +54,56 @@ describe("components", () => {
       expect(screen.getByRole("alert")).toBeDefined();
       expect(screen.getByText(/thành công/i)).toBeDefined();
     });
+  });
+
+  it("FormComponent tạo nhân viên gửi đủ payload theo contract Employee", async () => {
+    const dataSource = new MockDataSource();
+    const submitSpy = vi
+      .spyOn(dataSource, "submit")
+      .mockResolvedValue({ success: true, message: "Đã lưu hồ sơ." });
+    const comp: NormalizedComponent = {
+      id: "form_employee",
+      type: "form",
+      componentVersion: 1,
+      featureId: "hr.employees",
+      resource: "employees",
+      action: "create",
+      zone: "main",
+      order: 0,
+      hidden: false,
+    };
+
+    render(<FormComponent component={comp} dataSource={dataSource} />);
+
+    const codeInput = await screen.findByLabelText("Mã nhân viên *");
+    fireEvent.change(codeInput, { target: { value: "NV-001" } });
+    fireEvent.change(screen.getByLabelText("Họ và tên *"), {
+      target: { value: "Nguyễn Văn A" },
+    });
+    fireEvent.change(screen.getByLabelText("Phòng ban"), {
+      target: { value: "Kế toán" },
+    });
+    fireEvent.change(screen.getByLabelText("Hiệu lực từ *"), {
+      target: { value: "2026-12-06T09:00" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Lưu dữ liệu" }));
+
+    await waitFor(() => expect(submitSpy).toHaveBeenCalledOnce());
+    expect(submitSpy).toHaveBeenCalledWith(
+      "employees",
+      "create",
+      expect.objectContaining({
+        employeeCode: "NV-001",
+        fullName: "Nguyễn Văn A",
+        departmentRef: "Kế toán",
+        employmentStatus: "active",
+        effectiveFrom: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+        effectiveTo: null,
+      }),
+      expect.objectContaining({ featureId: "hr.employees" }),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Đã lưu hồ sơ.");
   });
 
   it("TableComponent hỗ trợ nút Tải thêm qua cursor mà không hiển thị tổng số", async () => {
