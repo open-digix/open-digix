@@ -157,12 +157,12 @@ export class AiSuggestionService {
     applicationId: string,
     membershipId: string,
   ): Promise<void> {
-    for (const permission of ['ai.ask', 'app.draft.write']) {
-      await this.authorization.requirePermission(
-        { tenantId, applicationId, membershipId },
-        permission,
-      );
-    }
+    // Builder AI is an editor capability. Runtime Assistant permission
+    // (ai.ask) must remain independent from draft editing.
+    await this.authorization.requirePermission(
+      { tenantId, applicationId, membershipId },
+      'app.draft.write',
+    );
   }
 
   private async generate(

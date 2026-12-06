@@ -107,16 +107,25 @@ describe('workflow suggestions', () => {
   });
   const suggest = () => service.suggest('tenant', 'app', 'member', 2);
 
-  it('requires both permissions before reading a draft or model input', async () => {
-    requirePermission
-      .mockResolvedValueOnce({})
-      .mockRejectedValueOnce(new ForbiddenException());
+  it('requires draft write permission without requiring runtime ai.ask', async () => {
+    requirePermission.mockRejectedValueOnce(new ForbiddenException());
     await expect(suggest()).rejects.toThrow(ForbiddenException);
     expect(
       requirePermission.mock.calls.map((call: unknown[]) => call[1]),
-    ).toEqual(['ai.ask', 'app.draft.write']);
+    ).toEqual(['app.draft.write']);
     expect(getDraft).not.toHaveBeenCalled();
     expect(generate).not.toHaveBeenCalled();
+  });
+
+  it('allows a draft editor without runtime ai.ask', async () => {
+    await expect(suggest()).resolves.toMatchObject({ status: 'suggested' });
+    expect(requirePermission).toHaveBeenCalledWith(
+      { tenantId: 'tenant', applicationId: 'app', membershipId: 'member' },
+      'app.draft.write',
+    );
+    expect(
+      requirePermission.mock.calls.map((call: unknown[]) => call[1]),
+    ).not.toContain('ai.ask');
   });
 
   it('uses the draft name in the retrieval query', async () => {

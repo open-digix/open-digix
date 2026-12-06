@@ -375,7 +375,7 @@ export async function suggestWorkflowServer(
           status: 403,
           code: err.code || "APP_PERMISSION_REQUIRED",
           error:
-            "Bạn chưa được cấp quyền dùng trợ lý ở ứng dụng này. Quản trị cần bật \"Dùng trợ lý AI\" cho vai trò của bạn (Thiết kế ứng dụng → Vai trò), xuất bản lại và gán vai trò cho bạn.",
+            "Bạn chưa có quyền sửa bản nháp ứng dụng này. Hãy được cấp quyền chỉnh sửa Builder rồi thử lại.",
         };
       }
       if (err.status === 404) {
