@@ -183,23 +183,15 @@ describe('RuntimeService', () => {
     repository.findPublished.mockResolvedValue(record);
     repository.listAccessiblePublished.mockResolvedValue([record]);
 
-    await expect(
-      service.getPublishedRuntime(tenantId, membershipId, applicationId),
-    ).resolves.toEqual(
-      expect.objectContaining({
-        pages: expect.arrayContaining([
-          expect.objectContaining({
-            id: 'overview',
-            layout: 'hpdi_overview',
-            components: expect.arrayContaining([
-              expect.objectContaining({ zone: 'H' }),
-              expect.objectContaining({ zone: 'P' }),
-              expect.objectContaining({ zone: 'D' }),
-              expect.objectContaining({ zone: 'I' }),
-            ]),
-          }),
-        ]),
-      }),
+    const runtime = await service.getPublishedRuntime(
+      tenantId,
+      membershipId,
+      applicationId,
+    );
+    const overview = runtime.pages.find((page) => page.id === 'overview');
+    expect(overview?.layout).toBe('hpdi_overview');
+    expect(overview?.components.map((component) => component.zone)).toEqual(
+      expect.arrayContaining(['H', 'P', 'D', 'I']),
     );
     await expect(
       service.listRuntimeApplications(tenantId, membershipId),
@@ -270,22 +262,24 @@ describe('RuntimeService', () => {
         definition: validDefinition('revoked', 1, 'Revoked'),
       },
     ]);
-    authorization.requireAppAccess.mockImplementation((input) => {
-      if (input.applicationId === 'revoked') {
-        return Promise.reject(new NotFoundException());
-      }
-      return Promise.resolve({
-        tenantId,
-        applicationId: input.applicationId,
-        membershipId,
-        applicationStatus: 'active',
-        roleCodes: ['employee'],
-        permissions:
-          input.applicationId === 'no-permission'
-            ? []
-            : ['erp.materials.materials.read'],
-      });
-    });
+    authorization.requireAppAccess.mockImplementation(
+      (input: Parameters<AppAuthorizationService['requireAppAccess']>[0]) => {
+        if (input.applicationId === 'revoked') {
+          return Promise.reject(new NotFoundException());
+        }
+        return Promise.resolve({
+          tenantId,
+          applicationId: input.applicationId,
+          membershipId,
+          applicationStatus: 'active',
+          roleCodes: ['employee'],
+          permissions:
+            input.applicationId === 'no-permission'
+              ? []
+              : ['erp.materials.materials.read'],
+        });
+      },
+    );
 
     await expect(
       service.listRuntimeApplications(tenantId, membershipId),
