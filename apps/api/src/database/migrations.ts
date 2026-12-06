@@ -33,7 +33,7 @@ import { storedFileApplicationScopeMigration } from './migrations/0016-stored-fi
 import { employeeRecordsMigration } from './migrations/0017-employee-records';
 import { employeeRecordsDetachVersionMigration } from './migrations/0018-employee-records-detach-version';
 import { draftRoleAclBackfillMigration } from './migrations/0019-draft-role-acl';
-import { attendanceIntegrationEnabled } from '../attendance/attendance.integration-gate';
+import { attendanceRuntimeEnabled } from '../attendance/attendance.integration-gate';
 import { attendanceMigration } from '../attendance/attendance.migration';
 import { attendanceEmployeeShareMigration } from '../app-shares/hr-employee-read.migration';
 
@@ -63,7 +63,7 @@ export const migrations: readonly Migration[] = [
   employeeRecordsMigration,
   employeeRecordsDetachVersionMigration,
   draftRoleAclBackfillMigration,
-  ...(attendanceIntegrationEnabled()
+  ...(attendanceRuntimeEnabled()
     ? [attendanceMigration, attendanceEmployeeShareMigration]
     : []),
 ];

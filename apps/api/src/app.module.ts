@@ -46,9 +46,9 @@ import { AppShareModule } from './app-shares/app-share.module';
 import { TenantMemberModule } from './tenant-members/tenant-member.module';
 import { EmployeesModule } from './employees/employees.module';
 import { AttendanceModule } from './attendance/attendance.module';
-import { attendanceIntegrationEnabled } from './attendance/attendance.integration-gate';
+import { attendanceRuntimeEnabled } from './attendance/attendance.integration-gate';
 
-const integrationAttendanceModules = attendanceIntegrationEnabled()
+const enabledAttendanceModules = attendanceRuntimeEnabled()
   ? [AttendanceModule]
   : [];
 
@@ -75,7 +75,7 @@ const integrationAttendanceModules = attendanceIntegrationEnabled()
     RuntimeModule,
     AppShareModule,
     EmployeesModule,
-    ...integrationAttendanceModules,
+    ...enabledAttendanceModules,
   ],
   controllers: [AppController, HealthController],
   providers: [

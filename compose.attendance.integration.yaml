@@ -17,6 +17,7 @@ services:
 
   web:
     environment:
+      APP_ENV: integration
       ATTENDANCE_INTEGRATION_ENABLED: "true"
       AUTH_URL: http://localhost:3200
       AUTH_KEYCLOAK_ISSUER: http://localhost:8280/realms/digix
@@ -28,6 +29,7 @@ services:
 
   web-app:
     environment:
+      APP_ENV: integration
       ATTENDANCE_INTEGRATION_ENABLED: "true"
       AUTH_URL: http://localhost:3202
       AUTH_KEYCLOAK_ISSUER: http://localhost:8280/realms/digix
@@ -48,6 +50,7 @@ services:
   demo-users:
     environment:
       APP_ENV: integration
+      ATTENDANCE_INTEGRATION_ENABLED: "true"
       OIDC_ISSUER: http://localhost:8280/realms/digix
       GATEWAY_URL: http://gateway:9080
       DEMO_API_BASE_URL: http://gateway:9080

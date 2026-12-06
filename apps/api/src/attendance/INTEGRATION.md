@@ -1,11 +1,13 @@
-# Attendance integration gate (not a production setup script)
+# Attendance integration gate and controlled production opt-in
 
-This slice remains disconnected from the production runtime. C1/C2 have been
-approved for this isolated integration stack; Q4 baseline is approved (see the
-attendance README). The runtime has a dual gate and the Compose project below
+The synthetic integration stack is isolated. Attendance can be made available
+to production only with `APP_ENV=production` and the separate
+`ATTENDANCE_ENABLED=true` opt-in in both API and Web deployments. C1/C2 have
+been approved for the isolated integration stack; Q4 baseline is approved (see
+the attendance README). The Compose project below
 has its own network, databases and volumes. Configure explicit tenant rule
-values before confirming any period. Do not apply these migrations to the
-shared or production database.
+values before confirming any period. Do not apply production migrations until
+the rollout checklist below has been reviewed and completed.
 
 ## Start the isolated local stack
 
@@ -26,10 +28,11 @@ also idempotently seeds two published synthetic apps, role permissions and one
 linked Employee record. It intentionally does not create the share grant or
 attendance activity; use the authorized C2 endpoint/API for those actions.
 
-The two migration IDs are appended only under the dual integration gate. The
-API registers `hr.attendance` in its catalog/module registry only under that
-same gate. The attendance Web route `/app/<appId>/cham-cong` is hidden unless
-`ATTENDANCE_INTEGRATION_ENABLED=true`; API authorization remains authoritative.
+The two migration IDs are appended when either the integration gate or explicit
+production gate is active. The API registers `hr.attendance` in its
+catalog/module registry under the same gate. The attendance Web route
+`/app/<appId>/cham-cong` is hidden unless its corresponding environment gate is
+active; API authorization remains authoritative.
 The page obtains its optional `myEmployee` ref from
 `GET /v1/apps/<attendanceAppId>/attendance/me/employee`. The API derives this
 ref from the authenticated membership, active Employee link and current
@@ -133,6 +136,30 @@ minimal self Employee lookup through APISIX with OIDC. A browser run signed in
 as `attendance.employee` through Keycloak, opened
 `/app/<attendanceAppId>/cham-cong`, saw the server-derived `myEmployee`,
 punched in (event count 3 → 4), and after revoke the same page showed no linked
-Employee, 0 assignments/events/requests and no clock action. Production still
-omits the feature: gate-off tests assert no catalog feature, route or migration.
-Keep this evidence in the integration PR, not as a production claim.
+Employee, 0 assignments/events/requests and no clock action. This proves only
+the isolated integration path, not production readiness.
+
+**Approver browser E2E (2026-12-06):** the synthetic approver opened the
+published app, saw the runtime `Chấm công` menu tab and the
+`Hộp việc duyệt Chấm công` overview task, navigated to `/cham-cong`, saw three
+assigned submitted requests, and approved one from the inbox. The API returned
+success and the UI showed `Đã duyệt đơn trong hộp việc.` No credentials or
+tokens are recorded here.
+
+## Controlled production rollout
+
+1. Review and apply append-only migrations `0020_attendance_foundation` and
+   `0021_attendance_employee_read_grants` through the normal production
+   migration process. Never change these migration IDs or SQL after an
+   environment has applied them.
+2. Verify the deployed Employee service, C2 grant authorization/audit, backup,
+   restore and revoke behavior on a production-like database. Source resolution
+   remains fail-closed if a grant is absent, expired or revoked.
+3. Configure `vn-office-v1`, production approver memberships and actual shifts.
+   HR must check public holidays against the third-working-day cutoff. Approved
+   correction requests remain blocking exceptions until a versioned
+   correction-evidence/apply rule is implemented.
+4. Run the browser/OIDC/Gateway gate in a non-production tenant and record the
+   result. Disable the flag to roll back feature availability; do not drop data.
+5. Only then set `APP_ENV=production` and `ATTENDANCE_ENABLED=true` in both API
+   and Web deployments. The feature remains off by default.

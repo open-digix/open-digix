@@ -1,7 +1,4 @@
-/**
- * The isolated Attendance integration is opt-in and cannot be enabled by a
- * production environment variable alone.
- */
+/** Isolated synthetic stack gate. */
 export function attendanceIntegrationEnabled(
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
@@ -9,4 +6,15 @@ export function attendanceIntegrationEnabled(
     env.APP_ENV === 'integration' &&
     env.ATTENDANCE_INTEGRATION_ENABLED === 'true'
   );
+}
+
+/**
+ * Production remains off unless explicitly enabled in both API and Web
+ * deployments. Dev/test are deliberately not accepted as substitutes.
+ */
+export function attendanceRuntimeEnabled(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (attendanceIntegrationEnabled(env)) return true;
+  return env.APP_ENV === 'production' && env.ATTENDANCE_ENABLED === 'true';
 }

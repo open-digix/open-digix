@@ -13,7 +13,12 @@ interface AttendancePageProps {
 }
 
 export default async function AttendancePage({ params }: AttendancePageProps) {
-  if (process.env.ATTENDANCE_INTEGRATION_ENABLED !== "true") notFound();
+  const attendanceEnabled =
+    (process.env.APP_ENV === "integration" &&
+      process.env.ATTENDANCE_INTEGRATION_ENABLED === "true") ||
+    (process.env.APP_ENV === "production" &&
+      process.env.ATTENDANCE_ENABLED === "true");
+  if (!attendanceEnabled) notFound();
 
   const { appId } = await params;
   const [myEmployee, runtime, inbox, policy] = await Promise.all([

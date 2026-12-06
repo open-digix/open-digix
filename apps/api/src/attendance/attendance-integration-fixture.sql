@@ -42,7 +42,7 @@ INSERT INTO application_versions
    published_by_membership_id, published_at, pinned_catalog_version)
 SELECT 'a1000000-0000-4000-8000-000000000011', tenant.id,
        'a1000000-0000-4000-8000-000000000001', 1, '2.5', 'published',
-       '{"features":[{"id":"hr.employees","version":1}]}'::jsonb,
+       '{"schemaVersion":"2.5","appId":"a1000000-0000-4000-8000-000000000001","version":1,"name":"Synthetic Employee","features":[{"id":"hr.employees","version":1}],"roles":[{"id":"publisher","permissions":["hr.employees.employees.create","hr.employees.employees.read","hr.employees.employees.update"]}],"pages":[]}'::jsonb,
        repeat('a', 64), admin.id, admin.id, now(), '2026-11-demo-1'
 FROM tenant CROSS JOIN admin
 ON CONFLICT (tenant_id, application_id, version) DO NOTHING;
@@ -62,10 +62,29 @@ INSERT INTO application_versions
    published_by_membership_id, published_at, pinned_catalog_version)
 SELECT 'a1000000-0000-4000-8000-000000000012', tenant.id,
        'a1000000-0000-4000-8000-000000000002', 1, '2.5', 'published',
-       '{"features":[{"id":"hr.attendance","version":1}]}'::jsonb,
+       '{
+          "schemaVersion":"2.5",
+          "appId":"a1000000-0000-4000-8000-000000000002",
+          "version":1,
+          "name":"Synthetic Attendance",
+          "features":[{"id":"hr.attendance","version":1}],
+          "roles":[
+            {"id":"employee","permissions":["hr.attendance.shifts.read","hr.attendance.assignments.read","hr.attendance.events.record_self","hr.attendance.events.read","hr.attendance.requests.create_self","hr.attendance.requests.read","hr.attendance.requests.submit","hr.attendance.periods.read"]},
+            {"id":"approver","permissions":["hr.attendance.shifts.read","hr.attendance.assignments.read","hr.attendance.events.read","hr.attendance.requests.read","hr.attendance.requests.approve","hr.attendance.requests.reject","hr.attendance.periods.read"]},
+            {"id":"attendance_manager","permissions":["hr.attendance.shifts.create","hr.attendance.shifts.read","hr.attendance.assignments.create","hr.attendance.assignments.read","hr.attendance.events.read","hr.attendance.requests.read","hr.attendance.periods.create","hr.attendance.periods.read","hr.attendance.periods.review","hr.attendance.periods.confirm","hr.attendance.periods.reconcile"]}
+          ],
+          "pages":[
+            {"id":"overview","label":"Tổng quan","path":"overview","layout":"hpdi_overview","menuOrder":0,"visibleToRoles":["employee","approver","attendance_manager"],"components":[
+              {"id":"attendance_inbox","type":"my_tasks","featureId":"hr.attendance","resource":"requests","zone":"H","label":"Hộp việc duyệt Chấm công","visibleToRoles":["approver"]},
+              {"id":"attendance_events","type":"table","featureId":"hr.attendance","resource":"events","zone":"main","label":"Sự kiện chấm công","visibleToRoles":["employee","approver","attendance_manager"]},
+              {"id":"attendance_shifts","type":"table","featureId":"hr.attendance","resource":"shifts","zone":"main","label":"Ca làm việc","visibleToRoles":["attendance_manager"]}
+            ]}
+          ]
+        }'::jsonb,
        repeat('b', 64), admin.id, admin.id, now(), '2026-11-demo-1'
 FROM tenant CROSS JOIN admin
-ON CONFLICT (tenant_id, application_id, version) DO NOTHING;
+ON CONFLICT (tenant_id, application_id, version)
+DO UPDATE SET definition = EXCLUDED.definition;
 
 WITH tenant AS (
   SELECT id FROM tenants WHERE slug = 'attendance_integration'

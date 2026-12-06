@@ -1,4 +1,7 @@
-import { attendanceIntegrationEnabled } from './attendance.integration-gate';
+import {
+  attendanceIntegrationEnabled,
+  attendanceRuntimeEnabled,
+} from './attendance.integration-gate';
 
 describe('attendance integration runtime gate', () => {
   it('is disabled by default and in every non-integration environment', () => {
@@ -30,5 +33,26 @@ describe('attendance integration runtime gate', () => {
         ATTENDANCE_INTEGRATION_ENABLED: 'true',
       }),
     ).toBe(true);
+  });
+
+  it('allows production only through the separate explicit production opt-in', () => {
+    expect(
+      attendanceRuntimeEnabled({
+        APP_ENV: 'production',
+        ATTENDANCE_INTEGRATION_ENABLED: 'true',
+      }),
+    ).toBe(false);
+    expect(
+      attendanceRuntimeEnabled({
+        APP_ENV: 'production',
+        ATTENDANCE_ENABLED: 'true',
+      }),
+    ).toBe(true);
+    expect(
+      attendanceRuntimeEnabled({
+        APP_ENV: 'development',
+        ATTENDANCE_ENABLED: 'true',
+      }),
+    ).toBe(false);
   });
 });

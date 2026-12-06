@@ -19,7 +19,7 @@ import type {
   CatalogFeature,
   CatalogPreset,
 } from './catalog.types';
-import { attendanceIntegrationEnabled } from '../attendance/attendance.integration-gate';
+import { attendanceRuntimeEnabled } from '../attendance/attendance.integration-gate';
 
 const action = (
   featureId: string,
@@ -159,7 +159,7 @@ export const CATALOG_FEATURES = Object.freeze([
     components: ['form', 'table', 'detail', 'action'],
     status: 'supported',
   }),
-  ...(attendanceIntegrationEnabled()
+  ...(attendanceRuntimeEnabled()
     ? [
         feature({
           id: 'hr.attendance',

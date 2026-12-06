@@ -1,10 +1,10 @@
 import { CATALOG_FEATURES } from '../catalog/catalog.registry';
 import { migrations } from '../database/migrations';
-import { attendanceIntegrationEnabled } from './attendance.integration-gate';
+import { attendanceRuntimeEnabled } from './attendance.integration-gate';
 
 describe('Attendance integration runtime registration', () => {
   it('registers the C1 feature and C2 migrations exactly with the dual gate', () => {
-    const enabled = attendanceIntegrationEnabled();
+    const enabled = attendanceRuntimeEnabled();
     expect(CATALOG_FEATURES.some(({ id }) => id === 'hr.attendance')).toBe(
       enabled,
     );

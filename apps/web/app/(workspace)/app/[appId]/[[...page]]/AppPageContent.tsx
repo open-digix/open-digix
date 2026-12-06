@@ -381,7 +381,10 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
       roleId={activeRoleId}
       initialIncomingShares={initialIncomingShares}
       attendanceIntegrationEnabled={
-        process.env.ATTENDANCE_INTEGRATION_ENABLED === "true"
+        ((process.env.APP_ENV === "integration" &&
+          process.env.ATTENDANCE_INTEGRATION_ENABLED === "true") ||
+          (process.env.APP_ENV === "production" &&
+            process.env.ATTENDANCE_ENABLED === "true"))
       }
     />
   );
