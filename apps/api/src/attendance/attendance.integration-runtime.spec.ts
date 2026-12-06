@@ -8,8 +8,12 @@ describe('Attendance integration runtime registration', () => {
     expect(CATALOG_FEATURES.some(({ id }) => id === 'hr.attendance')).toBe(
       enabled,
     );
+    const attendanceMigrationIds = new Set([
+      '0020_attendance_foundation',
+      '0021_attendance_employee_read_grants',
+    ]);
     const attendanceMigrations = migrations.filter(({ id }) =>
-      id.startsWith('002'),
+      attendanceMigrationIds.has(id),
     );
     expect(attendanceMigrations.map(({ id }) => id)).toEqual(
       enabled

@@ -145,6 +145,13 @@ export default function RecordDetailView({
   const [auditHistory, setAuditHistory] = useState<Record<string, unknown>[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
+  // HR: Employee assignment and account-link history
+  const [employeeHistory, setEmployeeHistory] = useState<{
+    assignments: Record<string, unknown>[];
+    membershipLinks: Record<string, unknown>[];
+  }>({ assignments: [], membershipLinks: [] });
+  const [loadingEmployeeHistory, setLoadingEmployeeHistory] = useState(false);
+
   const isRequestResource =
     resource === "requests" ||
     resource === "purchase-requests" ||
@@ -336,6 +343,59 @@ export default function RecordDetailView({
       isMounted = false;
     };
   }, [dataSource, isRequestResource, record, recordId]);
+
+  useEffect(() => {
+    let isMounted = true;
+    if (resource === "employees" && record) {
+      Promise.resolve(
+        undefined,
+      )
+        .then(() => {
+          if (!isMounted) return null;
+          setLoadingEmployeeHistory(true);
+          return dataSource.runAction(
+            "employees",
+            "history",
+            { id: recordId },
+            { featureId: "hr.employees" },
+          );
+        })
+        .then((res) => {
+          if (!isMounted || !res) return;
+          const data = res.data as
+            | {
+                assignments?: Record<string, unknown>[];
+                membershipLinks?: Record<string, unknown>[];
+              }
+            | undefined;
+          setEmployeeHistory({
+            assignments: Array.isArray(data?.assignments)
+              ? data.assignments
+              : [],
+            membershipLinks: Array.isArray(data?.membershipLinks)
+              ? data.membershipLinks
+              : [],
+          });
+        })
+        .catch(() => {
+          if (isMounted) {
+            setEmployeeHistory({ assignments: [], membershipLinks: [] });
+          }
+        })
+        .finally(() => {
+          if (isMounted) setLoadingEmployeeHistory(false);
+        });
+    } else {
+      Promise.resolve().then(() => {
+        if (!isMounted) return;
+        setEmployeeHistory({ assignments: [], membershipLinks: [] });
+        setLoadingEmployeeHistory(false);
+      });
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [dataSource, record, recordId, resource]);
 
   // CRM: Advance opportunity handler
   const handleAdvance = async () => {
@@ -1363,6 +1423,14 @@ export default function RecordDetailView({
               </div>
               <div>
                 <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
+                  Tài khoản đăng nhập
+                </label>
+                <span className={`app-badge ${(record.accountLinked ?? Boolean(record.accountMembershipId || record.account_membership_id)) ? "published" : "draft"}`}>
+                  {(record.accountLinked ?? Boolean(record.accountMembershipId || record.account_membership_id)) ? "Đã liên kết" : "Chưa liên kết"}
+                </span>
+              </div>
+              <div>
+                <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
                   Hiệu lực từ
                 </label>
                 <span style={{ fontSize: 14 }}>{formatDateVi(record.effectiveFrom || record.effective_from)}</span>
@@ -1642,6 +1710,88 @@ export default function RecordDetailView({
             </div>
           </div>
         </details>
+      )}
+
+      {resource === "employees" && (
+        <div
+          className="panel"
+          style={{ padding: 20, marginBottom: 20 }}
+          data-testid="employee-history-panel"
+        >
+          <h4 style={{ margin: "0 0 14px", fontSize: 15, fontWeight: 600 }}>
+            Lịch sử hồ sơ & tài khoản
+          </h4>
+          {loadingEmployeeHistory ? (
+            <p style={{ color: "var(--ws-muted)" }}>Đang tải lịch sử...</p>
+          ) : (
+            <div style={{ display: "grid", gap: 18 }}>
+              <div>
+                <strong style={{ display: "block", marginBottom: 8 }}>
+                  Phân công hiệu lực ({employeeHistory.assignments.length})
+                </strong>
+                {employeeHistory.assignments.length === 0 ? (
+                  <p style={{ color: "var(--ws-muted)", margin: 0 }}>
+                    Chưa có lịch sử phân công.
+                  </p>
+                ) : (
+                  <div className="table-wrap">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Đơn vị</th>
+                          <th>Chức vụ</th>
+                          <th>Hiệu lực từ</th>
+                          <th>Hiệu lực đến</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {employeeHistory.assignments.map((assignment, index) => (
+                          <tr key={String(assignment.id || index)}>
+                            <td>{String(assignment.departmentRef || "—")}</td>
+                            <td>{String(assignment.positionRef || "—")}</td>
+                            <td>{formatDateVi(assignment.effectiveFrom)}</td>
+                            <td>{formatDateVi(assignment.effectiveTo)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+              <div>
+                <strong style={{ display: "block", marginBottom: 8 }}>
+                  Liên kết tài khoản ({employeeHistory.membershipLinks.length})
+                </strong>
+                {employeeHistory.membershipLinks.length === 0 ? (
+                  <p style={{ color: "var(--ws-muted)", margin: 0 }}>
+                    Hồ sơ chưa liên kết tài khoản đăng nhập.
+                  </p>
+                ) : (
+                  <div className="table-wrap">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Trạng thái</th>
+                          <th>Ngày liên kết</th>
+                          <th>Ngày thu hồi</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {employeeHistory.membershipLinks.map((link, index) => (
+                          <tr key={String(link.id || index)}>
+                            <td>{String(link.status || "—")}</td>
+                            <td>{formatDateVi(link.linkedAt)}</td>
+                            <td>{formatDateVi(link.revokedAt)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {/* Material Note Section (if Material) */}

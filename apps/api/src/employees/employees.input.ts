@@ -53,6 +53,11 @@ export interface UpdateEmployeeBody extends CreateEmployeeBody {
   readonly expectedVersion: number;
 }
 
+export interface LinkEmployeeAccountBody {
+  readonly membershipId: string;
+  readonly expectedVersion: number;
+}
+
 export interface ListEmployeesQuery {
   readonly limit: number;
   readonly cursor?: EmployeeListCursor;
@@ -93,6 +98,41 @@ export function parseUpdateEmployeeBody(body: unknown): UpdateEmployeeBody {
   }
   if (issues.length > 0) throw invalidInput(issues);
   return { ...parsed, expectedVersion: expectedVersion as number };
+}
+
+export function parseLinkEmployeeAccountBody(
+  body: unknown,
+): LinkEmployeeAccountBody {
+  const value = asRecord(body);
+  const issues: InputIssue[] = [];
+  for (const key of Object.keys(value)) {
+    if (!['membershipId', 'expectedVersion'].includes(key)) {
+      issues.push({ path: `/${key}`, message: 'Property is not allowed.' });
+    }
+  }
+  const membershipId = optionalUuid(value, 'membershipId', issues);
+  if (!membershipId) {
+    issues.push({
+      path: '/membershipId',
+      message: 'membershipId must be a valid UUID.',
+    });
+  }
+  const expectedVersion = value.expectedVersion;
+  if (
+    typeof expectedVersion !== 'number' ||
+    !Number.isSafeInteger(expectedVersion) ||
+    expectedVersion < 1
+  ) {
+    issues.push({
+      path: '/expectedVersion',
+      message: 'expectedVersion must be a positive integer.',
+    });
+  }
+  if (issues.length > 0) throw invalidInput(issues);
+  return {
+    membershipId: membershipId!,
+    expectedVersion: expectedVersion as number,
+  };
 }
 
 export function parseListEmployeesQuery(

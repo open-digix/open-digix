@@ -154,6 +154,7 @@ export const CATALOG_FEATURES = Object.freeze([
       action('hr.employees', 'employees', 'create'),
       action('hr.employees', 'employees', 'read'),
       action('hr.employees', 'employees', 'update'),
+      action('hr.employees', 'employees', 'link_account'),
     ],
     dependencies: [],
     components: ['form', 'table', 'detail', 'action'],

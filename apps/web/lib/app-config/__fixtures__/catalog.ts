@@ -184,11 +184,13 @@ export const CATALOG_FIXTURE_FEATURES: CatalogFeature[] = [
       { resource: "employees", action: "create", permission: "hr.employees.employees.create" },
       { resource: "employees", action: "read", permission: "hr.employees.employees.read" },
       { resource: "employees", action: "update", permission: "hr.employees.employees.update" },
+      { resource: "employees", action: "link_account", permission: "hr.employees.employees.link_account" },
     ],
     permissions: [
       "hr.employees.employees.create",
       "hr.employees.employees.read",
       "hr.employees.employees.update",
+      "hr.employees.employees.link_account",
     ],
     components: ["form", "table", "detail", "action"],
     status: "supported",

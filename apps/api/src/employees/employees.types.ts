@@ -49,3 +49,39 @@ export interface EmployeeListResult {
   readonly items: readonly EmployeeRecord[];
   readonly nextCursor: string | null;
 }
+
+export interface EmployeeAssignment {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly applicationId: string;
+  readonly employeeId: string;
+  readonly departmentRef: string | null;
+  readonly positionRef: string | null;
+  readonly effectiveFrom: Date;
+  readonly effectiveTo: Date | null;
+  readonly createdByMembershipId: string;
+  readonly createdAt: Date;
+}
+
+export type EmployeeMembershipLinkStatus =
+  'pending' | 'linked' | 'failed' | 'revoked';
+
+export interface EmployeeMembershipLink {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly applicationId: string;
+  readonly employeeId: string;
+  readonly membershipId: string;
+  readonly status: EmployeeMembershipLinkStatus;
+  readonly failureCode: string | null;
+  readonly linkedAt: Date | null;
+  readonly revokedAt: Date | null;
+  readonly createdByMembershipId: string;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
+export interface EmployeeHistory {
+  readonly assignments: readonly EmployeeAssignment[];
+  readonly membershipLinks: readonly EmployeeMembershipLink[];
+}

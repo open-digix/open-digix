@@ -38,6 +38,7 @@ describe('database migrations', () => {
       '0017_employee_records',
       '0018_employee_records_detach_version',
       '0019_draft_role_acl_backfill',
+      '0020_employee_assignments_and_membership_links',
     ]);
   });
 
@@ -266,5 +267,15 @@ describe('database migrations', () => {
     expect(sql).toContain(
       'DROP CONSTRAINT IF EXISTS employee_records_application_version_fk',
     );
+  });
+
+  it('creates Employee assignment and membership-link history with backfill', () => {
+    const sql = migrations[19].sql;
+    expect(sql).toContain('CREATE TABLE employee_assignments');
+    expect(sql).toContain('CREATE TABLE employee_membership_links');
+    expect(sql).toContain('employee_membership_links_active_employee_unique');
+    expect(sql).toContain('INSERT INTO employee_assignments');
+    expect(sql).toContain('INSERT INTO employee_membership_links');
+    expect(sql).toContain('WHERE NOT EXISTS');
   });
 });

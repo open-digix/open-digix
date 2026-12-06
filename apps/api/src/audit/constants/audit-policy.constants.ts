@@ -58,6 +58,9 @@ export const AuditAction = {
   TENANT_MEMBER_PASSWORD_RESET: 'tenant.member.password_reset',
   AI_ASK: 'ai.ask',
   AI_SUGGEST_WORKFLOW: 'ai.suggest_workflow',
+  EMPLOYEE_CREATED: 'employee.created',
+  EMPLOYEE_UPDATED: 'employee.updated',
+  EMPLOYEE_ACCOUNT_LINKED: 'employee.account_linked',
 } as const;
 
 export type AuditActionType = (typeof AuditAction)[keyof typeof AuditAction];
@@ -91,6 +94,24 @@ export const METADATA_ALLOWLIST: Record<string, readonly string[]> = {
   ],
   [AuditAction.TENANT_MEMBER_PASSWORD_RESET]: ['targetMembershipId'],
   [AuditAction.AI_SUGGEST_WORKFLOW]: ['status', 'citationCount', 'durationMs'],
+  [AuditAction.EMPLOYEE_CREATED]: [
+    'applicationId',
+    'employeeCode',
+    'employmentStatus',
+    'hasAccount',
+  ],
+  [AuditAction.EMPLOYEE_UPDATED]: [
+    'applicationId',
+    'changedKeys',
+    'lockVersion',
+    'employmentStatus',
+    'hasAccount',
+  ],
+  [AuditAction.EMPLOYEE_ACCOUNT_LINKED]: [
+    'applicationId',
+    'membershipId',
+    'lockVersion',
+  ],
   // Chỉ lưu thông tin nhà cung cấp đăng nhập và ngữ cảnh cần thiết.
   [AuditAction.AUTH_LOGIN]: ['correlationId', 'provider', 'reasonCode', 'ip'],
   // Chỉ lưu mã liên kết yêu cầu và IP khi đăng xuất.

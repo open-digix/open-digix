@@ -36,6 +36,7 @@ import { draftRoleAclBackfillMigration } from './migrations/0019-draft-role-acl'
 import { attendanceRuntimeEnabled } from '../attendance/attendance.integration-gate';
 import { attendanceMigration } from '../attendance/attendance.migration';
 import { attendanceEmployeeShareMigration } from '../app-shares/hr-employee-read.migration';
+import { employeeAssignmentsAndMembershipLinksMigration } from './migrations/0020-employee-assignments-and-membership-links';
 
 export interface Migration {
   id: string;
@@ -66,4 +67,5 @@ export const migrations: readonly Migration[] = [
   ...(attendanceRuntimeEnabled()
     ? [attendanceMigration, attendanceEmployeeShareMigration]
     : []),
+  employeeAssignmentsAndMembershipLinksMigration,
 ];

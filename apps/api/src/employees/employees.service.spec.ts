@@ -16,7 +16,10 @@
 
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { IdempotencyService } from '../idempotency/idempotency.service';
-import { EmployeesRepository } from './employees.repository';
+import {
+  EmployeeAssignmentConflictError,
+  EmployeesRepository,
+} from './employees.repository';
 import { EmployeesService } from './employees.service';
 import type { EmployeeRecord } from './employees.types';
 
@@ -50,11 +53,14 @@ describe('EmployeesService', () => {
     create: jest.Mock;
     list: jest.Mock;
     findById: jest.Mock;
+    history: jest.Mock;
     updateIfVersionMatches: jest.Mock;
     currentVersion: jest.Mock;
+    linkExistingMembership: jest.Mock;
   };
   let idempotency: { claim: jest.Mock; complete: jest.Mock; fail: jest.Mock };
   let optimisticVersion: { update: jest.Mock };
+  let audit: { record: jest.Mock };
 
   beforeEach(() => {
     repository = {
@@ -64,6 +70,9 @@ describe('EmployeesService', () => {
         .fn()
         .mockResolvedValue({ items: [employee], nextCursor: null }),
       findById: jest.fn().mockResolvedValue(employee),
+      history: jest
+        .fn()
+        .mockResolvedValue({ assignments: [], membershipLinks: [] }),
       updateIfVersionMatches: jest.fn().mockResolvedValue(employee),
       currentVersion: jest.fn().mockResolvedValue(1),
     };
@@ -75,10 +84,14 @@ describe('EmployeesService', () => {
       fail: jest.fn().mockResolvedValue(undefined),
     };
     optimisticVersion = { update: jest.fn().mockResolvedValue(employee) };
+    audit = { record: jest.fn().mockResolvedValue(undefined) };
+    repository.linkExistingMembership = jest.fn().mockResolvedValue(employee);
     service = new EmployeesService(
       repository as unknown as EmployeesRepository,
       idempotency as unknown as IdempotencyService,
       optimisticVersion,
+      undefined,
+      audit as never,
     );
   });
 
@@ -160,6 +173,53 @@ describe('EmployeesService', () => {
     );
   });
 
+  it('audits mutations without storing employee PII', async () => {
+    await service.create({
+      tenantId: employee.tenantId,
+      applicationId: employee.applicationId,
+      actorMembershipId: employee.createdByMembershipId,
+      idempotencyKey: 'employee-audit-create-1',
+      body: {
+        employeeCode: employee.employeeCode,
+        fullName: employee.fullName,
+        workEmail: employee.workEmail,
+        workPhone: employee.workPhone,
+        departmentRef: employee.departmentRef,
+        positionRef: employee.positionRef,
+        accountMembershipId: employee.accountMembershipId,
+        approverMembershipId: employee.approverMembershipId,
+        employmentStatus: employee.employmentStatus,
+        effectiveFrom: employee.effectiveFrom.toISOString(),
+        effectiveTo: employee.effectiveTo?.toISOString() ?? null,
+      },
+    });
+
+    expect(audit.record).toHaveBeenCalledTimes(1);
+    const rawAuditCalls: unknown = audit.record.mock.calls;
+    const auditCalls = rawAuditCalls as Array<
+      [
+        {
+          tenantId: string;
+          actorMembershipId: string;
+          resourceType: string;
+          resourceId: string;
+          metadata: Record<string, unknown>;
+        },
+      ]
+    >;
+    const auditInput = auditCalls[0]?.[0];
+    if (!auditInput) throw new Error('Expected an employee audit event.');
+    expect(auditInput.tenantId).toBe(employee.tenantId);
+    expect(auditInput.actorMembershipId).toBe(employee.createdByMembershipId);
+    expect(auditInput.resourceType).toBe('employee');
+    expect(auditInput.resourceId).toBe(employee.id);
+    expect(auditInput.metadata.applicationId).toBe(employee.applicationId);
+    expect(auditInput.metadata.employeeCode).toBe(employee.employeeCode);
+    expect(auditInput.metadata).not.toHaveProperty('fullName');
+    expect(auditInput.metadata).not.toHaveProperty('workEmail');
+    expect(auditInput.metadata).not.toHaveProperty('workPhone');
+  });
+
   it('returns a scoped not-found error', async () => {
     repository.findById.mockResolvedValueOnce(null);
     await expect(
@@ -174,5 +234,190 @@ describe('EmployeesService', () => {
       employee.applicationId,
       employee.id,
     );
+  });
+
+  it('returns assignment and membership-link history in the same app scope', async () => {
+    const history = { assignments: [], membershipLinks: [] };
+    repository.history.mockResolvedValueOnce(history);
+
+    await expect(
+      service.history({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+        employeeId: employee.id,
+      }),
+    ).resolves.toBe(history);
+    expect(repository.history).toHaveBeenCalledWith(
+      employee.tenantId,
+      employee.applicationId,
+      employee.id,
+    );
+  });
+
+  it('links an existing membership with idempotency and app scope', async () => {
+    await expect(
+      service.linkExistingMembership({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+        actorMembershipId: employee.createdByMembershipId,
+        employeeId: employee.id,
+        idempotencyKey: 'employee-link-1',
+        body: {
+          membershipId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+          expectedVersion: 1,
+        },
+      }),
+    ).resolves.toBe(employee);
+    expect(repository.linkExistingMembership).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+        employeeId: employee.id,
+      }),
+    );
+    expect(idempotency.complete).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'hr.employees.employees.link_account',
+      }),
+      expect.any(Object),
+      200,
+      employee,
+    );
+  });
+
+  it('projects self and manager reads, and hides unrelated employee rows', async () => {
+    const authorization = {
+      requireAppAccess: jest.fn().mockResolvedValue({
+        roleCodes: ['employee'],
+        permissions: ['hr.employees.employees.read'],
+      }),
+    };
+    const actorMembershipId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const ownEmployee = {
+      ...employee,
+      accountMembershipId: actorMembershipId,
+      accountUserId: 'user-secret',
+    };
+    const otherEmployee = {
+      ...employee,
+      id: '22222222-2222-4222-8222-222222222222',
+      employeeCode: 'EMP-002',
+      accountMembershipId: null,
+      approverMembershipId: null,
+    };
+    repository.findById.mockResolvedValue(ownEmployee);
+    repository.list.mockResolvedValue({
+      items: [ownEmployee, otherEmployee],
+      nextCursor: null,
+    });
+    const scopedService = new EmployeesService(
+      repository as unknown as EmployeesRepository,
+      idempotency as unknown as IdempotencyService,
+      optimisticVersion,
+      authorization as never,
+    );
+
+    const own = await scopedService.get({
+      tenantId: employee.tenantId,
+      applicationId: employee.applicationId,
+      employeeId: ownEmployee.id,
+      actorMembershipId,
+    });
+    expect(own).toMatchObject({
+      id: ownEmployee.id,
+      employeeCode: ownEmployee.employeeCode,
+      accountLinked: true,
+      visibility: 'self',
+    });
+    expect(own).not.toHaveProperty('tenantId');
+    expect(own).not.toHaveProperty('accountMembershipId');
+
+    const list = await scopedService.list({
+      tenantId: employee.tenantId,
+      applicationId: employee.applicationId,
+      actorMembershipId,
+      query: { limit: 20 },
+    });
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0]).toMatchObject({ visibility: 'self' });
+    expect(repository.list).toHaveBeenCalledWith(
+      employee.tenantId,
+      employee.applicationId,
+      { limit: 20 },
+      actorMembershipId,
+    );
+
+    repository.findById.mockResolvedValue(otherEmployee);
+    await expect(
+      scopedService.get({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+        employeeId: otherEmployee.id,
+        actorMembershipId,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('keeps full fields for HR readers with the update permission', async () => {
+    const authorization = {
+      requireAppAccess: jest.fn().mockResolvedValue({
+        roleCodes: ['hr_manager'],
+        permissions: [
+          'hr.employees.employees.read',
+          'hr.employees.employees.update',
+        ],
+      }),
+    };
+    const scopedService = new EmployeesService(
+      repository as unknown as EmployeesRepository,
+      idempotency as unknown as IdempotencyService,
+      optimisticVersion,
+      authorization as never,
+    );
+
+    await expect(
+      scopedService.get({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+        employeeId: employee.id,
+        actorMembershipId: employee.createdByMembershipId,
+      }),
+    ).resolves.toBe(employee);
+    expect(authorization.requireAppAccess).toHaveBeenCalled();
+  });
+
+  it('returns a conflict instead of creating overlapping assignment history', async () => {
+    optimisticVersion.update.mockRejectedValueOnce(
+      new EmployeeAssignmentConflictError(),
+    );
+
+    await expect(
+      service.update({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+        actorMembershipId: employee.createdByMembershipId,
+        employeeId: employee.id,
+        idempotencyKey: 'employee-update-backdated-1',
+        body: {
+          employeeCode: employee.employeeCode,
+          fullName: employee.fullName,
+          workEmail: employee.workEmail,
+          workPhone: employee.workPhone,
+          departmentRef: 'old-dept',
+          positionRef: employee.positionRef,
+          accountMembershipId: employee.accountMembershipId,
+          approverMembershipId: employee.approverMembershipId,
+          employmentStatus: employee.employmentStatus,
+          effectiveFrom: '2026-11-01T00:00:00.000Z',
+          effectiveTo: null,
+          expectedVersion: 1,
+        },
+      }),
+    ).rejects.toMatchObject({
+      response: {
+        error: { code: 'ASSIGNMENT_EFFECTIVE_DATE_CONFLICT' },
+      },
+    });
+    expect(idempotency.fail).toHaveBeenCalled();
   });
 });
