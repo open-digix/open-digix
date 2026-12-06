@@ -29,7 +29,7 @@ INFRA = db keycloak workflow-engine object-storage
 
 .PHONY: help setup up down down-v purge restart ps build rebuild pull logs sh exec \
 	infra-up infra-stop test test-api test-web migrate seed \
-	demo-users-seed demo-users-assign demo-users-verify \
+	demo-users-seed demo-users-assign demo-users-verify demo-data-seed \
 	lint lint-api lint-web typecheck typecheck-api typecheck-web clean prune guard-dev guard-svc
 
 help: ## Show available commands
@@ -41,7 +41,7 @@ help: ## Show available commands
 		'Build:     build rebuild pull                  (SVC optional; NO_CACHE=1 for build/rebuild)' \
 		'Debug:     logs sh exec                      (SVC optional for logs; required for sh/exec)' \
 		'App/DB:    test test-api test-web migrate seed lint lint-api lint-web' \
-		'           demo-users-seed demo-users-assign demo-users-verify' \
+		'           demo-users-seed demo-users-assign demo-users-verify demo-data-seed' \
 		'           typecheck typecheck-api typecheck-web' \
 		'Cleanup:   clean purge prune                 (purge/prune require CONFIRM=...)' \
 		'' \
@@ -136,6 +136,9 @@ demo-users-assign: ## Phase B: assign app roles to F10 demo users via API (requi
 
 demo-users-verify: ## Verify F10 demo users DB mappings, roles, and Gateway /v1/me smoke
 	$(DC) --profile demo run --rm demo-users node dist/dev/demo-users/verify-cli.js $(ARGS)
+
+demo-data-seed: ## Seed idempotent ERP/CRM demo data (requires DEMO_DATA_ENABLED=true)
+	$(DC) --profile demo run --rm demo-data sh -c "node dist/database/migrate.js && exec node dist/dev/demo-data/seed-cli.js $(ARGS)"
 
 lint: lint-api lint-web ## Lint both apps without auto-fixing files
 

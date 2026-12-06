@@ -28,6 +28,8 @@
     "demo:users:assign:prod": "node dist/dev/demo-users/assign-cli.js",
     "demo:users:verify": "ts-node src/dev/demo-users/verify-cli.ts",
     "demo:users:verify:prod": "node dist/dev/demo-users/verify-cli.js",
+    "demo:data:seed": "ts-node src/dev/demo-data/seed-cli.ts",
+    "demo:data:seed:prod": "node dist/dev/demo-data/seed-cli.js",
     "smoke:m1:core": "node dist/dev/m1-core-smoke.js",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",

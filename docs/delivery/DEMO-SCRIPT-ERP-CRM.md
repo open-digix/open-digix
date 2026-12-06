@@ -1,0 +1,123 @@
+<!--
+Copyright 2026 DigiX Lab
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+
+# Kịch bản demo HPDI: ERP và CRM
+
+Tài liệu này chuẩn bị dữ liệu synthetic và kịch bản trình diễn cho nhánh hiện tại. Dữ liệu được seed trực tiếp vào PostgreSQL local để demo nhanh; các thao tác nghiệp vụ sau đó nên thực hiện qua giao diện để thể hiện đúng luồng quyền và API.
+
+## Phạm vi
+
+Script tạo dữ liệu cho tenant `demo_a`, app ERP `erp-a` và app CRM `crm-a` ở published version mới nhất:
+
+- 3 vật tư: `VT-DEMO-01`, `VT-DEMO-02`, `VT-DEMO-03`.
+- 1 yêu cầu mua hàng đã duyệt, gồm laptop số lượng 2 và màn hình số lượng 4.
+- 1 phiếu nhập tương ứng để minh họa tồn kho.
+- 1 khách hàng `KH-DEMO-01`, 1 liên hệ và 1 cơ hội bán hàng ở giai đoạn mới.
+
+Script không xóa dữ liệu, không chạy trong production, không tạo app/version và có thể chạy lại an toàn theo các mã demo.
+
+## Chuẩn bị
+
+1. Chạy stack local và chờ `api`, `gateway`, `web`, `web-app` healthy.
+2. Seed và assign tài khoản F10 theo hướng dẫn trong `apps/api/src/dev/demo-users/README.md`.
+3. Đăng nhập `admin.a`, tạo và publish `erp-a`/`crm-a` với đúng feature và role trong manifest.
+4. Trong PowerShell bật cờ seed:
+
+```powershell
+$env:DEMO_DATA_ENABLED = "true"
+```
+
+## Chạy seed
+
+Xem trước, không ghi dữ liệu:
+
+```powershell
+docker compose --profile demo run --rm demo-data sh -c "node dist/database/migrate.js && exec node dist/dev/demo-data/seed-cli.js --dry-run"
+```
+
+Thực thi:
+
+```powershell
+docker compose --profile demo run --rm demo-data
+```
+
+Hoặc dùng Makefile trong môi trường dev:
+
+```powershell
+make demo-data-seed ARGS="--dry-run"
+make demo-data-seed
+```
+
+Kết quả phải có `materials=3`, `purchase_requests=1`, `receipts=1`, `customers=1` ở lần chạy đầu. Lần chạy sau có thể báo số lượng bản ghi hiện có nhưng không tạo bản ghi trùng.
+
+Nếu app chưa publish hoặc tài khoản chưa được seed, script dừng với lỗi rõ ràng thay vì tự tạo scope thiếu kiểm soát.
+
+## Kịch bản trình diễn theo tài khoản
+
+### 1. `admin.a` — quản trị và phân quyền
+
+- Mở Builder, cho thấy app ERP/CRM đã publish và các role `buyer`, `approver`, `warehouse`, `sales`.
+- Mở tab thành viên để cho thấy từng tài khoản được gán đúng role.
+- Nếu có AI, mở nguồn cấu hình/runtime và giải thích citation theo published version.
+
+### 2. `buyer.a` — tạo yêu cầu mua hàng
+
+- Mở `erp-a`.
+- Vào danh sách vật tư, kiểm tra ba mã `VT-DEMO-*`.
+- Tạo một yêu cầu mua hàng mới, chọn laptop và số lượng, sau đó gửi duyệt.
+- Kỳ vọng: buyer không có nút phê duyệt.
+
+### 3. `approver.a` — phê duyệt
+
+- Đăng nhập tài khoản approver.
+- Mở yêu cầu đang chờ duyệt.
+- Phê duyệt và kiểm tra trạng thái chuyển sang `approved`.
+- Kỳ vọng: approver không được tạo hoặc sửa tùy ý yêu cầu nếu UI/API không cấp quyền tương ứng.
+
+### 4. `warehouse.a` — nhập kho và đối soát
+
+- Mở yêu cầu đã duyệt.
+- Tạo/xác nhận phiếu nhập theo số lượng đã duyệt.
+- Mở tồn kho và đối soát số lượng laptop 2, màn hình 4 từ dữ liệu seed.
+
+### 5. `sales.a` — CRM
+
+- Mở `crm-a`.
+- Kiểm tra khách hàng `KH-DEMO-01`, liên hệ `contact.demo@example.test` và cơ hội `Cơ hội triển khai HPDI`.
+- Chuyển cơ hội từ `new` sang giai đoạn kế tiếp.
+
+### 6. `viewer.a` — kiểm thử âm
+
+- Đăng nhập viewer.
+- Thử mở app hoặc thực hiện thao tác ngoài quyền được cấp.
+- Kỳ vọng: UI ẩn thao tác không được phép và API trả lỗi quyền; không được nhìn thấy dữ liệu tenant khác.
+
+### 7. `admin.b`/`sales.b` — tenant isolation
+
+- Đăng nhập tenant B.
+- Mở `crm-b`.
+- Kỳ vọng: không thấy `KH-DEMO-01`, vật tư hay yêu cầu của `demo_a`.
+
+## Lưu ý khi demo
+
+- Seed trực tiếp DB chỉ là bước chuẩn bị dữ liệu. Nó không thay thế việc trình diễn audit, permission guard và Gateway; các bước thay đổi trạng thái phải đi qua UI/API.
+- Nếu muốn demo AI, cần bật provider/egress policy và index nguồn sau khi publish. Khi không có evidence phù hợp, câu trả lời đúng là `no_evidence`.
+- Tài khoản và dữ liệu trên chỉ dùng local synthetic. Không sao chép secret hoặc dữ liệu thật vào commit, prompt hay provider.
+- Muốn làm lại từ đầu, dùng project Compose local riêng và reset volume theo quy trình đã có; không dùng script này để xóa dữ liệu.
+
+## Phạm vi chưa bao gồm
+
+Chấm công, nhân sự mở rộng và tính lương cần các migration/module tương ứng đã được merge. Script hiện tại chỉ seed ERP/CRM vì đó là phần schema đang có trong main; khi module HPDI được publish, có thể bổ sung seed riêng theo cùng mẫu mà không trộn dữ liệu giữa các app.
