@@ -1155,6 +1155,7 @@ export default function AppDesignerV25({
                 : (latestPublishedApp?.version ?? null)
             }
             isTenantAdmin={isTenantAdmin}
+            canEdit={effectiveCanEdit}
             onJumpToTab={(tab) => setActiveTab(tab)}
           />
         )}

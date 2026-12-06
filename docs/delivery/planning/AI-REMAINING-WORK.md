@@ -179,7 +179,24 @@ Endpoint hiện có:
 POST /v1/apps/:appId/drafts/:version/ai-suggestions
 ```
 
-Luồng hiện yêu cầu `ai.ask` và `app.draft.write`, đọc draft definition cùng tài liệu policy đã được cấp quyền, trả suggestion để người dùng xem. AI không tự ghi draft và không tự publish.
+Luồng hiện chỉ yêu cầu `app.draft.write` cùng scope tenant/application hợp lệ; không yêu cầu `ai.ask` vì đây là quyền riêng của Trợ lý AI runtime. Builder AI luôn đọc bản nháp hiện tại và catalog server-owned, đồng thời có thể đọc thêm tệp quy trình đã chọn ở cấp application. Tệp bổ sung được lưu qua Storage/SeaweedFS, chỉ đọc khi đã quét sạch và được kiểm tra policy egress `file`. API trả suggestion kèm citation để người dùng xem; AI không tự ghi draft và không tự publish.
+
+### Nguồn mặc định và nguồn bổ sung
+
+- `builder_draft`: bản nháp hiện tại của version đang chỉnh sửa.
+- `builder_catalog`: catalog Builder do server quản lý, gồm feature, resource, component và permission hợp lệ.
+- `builder_file`: tài liệu `.txt` tùy chọn, gắn với `tenant_id + application_id`, không gắn với `application_version_id`.
+
+Nguồn bổ sung được quản lý qua `app.draft.write`:
+
+```text
+GET    /v1/apps/{appId}/builder-ai/sources
+POST   /v1/apps/{appId}/builder-ai/files
+POST   /v1/apps/{appId}/builder-ai/sources        { fileId }
+DELETE /v1/apps/{appId}/builder-ai/sources/{id}
+```
+
+Ứng dụng chưa publish vẫn có thể dùng Builder AI nếu tenant đã bật provider/egress policy và bản nháp hợp lệ. Nguồn `published_config` của Trợ lý AI runtime vẫn là luồng riêng, không được dùng để quyết định sự tồn tại của nguồn mặc định Builder AI.
 
 ### Phạm vi MVP nên làm
 

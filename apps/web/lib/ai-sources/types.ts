@@ -38,6 +38,19 @@ export interface AiFileListItem {
   createdAt: string;
 }
 
+export interface BuilderAiSourceItem {
+  sourceId: string;
+  fileId: string;
+  originalName: string;
+  contentType: string;
+  sizeBytes: number;
+  checksumSha256: string;
+  scanStatus: "pending" | "clean" | "rejected" | "failed";
+  status: "active" | "revoked";
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AiSourceRevokeResult {
   sourceId: string;
   status: "revoked";

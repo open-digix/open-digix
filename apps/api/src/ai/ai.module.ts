@@ -37,6 +37,7 @@ import { AiAskService } from './ai-ask.service';
 import { AiController } from './ai.controller';
 import { AiSuggestionService } from './ai-suggestion.service';
 import { BuilderModule } from '../builder/builder.module';
+import { BuilderAiSourceService } from '../builder/builder-ai-source.service';
 import { BuilderDraftService } from '../builder/builder-draft.service';
 import { BuilderPublishContextService } from '../builder/builder-publish-context.service';
 import { CatalogModule } from '../catalog/catalog.module';
@@ -243,8 +244,6 @@ export { AI_CONFIG } from './ai.config';
       inject: [
         AppAuthorizationService,
         BuilderDraftService,
-        AiIndexRepository,
-        OwnSourceAccess,
         ThirdPartyAiAdapter,
         AppV2Validator,
         CatalogService,
@@ -252,12 +251,11 @@ export { AI_CONFIG } from './ai.config';
         AuditService,
         AI_CONFIG,
         AiEgressPolicyService,
+        BuilderAiSourceService,
       ],
       useFactory: (
         auth: AppAuthorizationService,
         drafts: BuilderDraftService,
-        index: AiIndexRepository,
-        access: OwnSourceAccess,
         model: ThirdPartyAiAdapter,
         validator: AppV2Validator,
         catalog: CatalogService,
@@ -265,12 +263,11 @@ export { AI_CONFIG } from './ai.config';
         audit: AuditService,
         config: AiConfig,
         egressPolicy: AiEgressPolicyService,
+        builderSources: BuilderAiSourceService,
       ) =>
         new AiSuggestionService(
           auth,
           drafts,
-          index,
-          access,
           model,
           validator,
           catalog,
@@ -278,6 +275,7 @@ export { AI_CONFIG } from './ai.config';
           audit,
           config,
           egressPolicy,
+          builderSources,
         ),
     },
   ],
