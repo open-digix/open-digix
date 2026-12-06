@@ -6,6 +6,9 @@ are deliberately **not registered** in shared `AppModule`, `catalog.registry.ts`
 owners' PRs from editing the same integration files. Do not present the UI as a
 working attendance app until the integration PR lands.
 
+For a separate deployment's OIDC/Gateway/UI gate, see
+[`INTEGRATION.md`](INTEGRATION.md) and its read-only smoke CLI.
+
 ## What exists
 
 - `attendance.migration.ts`: tenant/app/version-scoped shifts, assignments,
