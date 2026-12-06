@@ -11,7 +11,8 @@ import type {
   Shift,
 } from "./types";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function id(value: string): string {
   if (!UUID.test(value)) {
@@ -23,12 +24,17 @@ function id(value: string): string {
 function resultError(error: unknown): ActionResult<never> {
   if (error instanceof ApiError) {
     const message =
-      error.status === 401 ? "Vui lòng đăng nhập lại." :
-      error.status === 403 ? "Bạn không có quyền xem hoặc thực hiện thao tác này." :
-      error.status === 404 ? "Không tìm thấy dữ liệu được phép xem." :
-      error.status === 409 ? "Dữ liệu đã thay đổi; vui lòng tải lại trước khi thao tác." :
-      error.status === 422 ? "Dữ liệu chưa hợp lệ hoặc còn ngoại lệ cần xử lý." :
-      "Nguồn dữ liệu hiện chưa sẵn sàng.";
+      error.status === 401
+        ? "Vui lòng đăng nhập lại."
+        : error.status === 403
+          ? "Bạn không có quyền xem hoặc thực hiện thao tác này."
+          : error.status === 404
+            ? "Không tìm thấy dữ liệu được phép xem."
+            : error.status === 409
+              ? "Dữ liệu đã thay đổi; vui lòng tải lại trước khi thao tác."
+              : error.status === 422
+                ? "Dữ liệu chưa hợp lệ hoặc còn ngoại lệ cần xử lý."
+                : "Nguồn dữ liệu hiện chưa sẵn sàng.";
     return { ok: false, status: error.status, code: error.code, message };
   }
   return {
@@ -74,13 +80,15 @@ export async function listAttendance(
   appId: string,
   from: string,
   to: string,
-): Promise<ActionResult<{
-  shifts: Shift[];
-  assignments: Assignment[];
-  events: Event[];
-  requests: Request[];
-  periods: Period[];
-}>> {
+): Promise<
+  ActionResult<{
+    shifts: Shift[];
+    assignments: Assignment[];
+    events: Event[];
+    requests: Request[];
+    periods: Period[];
+  }>
+> {
   return run(async () => {
     const path = base(appId);
     const query = new URLSearchParams({ from, to }).toString();
@@ -93,6 +101,12 @@ export async function listAttendance(
     ]);
     return { shifts, assignments, events, requests, periods };
   });
+}
+
+export async function listAttendanceApprovalInbox(
+  appId: string,
+): Promise<ActionResult<Request[]>> {
+  return run(() => apiCall<Request[]>(`${base(appId)}/requests/inbox`));
 }
 
 export async function createAttendanceShift(
@@ -111,7 +125,8 @@ export async function assignAttendanceShift(
 ): Promise<ActionResult<Assignment>> {
   return run(() =>
     apiCall<Assignment>(`${base(appId)}/shifts/${id(shiftId)}/assignments`, {
-      method: "POST", body: employee,
+      method: "POST",
+      body: employee,
     }),
   );
 }
@@ -128,7 +143,8 @@ export async function recordAttendance(
   const { idempotencyKey, ...body } = input;
   return run(() =>
     apiCall<Event>(`${base(appId)}/events`, {
-      method: "POST", body,
+      method: "POST",
+      body,
       headers: { "Idempotency-Key": idempotencyKey },
     }),
   );
@@ -145,7 +161,10 @@ export async function createAttendanceRequest(
   },
 ): Promise<ActionResult<Request>> {
   return run(() =>
-    apiCall<Request>(`${base(appId)}/requests`, { method: "POST", body: input }),
+    apiCall<Request>(`${base(appId)}/requests`, {
+      method: "POST",
+      body: input,
+    }),
   );
 }
 
@@ -157,15 +176,24 @@ export async function decideAttendanceRequest(
   reason?: string,
 ): Promise<ActionResult<Request>> {
   return run(() =>
-    apiCall<Request>(`${base(appId)}/requests/${id(requestId)}/actions/${action}`, {
-      method: "POST", body: { expectedVersion, ...(reason ? { reason } : {}) },
-    }),
+    apiCall<Request>(
+      `${base(appId)}/requests/${id(requestId)}/actions/${action}`,
+      {
+        method: "POST",
+        body: { expectedVersion, ...(reason ? { reason } : {}) },
+      },
+    ),
   );
 }
 
 export async function createAttendancePeriod(
   appId: string,
-  input: { startsAt: string; endsAt: string; timeZone: string; ruleVersion: string },
+  input: {
+    startsAt: string;
+    endsAt: string;
+    timeZone: string;
+    ruleVersion: string;
+  },
 ): Promise<ActionResult<Period>> {
   return run(() =>
     apiCall<Period>(`${base(appId)}/periods`, { method: "POST", body: input }),

@@ -39,7 +39,10 @@ import type {
 } from "./types";
 
 /** Vai trò mẫu thuộc mảng nghiệp vụ nào (sales có quyền xem vật tư nhưng không phải vai trò ERP). */
-const DEFAULT_ROLE_DOMAINS: ReadonlyArray<{ id: string; domain: FeatureDomain }> = [
+const DEFAULT_ROLE_DOMAINS: ReadonlyArray<{
+  id: string;
+  domain: FeatureDomain;
+}> = [
   { id: "buyer", domain: "erp" },
   { id: "approver", domain: "erp" },
   { id: "warehouse", domain: "erp" },
@@ -119,20 +122,42 @@ export interface DefaultAppLayout {
   pages: AppDraftPage[];
 }
 
-export function buildDefaultRoles(features: readonly CatalogFeature[]): AppDraftRole[] {
+export function buildDefaultRoles(
+  features: readonly CatalogFeature[],
+): AppDraftRole[] {
   const domains = new Set(features.map((f) => f.domain));
   const roles: AppDraftRole[] = [];
   for (const { id, domain } of DEFAULT_ROLE_DOMAINS) {
     if (!domains.has(domain)) continue;
     const permissions = presetPermissions(id, features);
     if (permissions.length === 0) continue;
-    roles.push({ id, permissions: [...permissions, ...DEFAULT_SYSTEM_PERMISSIONS] });
+    roles.push({
+      id,
+      permissions: [...permissions, ...DEFAULT_SYSTEM_PERMISSIONS],
+    });
+  }
+  if (features.some((feature) => feature.id === "hr.attendance")) {
+    for (const id of ["approver", "attendance_manager"]) {
+      if (roles.some((role) => role.id === id)) continue;
+      const permissions = presetPermissions(id, features);
+      if (permissions.length > 0) {
+        roles.push({
+          id,
+          permissions: [...permissions, ...DEFAULT_SYSTEM_PERMISSIONS],
+        });
+      }
+    }
   }
   return roles;
 }
 
-function rolesWith(roles: readonly AppDraftRole[], permission: string): string[] {
-  return roles.filter((r) => r.permissions.includes(permission)).map((r) => r.id);
+function rolesWith(
+  roles: readonly AppDraftRole[],
+  permission: string,
+): string[] {
+  return roles
+    .filter((r) => r.permissions.includes(permission))
+    .map((r) => r.id);
 }
 
 export function buildDefaultPages(
@@ -176,36 +201,169 @@ export function buildDefaultPages(
   const hasCrmCust = features.some((f) => f.id === "crm.customers");
 
   if (hasErpPr) {
-    addOverviewBlock("erp_my_tasks", "my_tasks", "H", "erp.purchase_requests", "requests", "Việc của tôi (Mua hàng)", "erp.purchase_requests.requests.read");
-    addOverviewBlock("erp_process_guard", "process_guard", "P", "erp.purchase_requests", "requests", "Tiến trình mua sắm & Poka-yoke", "erp.purchase_requests.requests.read");
-    addOverviewBlock("erp_requests_metric", "metric", "D", "erp.purchase_requests", "requests", "Yêu cầu mua hàng", "erp.purchase_requests.requests.read");
-    addOverviewBlock("erp_context_ai", "context_assistant", "I", "erp.purchase_requests", "requests", "Trợ lý ngữ cảnh ERP", "erp.purchase_requests.requests.read");
+    addOverviewBlock(
+      "erp_my_tasks",
+      "my_tasks",
+      "H",
+      "erp.purchase_requests",
+      "requests",
+      "Việc của tôi (Mua hàng)",
+      "erp.purchase_requests.requests.read",
+    );
+    addOverviewBlock(
+      "erp_process_guard",
+      "process_guard",
+      "P",
+      "erp.purchase_requests",
+      "requests",
+      "Tiến trình mua sắm & Poka-yoke",
+      "erp.purchase_requests.requests.read",
+    );
+    addOverviewBlock(
+      "erp_requests_metric",
+      "metric",
+      "D",
+      "erp.purchase_requests",
+      "requests",
+      "Yêu cầu mua hàng",
+      "erp.purchase_requests.requests.read",
+    );
+    addOverviewBlock(
+      "erp_context_ai",
+      "context_assistant",
+      "I",
+      "erp.purchase_requests",
+      "requests",
+      "Trợ lý ngữ cảnh ERP",
+      "erp.purchase_requests.requests.read",
+    );
   } else if (hasErpInv) {
-    addOverviewBlock("erp_stock_metric", "metric", "D", "erp.inventory", "stock", "Tồn kho vật tư", "erp.inventory.stock.read");
-    addOverviewBlock("erp_inv_ai", "context_assistant", "I", "erp.inventory", "stock", "Trợ lý ngữ cảnh Kho", "erp.inventory.stock.read");
+    addOverviewBlock(
+      "erp_stock_metric",
+      "metric",
+      "D",
+      "erp.inventory",
+      "stock",
+      "Tồn kho vật tư",
+      "erp.inventory.stock.read",
+    );
+    addOverviewBlock(
+      "erp_inv_ai",
+      "context_assistant",
+      "I",
+      "erp.inventory",
+      "stock",
+      "Trợ lý ngữ cảnh Kho",
+      "erp.inventory.stock.read",
+    );
   } else if (hasErpMat) {
-    addOverviewBlock("erp_mat_metric", "metric", "D", "erp.materials", "materials", "Danh mục vật tư", "erp.materials.materials.read");
-    addOverviewBlock("erp_mat_ai", "context_assistant", "I", "erp.materials", "materials", "Trợ lý ngữ cảnh Vật tư", "erp.materials.materials.read");
+    addOverviewBlock(
+      "erp_mat_metric",
+      "metric",
+      "D",
+      "erp.materials",
+      "materials",
+      "Danh mục vật tư",
+      "erp.materials.materials.read",
+    );
+    addOverviewBlock(
+      "erp_mat_ai",
+      "context_assistant",
+      "I",
+      "erp.materials",
+      "materials",
+      "Trợ lý ngữ cảnh Vật tư",
+      "erp.materials.materials.read",
+    );
   }
   if (hasErpInv && hasErpPr) {
-    addOverviewBlock("erp_stock_metric", "metric", "D", "erp.inventory", "stock", "Tồn kho vật tư", "erp.inventory.stock.read");
+    addOverviewBlock(
+      "erp_stock_metric",
+      "metric",
+      "D",
+      "erp.inventory",
+      "stock",
+      "Tồn kho vật tư",
+      "erp.inventory.stock.read",
+    );
   }
 
   if (hasCrmOpp) {
-    addOverviewBlock("crm_my_tasks", "my_tasks", "H", "crm.opportunities", "opportunities", "Việc của tôi (Cơ hội)", "crm.opportunities.opportunities.read");
-    addOverviewBlock("crm_process_guard", "process_guard", "P", "crm.opportunities", "opportunities", "Pipeline & Rào chắn chuyển bước", "crm.opportunities.opportunities.read");
-    addOverviewBlock("crm_opp_metric", "metric", "D", "crm.opportunities", "opportunities", "Cơ hội bán hàng", "crm.opportunities.opportunities.read");
-    addOverviewBlock("crm_context_ai", "context_assistant", "I", "crm.opportunities", "opportunities", "Trợ lý ngữ cảnh CRM", "crm.opportunities.opportunities.read");
+    addOverviewBlock(
+      "crm_my_tasks",
+      "my_tasks",
+      "H",
+      "crm.opportunities",
+      "opportunities",
+      "Việc của tôi (Cơ hội)",
+      "crm.opportunities.opportunities.read",
+    );
+    addOverviewBlock(
+      "crm_process_guard",
+      "process_guard",
+      "P",
+      "crm.opportunities",
+      "opportunities",
+      "Pipeline & Rào chắn chuyển bước",
+      "crm.opportunities.opportunities.read",
+    );
+    addOverviewBlock(
+      "crm_opp_metric",
+      "metric",
+      "D",
+      "crm.opportunities",
+      "opportunities",
+      "Cơ hội bán hàng",
+      "crm.opportunities.opportunities.read",
+    );
+    addOverviewBlock(
+      "crm_context_ai",
+      "context_assistant",
+      "I",
+      "crm.opportunities",
+      "opportunities",
+      "Trợ lý ngữ cảnh CRM",
+      "crm.opportunities.opportunities.read",
+    );
   }
   if (hasCrmCust) {
-    addOverviewBlock("crm_cust_metric", "metric", "D", "crm.customers", "customers", "Khách hàng", "crm.customers.customers.read");
+    addOverviewBlock(
+      "crm_cust_metric",
+      "metric",
+      "D",
+      "crm.customers",
+      "customers",
+      "Khách hàng",
+      "crm.customers.customers.read",
+    );
     if (!hasCrmOpp) {
-      addOverviewBlock("crm_cust_ai", "context_assistant", "I", "crm.customers", "customers", "Trợ lý ngữ cảnh CRM", "crm.customers.customers.read");
+      addOverviewBlock(
+        "crm_cust_ai",
+        "context_assistant",
+        "I",
+        "crm.customers",
+        "customers",
+        "Trợ lý ngữ cảnh CRM",
+        "crm.customers.customers.read",
+      );
     }
+  }
+  if (features.some((feature) => feature.id === "hr.attendance")) {
+    addOverviewBlock(
+      "attendance_my_tasks",
+      "my_tasks",
+      "H",
+      "hr.attendance",
+      "requests",
+      "Hộp việc duyệt Chấm công",
+      "hr.attendance.requests.approve",
+    );
   }
 
   if (overviewComponents.length > 0) {
-    const overviewRoles = [...new Set(overviewComponents.flatMap((c) => c.visibleToRoles ?? []))];
+    const overviewRoles = [
+      ...new Set(overviewComponents.flatMap((c) => c.visibleToRoles ?? [])),
+    ];
     usedPageIds.add("tong-quan");
     pages.push({
       id: "tong-quan",
@@ -254,9 +412,10 @@ export function buildDefaultPages(
       // Thao tác ghi: "create*" dùng form, còn lại dùng nút thao tác.
       for (const act of actions) {
         if (act.action === "read" || readOnly) continue;
-        const type = act.action.startsWith("create") && feature.components.includes("form")
-          ? "form"
-          : "action";
+        const type =
+          act.action.startsWith("create") && feature.components.includes("form")
+            ? "form"
+            : "action";
         pushComponent(type, act.action, act.permission);
       }
       const read = actions.find((a) => a.action === "read");
@@ -266,21 +425,29 @@ export function buildDefaultPages(
 
       if (components.length === 0) continue;
 
-      const pageRoles = [...new Set(components.flatMap((c) => c.visibleToRoles ?? []))];
-      let pageId = toId(RESOURCE_PAGE_PATHS[resource] ?? `${feature.id.split(".").pop()}-${resource}`);
-      while (usedPageIds.has(pageId)) pageId = toId(`${pageId}-${feature.id.split(".")[0]}`);
+      const pageRoles = [
+        ...new Set(components.flatMap((c) => c.visibleToRoles ?? [])),
+      ];
+      let pageId = toId(
+        RESOURCE_PAGE_PATHS[resource] ??
+          `${feature.id.split(".").pop()}-${resource}`,
+      );
+      while (usedPageIds.has(pageId))
+        pageId = toId(`${pageId}-${feature.id.split(".")[0]}`);
       usedPageIds.add(pageId);
 
       pages.push({
         id: pageId,
         label: RESOURCE_PAGE_LABELS[resource] ?? resource,
         path: pageId,
-        layout: components.some((c) => c.type === "action") ? "two_columns" : "single",
+        layout: components.some((c) => c.type === "action")
+          ? "two_columns"
+          : "single",
         menuOrder: pages.length,
         visibleToRoles: pageRoles,
         hidden: false,
         components: components.map((c) =>
-          c.type === "action" ? { ...c, zone: "side" } : c
+          c.type === "action" ? { ...c, zone: "side" } : c,
         ),
       });
     }
@@ -289,7 +456,9 @@ export function buildDefaultPages(
 }
 
 /** Vai trò + trang mặc định cho các chức năng đã chọn khi tạo ứng dụng mới. */
-export function buildDefaultAppLayout(features: readonly CatalogFeature[]): DefaultAppLayout {
+export function buildDefaultAppLayout(
+  features: readonly CatalogFeature[],
+): DefaultAppLayout {
   const roles = buildDefaultRoles(features);
   return { roles, pages: buildDefaultPages(features, roles) };
 }
@@ -334,9 +503,13 @@ export function applyAutoRolesToComponent(
   const feature = catalogFeatures.find((f) => f.id === comp.featureId);
   const compRoles = rolesForComponent(roles, feature, comp);
   const components = page.components.map((c, i) =>
-    i === compIdx ? { ...c, visibleToRoles: compRoles.length > 0 ? compRoles : undefined } : c,
+    i === compIdx
+      ? { ...c, visibleToRoles: compRoles.length > 0 ? compRoles : undefined }
+      : c,
   );
   if (compRoles.length === 0) return { ...page, components };
-  const pageRoles = [...new Set([...(page.visibleToRoles ?? []), ...compRoles])];
+  const pageRoles = [
+    ...new Set([...(page.visibleToRoles ?? []), ...compRoles]),
+  ];
   return { ...page, components, visibleToRoles: pageRoles };
 }

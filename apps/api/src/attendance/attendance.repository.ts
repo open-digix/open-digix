@@ -374,6 +374,20 @@ export class AttendanceRepository {
     return result.rows.map(toRequest);
   }
 
+  async approvalInbox(
+    scope: Scope,
+    approverMembershipId: string,
+  ): Promise<AttendanceRequest[]> {
+    const result = await this.pool.query<RequestRow>(
+      `SELECT * FROM attendance_requests
+       WHERE tenant_id=$1 AND application_id=$2
+         AND approver_membership_id=$3 AND status='submitted'
+       ORDER BY created_at,id LIMIT 100`,
+      [scope.tenantId, scope.applicationId, approverMembershipId],
+    );
+    return result.rows.map(toRequest);
+  }
+
   async transitionRequest(
     scope: Scope & {
       id: string;

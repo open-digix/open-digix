@@ -21,6 +21,7 @@ import { useRouter } from "next/navigation";
 import type { NormalizedComponent, DataSource } from "@/lib/app-runtime/types";
 import { getRoleLabel } from "@/lib/tenant/types";
 import { RUNTIME_ACCESS_ROLE_ID } from "@/lib/app-runtime/permissions";
+import AttendanceTasks from "@/components/attendance/AttendanceTasks";
 
 export interface MyTasksComponentProps {
   component: NormalizedComponent;
@@ -32,7 +33,10 @@ export interface MyTasksComponentProps {
   userRoles?: string[];
 }
 
-function getRecordTitle(item: Record<string, unknown>, resource: string): string {
+function getRecordTitle(
+  item: Record<string, unknown>,
+  resource: string,
+): string {
   return (
     (item.name as string) ||
     (item.title as string) ||
@@ -43,7 +47,10 @@ function getRecordTitle(item: Record<string, unknown>, resource: string): string
   );
 }
 
-function getRecordStageLabel(item: Record<string, unknown>, resource: string): string {
+function getRecordStageLabel(
+  item: Record<string, unknown>,
+  resource: string,
+): string {
   if (resource === "requests") {
     const status = String(item.status || "draft");
     switch (status) {
@@ -82,14 +89,17 @@ function filterTasksForRole(
   items: Record<string, unknown>[],
   resource: string,
   userRoles?: string[],
-  currentMembershipId?: string
+  currentMembershipId?: string,
 ): Record<string, unknown>[] {
   if (resource === "requests") {
     const roles = userRoles || [];
     if (roles.includes("approver")) {
-      return items.filter((it) =>
-        (it.status === "submitted" || it.status === "pending") &&
-        (!currentMembershipId || (it.requester_membership_id || it.requesterMembershipId) !== currentMembershipId)
+      return items.filter(
+        (it) =>
+          (it.status === "submitted" || it.status === "pending") &&
+          (!currentMembershipId ||
+            (it.requester_membership_id || it.requesterMembershipId) !==
+              currentMembershipId),
       );
     }
     if (roles.includes("warehouse")) {
@@ -100,10 +110,13 @@ function filterTasksForRole(
         (it) =>
           (it.status === "draft" || it.status === "submitted") &&
           (!currentMembershipId ||
-            (it.requester_membership_id || it.requesterMembershipId) === currentMembershipId)
+            (it.requester_membership_id || it.requesterMembershipId) ===
+              currentMembershipId),
       );
     }
-    return items.filter((it) => it.status === "submitted" || it.status === "draft");
+    return items.filter(
+      (it) => it.status === "submitted" || it.status === "draft",
+    );
   }
   if (resource === "opportunities") {
     return items.filter((it) => {
@@ -117,7 +130,19 @@ function filterTasksForRole(
   return items.slice(0, 5);
 }
 
-export default function MyTasksComponent({
+export default function MyTasksComponent(props: MyTasksComponentProps) {
+  if (props.component.featureId === "hr.attendance") {
+    return (
+      <AttendanceTasks
+        appId={props.appId}
+        readOnlyPreview={props.readOnlyPreview}
+      />
+    );
+  }
+  return <GenericMyTasksComponent {...props} />;
+}
+
+function GenericMyTasksComponent({
   component,
   dataSource,
   appId,
@@ -139,7 +164,8 @@ export default function MyTasksComponent({
     errorMsg: string | null;
   } | null>(null);
 
-  const primaryRole = userRoles && userRoles.length > 0 ? userRoles[0] : undefined;
+  const primaryRole =
+    userRoles && userRoles.length > 0 ? userRoles[0] : undefined;
   const roleDisplay =
     primaryRole && primaryRole !== RUNTIME_ACCESS_ROLE_ID
       ? getRoleLabel(primaryRole)
@@ -152,9 +178,12 @@ export default function MyTasksComponent({
         limit: 100,
         featureId: component.featureId,
         ...(component.resource === "requests" && userRoles?.includes("approver")
-          ? { status: "submitted" } : {}),
-        ...(component.resource === "requests" && userRoles?.includes("warehouse")
-          ? { status: "approved" } : {}),
+          ? { status: "submitted" }
+          : {}),
+        ...(component.resource === "requests" &&
+        userRoles?.includes("warehouse")
+          ? { status: "approved" }
+          : {}),
       })
       .then((res) => {
         if (!active) return;
@@ -162,9 +191,13 @@ export default function MyTasksComponent({
           res.items,
           component.resource,
           userRoles,
-          currentMembershipId
+          currentMembershipId,
         );
-        setResult({ key: requestKey, tasks: filtered.slice(0, 5), errorMsg: null });
+        setResult({
+          key: requestKey,
+          tasks: filtered.slice(0, 5),
+          errorMsg: null,
+        });
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -181,7 +214,14 @@ export default function MyTasksComponent({
     return () => {
       active = false;
     };
-  }, [component.resource, component.featureId, dataSource, userRoles, currentMembershipId, requestKey]);
+  }, [
+    component.resource,
+    component.featureId,
+    dataSource,
+    userRoles,
+    currentMembershipId,
+    requestKey,
+  ]);
 
   const loading = result?.key !== requestKey;
   const tasks = loading ? [] : result.tasks;
@@ -201,7 +241,15 @@ export default function MyTasksComponent({
       data-testid={`hpdi-h-${component.id}`}
       aria-label={component.label || "H · Việc của tôi & Trách nhiệm"}
     >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+          flexWrap: "wrap",
+        }}
+      >
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span
             className="badge"
@@ -215,12 +263,20 @@ export default function MyTasksComponent({
           >
             H · Con người
           </span>
-          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "var(--ws-ink)" }}>
+          <h3
+            style={{
+              margin: 0,
+              fontSize: 15,
+              fontWeight: 700,
+              color: "var(--ws-ink)",
+            }}
+          >
             {component.label || "Việc của tôi & Trách nhiệm"}
           </h3>
         </div>
         <span style={{ fontSize: 12, color: "var(--ws-muted)" }}>
-          Vai trò: <strong style={{ color: "var(--ws-text)" }}>{roleDisplay}</strong>
+          Vai trò:{" "}
+          <strong style={{ color: "var(--ws-text)" }}>{roleDisplay}</strong>
         </span>
       </div>
 
@@ -234,10 +290,20 @@ export default function MyTasksComponent({
         </div>
       ) : tasks.length === 0 ? (
         <p style={{ margin: 0, fontSize: 13, color: "var(--ws-muted)" }}>
-          Không có việc phù hợp trong các bản ghi gần đây; mở danh sách để xem toàn bộ.
+          Không có việc phù hợp trong các bản ghi gần đây; mở danh sách để xem
+          toàn bộ.
         </p>
       ) : (
-        <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+        <ul
+          style={{
+            listStyle: "none",
+            margin: 0,
+            padding: 0,
+            display: "flex",
+            flexDirection: "column",
+            gap: 8,
+          }}
+        >
           {tasks.map((item, idx) => {
             const id = String(item.id || idx);
             return (
@@ -255,8 +321,16 @@ export default function MyTasksComponent({
                   flexWrap: "wrap",
                 }}
               >
-                <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ws-ink)" }}>
+                <div
+                  style={{ display: "flex", flexDirection: "column", gap: 2 }}
+                >
+                  <span
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: "var(--ws-ink)",
+                    }}
+                  >
                     {getRecordTitle(item, component.resource)}
                   </span>
                   <span style={{ fontSize: 12, color: "var(--ws-muted)" }}>
@@ -267,12 +341,16 @@ export default function MyTasksComponent({
                   <button
                     type="button"
                     className="button secondary"
-                    style={{ fontSize: 12, padding: "5px 10px", height: "auto" }}
+                    style={{
+                      fontSize: 12,
+                      padding: "5px 10px",
+                      height: "auto",
+                    }}
                     onClick={() =>
                       router.push(
                         `/app/${appId}/${targetPageSlug}?recordId=${encodeURIComponent(
-                          String(item.id)
-                        )}&resource=${encodeURIComponent(component.resource)}`
+                          String(item.id),
+                        )}&resource=${encodeURIComponent(component.resource)}`,
                       )
                     }
                   >

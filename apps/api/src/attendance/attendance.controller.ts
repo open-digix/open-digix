@@ -149,6 +149,15 @@ export class AttendanceController {
     return this.attendance.requests(this.scope(appId, context), from, to);
   }
 
+  @Get('requests/inbox')
+  @RequireAppPermission('hr.attendance.requests.approve')
+  approvalInbox(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.attendance.approvalInbox(this.scope(appId, context));
+  }
+
   @Post('requests/:requestId/actions/submit')
   @RequireAppPermission('hr.attendance.requests.submit')
   submit(

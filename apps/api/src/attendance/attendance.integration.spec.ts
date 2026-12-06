@@ -618,6 +618,17 @@ integration('Attendance PostgreSQL integration', () => {
         .set('x-test-member', actorId)
         .send({ expectedVersion: 1 })
         .expect(201);
+      const inbox = await http()
+        .get(`${base}/requests/inbox`)
+        .set('x-test-member', approverId)
+        .expect(200);
+      expect(inbox.body).toEqual([
+        expect.objectContaining({ id: requestId, status: 'submitted' }),
+      ]);
+      await http()
+        .get(`${base}/requests/inbox`)
+        .set('x-test-member', actorId)
+        .expect(403);
       await http()
         .post(`${base}/requests/${requestId}/actions/approve`)
         .set('x-test-member', actorId)

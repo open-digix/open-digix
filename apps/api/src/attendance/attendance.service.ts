@@ -346,6 +346,13 @@ export class AttendanceService {
     );
   }
 
+  async approvalInbox(scope: ActorScope) {
+    return this.filterReadable(
+      scope,
+      await this.repository.approvalInbox(scope, scope.actorMembershipId),
+    );
+  }
+
   async transitionRequest(
     scope: ActorScope,
     input: {

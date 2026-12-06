@@ -72,6 +72,7 @@ async function api(path, accessToken, tenantId, { method = "GET", body, headers 
 const args = new Set(process.argv.slice(2));
 const revokeGrant = args.has("--revoke");
 const verifyRevoked = args.has("--verify-revoked");
+const leavePending = args.has("--leave-pending");
 const grantIdsToRevoke = (process.env.ATTENDANCE_GRANT_ID ?? "")
   .split(",")
   .map((id) => id.trim())
@@ -223,6 +224,19 @@ const submitted = await api(
   tenantId,
   { method: "POST", body: { expectedVersion: request.data.lockVersion }, expected: 201 },
 );
+if (leavePending) {
+  const inbox = await api(`${base}/requests/inbox`, approverToken, tenantId);
+  if (!inbox.data.some((item) => item.id === request.data.id)) {
+    throw new Error("Submitted request was not returned in the assigned approver inbox.");
+  }
+  console.log(JSON.stringify({
+    result: "approval-inbox-verified",
+    requestId: request.data.id,
+    inboxRequestCount: inbox.data.length,
+    status: submitted.data.status,
+  }));
+  process.exit(0);
+}
 const approved = await api(
   `${base}/requests/${request.data.id}/actions/approve`,
   approverToken,

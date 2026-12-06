@@ -1,26 +1,46 @@
 import { notFound } from "next/navigation";
 import AttendanceWorkspace from "../../../../../components/attendance/AttendanceWorkspace";
-import { getSelfAttendanceEmployee } from "../../../../../lib/attendance/actions";
+import {
+  getSelfAttendanceEmployee,
+  listAttendanceApprovalInbox,
+} from "../../../../../lib/attendance/actions";
+import { getRuntimeDetailed } from "../../../../../lib/app-config/client";
+import { deriveRuntimeAccessRole } from "../../../../../lib/app-runtime/permissions";
 
 interface AttendancePageProps {
   params: Promise<{ appId: string }>;
 }
 
-export default async function AttendancePage({
-  params,
-}: AttendancePageProps) {
+export default async function AttendancePage({ params }: AttendancePageProps) {
   if (process.env.ATTENDANCE_INTEGRATION_ENABLED !== "true") notFound();
 
   const { appId } = await params;
-  const myEmployee = await getSelfAttendanceEmployee(appId);
+  const [myEmployee, runtime, inbox] = await Promise.all([
+    getSelfAttendanceEmployee(appId),
+    getRuntimeDetailed(appId),
+    listAttendanceApprovalInbox(appId),
+  ]);
+  if (
+    !runtime.ok ||
+    !runtime.app.features.some((feature) => feature.id === "hr.attendance")
+  ) {
+    notFound();
+  }
+  // Runtime returns only authorized components, not the caller's app roles.
+  // The API inbox permission guard is authoritative for approval controls.
+  const permissions = deriveRuntimeAccessRole(runtime.app).permissions;
   return (
     <AttendanceWorkspace
       appId={appId}
       myEmployee={myEmployee ?? undefined}
       // These only expose controls; every operation is still authorized by
       // the API's app-action guards. No Employee identity is accepted from UI.
-      canManage
-      canApprove
+      canManage={
+        permissions.includes("hr.attendance.shifts.create") &&
+        permissions.includes("hr.attendance.periods.confirm")
+      }
+      canApprove={inbox.ok}
+      initialApprovalInbox={inbox.ok ? inbox.data : []}
     />
   );
 }
