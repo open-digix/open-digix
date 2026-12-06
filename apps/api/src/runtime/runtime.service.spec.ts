@@ -140,6 +140,64 @@ describe('RuntimeService', () => {
     ]);
   });
 
+  it('serves published HPDI pages without dropping the entire application', async () => {
+    const { service, repository, authorization } = createService();
+    const definition = validDefinition(applicationId, 3, 'ERP app');
+    const hpdiDefinition = {
+      ...definition,
+      pages: [
+        {
+          id: 'overview',
+          label: 'Overview',
+          path: 'tong-quan',
+          layout: 'hpdi_overview',
+          visibleToRoles: ['warehouse'],
+          components: (['H', 'P', 'D', 'I'] as const).map((zone) => ({
+            id: `overview-${zone}`,
+            type: 'metric',
+            featureId: 'erp.materials',
+            resource: 'materials',
+            zone,
+            visibleToRoles: ['warehouse'],
+          })),
+        },
+        ...definition.pages,
+      ],
+    };
+    const record = {
+      applicationId,
+      version: 3,
+      schemaVersion: '2.5',
+      pinnedCatalogVersion: '2026-11-demo-1',
+      snapshotChecksum: 'a'.repeat(64),
+      definition: hpdiDefinition,
+    };
+    authorization.requireAppAccess.mockResolvedValue({
+      tenantId,
+      applicationId,
+      membershipId,
+      applicationStatus: 'active',
+      roleCodes: ['warehouse'],
+      permissions: ['erp.materials.materials.read'],
+    });
+    repository.findPublished.mockResolvedValue(record);
+    repository.listAccessiblePublished.mockResolvedValue([record]);
+
+    const runtime = await service.getPublishedRuntime(
+      tenantId,
+      membershipId,
+      applicationId,
+    );
+    const overview = runtime.pages.find((page) => page.id === 'overview');
+    expect(overview?.layout).toBe('hpdi_overview');
+    expect(overview?.components.map((component) => component.zone)).toEqual(
+      expect.arrayContaining(['H', 'P', 'D', 'I']),
+    );
+    await expect(
+      service.listRuntimeApplications(tenantId, membershipId),
+    ).resolves.toEqual([expect.objectContaining({ appId: applicationId })]);
+  });
+
   it('fails closed for a malformed or stale published runtime snapshot', async () => {
     const { service, repository } = createService();
     repository.listAccessiblePublished.mockResolvedValue([
@@ -204,22 +262,24 @@ describe('RuntimeService', () => {
         definition: validDefinition('revoked', 1, 'Revoked'),
       },
     ]);
-    authorization.requireAppAccess.mockImplementation((input) => {
-      if (input.applicationId === 'revoked') {
-        return Promise.reject(new NotFoundException());
-      }
-      return Promise.resolve({
-        tenantId,
-        applicationId: input.applicationId,
-        membershipId,
-        applicationStatus: 'active',
-        roleCodes: ['employee'],
-        permissions:
-          input.applicationId === 'no-permission'
-            ? []
-            : ['erp.materials.materials.read'],
-      });
-    });
+    authorization.requireAppAccess.mockImplementation(
+      (input: Parameters<AppAuthorizationService['requireAppAccess']>[0]) => {
+        if (input.applicationId === 'revoked') {
+          return Promise.reject(new NotFoundException());
+        }
+        return Promise.resolve({
+          tenantId,
+          applicationId: input.applicationId,
+          membershipId,
+          applicationStatus: 'active',
+          roleCodes: ['employee'],
+          permissions:
+            input.applicationId === 'no-permission'
+              ? []
+              : ['erp.materials.materials.read'],
+        });
+      },
+    );
 
     await expect(
       service.listRuntimeApplications(tenantId, membershipId),
