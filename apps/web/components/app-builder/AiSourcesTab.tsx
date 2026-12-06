@@ -557,8 +557,9 @@ export default function AiSourcesTab({
         >
           <strong style={{ fontSize: 15 }}>Nguồn cho AI Builder</strong>
           <p style={{ margin: "5px 0 10px", fontSize: 13, color: "var(--ws-muted)" }}>
-            AI Builder luôn đọc bản nháp hiện tại và Catalog Builder. Bạn có thể
-            thêm tài liệu quy trình để gợi ý sát nghiệp vụ hơn.
+            AI Builder luôn đọc bản nháp hiện tại và Catalog Builder. Tài liệu
+            nghiệp vụ chỉ là nguồn bổ sung tùy chọn để gợi ý sát quy trình riêng
+            của doanh nghiệp hơn.
           </p>
           {!canEdit ? (
             <p style={{ margin: 0, fontSize: 13, color: "var(--ws-muted)" }}>
@@ -567,7 +568,9 @@ export default function AiSourcesTab({
           ) : (
             <>
               <label className="button secondary" style={{ display: "inline-flex" }}>
-                {uploadingBuilderSource ? "Đang tải..." : "Tải tài liệu quy trình"}
+                {uploadingBuilderSource
+                  ? "Đang tải..."
+                  : "Tải tài liệu nghiệp vụ (tùy chọn)"}
                 <input
                   type="file"
                   accept=".txt,text/plain"
@@ -583,7 +586,8 @@ export default function AiSourcesTab({
                 </p>
               ) : builderSources.length === 0 ? (
                 <p data-testid="builder-ai-sources-empty" style={{ margin: "10px 0 0", fontSize: 13, color: "var(--ws-muted)" }}>
-                  Chưa có tài liệu bổ sung. Nguồn mặc định vẫn hoạt động.
+                  Chưa có tài liệu bổ sung. AI vẫn hoạt động bằng bản nháp và
+                  Catalog Builder.
                 </p>
               ) : (
                 <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
