@@ -105,6 +105,12 @@ export interface JsonPatchOperation {
   readonly value?: unknown;
 }
 
+export interface SuggestWorkflowInput {
+  readonly definition?: Record<string, unknown>;
+  readonly baseLockVersion?: number;
+  readonly baseSnapshotChecksum?: string;
+}
+
 export interface AiAppOption {
   id: string;
   name: string;

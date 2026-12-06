@@ -504,14 +504,13 @@ export default function AppDesignerV25({
     setAiSuggestError(null);
     setAiSuggestApplyConflict(false);
 
-    if (isDirty) {
-      const saved = await handleSave();
-      if (!saved) return;
-    }
-
     setIsRequestingAiSuggest(true);
     try {
-      const res = await suggestAction(draft.appId, draft.version);
+      const res = await suggestAction(draft.appId, draft.version, {
+        definition: draft as unknown as Record<string, unknown>,
+        baseLockVersion: lockVersion,
+        ...(snapshotChecksum ? { baseSnapshotChecksum: snapshotChecksum } : {}),
+      });
       if (!res.ok) {
         if (res.status === 409) {
           setIsConflict(true);
@@ -551,7 +550,13 @@ export default function AppDesignerV25({
     } finally {
       setIsRequestingAiSuggest(false);
     }
-  }, [effectiveCanEdit, isRequestingAiSuggest, isDirty, draft.appId, draft.version, handleSave]);
+  }, [
+    effectiveCanEdit,
+    isRequestingAiSuggest,
+    draft,
+    lockVersion,
+    snapshotChecksum,
+  ]);
 
   const handleApplyAiSuggestion = useCallback(async () => {
     if (!aiSuggestionState || isApplyingAiSuggest) return;

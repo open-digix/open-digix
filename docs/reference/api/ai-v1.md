@@ -9,7 +9,12 @@ từ hợp đồng này nhưng không được coi đường API là đang hoạ
 | Tác vụ            | Route                                                   | Request                 |
 | ----------------- | ------------------------------------------------------- | ----------------------- |
 | Hỏi đáp           | `POST /v1/apps/{appId}/ai/ask`                          | `{ "question": "..." }` |
-| Đề xuất quy trình | `POST /v1/apps/{appId}/drafts/{version}/ai-suggestions` | Không có body           |
+| Đề xuất quy trình | `POST /v1/apps/{appId}/drafts/{version}/ai-suggestions` | Body tùy chọn: bản nháp chưa lưu + lock/checksum |
+
+Khi người dùng đang chỉnh Builder, client có thể gửi `definition` hiện tại cùng
+`baseLockVersion` và `baseSnapshotChecksum` để AI phân tích lỗi trước khi lưu.
+Endpoint chỉ tạo preview/JSON Patch, không ghi bản nháp và không publish. Người
+dùng chỉ ghi thay đổi sau khi xem diff và bấm áp dụng qua API draft bình thường.
 
 - `appId`/`version` từ path; tenant và membership từ token/tenant context, không
   nhận từ body. `version` là version draft B10, không có `draftId` riêng.

@@ -163,7 +163,10 @@ describe("Builder AI suggestions (F09 / B13b)", () => {
     await waitFor(() => {
       expect(screen.getByTestId("ai-suggestion-modal")).toBeTruthy();
     });
-    expect(mockSuggestAction).toHaveBeenCalledWith(BASE_DRAFT.appId, 1);
+    expect(mockSuggestAction).toHaveBeenCalledWith(BASE_DRAFT.appId, 1, {
+      definition: BASE_DRAFT,
+      baseLockVersion: 3,
+    });
     expect(screen.getByTestId("ai-suggestion-diff").textContent).toContain(
       "Tổng số vật tư",
     );

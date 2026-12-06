@@ -37,6 +37,7 @@ import type {
   AiConversationDetail,
   AiConversationSummary,
   AskAiResponse,
+  SuggestWorkflowInput,
   SuggestWorkflowResponse,
 } from './ai-api.contract';
 import { AiAskService } from './ai-ask.service';
@@ -187,14 +188,91 @@ export class AiController {
     @Param('appId') appId: string,
     @Param('version') version: string,
     @CurrentTenantContext() context: TenantContext,
+    @Body() body?: unknown,
   ): Promise<SuggestWorkflowResponse> {
-    return this.suggestionService.suggest(
+    const input = parseSuggestBody(body);
+    const args = [
       context.membership.tenant.id,
       parseAppId(appId),
       context.membership.id,
       parseDraftVersion(version),
-    );
+    ] as const;
+    return input === undefined
+      ? this.suggestionService.suggest(...args)
+      : this.suggestionService.suggest(...args, input);
   }
+}
+
+function parseSuggestBody(body: unknown): SuggestWorkflowInput | undefined {
+  if (body === undefined || body === null) return undefined;
+  if (typeof body !== 'object' || Array.isArray(body)) {
+    throw new UnprocessableEntityException({
+      error: { code: 'INVALID_INPUT', message: 'Invalid Builder AI input.' },
+    });
+  }
+  const value = body as Record<string, unknown>;
+  const allowedKeys = new Set([
+    'definition',
+    'baseLockVersion',
+    'baseSnapshotChecksum',
+  ]);
+  for (const key of Object.keys(value)) {
+    if (!allowedKeys.has(key)) {
+      throw new UnprocessableEntityException({
+        error: {
+          code: 'INVALID_INPUT',
+          message: `Property '/${key}' is not allowed.`,
+        },
+      });
+    }
+  }
+  if (
+    value.definition !== undefined &&
+    (typeof value.definition !== 'object' ||
+      value.definition === null ||
+      Array.isArray(value.definition))
+  ) {
+    throw new UnprocessableEntityException({
+      error: {
+        code: 'INVALID_INPUT',
+        message: 'definition must be an object.',
+      },
+    });
+  }
+  if (
+    value.baseLockVersion !== undefined &&
+    (!Number.isInteger(value.baseLockVersion) ||
+      (value.baseLockVersion as number) < 0)
+  ) {
+    throw new UnprocessableEntityException({
+      error: {
+        code: 'INVALID_INPUT',
+        message: 'baseLockVersion must be a non-negative integer.',
+      },
+    });
+  }
+  if (
+    value.baseSnapshotChecksum !== undefined &&
+    typeof value.baseSnapshotChecksum !== 'string'
+  ) {
+    throw new UnprocessableEntityException({
+      error: {
+        code: 'INVALID_INPUT',
+        message: 'baseSnapshotChecksum must be a string.',
+      },
+    });
+  }
+  return {
+    ...(value.definition !== undefined
+      ? { definition: value.definition as Record<string, unknown> }
+      : {}),
+    ...(value.baseLockVersion !== undefined
+      ? { baseLockVersion: value.baseLockVersion as number }
+      : {}),
+    ...(value.baseSnapshotChecksum !== undefined
+      ? { baseSnapshotChecksum: value.baseSnapshotChecksum }
+      : {}),
+  };
 }
 
 function parseEgressPolicyBody(body: unknown): AiTenantPolicyInput {

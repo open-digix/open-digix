@@ -93,6 +93,68 @@ describe('workflow suggestions', () => {
   });
   const suggest = () => service.suggest('tenant', 'app', 'member', 2);
 
+  it('uses an unsaved draft snapshot for preview without writing it', async () => {
+    const unsavedDefinition = {
+      ...definition,
+      name: 'Unsaved app name',
+    };
+
+    await expect(
+      service.suggest('tenant', 'app', 'member', 2, {
+        definition: unsavedDefinition,
+        baseLockVersion: draft.lockVersion,
+        baseSnapshotChecksum: draft.snapshotChecksum,
+      }),
+    ).resolves.toMatchObject({ status: 'suggested' });
+
+    expect(generate).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining('Unsaved app name'),
+      expect.stringContaining('Unsaved app name'),
+      expect.any(AbortSignal),
+      { maxTokens: 4096, timeoutMs: 120000 },
+    );
+    expect(getDraft).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns a safe permission repair when the model contract is malformed', async () => {
+    const invalidDefinition = {
+      ...definition,
+      roles: [{ id: 'buyer', permissions: [] }],
+      pages: [
+        {
+          id: 'page',
+          components: [{ id: 'component', visibleToRoles: ['buyer'] }],
+        },
+      ],
+    };
+    getDraft.mockResolvedValue({ ...draft, definition: invalidDefinition });
+    generate.mockResolvedValueOnce('not-json');
+    validate
+      .mockReturnValueOnce({
+        valid: false,
+        issues: [
+          {
+            code: 'ROLE_LACKS_PERMISSION',
+            path: '/pages/0/components/0/visibleToRoles',
+            message: 'Role buyer lacks erp.materials.materials.read.',
+          },
+        ],
+      })
+      .mockReturnValue({ valid: true, issues: [] });
+
+    await expect(suggest()).resolves.toMatchObject({
+      status: 'suggested',
+      patch: [
+        {
+          op: 'add',
+          path: '/roles/0/permissions/-',
+          value: 'erp.materials.materials.read',
+        },
+      ],
+    });
+  });
+
   it('requires draft write permission without requiring runtime ai.ask', async () => {
     requirePermission.mockRejectedValueOnce(new ForbiddenException());
     await expect(suggest()).rejects.toThrow(ForbiddenException);
