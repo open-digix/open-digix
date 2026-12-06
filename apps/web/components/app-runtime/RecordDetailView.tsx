@@ -347,17 +347,21 @@ export default function RecordDetailView({
   useEffect(() => {
     let isMounted = true;
     if (resource === "employees" && record) {
-      setLoadingEmployeeHistory(true);
       Promise.resolve(
-        dataSource.runAction(
-          "employees",
-          "history",
-          { id: recordId },
-          { featureId: "hr.employees" },
-        ),
+        undefined,
       )
+        .then(() => {
+          if (!isMounted) return null;
+          setLoadingEmployeeHistory(true);
+          return dataSource.runAction(
+            "employees",
+            "history",
+            { id: recordId },
+            { featureId: "hr.employees" },
+          );
+        })
         .then((res) => {
-          if (!isMounted) return;
+          if (!isMounted || !res) return;
           const data = res.data as
             | {
                 assignments?: Record<string, unknown>[];
@@ -382,8 +386,11 @@ export default function RecordDetailView({
           if (isMounted) setLoadingEmployeeHistory(false);
         });
     } else {
-      setEmployeeHistory({ assignments: [], membershipLinks: [] });
-      setLoadingEmployeeHistory(false);
+      Promise.resolve().then(() => {
+        if (!isMounted) return;
+        setEmployeeHistory({ assignments: [], membershipLinks: [] });
+        setLoadingEmployeeHistory(false);
+      });
     }
     return () => {
       isMounted = false;
