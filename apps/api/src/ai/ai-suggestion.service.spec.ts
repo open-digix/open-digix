@@ -58,7 +58,7 @@ describe('workflow suggestions', () => {
     embed.mockResolvedValue([[1, 0]]);
     generate.mockResolvedValue(
       JSON.stringify({
-        suggestion: definition,
+        patch: [],
         citationIndexes: [1],
       }),
     );
@@ -164,6 +164,21 @@ describe('workflow suggestions', () => {
     );
   });
 
+  it('applies a validated JSON patch to the current draft', async () => {
+    generate.mockResolvedValueOnce(
+      JSON.stringify({
+        patch: [{ op: 'add', path: '/description', value: 'Được AI gợi ý' }],
+        citationIndexes: [1],
+      }),
+    );
+
+    await expect(suggest()).resolves.toMatchObject({
+      status: 'suggested',
+      suggestion: { ...definition, description: 'Được AI gợi ý' },
+      patch: [{ op: 'add', path: '/description', value: 'Được AI gợi ý' }],
+    });
+  });
+
   it('rejects invalid schema and another app draft', async () => {
     validate.mockReturnValueOnce({ valid: true, issues: [] });
     validate.mockReturnValueOnce({
@@ -178,7 +193,7 @@ describe('workflow suggestions', () => {
     });
     generate.mockResolvedValueOnce(
       JSON.stringify({
-        suggestion: { ...definition, appId: 'other-app' },
+        patch: [{ op: 'replace', path: '/appId', value: 'other-app' }],
         citationIndexes: [1],
       }),
     );
@@ -209,7 +224,7 @@ describe('workflow suggestions', () => {
     ]);
     generate.mockResolvedValueOnce(
       JSON.stringify({
-        suggestion: definition,
+        patch: [],
         citationIndexes: [3],
       }),
     );
@@ -243,10 +258,16 @@ describe('workflow suggestions', () => {
     { version: 3 },
   ])(
     'rejects a model that changes an immutable draft field: %p',
-    async (change) => {
+    async (change: Record<string, unknown>) => {
       generate.mockResolvedValueOnce(
         JSON.stringify({
-          suggestion: { ...definition, ...change },
+          patch: [
+            {
+              op: 'replace',
+              path: `/${Object.keys(change)[0]}`,
+              value: Object.values(change)[0],
+            },
+          ],
           citationIndexes: [1],
         }),
       );
