@@ -16,22 +16,18 @@
 
 import { ForbiddenException } from '@nestjs/common';
 import type { AuditService } from '../audit/audit.service';
+import type { BuilderAiSourceService } from '../builder/builder-ai-source.service';
 import type { BuilderDraftService } from '../builder/builder-draft.service';
 import type { CatalogService } from '../catalog/catalog.service';
 import type { AppAuthorizationService } from '../identity/app-authorization.service';
 import type { AppV2Validator } from '../validator/app-v2.validator';
 import type { AiConfig } from './ai.config';
-import type { AiIndexRepository, SearchChunk } from './ai-index.repository';
 import { AiSuggestionService } from './ai-suggestion.service';
-import type { OwnSourceAccess } from './own-source-access';
 
 describe('workflow suggestions', () => {
   const requirePermission = jest.fn();
   const getDraft = jest.fn();
-  const publishedVersion = jest.fn();
-  const search = jest.fn();
-  const canRead = jest.fn();
-  const title = jest.fn();
+  const readEvidence = jest.fn();
   const embed = jest.fn();
   const generate = jest.fn();
   const validate = jest.fn();
@@ -52,30 +48,17 @@ describe('workflow suggestions', () => {
     snapshotChecksum: 'a'.repeat(64),
     lockVersion: 7,
   };
-  const chunk: SearchChunk = {
-    id: 'chunk',
-    source_id: 'source',
-    kind: 'published_config',
-    stored_file_id: null,
-    version: 1,
-    auth_revision: 1,
-    content: 'Follow the approved workflow',
-    score: 0.8,
-  };
   let service: AiSuggestionService;
 
   beforeEach(() => {
     jest.clearAllMocks();
     requirePermission.mockResolvedValue({});
     getDraft.mockResolvedValue(draft);
-    publishedVersion.mockResolvedValue('version-id');
-    search.mockResolvedValue([chunk]);
-    canRead.mockResolvedValue(true);
-    title.mockResolvedValue('Published configuration');
+    readEvidence.mockResolvedValue([]);
     embed.mockResolvedValue([[1, 0]]);
     generate.mockResolvedValue(
       JSON.stringify({
-        suggestion: definition,
+        patch: [],
         citationIndexes: [1],
       }),
     );
@@ -86,8 +69,6 @@ describe('workflow suggestions', () => {
     service = new AiSuggestionService(
       { requirePermission } as unknown as AppAuthorizationService,
       { getDraft } as unknown as BuilderDraftService,
-      { publishedVersion, search } as unknown as AiIndexRepository,
-      { canRead, title } as unknown as OwnSourceAccess,
       { model: { id: 'test', dimensions: 2 }, embed, generate },
       { validate } as unknown as AppV2Validator,
       {
@@ -101,33 +82,113 @@ describe('workflow suggestions', () => {
         }),
       },
       { record } as unknown as AuditService,
-      { enabled: true } as AiConfig,
+      {
+        enabled: true,
+        suggestionMaxTokens: 4096,
+        suggestionTimeoutMs: 120000,
+      } as AiConfig,
       { requireEnabled, requireAllowed } as never,
+      { readEvidence } as unknown as BuilderAiSourceService,
     );
   });
   const suggest = () => service.suggest('tenant', 'app', 'member', 2);
 
-  it('requires both permissions before reading a draft or model input', async () => {
-    requirePermission
-      .mockResolvedValueOnce({})
-      .mockRejectedValueOnce(new ForbiddenException());
+  it('uses an unsaved draft snapshot for preview without writing it', async () => {
+    const unsavedDefinition = {
+      ...definition,
+      name: 'Unsaved app name',
+    };
+
+    await expect(
+      service.suggest('tenant', 'app', 'member', 2, {
+        definition: unsavedDefinition,
+        baseLockVersion: draft.lockVersion,
+        baseSnapshotChecksum: draft.snapshotChecksum,
+      }),
+    ).resolves.toMatchObject({ status: 'suggested' });
+
+    expect(generate).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining('Unsaved app name'),
+      expect.stringContaining('Unsaved app name'),
+      expect.any(AbortSignal),
+      { maxTokens: 4096, timeoutMs: 120000 },
+    );
+    expect(getDraft).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns a safe permission repair when the model contract is malformed', async () => {
+    const invalidDefinition = {
+      ...definition,
+      roles: [{ id: 'buyer', permissions: [] }],
+      pages: [
+        {
+          id: 'page',
+          components: [{ id: 'component', visibleToRoles: ['buyer'] }],
+        },
+      ],
+    };
+    getDraft.mockResolvedValue({ ...draft, definition: invalidDefinition });
+    generate.mockResolvedValueOnce('not-json');
+    validate
+      .mockReturnValueOnce({
+        valid: false,
+        issues: [
+          {
+            code: 'ROLE_LACKS_PERMISSION',
+            path: '/pages/0/components/0/visibleToRoles',
+            message: 'Role buyer lacks erp.materials.materials.read.',
+          },
+        ],
+      })
+      .mockReturnValue({ valid: true, issues: [] });
+
+    await expect(suggest()).resolves.toMatchObject({
+      status: 'suggested',
+      patch: [
+        {
+          op: 'add',
+          path: '/roles/0/permissions/-',
+          value: 'erp.materials.materials.read',
+        },
+      ],
+    });
+  });
+
+  it('requires draft write permission without requiring runtime ai.ask', async () => {
+    requirePermission.mockRejectedValueOnce(new ForbiddenException());
     await expect(suggest()).rejects.toThrow(ForbiddenException);
     expect(
       requirePermission.mock.calls.map((call: unknown[]) => call[1]),
-    ).toEqual(['ai.ask', 'app.draft.write']);
+    ).toEqual(['app.draft.write']);
     expect(getDraft).not.toHaveBeenCalled();
     expect(generate).not.toHaveBeenCalled();
   });
 
-  it('uses the draft name in the retrieval query', async () => {
+  it('allows a draft editor without runtime ai.ask', async () => {
+    await expect(suggest()).resolves.toMatchObject({ status: 'suggested' });
+    expect(requirePermission).toHaveBeenCalledWith(
+      { tenantId: 'tenant', applicationId: 'app', membershipId: 'member' },
+      'app.draft.write',
+    );
+    expect(
+      requirePermission.mock.calls.map((call: unknown[]) => call[1]),
+    ).not.toContain('ai.ask');
+  });
+
+  it('includes the current draft name in the model context', async () => {
     getDraft.mockResolvedValue({
       ...draft,
       definition: { ...definition, name: 'Quy trình nghỉ phép' },
     });
     await suggest();
-    expect(embed).toHaveBeenCalledWith([
+    expect(generate).toHaveBeenCalledWith(
+      expect.any(String),
       expect.stringContaining('Quy trình nghỉ phép'),
-    ]);
+      expect.stringContaining('Quy trình nghỉ phép'),
+      expect.any(AbortSignal),
+      { maxTokens: 4096, timeoutMs: 120000 },
+    );
   });
 
   it('validates a complete proposal without writing the draft', async () => {
@@ -140,17 +201,17 @@ describe('workflow suggestions', () => {
       citations: [
         {
           sourceType: 'own',
-          sourceKind: 'published_config',
-          sourceId: 'source',
-          sourceVersion: 1,
-          chunkRef: 'chunk',
+          sourceKind: 'builder_draft',
+          sourceId: 'builder-draft:app:2',
+          sourceVersion: 2,
+          chunkRef: 'builder-draft:2',
           appId: 'app',
-          title: 'Published configuration',
+          title: 'Bản nháp hiện tại',
         },
       ],
     });
     expect(getDraft).toHaveBeenCalledTimes(2);
-    expect(validate).toHaveBeenCalledTimes(1);
+    expect(validate).toHaveBeenCalledTimes(2);
     expect(validate).toHaveBeenCalledWith(
       definition,
       expect.objectContaining({
@@ -165,7 +226,23 @@ describe('workflow suggestions', () => {
     );
   });
 
+  it('applies a validated JSON patch to the current draft', async () => {
+    generate.mockResolvedValueOnce(
+      JSON.stringify({
+        patch: [{ op: 'add', path: '/description', value: 'Được AI gợi ý' }],
+        citationIndexes: [1],
+      }),
+    );
+
+    await expect(suggest()).resolves.toMatchObject({
+      status: 'suggested',
+      suggestion: { ...definition, description: 'Được AI gợi ý' },
+      patch: [{ op: 'add', path: '/description', value: 'Được AI gợi ý' }],
+    });
+  });
+
   it('rejects invalid schema and another app draft', async () => {
+    validate.mockReturnValueOnce({ valid: true, issues: [] });
     validate.mockReturnValueOnce({
       valid: false,
       issues: [{ code: 'INVALID' }],
@@ -178,7 +255,7 @@ describe('workflow suggestions', () => {
     });
     generate.mockResolvedValueOnce(
       JSON.stringify({
-        suggestion: { ...definition, appId: 'other-app' },
+        patch: [{ op: 'replace', path: '/appId', value: 'other-app' }],
         citationIndexes: [1],
       }),
     );
@@ -197,6 +274,45 @@ describe('workflow suggestions', () => {
     expect(requireAllowed).toHaveBeenCalledWith('tenant', ['published_config']);
   });
 
+  it('adds optional Builder documents only after file egress is allowed', async () => {
+    readEvidence.mockResolvedValueOnce([
+      {
+        sourceId: 'builder-file-source',
+        sourceVersion: 1,
+        chunkRef: 'builder-file-source:1',
+        title: 'Quy trinh phe duyet.txt',
+        content: 'Quy trinh phe duyet yeu cau mua hang',
+      },
+    ]);
+    generate.mockResolvedValueOnce(
+      JSON.stringify({
+        patch: [],
+        citationIndexes: [3],
+      }),
+    );
+
+    await expect(suggest()).resolves.toMatchObject({
+      status: 'suggested',
+      citations: [
+        expect.objectContaining({
+          sourceKind: 'builder_file',
+          sourceId: 'builder-file-source',
+        }),
+      ],
+    });
+    expect(requireAllowed).toHaveBeenNthCalledWith(1, 'tenant', [
+      'published_config',
+    ]);
+    expect(requireAllowed).toHaveBeenNthCalledWith(2, 'tenant', ['file']);
+    expect(generate).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.stringContaining('Quy trinh phe duyet.txt'),
+      expect.any(String),
+      expect.any(AbortSignal),
+      { maxTokens: 4096, timeoutMs: 120000 },
+    );
+  });
+
   it.each([
     { tenantId: 'another-tenant' },
     { name: 'Renamed app' },
@@ -204,10 +320,16 @@ describe('workflow suggestions', () => {
     { version: 3 },
   ])(
     'rejects a model that changes an immutable draft field: %p',
-    async (change) => {
+    async (change: Record<string, unknown>) => {
       generate.mockResolvedValueOnce(
         JSON.stringify({
-          suggestion: { ...definition, ...change },
+          patch: [
+            {
+              op: 'replace',
+              path: `/${Object.keys(change)[0]}`,
+              value: Object.values(change)[0],
+            },
+          ],
           citationIndexes: [1],
         }),
       );
@@ -217,13 +339,14 @@ describe('workflow suggestions', () => {
         retryable: true,
         citations: [],
       });
-      expect(validate).not.toHaveBeenCalled();
+      expect(validate).toHaveBeenCalledTimes(1);
     },
   );
 
-  it('drops proposal if a source is revoked while the model runs', async () => {
-    canRead.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  it('drops proposal if draft permission is revoked while the model runs', async () => {
+    requirePermission
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new ForbiddenException());
     expect(await suggest()).toEqual({ status: 'no_evidence', citations: [] });
-    expect(title).not.toHaveBeenCalled();
   });
 });

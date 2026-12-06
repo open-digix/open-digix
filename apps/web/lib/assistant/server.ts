@@ -26,6 +26,7 @@ import type {
   AiTenantPolicyInput,
   ConversationActionResult,
   SuggestActionResult,
+  SuggestWorkflowInput,
   SuggestWorkflowResponse,
 } from "./types";
 import {
@@ -315,12 +316,13 @@ export async function updateAiPolicyServer(
 }
 
 /**
- * POST /v1/apps/{appId}/drafts/{version}/ai-suggestions (không có body).
+ * POST /v1/apps/{appId}/drafts/{version}/ai-suggestions.
  * API không ghi nháp; chỉ trả đề xuất để người dùng xem khác biệt và xác nhận.
  */
 export async function suggestWorkflowServer(
   appId: string,
   version: number,
+  input?: SuggestWorkflowInput,
 ): Promise<SuggestActionResult> {
   if (!Number.isInteger(version) || version < 1) {
     return {
@@ -356,6 +358,7 @@ export async function suggestWorkflowServer(
       `/v1/apps/${encodeURIComponent(normalizedAppId)}/drafts/${encodeURIComponent(String(version))}/ai-suggestions`,
       {
         method: "POST",
+        ...(input ? { body: input } : {}),
       },
     );
     return { ok: true, response };
@@ -375,7 +378,7 @@ export async function suggestWorkflowServer(
           status: 403,
           code: err.code || "APP_PERMISSION_REQUIRED",
           error:
-            "Bạn chưa được cấp quyền dùng trợ lý ở ứng dụng này. Quản trị cần bật \"Dùng trợ lý AI\" cho vai trò của bạn (Thiết kế ứng dụng → Vai trò), xuất bản lại và gán vai trò cho bạn.",
+            "Bạn chưa có quyền sửa bản nháp ứng dụng này. Hãy được cấp quyền chỉnh sửa Builder rồi thử lại.",
         };
       }
       if (err.status === 404) {

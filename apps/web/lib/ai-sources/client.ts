@@ -25,6 +25,7 @@ import {
   type AiSourceRevokeResult,
   type AiSourceSelection,
   type AiFileListItem,
+  type BuilderAiSourceItem,
 } from "./types";
 
 function assertUuid(value: string, label: string): string {
@@ -90,6 +91,42 @@ export async function uploadAiFile(
   return apiCall<AiFileListItem>(
     `/v1/apps/${encodeURIComponent(id)}/ai/files`,
     { method: "POST", form },
+  );
+}
+
+/** GET /v1/apps/:appId/builder-ai/sources. */
+export async function listBuilderAiSources(
+  appId: string,
+): Promise<BuilderAiSourceItem[]> {
+  const id = assertUuid(appId, "Mã ứng dụng");
+  const res = await apiCall<BuilderAiSourceItem[]>(
+    `/v1/apps/${encodeURIComponent(id)}/builder-ai/sources`,
+  );
+  return Array.isArray(res) ? res : [];
+}
+
+/** POST /v1/apps/:appId/builder-ai/files. */
+export async function uploadBuilderAiFile(
+  appId: string,
+  form: FormData,
+): Promise<BuilderAiSourceItem> {
+  const id = assertUuid(appId, "Mã ứng dụng");
+  return apiCall<BuilderAiSourceItem>(
+    `/v1/apps/${encodeURIComponent(id)}/builder-ai/files`,
+    { method: "POST", form: form },
+  );
+}
+
+/** DELETE /v1/apps/:appId/builder-ai/sources/:sourceId. */
+export async function revokeBuilderAiSource(
+  appId: string,
+  sourceId: string,
+): Promise<{ sourceId: string; status: "revoked" }> {
+  const id = assertUuid(appId, "Mã ứng dụng");
+  const source = assertUuid(sourceId, "Mã nguồn");
+  return apiCall<{ sourceId: string; status: "revoked" }>(
+    `/v1/apps/${encodeURIComponent(id)}/builder-ai/sources/${encodeURIComponent(source)}`,
+    { method: "DELETE" },
   );
 }
 

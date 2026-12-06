@@ -15,7 +15,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { getCatalogFeatures, createApp } from "./client";
+import { getCatalogFeatures, createApp, validateDraft } from "./client";
 
 vi.mock("../api/server", () => ({
   getTenantContext: vi.fn().mockResolvedValue({
@@ -59,6 +59,33 @@ describe("app-config client", () => {
           appKey: "api_app",
         },
       });
+    });
+
+    it("validates the current unsaved definition instead of the persisted draft", async () => {
+      const { apiCall } = await import("../api/server");
+      const definition = {
+        schemaVersion: "2.5" as const,
+        appId: "123e4567-e89b-12d3-a456-426614174000",
+        tenantId: "test-tenant-123",
+        version: 1,
+        name: "Unsaved app",
+        features: [],
+        roles: [],
+        pages: [],
+      };
+
+      vi.mocked(apiCall).mockResolvedValueOnce({
+        valid: false,
+        snapshotChecksum: "draft-checksum",
+        issues: [],
+      });
+
+      await validateDraft(definition.appId, definition.version, definition);
+
+      expect(apiCall).toHaveBeenCalledWith(
+        `/v1/apps/${definition.appId}/drafts/1/validate`,
+        { method: "POST", body: { definition } },
+      );
     });
   });
 });

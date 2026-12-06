@@ -33,6 +33,7 @@ import type {
   PreviewDraftResponse,
   PublishDraftRequest,
   PublishDraftResponse,
+  ValidateDraftIssue,
   ValidateDraftResponse,
 } from "./types";
 import { sanitizeDraftDefinitionV25 } from "./issue-messages";
@@ -288,6 +289,7 @@ export async function patchDraft(
     lockVersion: number;
     snapshotChecksum?: string;
     createdAt?: string;
+    issues?: ValidateDraftIssue[];
   }>(`/v1/apps/${safeAppId}/drafts/${safeVer}`, {
     method: "PATCH",
     headers: {
@@ -305,6 +307,7 @@ export async function patchDraft(
     lockVersion: patched.lockVersion,
     snapshotChecksum: patched.snapshotChecksum,
     updatedAt: patched.createdAt,
+    issues: patched.issues ?? [],
   };
 }
 
@@ -314,6 +317,7 @@ export async function patchDraft(
 export async function validateDraft(
   appId: string,
   version = 1,
+  definition?: AppDraftDefinitionV25,
 ): Promise<ValidateDraftResponse> {
   await requireTenant();
 
@@ -323,6 +327,7 @@ export async function validateDraft(
     `/v1/apps/${safeAppId}/drafts/${safeVer}/validate`,
     {
       method: "POST",
+      ...(definition ? { body: { definition } } : {}),
     },
   );
 }

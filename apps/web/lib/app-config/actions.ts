@@ -294,6 +294,7 @@ export async function patchDraftFeaturesAction(
       newLockVersion: updated.lockVersion,
       snapshotChecksum: updated.snapshotChecksum,
       definition: updated.definition,
+      issues: updated.issues ?? [],
     };
   } catch (err: unknown) {
     const errorObj = err as {
@@ -386,6 +387,7 @@ export async function saveDraftV25Action(input: {
       newLockVersion: updated.lockVersion,
       snapshotChecksum: updated.snapshotChecksum,
       definition: updated.definition,
+      issues: updated.issues ?? [],
     };
   } catch (err: unknown) {
     const errorObj = err as {
@@ -542,8 +544,9 @@ export async function validateDraftAction(
         : undefined);
 
     // Backend PR #127 đã hỗ trợ AppV2Validator cho nháp v2.5 -> gọi thẳng POST .../validate
-    const res =
-      explicitVersion !== undefined
+    const res = options?.definition
+      ? await validateDraft(appId, explicitVersion ?? 1, options.definition)
+      : explicitVersion !== undefined
         ? await validateDraft(appId, explicitVersion)
         : await validateDraft(appId);
     return {

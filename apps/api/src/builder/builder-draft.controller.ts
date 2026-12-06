@@ -46,6 +46,7 @@ import {
 import { parsePatchDraftBody } from './patch-draft.input';
 import { parsePreviewDraftBody } from './preview-draft.input';
 import { parsePublishDraftBody } from './publish-draft.input';
+import { parseValidateDraftBody } from './validate-draft.input';
 
 export interface NormalizedDraftResponse {
   readonly revisionId: string;
@@ -80,6 +81,11 @@ export interface PatchedDraftResponse {
   readonly lockVersion: number;
   readonly snapshotChecksum: string;
   readonly createdAt: string;
+  readonly issues: readonly {
+    readonly code: string;
+    readonly path: string;
+    readonly message: string;
+  }[];
 }
 
 export type PreviewDraftResponse = Awaited<
@@ -335,15 +341,18 @@ export class BuilderDraftController {
   async validate(
     @Param('appId') appId: string,
     @Param('version') versionParam: string,
+    @Body() body: unknown,
     @CurrentTenantContext() context: TenantContext,
   ): Promise<BuilderValidationResult> {
     const applicationId = parseApplicationId(appId);
     const version = parseDraftVersion(versionParam);
+    const input = parseValidateDraftBody(body);
 
     return this.draftService.validateDraft(
       context.membership.tenant.id,
       applicationId,
       version,
+      input.definition,
     );
   }
 
@@ -566,6 +575,11 @@ function toPatchedDraftResponse(result: {
   readonly lockVersion: number;
   readonly snapshotChecksum: string;
   readonly createdAt: Date;
+  readonly validationIssues?: readonly {
+    readonly code: string;
+    readonly path: string;
+    readonly message: string;
+  }[];
 }): PatchedDraftResponse {
   return {
     revisionId: result.revisionId,
@@ -573,6 +587,7 @@ function toPatchedDraftResponse(result: {
     lockVersion: result.lockVersion,
     snapshotChecksum: result.snapshotChecksum,
     createdAt: result.createdAt.toISOString(),
+    issues: result.validationIssues ?? [],
   };
 }
 

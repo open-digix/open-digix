@@ -21,6 +21,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 const mockSuggestAction = vi.fn();
 const mockSaveDraftV25Action = vi.fn();
 const mockGetDraftV25Action = vi.fn();
+const mockValidateDraftAction = vi.fn();
 
 vi.mock("../../lib/assistant/actions", () => ({
   suggestAction: (...args: unknown[]) => mockSuggestAction(...args),
@@ -29,7 +30,7 @@ vi.mock("../../lib/assistant/actions", () => ({
 vi.mock("../../lib/app-config/actions", () => ({
   saveDraftV25Action: (...args: unknown[]) => mockSaveDraftV25Action(...args),
   getDraftV25Action: (...args: unknown[]) => mockGetDraftV25Action(...args),
-  validateDraftAction: vi.fn(),
+  validateDraftAction: (...args: unknown[]) => mockValidateDraftAction(...args),
   createDraftVersionAction: vi.fn(),
   previewDraftAction: vi.fn(),
   publishDraftAction: vi.fn(),
@@ -113,6 +114,37 @@ describe("Builder AI suggestions (F09 / B13b)", () => {
     vi.clearAllMocks();
   });
 
+  it("thông báo bản nháp hợp lệ mà không gọi AI", async () => {
+    mockValidateDraftAction.mockResolvedValue({
+      ok: true,
+      valid: true,
+      issues: [],
+      newLockVersion: 3,
+      snapshotChecksum: "a".repeat(64),
+    });
+
+    render(
+      <AppDesignerV25
+        initialDraft={BASE_DRAFT}
+        initialDraftStatus="draft"
+        initialLockVersion={3}
+        catalogFeatures={CATALOG}
+        canEdit={true}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("btn-validate-draft"));
+    await waitFor(() => {
+      expect(screen.getByText("Bản nháp hợp lệ.")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByTestId("btn-ai-suggest"));
+    expect(mockSuggestAction).not.toHaveBeenCalled();
+    expect(screen.getByText(
+      "Bản nháp hiện tại đã hợp lệ, không có lỗi cần gợi ý bằng AI.",
+    )).toBeTruthy();
+  });
+
   it("hiện khác biệt & nguồn khi suggested, Bỏ qua không ghi gì, Áp dụng gọi saveDraftV25Action và xử lý 409", async () => {
     const suggestedDef: AppDraftDefinitionV25 = structuredClone(BASE_DRAFT);
     suggestedDef.pages[0].components.push({
@@ -163,7 +195,10 @@ describe("Builder AI suggestions (F09 / B13b)", () => {
     await waitFor(() => {
       expect(screen.getByTestId("ai-suggestion-modal")).toBeTruthy();
     });
-    expect(mockSuggestAction).toHaveBeenCalledWith(BASE_DRAFT.appId, 1);
+    expect(mockSuggestAction).toHaveBeenCalledWith(BASE_DRAFT.appId, 1, {
+      definition: BASE_DRAFT,
+      baseLockVersion: 3,
+    });
     expect(screen.getByTestId("ai-suggestion-diff").textContent).toContain(
       "Tổng số vật tư",
     );

@@ -26,6 +26,9 @@ import {
   listAiFiles,
   uploadAiFile,
   selectAiFileSource,
+  listBuilderAiSources,
+  uploadBuilderAiFile,
+  revokeBuilderAiSource,
 } from "./client";
 import type {
   AiReaderRole,
@@ -35,6 +38,7 @@ import type {
   AiSourceRevokeResult,
   AiSourceSelection,
   AiFileListItem,
+  BuilderAiSourceItem,
 } from "./types";
 
 function fail<T>(err: unknown, fallback: string): AiSourceActionResult<T> {
@@ -85,6 +89,38 @@ export async function uploadAiFileAction(
     return { ok: true, data: await uploadAiFile(appId, form) };
   } catch (err) {
     return fail(err, "Không thể tải tệp nguồn lên máy chủ.");
+  }
+}
+
+export async function listBuilderAiSourcesAction(
+  appId: string,
+): Promise<AiSourceActionResult<BuilderAiSourceItem[]>> {
+  try {
+    return { ok: true, data: await listBuilderAiSources(appId) };
+  } catch (err) {
+    return fail(err, "Không thể tải nguồn AI Builder.");
+  }
+}
+
+export async function uploadBuilderAiFileAction(
+  appId: string,
+  form: FormData,
+): Promise<AiSourceActionResult<BuilderAiSourceItem>> {
+  try {
+    return { ok: true, data: await uploadBuilderAiFile(appId, form) };
+  } catch (err) {
+    return fail(err, "Không thể tải tài liệu AI Builder lên máy chủ.");
+  }
+}
+
+export async function revokeBuilderAiSourceAction(
+  appId: string,
+  sourceId: string,
+): Promise<AiSourceActionResult<{ sourceId: string; status: "revoked" }>> {
+  try {
+    return { ok: true, data: await revokeBuilderAiSource(appId, sourceId) };
+  } catch (err) {
+    return fail(err, "Không thể thu hồi tài liệu AI Builder.");
   }
 }
 

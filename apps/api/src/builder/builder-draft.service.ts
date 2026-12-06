@@ -81,6 +81,11 @@ export interface PatchDraftCommand {
   readonly designMetadata?: BuilderDesignMetadata;
 }
 
+export interface PatchDraftResult extends SavedNormalizedDraftResult {
+  /** Semantic draft issues are persisted so Builder AI can repair them. */
+  readonly validationIssues: readonly AppV2Issue[];
+}
+
 export interface NormalizedDraftResult {
   readonly revisionId: string;
   readonly revisionNo: number;
@@ -255,9 +260,7 @@ export class BuilderDraftService {
     };
   }
 
-  async patchDraft(
-    command: PatchDraftCommand,
-  ): Promise<SavedNormalizedDraftResult> {
+  async patchDraft(command: PatchDraftCommand): Promise<PatchDraftResult> {
     const appVersion = await this.repository.findApplicationVersion(
       command.tenantId,
       command.applicationId,
@@ -285,8 +288,9 @@ export class BuilderDraftService {
       });
     }
 
+    let validationIssues: readonly AppV2Issue[] = [];
     if (appVersion.schemaVersion === '2.5') {
-      this.validateV25Draft(
+      validationIssues = this.validateV25Draft(
         command.definition,
         command.tenantId,
         command.applicationId,
@@ -296,13 +300,18 @@ export class BuilderDraftService {
     }
 
     const snapshotChecksum = builderJsonChecksum(command.definition);
-    const metadata = command.designMetadata ?? {
-      sourceMappings: [],
-      openIssues: [],
+    const metadata = {
+      sourceMappings: command.designMetadata?.sourceMappings ?? [],
+      openIssues: validationIssues.map((issue) => ({
+        code: issue.code,
+        targetId: issue.path,
+        message: issue.message,
+        blocking: true,
+      })),
     };
 
     try {
-      return await this.repository.updateDraftRevision({
+      const saved = await this.repository.updateDraftRevision({
         tenantId: command.tenantId,
         applicationId: command.applicationId,
         applicationVersionId: appVersion.versionId,
@@ -314,6 +323,7 @@ export class BuilderDraftService {
         snapshotChecksum,
         createdByMembershipId: command.createdByMembershipId,
       });
+      return { ...saved, validationIssues };
     } catch (error) {
       if (error instanceof BuilderVersionConflictError) {
         throw new ConflictException({
@@ -334,7 +344,7 @@ export class BuilderDraftService {
     applicationId: string,
     version: number,
     pinnedCatalogVersion: string | null,
-  ): void {
+  ): readonly AppV2Issue[] {
     const value = definition as Record<string, unknown>;
     const scopeIssues: AppV2Issue[] = [];
     const catalog = this.catalog.getFeatures();
@@ -376,7 +386,12 @@ export class BuilderDraftService {
       ...this.publishContext.getContext(),
     });
     const issues = [...scopeIssues, ...result.issues];
-    if (!result.valid || scopeIssues.length > 0) {
+    const schemaIssues = result.issues.filter((issue) =>
+      ['SCHEMA_VALIDATION_ERROR', 'PUBLISH_CONTEXT_INCOMPLETE'].includes(
+        issue.code,
+      ),
+    );
+    if (schemaIssues.length > 0 || scopeIssues.length > 0) {
       throw new UnprocessableEntityException({
         error: {
           code: 'DRAFT_VALIDATION_FAILED',
@@ -385,18 +400,24 @@ export class BuilderDraftService {
         },
       });
     }
+    return result.issues;
   }
 
   async validateDraft(
     tenantId: string,
     applicationId: string,
     version: number,
+    definitionOverride?:
+      BuilderApplicationDefinitionV1 | Record<string, unknown>,
   ): Promise<BuilderValidationResult> {
     const draft = await this.getDraft(tenantId, applicationId, version);
-    const snapshotChecksum = draft.snapshotChecksum;
+    const definition = definitionOverride ?? draft.definition;
+    const snapshotChecksum = definitionOverride
+      ? builderJsonChecksum(definitionOverride)
+      : draft.snapshotChecksum;
 
     if (draft.schemaVersion === '2.5') {
-      const result = this.appV2Validator.validate(draft.definition, {
+      const result = this.appV2Validator.validate(definition, {
         target: 'draft',
         scope: { tenantId, appId: applicationId, version },
         catalog: this.catalog.getFeatures(),
@@ -414,7 +435,7 @@ export class BuilderDraftService {
       };
     }
 
-    const schemaResult = this.schemaValidator.validate(draft.definition);
+    const schemaResult = this.schemaValidator.validate(definition);
     if (!schemaResult.valid) {
       return {
         valid: false,

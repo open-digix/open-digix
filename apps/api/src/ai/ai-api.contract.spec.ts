@@ -109,7 +109,12 @@ describe('B13b public API contract (no HTTP controller)', () => {
         ask.requestBody!.content['application/json'].schema.properties,
       ),
     ).toEqual(['question']);
-    expect(suggest.requestBody).toBeUndefined();
+    expect(suggest.requestBody!.required).toBe(false);
+    expect(
+      Object.keys(
+        suggest.requestBody!.content['application/json'].schema.properties,
+      ),
+    ).toEqual(['definition', 'baseLockVersion', 'baseSnapshotChecksum']);
     expect(suggest.parameters[1].name).toBe('version');
   });
 

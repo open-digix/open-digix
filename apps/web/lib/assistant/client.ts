@@ -123,6 +123,9 @@ export function formatAssistantTimestamp(value: string): string {
 export function formatSourceKindVi(kind: AiCitation["sourceKind"]): string {
   if (kind === "file") return "Tệp";
   if (kind === "runtime_data") return "Dữ liệu nghiệp vụ";
+  if (kind === "builder_draft") return "Bản nháp Builder";
+  if (kind === "builder_catalog") return "Catalog Builder";
+  if (kind === "builder_file") return "Tài liệu Builder";
   return "Cấu hình ứng dụng";
 }
 

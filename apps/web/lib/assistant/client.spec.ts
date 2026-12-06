@@ -150,6 +150,19 @@ describe("lib/assistant/server (B13b)", () => {
       expect(res.response.status).toBe("unavailable");
     }
   });
+
+  it("suggestWorkflowServer báo thiếu quyền sửa bản nháp, không yêu cầu quyền runtime ai.ask", async () => {
+    mockApiCall.mockRejectedValueOnce(
+      new ApiError(403, "APP_PERMISSION_REQUIRED", "denied"),
+    );
+
+    const res = await suggestWorkflowServer(APP_ID, 2);
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.status).toBe(403);
+      expect(res.error).toContain("Bạn chưa có quyền sửa bản nháp ứng dụng này");
+    }
+  });
 });
 
 describe("lib/assistant (client helpers)", () => {

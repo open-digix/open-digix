@@ -19,6 +19,9 @@ services:
   db:
     image: pgvector/pgvector:0.8.0-pg17-bookworm@sha256:40b404964359299eefdd5f8518facf1886c562848cf4de13b6eaf91cb70c2b87
   api:
+    # The AI routes are part of the API image, so provision their schema before
+    # starting the server whenever the AI override is enabled.
+    command: ["sh", "-c", "node dist/database/migrate.js && node dist/ai/migrate-ai.js && exec node dist/main.js"]
     environment: &ai-environment
       AI_ENABLED: ${AI_ENABLED:-false}
       AI_PROVIDER: ${AI_PROVIDER:-none}
@@ -31,6 +34,8 @@ services:
       # The empty interpolation is tolerated only while AI is disabled.
       AI_EMBEDDING_DIMENSIONS: ${AI_EMBEDDING_DIMENSIONS:-}
       AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-30000}
+      AI_SUGGESTION_MAX_TOKENS: ${AI_SUGGESTION_MAX_TOKENS:-4096}
+      AI_SUGGESTION_TIMEOUT_MS: ${AI_SUGGESTION_TIMEOUT_MS:-120000}
       AI_MAX_SOURCE_BYTES: ${AI_MAX_SOURCE_BYTES:-262144}
       AI_CHUNK_CHARACTERS: ${AI_CHUNK_CHARACTERS:-1200}
       AI_CHUNK_OVERLAP: ${AI_CHUNK_OVERLAP:-150}

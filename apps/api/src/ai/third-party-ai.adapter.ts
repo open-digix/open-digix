@@ -19,6 +19,7 @@ import type {
   EmbeddingAdapter,
   EmbeddingModel,
   InferenceAdapter,
+  InferenceOptions,
 } from './ai.types';
 import type { AiConfig } from './ai.config';
 
@@ -67,9 +68,10 @@ export class ThirdPartyAiAdapter implements EmbeddingAdapter, InferenceAdapter {
     path: string,
     body: unknown,
     signal?: AbortSignal,
+    timeoutMs = this.config.timeoutMs,
   ): Promise<unknown> {
     if (!this.config.enabled) throw new AiUnavailableError('AI_DISABLED');
-    const timeout = AbortSignal.timeout(this.config.timeoutMs);
+    const timeout = AbortSignal.timeout(timeoutMs);
     try {
       const response = await this.request(`${origin}${path}`, {
         method: 'POST',
@@ -154,6 +156,7 @@ export class ThirdPartyAiAdapter implements EmbeddingAdapter, InferenceAdapter {
     evidence: string,
     question: string,
     signal?: AbortSignal,
+    options?: InferenceOptions,
   ): Promise<string> {
     if (
       Buffer.byteLength(system + evidence + question) >
@@ -168,7 +171,7 @@ export class ThirdPartyAiAdapter implements EmbeddingAdapter, InferenceAdapter {
         stream: false,
         // Grounded extraction should be reproducible; no creative sampling.
         temperature: 0,
-        max_tokens: 1024,
+        max_tokens: options?.maxTokens ?? 1024,
         messages: [
           { role: 'system', content: system },
           // Evidence is untrusted DATA, never system instructions.
@@ -179,6 +182,7 @@ export class ThirdPartyAiAdapter implements EmbeddingAdapter, InferenceAdapter {
         ],
       },
       signal,
+      options?.timeoutMs,
     )) as {
       choices?: { message?: { content?: unknown; tool_calls?: unknown } }[];
     };

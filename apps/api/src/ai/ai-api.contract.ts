@@ -46,7 +46,13 @@ export interface AiConversationDetail extends AiConversationSummary {
 
 export interface AiCitation {
   readonly sourceType: 'own' | 'shared';
-  readonly sourceKind: 'file' | 'published_config' | 'runtime_data';
+  readonly sourceKind:
+    | 'file'
+    | 'published_config'
+    | 'runtime_data'
+    | 'builder_draft'
+    | 'builder_catalog'
+    | 'builder_file';
   readonly sourceId: string;
   readonly sourceVersion: number;
   readonly chunkRef: string;
@@ -92,8 +98,10 @@ export type AskAiResponse =
       readonly conversationId?: string;
     };
 
-/** POST /v1/apps/{appId}/drafts/{version}/ai-suggestions has no body.
+/** Optional body for a Builder AI preview request.
  * Tenant and membership come from the authenticated context.
+ * When provided, definition is an unsaved client snapshot; it is never written
+ * by this endpoint and must be applied through the normal draft API.
  */
 export type SuggestWorkflowResponse =
   | {
@@ -127,4 +135,11 @@ export interface JsonPatchOperation {
   readonly op: 'add' | 'remove' | 'replace';
   readonly path: string;
   readonly value?: unknown;
+}
+
+/** Optional unsaved Builder state used only to generate a preview suggestion. */
+export interface SuggestWorkflowInput {
+  readonly definition?: Record<string, unknown>;
+  readonly baseLockVersion?: number;
+  readonly baseSnapshotChecksum?: string;
 }

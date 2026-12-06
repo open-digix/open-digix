@@ -34,6 +34,10 @@ import { BuilderSourceService } from './builder-source.service';
 import { BuilderPublishContextService } from './builder-publish-context.service';
 import { BuilderWorkflowCompiler } from './builder-workflow.compiler';
 import { WorkflowModule } from '../workflow/workflow.module';
+import { StorageModule } from '../storage/storage.module';
+import { BuilderAiSourceController } from './builder-ai-source.controller';
+import { BuilderAiSourceRepository } from './builder-ai-source.repository';
+import { BuilderAiSourceService } from './builder-ai-source.service';
 
 @Module({
   imports: [
@@ -42,10 +46,12 @@ import { WorkflowModule } from '../workflow/workflow.module';
     ValidatorModule,
     IdempotencyModule,
     WorkflowModule,
+    StorageModule,
   ],
   controllers: [
     BuilderApplicationController,
     BuilderSourceController,
+    BuilderAiSourceController,
     BuilderDraftController,
   ],
   providers: [
@@ -60,12 +66,15 @@ import { WorkflowModule } from '../workflow/workflow.module';
     BuilderSemanticValidator,
     BuilderPublishContextService,
     BuilderWorkflowCompiler,
+    BuilderAiSourceRepository,
+    BuilderAiSourceService,
   ],
   exports: [
     BuilderApplicationService,
     BuilderSourceService,
     BuilderDraftService,
     BuilderPublishContextService,
+    BuilderAiSourceService,
   ],
 })
 export class BuilderModule {}

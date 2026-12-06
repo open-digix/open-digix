@@ -33,6 +33,7 @@ import type {
   AskActionResult,
   ConversationActionResult,
   SuggestActionResult,
+  SuggestWorkflowInput,
 } from "./types";
 
 export async function askAction(
@@ -79,6 +80,7 @@ export async function updateAiPolicyAction(
 export async function suggestAction(
   appId: string,
   version: number,
+  input?: SuggestWorkflowInput,
 ): Promise<SuggestActionResult> {
-  return suggestWorkflowServer(appId, version);
+  return suggestWorkflowServer(appId, version, input);
 }

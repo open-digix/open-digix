@@ -28,6 +28,9 @@ import {
   selectAiFileSourceAction,
   selectPublishedConfigSourceAction,
   uploadAiFileAction,
+  listBuilderAiSourcesAction,
+  uploadBuilderAiFileAction,
+  revokeBuilderAiSourceAction,
 } from "../../lib/ai-sources/actions";
 import {
   getAiPolicyAction,
@@ -42,6 +45,7 @@ import type {
   AiReaderRole,
   AiSourceDetail,
   AiSourceListItem,
+  BuilderAiSourceItem,
 } from "../../lib/ai-sources/types";
 import type { BuilderTabId } from "../../lib/app-config/issue-messages";
 import { getRoleLabel } from "../../lib/tenant/types";
@@ -53,6 +57,7 @@ export interface AiSourcesTabProps {
   /** Phiên bản đã xuất bản mới nhất (null nếu chưa xuất bản). */
   publishedVersion: number | null;
   isTenantAdmin: boolean;
+  canEdit?: boolean;
   onJumpToTab: (tab: BuilderTabId) => void;
 }
 
@@ -137,6 +142,7 @@ export default function AiSourcesTab({
   appName,
   publishedVersion,
   isTenantAdmin,
+  canEdit = false,
   onJumpToTab,
 }: AiSourcesTabProps) {
   const { appUrl } = useSurface();
@@ -165,6 +171,26 @@ export default function AiSourcesTab({
   const [egressPolicy, setEgressPolicy] = useState<AiTenantPolicy | null>(null);
   const [loadingPolicy, setLoadingPolicy] = useState(isTenantAdmin);
   const [savingPolicy, setSavingPolicy] = useState(false);
+  const [builderSources, setBuilderSources] = useState<BuilderAiSourceItem[]>([]);
+  const [loadingBuilderSources, setLoadingBuilderSources] = useState(canEdit);
+  const [uploadingBuilderSource, setUploadingBuilderSource] = useState(false);
+
+  useEffect(() => {
+    if (!canEdit) return;
+    let active = true;
+    void listBuilderAiSourcesAction(appId)
+      .then((res) => {
+        if (!active) return;
+        if (res.ok) setBuilderSources(res.data ?? []);
+        else setError(res.error || "Không thể tải nguồn AI Builder.");
+      })
+      .finally(() => {
+        if (active) setLoadingBuilderSources(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [appId, canEdit]);
 
   useEffect(() => {
     if (!canLoadRoles) return;
@@ -446,6 +472,55 @@ export default function AiSourcesTab({
     setSavingPolicy(false);
   };
 
+  const handleBuilderSourceUpload = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || uploadingBuilderSource) return;
+    setUploadingBuilderSource(true);
+    setError(null);
+    setSuccessMsg(null);
+    const form = new FormData();
+    form.append("file", file, file.name);
+    try {
+      const res = await uploadBuilderAiFileAction(appId, form);
+      if (!res.ok || !res.data) {
+        setError(res.error || "Không thể tải tài liệu AI Builder lên.");
+        return;
+      }
+      setBuilderSources((current) => [
+        res.data!,
+        ...current.filter((item) => item.sourceId !== res.data!.sourceId),
+      ]);
+      setSuccessMsg(
+        res.data.scanStatus === "clean"
+          ? "Đã thêm tài liệu làm nguồn bổ sung cho AI Builder."
+          : "Đã tải tài liệu. Hệ thống đang quét an toàn trước khi sử dụng.",
+      );
+    } catch {
+      setError("Không thể kết nối máy chủ để tải tài liệu AI Builder.");
+    } finally {
+      setUploadingBuilderSource(false);
+    }
+  };
+
+  const handleBuilderSourceRevoke = async (source: BuilderAiSourceItem) => {
+    setError(null);
+    setSuccessMsg(null);
+    const res = await revokeBuilderAiSourceAction(appId, source.sourceId);
+    if (!res.ok) {
+      setError(res.error || "Không thể thu hồi tài liệu AI Builder.");
+      return;
+    }
+    setBuilderSources((current) =>
+      current.map((item) =>
+        item.sourceId === source.sourceId ? { ...item, status: "revoked" } : item,
+      ),
+    );
+    setSuccessMsg("Đã thu hồi tài liệu khỏi nguồn AI Builder.");
+  };
+
   const effectivePolicy: AiTenantPolicy = egressPolicy ?? {
     tenantId: "",
     enabled: false,
@@ -471,6 +546,94 @@ export default function AiSourcesTab({
         className="panel-body"
         style={{ display: "flex", flexDirection: "column", gap: 16 }}
       >
+        <section
+          data-testid="builder-ai-sources-panel"
+          style={{
+            border: "1px solid var(--ws-border)",
+            borderRadius: 10,
+            padding: 14,
+            background: "var(--ws-bg-surface-2)",
+          }}
+        >
+          <strong style={{ fontSize: 15 }}>Nguồn cho AI Builder</strong>
+          <p style={{ margin: "5px 0 10px", fontSize: 13, color: "var(--ws-muted)" }}>
+            AI Builder luôn đọc bản nháp hiện tại và Catalog Builder. Tài liệu
+            nghiệp vụ chỉ là nguồn bổ sung tùy chọn để gợi ý sát quy trình riêng
+            của doanh nghiệp hơn.
+          </p>
+          {!canEdit ? (
+            <p style={{ margin: 0, fontSize: 13, color: "var(--ws-muted)" }}>
+              Chỉ người có quyền sửa bản nháp mới được quản lý tài liệu nguồn Builder.
+            </p>
+          ) : (
+            <>
+              <label className="button secondary" style={{ display: "inline-flex" }}>
+                {uploadingBuilderSource
+                  ? "Đang tải..."
+                  : "Tải tài liệu nghiệp vụ (tùy chọn)"}
+                <input
+                  type="file"
+                  accept=".txt,text/plain"
+                  hidden
+                  disabled={uploadingBuilderSource}
+                  onChange={(event) => void handleBuilderSourceUpload(event)}
+                  data-testid="builder-ai-upload-input"
+                />
+              </label>
+              {loadingBuilderSources ? (
+                <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--ws-muted)" }}>
+                  Đang tải danh sách tài liệu...
+                </p>
+              ) : builderSources.length === 0 ? (
+                <p data-testid="builder-ai-sources-empty" style={{ margin: "10px 0 0", fontSize: 13, color: "var(--ws-muted)" }}>
+                  Chưa có tài liệu bổ sung. AI vẫn hoạt động bằng bản nháp và
+                  Catalog Builder.
+                </p>
+              ) : (
+                <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
+                  {builderSources.map((source) => (
+                    <div
+                      key={source.sourceId}
+                      data-testid={`builder-ai-source-${source.sourceId}`}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 10,
+                        padding: "8px 10px",
+                        border: "1px solid var(--ws-border)",
+                        borderRadius: 8,
+                      }}
+                    >
+                      <span>
+                        <strong style={{ display: "block", fontSize: 13 }}>{source.originalName}</strong>
+                        <span style={{ fontSize: 12, color: "var(--ws-muted)" }}>
+                          {source.scanStatus === "clean"
+                            ? "Sẵn sàng"
+                            : source.scanStatus === "pending"
+                              ? "Đang quét an toàn"
+                              : "Không thể sử dụng"}
+                          {source.status === "revoked" ? " · Đã thu hồi" : ""}
+                        </span>
+                      </span>
+                      {source.status !== "revoked" && (
+                        <button
+                          type="button"
+                          className="button secondary"
+                          style={{ padding: "4px 10px", height: "auto", fontSize: 12, color: "var(--ws-danger)" }}
+                          onClick={() => void handleBuilderSourceRevoke(source)}
+                        >
+                          Thu hồi
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </section>
+
         {isTenantAdmin && (
           <section
             data-testid="ai-egress-policy-panel"

@@ -156,4 +156,31 @@ describe('AI HTTP scope', () => {
     await controller.suggest(appId, '2', context);
     expect(suggest).toHaveBeenCalledWith('verified-tenant', appId, 'member', 2);
   });
+
+  it('passes an unsaved draft snapshot to the suggestion service', async () => {
+    const input = {
+      definition: { appId, tenantId: 'verified-tenant', version: 2 },
+      baseLockVersion: 4,
+      baseSnapshotChecksum: 'a'.repeat(64),
+    };
+
+    await controller.suggest(appId, '2', context, input);
+
+    expect(suggest).toHaveBeenCalledWith(
+      'verified-tenant',
+      appId,
+      'member',
+      2,
+      input,
+    );
+  });
+
+  it('rejects unsupported unsaved Builder AI input', () => {
+    expect(() =>
+      controller.suggest(appId, '2', context, {
+        definition: {},
+        unsupported: true,
+      }),
+    ).toThrow(UnprocessableEntityException);
+  });
 });

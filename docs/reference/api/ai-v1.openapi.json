@@ -108,7 +108,7 @@
       "post": {
         "operationId": "suggestWorkflow",
         "summary": "Suggest a validated draft v2.5 definition without writing the draft",
-        "description": "Requires ai.ask via canUseAi and app.draft.write in the authenticated tenant/app; ai.sources.manage does not grant AI use. Apply per-source current-read checks and shared-source resolve before prompt, then recheck immediately before response as for ask. This request has no body. The suggestion is based on a snapshot and must be confirmed and saved separately through the normal PATCH draft API using lockVersion.",
+        "description": "Requires app.draft.write in the authenticated tenant/app. The optional body may contain the unsaved Builder draft currently shown in the UI; it is used for preview only and must be confirmed and saved separately through the normal PATCH draft API using lockVersion.",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/AppId" },
@@ -119,6 +119,27 @@
             "schema": { "type": "integer", "minimum": 1 }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "definition": {
+                    "$ref": "../schema/digix-app-draft-v2.5.schema.json"
+                  },
+                  "baseLockVersion": { "type": "integer", "minimum": 0 },
+                  "baseSnapshotChecksum": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Suggestion or the same no_evidence/unavailable states as ask.",

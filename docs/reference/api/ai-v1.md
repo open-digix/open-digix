@@ -9,7 +9,12 @@ từ hợp đồng này nhưng không được coi đường API là đang hoạ
 | Tác vụ            | Route                                                   | Request                 |
 | ----------------- | ------------------------------------------------------- | ----------------------- |
 | Hỏi đáp           | `POST /v1/apps/{appId}/ai/ask`                          | `{ "question": "..." }` |
-| Đề xuất quy trình | `POST /v1/apps/{appId}/drafts/{version}/ai-suggestions` | Không có body           |
+| Đề xuất quy trình | `POST /v1/apps/{appId}/drafts/{version}/ai-suggestions` | Body tùy chọn: bản nháp chưa lưu + lock/checksum |
+
+Khi người dùng đang chỉnh Builder, client có thể gửi `definition` hiện tại cùng
+`baseLockVersion` và `baseSnapshotChecksum` để AI phân tích lỗi trước khi lưu.
+Endpoint chỉ tạo preview/JSON Patch, không ghi bản nháp và không publish. Người
+dùng chỉ ghi thay đổi sau khi xem diff và bấm áp dụng qua API draft bình thường.
 
 - `appId`/`version` từ path; tenant và membership từ token/tenant context, không
   nhận từ body. `version` là version draft B10, không có `draftId` riêng.
@@ -102,6 +107,26 @@ Endpoint tự lấy tenant từ context, không tin `tenantId` do client gửi. 
 `applicationVersionId`, trạng thái nguồn, revision quyền, các role được đọc và
 trạng thái generation/index job mới nhất. UI dùng dữ liệu này để khôi phục danh
 sách nguồn sau khi tải lại trang; `sessionStorage` chỉ còn là fallback hiển thị.
+
+### Nguồn riêng cho AI Builder
+
+AI Builder không phụ thuộc vào nguồn `published_config` đã index. Khi gọi endpoint
+gợi ý, API luôn cung cấp bản nháp hiện tại và catalog Builder do server quản lý.
+Người có `app.draft.write` có thể quản lý thêm tài liệu quy trình `.txt` ở cấp
+application; quyền `ai.ask` chỉ dành cho Trợ lý AI runtime và không bắt buộc cho
+Builder AI.
+
+```text
+GET    /v1/apps/{appId}/builder-ai/sources
+POST   /v1/apps/{appId}/builder-ai/files
+POST   /v1/apps/{appId}/builder-ai/sources        { fileId }
+DELETE /v1/apps/{appId}/builder-ai/sources/{sourceId}
+```
+
+Tệp được lưu qua Storage/SeaweedFS, phải là `text/plain`, được quét sạch trước
+khi đưa vào evidence và được kiểm tra theo policy egress cấp tenant. Nguồn tệp
+không gắn với `application_version_id`, nên vẫn dùng được khi tạo draft/version
+mới. Builder AI chỉ trả suggestion có citation và không tự ghi draft hoặc publish.
 
 ## Quyết định phối hợp F09 trước khi ký mốc 1
 
