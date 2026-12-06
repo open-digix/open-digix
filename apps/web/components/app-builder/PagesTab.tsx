@@ -38,6 +38,8 @@ import {
   getFeatureLabel,
 } from "../../lib/app-config/feature-labels";
 import ConfirmDialog from "../common/ConfirmDialog";
+import { getPageIcon, PAGE_ICONS } from "../../lib/app-runtime/page-icon";
+import PageIcon from "../common/PageIcon";
 
 export interface PagesTabProps {
   pages: AppDraftPage[];
@@ -665,6 +667,36 @@ export default function PagesTab({
                     />
                   </div>
 
+                  <div>
+                    <label
+                      htmlFor="page-icon-input"
+                      style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}
+                    >
+                      Biểu tượng trang
+                    </label>
+                    <select
+                      id="page-icon-input"
+                      className="select"
+                      disabled={!canEdit}
+                      value={PAGE_ICONS.some(([name]) => name === activePage.icon) ? activePage.icon : ""}
+                      onChange={(e) =>
+                        updatePageAt(safePageIdx, (p) => ({
+                          ...p,
+                          icon: e.target.value || undefined,
+                        }))
+                      }
+                      style={{ width: "100%" }}
+                    >
+                      <option value="">Tự động theo chức năng</option>
+                      {PAGE_ICONS.map(([name, label]) => (
+                        <option key={name} value={name}>{label}</option>
+                      ))}
+                    </select>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "var(--ws-muted)", marginTop: 4 }}>
+                      <span style={{ width: 18, height: 18, display: "inline-flex" }}><PageIcon name={getPageIcon(activePage)} /></span>
+                      Xem trước biểu tượng
+                    </div>
+                  </div>
                   <div>
                     <label
                       htmlFor="page-path-input"

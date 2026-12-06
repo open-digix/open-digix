@@ -36,6 +36,12 @@ interface RequestLineFormItem {
   quantity: number | string;
 }
 
+function toIsoTimestamp(value: string): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
 export default function FormComponent({
   component,
   dataSource,
@@ -73,6 +79,7 @@ export default function FormComponent({
     resource === "requests" ||
     resource === "purchase-requests" ||
     resource === "purchase_requests";
+  const isEmployeeResource = resource === "employees";
 
   const ACTION_TITLES: Record<string, string> = {
     "requests:create": "Tạo yêu cầu mua",
@@ -303,6 +310,40 @@ export default function FormComponent({
           name: formData.name.trim(),
           unit: formData.unit.trim(),
           ...(formData.note?.trim() ? { note: formData.note.trim() } : {}),
+        };
+      } else if (isEmployeeResource) {
+        const employeeCode = formData.employeeCode?.trim() || "";
+        const fullName = formData.fullName?.trim() || "";
+        const effectiveFrom = toIsoTimestamp(formData.effectiveFrom || "");
+        const effectiveTo = formData.effectiveTo
+          ? toIsoTimestamp(formData.effectiveTo)
+          : null;
+
+        if (!employeeCode || !fullName || !effectiveFrom) {
+          setFeedbackType("error");
+          setFeedback("Vui lòng nhập mã nhân viên, họ tên và ngày bắt đầu hiệu lực.");
+          setIsSubmitting(false);
+          return;
+        }
+        if (formData.effectiveTo && !effectiveTo) {
+          setFeedbackType("error");
+          setFeedback("Ngày kết thúc hiệu lực không hợp lệ.");
+          setIsSubmitting(false);
+          return;
+        }
+
+        payload = {
+          employeeCode,
+          fullName,
+          workEmail: formData.workEmail?.trim() || null,
+          workPhone: formData.workPhone?.trim() || null,
+          departmentRef: formData.departmentRef?.trim() || null,
+          positionRef: formData.positionRef?.trim() || null,
+          accountMembershipId: formData.accountMembershipId?.trim() || null,
+          approverMembershipId: formData.approverMembershipId?.trim() || null,
+          employmentStatus: formData.employmentStatus || "active",
+          effectiveFrom,
+          effectiveTo,
         };
       }
 
@@ -735,12 +776,83 @@ export default function FormComponent({
           </>
         )}
 
+        {/* HR: Employee creation contract */}
+        {isEmployeeResource && (
+          <>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12 }}>
+              <div>
+                <label htmlFor="employee-code" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                  Mã nhân viên *
+                </label>
+                <input id="employee-code" type="text" name="employeeCode" required value={formData.employeeCode || ""} onChange={handleChange} placeholder="Ví dụ: NV-001" className="input" />
+              </div>
+              <div>
+                <label htmlFor="employee-full-name" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                  Họ và tên *
+                </label>
+                <input id="employee-full-name" type="text" name="fullName" required value={formData.fullName || ""} onChange={handleChange} placeholder="Nguyễn Văn A" className="input" />
+              </div>
+              <div>
+                <label htmlFor="employee-email" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                  Email công việc
+                </label>
+                <input id="employee-email" type="email" name="workEmail" value={formData.workEmail || ""} onChange={handleChange} placeholder="email@congty.vn" className="input" />
+              </div>
+              <div>
+                <label htmlFor="employee-phone" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                  Số điện thoại
+                </label>
+                <input id="employee-phone" type="tel" name="workPhone" value={formData.workPhone || ""} onChange={handleChange} placeholder="090..." className="input" />
+              </div>
+              <div>
+                <label htmlFor="employee-department" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                  Phòng ban
+                </label>
+                <input id="employee-department" type="text" name="departmentRef" value={formData.departmentRef || ""} onChange={handleChange} placeholder="Ví dụ: Kế toán" className="input" />
+              </div>
+              <div>
+                <label htmlFor="employee-position" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                  Chức vụ
+                </label>
+                <input id="employee-position" type="text" name="positionRef" value={formData.positionRef || ""} onChange={handleChange} placeholder="Ví dụ: Nhân viên" className="input" />
+              </div>
+              <div>
+                <label htmlFor="employee-status" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                  Trạng thái
+                </label>
+                <select id="employee-status" name="employmentStatus" value={formData.employmentStatus || "active"} onChange={handleChange} className="select" style={{ width: "100%", height: 38 }}>
+                  <option value="active">Đang làm việc</option>
+                  <option value="on_leave">Tạm nghỉ</option>
+                  <option value="suspended">Tạm dừng</option>
+                  <option value="terminated">Đã nghỉ việc</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="employee-effective-from" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                  Hiệu lực từ *
+                </label>
+                <input id="employee-effective-from" type="datetime-local" name="effectiveFrom" required value={formData.effectiveFrom || ""} onChange={handleChange} className="input" />
+              </div>
+              <div>
+                <label htmlFor="employee-effective-to" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
+                  Hiệu lực đến
+                </label>
+                <input id="employee-effective-to" type="datetime-local" name="effectiveTo" value={formData.effectiveTo || ""} onChange={handleChange} className="input" />
+              </div>
+            </div>
+            <p style={{ margin: 0, fontSize: 12, color: "var(--ws-muted)" }}>
+              Có thể liên kết tài khoản và người duyệt sau khi tạo hồ sơ trong màn hình chi tiết nhân viên.
+            </p>
+          </>
+        )}
+
         {/* Fallback for other resources */}
         {resource !== "requests" &&
           resource !== "materials" &&
           resource !== "customers" &&
           resource !== "contacts" &&
-          resource !== "opportunities" && (
+          resource !== "opportunities" &&
+          !isEmployeeResource && (
             <div>
               <label htmlFor="misc-name" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--ws-muted)", marginBottom: 4 }}>
                 Thông tin bản ghi *

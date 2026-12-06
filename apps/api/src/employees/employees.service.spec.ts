@@ -112,7 +112,7 @@ describe('EmployeesService', () => {
           approverMembershipId: employee.approverMembershipId,
           employmentStatus: employee.employmentStatus,
           effectiveFrom: employee.effectiveFrom.toISOString(),
-          effectiveTo: employee.effectiveTo,
+          effectiveTo: employee.effectiveTo?.toISOString() ?? null,
         },
       }),
     ).resolves.toBe(employee);
@@ -144,7 +144,7 @@ describe('EmployeesService', () => {
         approverMembershipId: employee.approverMembershipId,
         employmentStatus: employee.employmentStatus,
         effectiveFrom: employee.effectiveFrom.toISOString(),
-        effectiveTo: employee.effectiveTo,
+        effectiveTo: employee.effectiveTo?.toISOString() ?? null,
         expectedVersion: 1,
       },
     });

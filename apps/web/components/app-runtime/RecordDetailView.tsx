@@ -708,26 +708,30 @@ export default function RecordDetailView({
   }
 
   // Record field extractors
-  const recordName = String(
-    record.name ||
-    record.title ||
-    record.businessRecordId ||
-    record.business_record_id ||
-    record.sku ||
-    record.customerCode ||
-    record.code ||
-    recordId
-  );
-  const codeVal = String(
-    record.customer_code ||
-    record.customerCode ||
-    record.businessRecordId ||
-    record.business_record_id ||
-    record.sku ||
-    record.code ||
-    record.id ||
-    recordId
-  );
+  const recordName = resource === "employees"
+    ? String(record.fullName || record.full_name || record.employeeCode || record.employee_code || recordId)
+    : String(
+        record.name ||
+        record.title ||
+        record.businessRecordId ||
+        record.business_record_id ||
+        record.sku ||
+        record.customerCode ||
+        record.code ||
+        recordId
+      );
+  const codeVal = resource === "employees"
+    ? String(record.employeeCode || record.employee_code || record.id || recordId)
+    : String(
+        record.customer_code ||
+        record.customerCode ||
+        record.businessRecordId ||
+        record.business_record_id ||
+        record.sku ||
+        record.code ||
+        record.id ||
+        recordId
+      );
   const currentStage = String(record.stage || "");
   const requestStatus = String(record.status || "").toLowerCase();
   const lockVersion = record.lock_version ?? record.lockVersion;
@@ -1311,7 +1315,66 @@ export default function RecordDetailView({
           <h4 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Thông tin chi tiết</h4>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16 }}>
-          {resource === "customers" ? (
+          {resource === "employees" ? (
+            <>
+              <div>
+                <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
+                  Mã nhân viên
+                </label>
+                <strong style={{ fontSize: 14 }}>{codeVal}</strong>
+              </div>
+              <div>
+                <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
+                  Họ và tên
+                </label>
+                <strong style={{ fontSize: 14 }}>{String(record.fullName || record.full_name || "—")}</strong>
+              </div>
+              <div>
+                <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
+                  Email công việc
+                </label>
+                <span style={{ fontSize: 14 }}>{String(record.workEmail || record.work_email || "—")}</span>
+              </div>
+              <div>
+                <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
+                  Số điện thoại
+                </label>
+                <span style={{ fontSize: 14 }}>{String(record.workPhone || record.work_phone || "—")}</span>
+              </div>
+              <div>
+                <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
+                  Phòng ban
+                </label>
+                <span style={{ fontSize: 14 }}>{String(record.departmentRef || record.department_ref || "—")}</span>
+              </div>
+              <div>
+                <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
+                  Chức vụ
+                </label>
+                <span style={{ fontSize: 14 }}>{String(record.positionRef || record.position_ref || "—")}</span>
+              </div>
+              <div>
+                <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
+                  Trạng thái
+                </label>
+                <span className={`app-badge ${record.employmentStatus === "active" ? "published" : "draft"}`}>
+                  {String(record.employmentStatus || record.employment_status || "—")}
+                </span>
+              </div>
+              <div>
+                <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
+                  Hiệu lực từ
+                </label>
+                <span style={{ fontSize: 14 }}>{formatDateVi(record.effectiveFrom || record.effective_from)}</span>
+              </div>
+              <div>
+                <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
+                  Hiệu lực đến
+                </label>
+                <span style={{ fontSize: 14 }}>{formatDateVi(record.effectiveTo || record.effective_to)}</span>
+              </div>
+            </>
+          ) : resource === "customers" ? (
             <>
               <div>
                 <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
@@ -1535,6 +1598,51 @@ export default function RecordDetailView({
           )}
         </div>
       </div>
+
+      {resource === "employees" && (
+        <details
+          className="panel"
+          style={{ padding: 20, marginBottom: 20 }}
+          data-testid="employee-technical-details"
+        >
+          <summary style={{ cursor: "pointer", fontWeight: 600 }}>
+            Chi tiết kỹ thuật
+          </summary>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+              gap: 12,
+              marginTop: 16,
+            }}
+          >
+            <div>
+              <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
+                Mã hồ sơ hệ thống
+              </label>
+              <span style={{ fontSize: 13, wordBreak: "break-all" }}>{String(record.id || "—")}</span>
+            </div>
+            <div>
+              <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
+                Mã doanh nghiệp
+              </label>
+              <span style={{ fontSize: 13, wordBreak: "break-all" }}>{String(record.tenantId || record.tenant_id || "—")}</span>
+            </div>
+            <div>
+              <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
+                Mã ứng dụng
+              </label>
+              <span style={{ fontSize: 13, wordBreak: "break-all" }}>{String(record.applicationId || record.application_id || "—")}</span>
+            </div>
+            <div>
+              <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
+                Phiên bản nguồn
+              </label>
+              <span style={{ fontSize: 13, wordBreak: "break-all" }}>{String(record.applicationVersionId || record.application_version_id || "—")}</span>
+            </div>
+          </div>
+        </details>
+      )}
 
       {/* Material Note Section (if Material) */}
       {resource === "materials" && (

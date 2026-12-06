@@ -115,6 +115,7 @@ export interface AppV2Definition {
 }
 interface Page {
   readonly id: string;
+  readonly icon?: string;
   readonly path: string;
   readonly layout: 'single' | 'two_columns' | 'hpdi_overview';
   readonly menuOrder?: number;

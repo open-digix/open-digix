@@ -26,7 +26,7 @@ export interface RuntimeComponent {
   readonly featureId: string;
   readonly resource: string;
   readonly action?: string;
-  readonly zone: 'main' | 'side';
+  readonly zone: 'main' | 'side' | 'H' | 'P' | 'D' | 'I';
   readonly label?: string;
   readonly order?: number;
   readonly visibleToRoles?: readonly string[];
@@ -37,7 +37,7 @@ export interface RuntimePage {
   readonly id: string;
   readonly label: string;
   readonly path: string;
-  readonly layout: 'single' | 'two_columns';
+  readonly layout: 'single' | 'two_columns' | 'hpdi_overview';
   readonly menuOrder?: number;
   readonly visibleToRoles?: readonly string[];
   readonly hidden?: boolean;

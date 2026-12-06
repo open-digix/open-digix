@@ -70,6 +70,7 @@ const page = {
   properties: {
     id: { $ref: '#/$defs/id' },
     label: { type: 'string', minLength: 1 },
+    icon: { type: 'string', minLength: 1, maxLength: 32 },
     path: { $ref: '#/$defs/id' },
     layout: { enum: ['single', 'two_columns', 'hpdi_overview'] },
     menuOrder: { type: 'integer', minimum: 0 },
