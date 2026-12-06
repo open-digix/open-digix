@@ -47,7 +47,7 @@ describe("Employee detail", () => {
       get: vi.fn().mockResolvedValue(employee),
       list: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
       submit: vi.fn(),
-      runAction: vi.fn(),
+      runAction: vi.fn().mockResolvedValue({ success: true, data: {} }),
     } as unknown as DataSource;
 
     render(
@@ -86,10 +86,14 @@ describe("Employee detail", () => {
       effectiveTo: null,
       lockVersion: 3,
     };
-    const runAction = vi.fn().mockResolvedValue({
-      success: true,
-      data: { ...employee, fullName: "Nguyen Van B", lockVersion: 4 },
-    });
+    const runAction = vi.fn((resourceName: string, actionName: string) =>
+      actionName === "history"
+        ? Promise.resolve({ success: true, data: {} })
+        : Promise.resolve({
+            success: true,
+            data: { ...employee, fullName: "Nguyen Van B", lockVersion: 4 },
+          }),
+    );
     const dataSource = {
       isMock: false,
       get: vi.fn().mockResolvedValue(employee),
@@ -118,6 +122,7 @@ describe("Employee detail", () => {
     );
 
     const panel = await screen.findByTestId("employee-edit-panel");
+    runAction.mockClear();
     fireEvent.click(panel.querySelector("button") as HTMLButtonElement);
     fireEvent.change(screen.getByDisplayValue("Nguyen Van A"), {
       target: { value: "Nguyen Van B" },

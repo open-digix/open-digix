@@ -233,6 +233,7 @@ export class EmployeesRepository {
     tenantId: string,
     applicationId: string,
     query: ListEmployeesQuery,
+    viewerMembershipId?: string,
   ): Promise<EmployeeListResult> {
     const params: unknown[] = [tenantId, applicationId];
     const statusClause = query.status
@@ -240,6 +241,9 @@ export class EmployeesRepository {
       : '';
     const cursorClause = query.cursor
       ? `AND (e.created_at, e.id) < ($${params.push(query.cursor.createdAt)}::timestamptz, $${params.push(query.cursor.id)}::uuid)`
+      : '';
+    const viewerClause = viewerMembershipId
+      ? `AND (e.account_membership_id = $${params.push(viewerMembershipId)} OR e.approver_membership_id = $${params.push(viewerMembershipId)})`
       : '';
     const result = await this.pool.query<EmployeeRow>(
       `
@@ -252,6 +256,7 @@ export class EmployeesRepository {
           AND e.application_id = $2
           ${statusClause}
           ${cursorClause}
+          ${viewerClause}
         ORDER BY e.created_at DESC, e.id DESC
         LIMIT $${params.push(query.limit + 1)}
       `,

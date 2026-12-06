@@ -814,7 +814,22 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
       };
     },
   },
-  // 29. HR Employees - Create
+  // 29. HR Employees - History
+  {
+    featureId: "hr.employees",
+    resource: "employees",
+    operation: "action",
+    actionName: "history",
+    build: ({ appId, id }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "appId");
+      const cleanId = validateAndEncodePathId(id, "employeeId");
+      return {
+        path: `/v1/apps/${cleanAppId}/employees/${cleanId}/history`,
+        method: "GET",
+      };
+    },
+  },
+  // 30. HR Employees - Create
   {
     featureId: "hr.employees",
     resource: "employees",
@@ -846,7 +861,7 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
       };
     },
   },
-  // 30. HR Employees - Update
+  // 31. HR Employees - Update
   {
     featureId: "hr.employees",
     resource: "employees",

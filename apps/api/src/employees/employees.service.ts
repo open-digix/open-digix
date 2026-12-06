@@ -30,6 +30,16 @@ import {
   EmployeeAccountLinkConflictError,
   EmployeeMembershipNotFoundError,
 } from './employees.repository';
+import { AppAuthorizationService } from '../identity/app-authorization.service';
+import {
+  isFullEmployeeAccess,
+  projectEmployee,
+  projectEmployeeHistory,
+  resolveEmployeeVisibility,
+  type EmployeeHistoryResponse,
+  type EmployeeListResponse,
+  type EmployeeReadResponse,
+} from './employee-view';
 import type {
   CreateEmployeeBody,
   LinkEmployeeAccountBody,
@@ -37,8 +47,6 @@ import type {
   UpdateEmployeeBody,
 } from './employees.input';
 import type {
-  EmployeeHistory,
-  EmployeeListResult,
   EmployeeRecord,
 } from './employees.types';
 
@@ -50,6 +58,7 @@ export class EmployeesService {
     private readonly repository: EmployeesRepository,
     private readonly idempotency: IdempotencyService,
     private readonly optimisticVersion: OptimisticVersionService,
+    private readonly authorization?: AppAuthorizationService,
   ) {}
 
   async create(input: {
@@ -99,20 +108,47 @@ export class EmployeesService {
     tenantId: string;
     applicationId: string;
     query: ListEmployeesQuery;
-  }): Promise<EmployeeListResult> {
+    actorMembershipId?: string;
+  }): Promise<EmployeeListResponse> {
     await this.requireFeature(input.tenantId, input.applicationId);
-    return this.repository.list(
+    const access = await this.readAccess(input);
+    const full = !access || isFullEmployeeAccess(access.roleCodes, access.permissions);
+    const result = await this.repository.list(
       input.tenantId,
       input.applicationId,
       input.query,
+      full ? undefined : input.actorMembershipId,
     );
+    if (full || !input.actorMembershipId) return result;
+    return {
+      ...result,
+      items: result.items.flatMap((employee) => {
+        const visibility = resolveEmployeeVisibility(
+          employee,
+          input.actorMembershipId as string,
+        );
+        return visibility ? [projectEmployee(employee, visibility)] : [];
+      }),
+    };
   }
 
   async get(input: {
     tenantId: string;
     applicationId: string;
     employeeId: string;
-  }): Promise<EmployeeRecord> {
+  }): Promise<EmployeeRecord>;
+  async get(input: {
+    tenantId: string;
+    applicationId: string;
+    employeeId: string;
+    actorMembershipId: string;
+  }): Promise<EmployeeReadResponse>;
+  async get(input: {
+    tenantId: string;
+    applicationId: string;
+    employeeId: string;
+    actorMembershipId?: string;
+  }): Promise<EmployeeReadResponse> {
     await this.requireFeature(input.tenantId, input.applicationId);
     const employee = await this.repository.findById(
       input.tenantId,
@@ -127,14 +163,15 @@ export class EmployeesService {
         },
       });
     }
-    return employee;
+    return this.readResponse(employee, input);
   }
 
   async history(input: {
     tenantId: string;
     applicationId: string;
     employeeId: string;
-  }): Promise<EmployeeHistory> {
+    actorMembershipId?: string;
+  }): Promise<EmployeeHistoryResponse> {
     await this.requireFeature(input.tenantId, input.applicationId);
     const employee = await this.repository.findById(
       input.tenantId,
@@ -149,11 +186,70 @@ export class EmployeesService {
         },
       });
     }
-    return this.repository.history(
+    const history = await this.repository.history(
       input.tenantId,
       input.applicationId,
       input.employeeId,
     );
+    const access = await this.readAccess(input);
+    if (
+      !access ||
+      isFullEmployeeAccess(access.roleCodes, access.permissions) ||
+      !input.actorMembershipId
+    ) {
+      return history;
+    }
+    this.requireRowAccess(employee, input.actorMembershipId);
+    return projectEmployeeHistory(history);
+  }
+
+  private async readAccess(input: {
+    tenantId: string;
+    applicationId: string;
+    actorMembershipId?: string;
+  }) {
+    if (!this.authorization || !input.actorMembershipId) return null;
+    return this.authorization.requireAppAccess({
+      tenantId: input.tenantId,
+      applicationId: input.applicationId,
+      membershipId: input.actorMembershipId,
+    });
+  }
+
+  private async readResponse(
+    employee: EmployeeRecord,
+    input: { tenantId: string; applicationId: string; actorMembershipId?: string },
+  ): Promise<EmployeeReadResponse> {
+    if (!this.authorization || !input.actorMembershipId) return employee;
+    const access = await this.authorization
+      .requireAppAccess({
+        tenantId: input.tenantId,
+        applicationId: input.applicationId,
+        membershipId: input.actorMembershipId,
+      });
+    if (isFullEmployeeAccess(access.roleCodes, access.permissions)) {
+      return employee;
+    }
+    return projectEmployee(
+      employee,
+      this.requireRowAccess(employee, input.actorMembershipId),
+    );
+  }
+
+  private requireRowAccess(
+    employee: EmployeeRecord,
+    actorMembershipId: string,
+  ) {
+    const visibility = resolveEmployeeVisibility(employee, actorMembershipId);
+    if (!visibility) {
+      throw new NotFoundException({
+        error: {
+          code: 'EMPLOYEE_NOT_FOUND',
+          message: 'The employee was not found in the selected application.',
+        },
+      });
+    }
+    return visibility;
   }
 
   async update(input: {

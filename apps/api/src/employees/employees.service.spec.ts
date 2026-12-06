@@ -230,4 +230,105 @@ describe('EmployeesService', () => {
       employee,
     );
   });
+
+  it('projects self and manager reads, and hides unrelated employee rows', async () => {
+    const authorization = {
+      requireAppAccess: jest.fn().mockResolvedValue({
+        roleCodes: ['employee'],
+        permissions: ['hr.employees.employees.read'],
+      }),
+    };
+    const actorMembershipId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const ownEmployee = {
+      ...employee,
+      accountMembershipId: actorMembershipId,
+      accountUserId: 'user-secret',
+    };
+    const otherEmployee = {
+      ...employee,
+      id: '22222222-2222-4222-8222-222222222222',
+      employeeCode: 'EMP-002',
+      accountMembershipId: null,
+      approverMembershipId: null,
+    };
+    repository.findById.mockResolvedValue(ownEmployee);
+    repository.list.mockResolvedValue({
+      items: [ownEmployee, otherEmployee],
+      nextCursor: null,
+    });
+    const scopedService = new EmployeesService(
+      repository as unknown as EmployeesRepository,
+      idempotency as unknown as IdempotencyService,
+      optimisticVersion,
+      authorization as never,
+    );
+
+    const own = await scopedService.get({
+      tenantId: employee.tenantId,
+      applicationId: employee.applicationId,
+      employeeId: ownEmployee.id,
+      actorMembershipId,
+    });
+    expect(own).toMatchObject({
+      id: ownEmployee.id,
+      employeeCode: ownEmployee.employeeCode,
+      accountLinked: true,
+      visibility: 'self',
+    });
+    expect(own).not.toHaveProperty('tenantId');
+    expect(own).not.toHaveProperty('accountMembershipId');
+
+    const list = await scopedService.list({
+      tenantId: employee.tenantId,
+      applicationId: employee.applicationId,
+      actorMembershipId,
+      query: { limit: 20 },
+    });
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0]).toMatchObject({ visibility: 'self' });
+    expect(repository.list).toHaveBeenCalledWith(
+      employee.tenantId,
+      employee.applicationId,
+      { limit: 20 },
+      actorMembershipId,
+    );
+
+    repository.findById.mockResolvedValue(otherEmployee);
+    await expect(
+      scopedService.get({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+        employeeId: otherEmployee.id,
+        actorMembershipId,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('keeps full fields for HR readers with the update permission', async () => {
+    const authorization = {
+      requireAppAccess: jest.fn().mockResolvedValue({
+        roleCodes: ['hr_manager'],
+        permissions: [
+          'hr.employees.employees.read',
+          'hr.employees.employees.update',
+        ],
+      }),
+    };
+    const scopedService = new EmployeesService(
+      repository as unknown as EmployeesRepository,
+      idempotency as unknown as IdempotencyService,
+      optimisticVersion,
+      authorization as never,
+    );
+
+    await expect(
+      scopedService.get({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+        employeeId: employee.id,
+        actorMembershipId: employee.createdByMembershipId,
+      }),
+    ).resolves.toBe(employee);
+    expect(authorization.requireAppAccess).toHaveBeenCalled();
+  });
 });

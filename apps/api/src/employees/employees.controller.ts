@@ -58,6 +58,7 @@ export class EmployeesController {
       tenantId: context.membership.tenant.id,
       applicationId: parseAppId(appId),
       query: parseListEmployeesQuery(query),
+      actorMembershipId: context.membership.id,
     });
   }
 
@@ -92,6 +93,7 @@ export class EmployeesController {
       tenantId: context.membership.tenant.id,
       applicationId: parseAppId(appId),
       employeeId: parseEmployeeId(employeeId),
+      actorMembershipId: context.membership.id,
     });
   }
 
@@ -107,6 +109,7 @@ export class EmployeesController {
       tenantId: context.membership.tenant.id,
       applicationId: parseAppId(appId),
       employeeId: parseEmployeeId(employeeId),
+      actorMembershipId: context.membership.id,
     });
   }
 
