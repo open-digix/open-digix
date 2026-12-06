@@ -17,6 +17,7 @@
 import { Pool, type PoolClient } from 'pg';
 import { getDatabaseConfig } from '../../database/database.config';
 import { builderJsonChecksum } from '../../builder/builder-checksum';
+import { CATALOG_VERSION } from '../../catalog/catalog.types';
 
 export interface DemoDataSeedSummary {
   readonly dryRun: boolean;
@@ -513,7 +514,7 @@ async function ensureApplication(
          tenant_id, application_id, version, schema_version, status, definition,
          definition_checksum, pinned_catalog_version, created_by_membership_id,
          reviewed_by_membership_id, published_by_membership_id, reviewed_at, published_at
-       ) VALUES ($1,$2,$3,'2.5','published',$4::jsonb,$5,'demo-catalog-v1',$6,$6,$6,now(),now())
+       ) VALUES ($1,$2,$3,'2.5','published',$4::jsonb,$5,$6,$7,$7,$7,now(),now())
        RETURNING id`,
       [
         tenantId,
@@ -521,6 +522,7 @@ async function ensureApplication(
         version,
         JSON.stringify(definition),
         builderJsonChecksum(definition),
+        CATALOG_VERSION,
         adminMembershipId,
       ],
     );
