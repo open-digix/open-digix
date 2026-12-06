@@ -107,6 +107,7 @@ export default async function BuilderAppPageContent({
   let v25CatalogFeatures: Awaited<ReturnType<typeof getCatalogFeatures>>["features"] = [];
   let v25DraftStatus: string = "draft";
   let v25LatestPublished: PublishedAppV25 | null = null;
+  let latestPublishedVersion: number | undefined;
 
   const parsedVersionParam = resolvedSearchParams.version
     ? Number.parseInt(resolvedSearchParams.version, 10)
@@ -122,6 +123,7 @@ export default async function BuilderAppPageContent({
       const apps = groupAppVersions(await listApps());
       const matchedSummary = apps.find((a) => a.appId === appId);
       if (matchedSummary) {
+        latestPublishedVersion = matchedSummary.published?.version;
         if (targetVersion === undefined && matchedSummary.latestVersion >= 1) {
           targetVersion = matchedSummary.latestVersion;
         }
@@ -139,11 +141,12 @@ export default async function BuilderAppPageContent({
       v25CatalogFeatures = catalogRes.features;
 
       const currentVer = draft.version ?? draft.definition.version ?? 1;
+      const publishedVersion =
+        latestPublishedVersion ??
+        (v25DraftStatus === "published" ? currentVer : undefined);
       try {
-        if (currentVer > 1) {
-          v25LatestPublished = await getPublishedVersion(appId, currentVer - 1);
-        } else if (v25DraftStatus === "published") {
-          v25LatestPublished = await getPublishedVersion(appId, 1);
+        if (publishedVersion !== undefined) {
+          v25LatestPublished = await getPublishedVersion(appId, publishedVersion);
         }
       } catch {
         v25LatestPublished = null;
