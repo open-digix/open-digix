@@ -15,7 +15,7 @@
  */
 
 import { Inject, Injectable } from '@nestjs/common';
-import type { Pool, QueryResultRow } from 'pg';
+import type { Pool, PoolClient, QueryResultRow } from 'pg';
 import { DATABASE_POOL } from '../database/database.module';
 import { encodeEmployeeCursor } from './employees.cursor';
 import type {
@@ -147,6 +147,10 @@ export class EmployeesRepository {
     let id: string | undefined;
     try {
       await client.query('BEGIN');
+      await this.assertActiveMemberships(client, input.tenantId, [
+        input.body.accountMembershipId,
+        input.body.approverMembershipId,
+      ]);
       const result = await client.query<{ id: string }>(
         `
           INSERT INTO employee_records (
@@ -220,18 +224,6 @@ export class EmployeesRepository {
         ],
       );
       if (input.body.accountMembershipId) {
-        const membership = await client.query<{ id: string }>(
-          `
-            SELECT id
-            FROM tenant_memberships
-            WHERE tenant_id = $1
-              AND id = $2
-              AND status = 'active'
-            FOR KEY SHARE
-          `,
-          [input.tenantId, input.body.accountMembershipId],
-        );
-        if (!membership.rows[0]) throw new EmployeeMembershipNotFoundError();
         await client.query(
           `
             INSERT INTO employee_membership_links (
@@ -345,6 +337,7 @@ export class EmployeesRepository {
       const current = await client.query<{
         id: string;
         account_membership_id: string | null;
+        approver_membership_id: string | null;
         department_ref: string | null;
         position_ref: string | null;
         effective_from: Date;
@@ -352,7 +345,8 @@ export class EmployeesRepository {
         lock_version: number;
       }>(
         `
-          SELECT id, account_membership_id, department_ref, position_ref, effective_from, effective_to,
+          SELECT id, account_membership_id, approver_membership_id,
+                 department_ref, position_ref, effective_from, effective_to,
                  lock_version
           FROM employee_records
           WHERE tenant_id = $1 AND application_id = $2 AND id = $3
@@ -377,12 +371,20 @@ export class EmployeesRepository {
             : null);
       const accountLinkChanged =
         employee.account_membership_id !== input.body.accountMembershipId;
+      const approverLinkChanged =
+        employee.approver_membership_id !== input.body.approverMembershipId;
       if (
         assignmentChanged &&
         new Date(input.body.effectiveFrom).getTime() <
           employee.effective_from.getTime()
       ) {
         throw new EmployeeAssignmentConflictError();
+      }
+      if (accountLinkChanged || approverLinkChanged) {
+        await this.assertActiveMemberships(client, input.tenantId, [
+          input.body.accountMembershipId,
+          input.body.approverMembershipId,
+        ]);
       }
 
       const result = await client.query<{ id: string }>(
@@ -487,18 +489,6 @@ export class EmployeesRepository {
           [input.tenantId, input.applicationId, input.employeeId],
         );
         if (input.body.accountMembershipId) {
-          const membership = await client.query<{ id: string }>(
-            `
-              SELECT id
-              FROM tenant_memberships
-              WHERE tenant_id = $1
-                AND id = $2
-                AND status = 'active'
-              FOR KEY SHARE
-            `,
-            [input.tenantId, input.body.accountMembershipId],
-          );
-          if (!membership.rows[0]) throw new EmployeeMembershipNotFoundError();
           await client.query(
             `
               INSERT INTO employee_membership_links (
@@ -720,6 +710,29 @@ export class EmployeesRepository {
       client.release();
     }
     return this.findById(input.tenantId, input.applicationId, input.employeeId);
+  }
+
+  private async assertActiveMemberships(
+    client: PoolClient,
+    tenantId: string,
+    membershipIds: readonly (string | null)[],
+  ): Promise<void> {
+    const ids = [...new Set(membershipIds.filter((id): id is string => !!id))];
+    if (ids.length === 0) return;
+    const result = await client.query<{ id: string }>(
+      `
+        SELECT id
+        FROM tenant_memberships
+        WHERE tenant_id = $1
+          AND status = 'active'
+          AND id = ANY($2::uuid[])
+        FOR KEY SHARE
+      `,
+      [tenantId, ids],
+    );
+    if (result.rows.length !== ids.length) {
+      throw new EmployeeMembershipNotFoundError();
+    }
   }
 }
 
