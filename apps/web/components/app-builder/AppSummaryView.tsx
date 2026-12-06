@@ -162,7 +162,7 @@ export default function AppSummaryView({
 
     // Success
     setLockVersion(res.newLockVersion ?? lockVersion + 1);
-    setDraft((prev) => ({
+    setDraft((prev) => res.definition ?? ({
       ...prev,
       features: editingSelectedFeatures.map((id) => ({ id, version: 1 })),
     }));

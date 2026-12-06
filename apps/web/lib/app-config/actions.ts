@@ -224,6 +224,7 @@ export async function patchDraftFeaturesAction(
   ok: boolean;
   newLockVersion?: number;
   snapshotChecksum?: string;
+  definition?: AppDraftDefinitionV25;
   status?: number;
   kind?: string;
   code?: string;
@@ -261,6 +262,23 @@ export async function patchDraftFeaturesAction(
           ...current.definition,
           features,
         };
+        // A draft created without a catalog may still have no layout. When
+        // features are chosen later, restore the same defaults as new-app
+        // creation without replacing any manually configured roles/pages.
+        if (fullDef.roles.length === 0 && fullDef.pages.length === 0 && features.length > 0) {
+          try {
+            const catalog = await getCatalogFeatures();
+            const selected = new Set(selectedFeatures);
+            const defaults = buildDefaultAppLayout(
+              catalog.features.filter((feature) => selected.has(feature.id)),
+            );
+            if (defaults.roles.length > 0) {
+              fullDef = { ...fullDef, ...defaults };
+            }
+          } catch {
+            // Keep the selected features when the catalog is unavailable.
+          }
+        }
       }
     } catch {
       // Không đọc được bản hiện tại: để client.patchDraft tự lấy rồi ghép.
@@ -275,6 +293,7 @@ export async function patchDraftFeaturesAction(
       ok: true,
       newLockVersion: updated.lockVersion,
       snapshotChecksum: updated.snapshotChecksum,
+      definition: updated.definition,
     };
   } catch (err: unknown) {
     const errorObj = err as {

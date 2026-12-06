@@ -207,6 +207,62 @@ describe("app-config Server Actions role enforcement", () => {
   });
 
   describe("patchDraftFeaturesAction", () => {
+    it("dien san trang va vai tro khi them chuc nang vao ban nhap trong", async () => {
+      vi.mocked(serverApi.getTenantContext).mockResolvedValueOnce(
+        createMockContext(["designer"]),
+      );
+      vi.mocked(client.getDraft).mockResolvedValueOnce({
+        appId: "app-123",
+        version: 1,
+        lockVersion: 1,
+        definition: { ...mockDraftDef, appId: "app-123" },
+      });
+      vi.mocked(client.getCatalogFeatures).mockResolvedValueOnce({
+        catalogVersion: CATALOG_FIXTURE_VERSION,
+        features: CATALOG_FIXTURE_FEATURES,
+      });
+      vi.mocked(client.patchDraft).mockImplementationOnce(async (_appId, patch) => ({
+        appId: "app-123",
+        lockVersion: 2,
+        definition: patch.definition!,
+      }));
+
+      const res = await patchDraftFeaturesAction(
+        "app-123", 1, ["erp.materials", "erp.purchase_requests", "erp.inventory"],
+      );
+
+      expect(res.ok).toBe(true);
+      expect(res.definition?.roles.map((r) => r.id)).toEqual(["buyer", "approver", "warehouse"]);
+      expect(res.definition?.pages.map((p) => p.id)).toEqual([
+        "tong-quan", "vat-tu", "yeu-cau-mua", "nhap-kho", "ton-kho",
+      ]);
+    });
+
+    it("giu nguyen trang va vai tro da chinh tay", async () => {
+      vi.mocked(serverApi.getTenantContext).mockResolvedValueOnce(
+        createMockContext(["designer"]),
+      );
+      const custom = {
+        ...mockDraftDef,
+        roles: [{ id: "custom", permissions: ["erp.materials.materials.read"] }],
+        pages: [{ id: "custom", label: "Custom", path: "custom", layout: "single" as const, components: [] }],
+      };
+      vi.mocked(client.getDraft).mockResolvedValueOnce({
+        appId: "app-123", version: 1, lockVersion: 1, definition: custom,
+      });
+      vi.mocked(client.patchDraft).mockResolvedValueOnce({
+        appId: "app-123", lockVersion: 2, definition: custom,
+      });
+
+      await patchDraftFeaturesAction("app-123", 1, ["erp.materials"]);
+
+      expect(vi.mocked(client.patchDraft).mock.calls.at(-1)?.[1].definition).toMatchObject({
+        roles: custom.roles,
+        pages: custom.pages,
+      });
+      expect(client.getCatalogFeatures).not.toHaveBeenCalled();
+    });
+
     it("returns 403 FORBIDDEN when user only has publisher role", async () => {
       vi.mocked(serverApi.getTenantContext).mockResolvedValueOnce(
         createMockContext(["publisher"]),

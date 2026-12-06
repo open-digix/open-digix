@@ -377,7 +377,7 @@ export function sanitizeDraftDefinitionV25(
       id: p.id.trim().toLowerCase(),
       label: p.label.trim(),
       path: p.path.trim().toLowerCase(),
-      layout: p.layout === "two_columns" ? "two_columns" : "single",
+      layout: p.layout === "two_columns" || p.layout === "hpdi_overview" ? p.layout : "single",
       menuOrder: Number.isInteger(p.menuOrder) && (p.menuOrder as number) >= 0 ? p.menuOrder : pageIdx,
       hidden: Boolean(p.hidden),
       components: (p.components || []).map((c, compIdx) => {
@@ -390,7 +390,7 @@ export function sanitizeDraftDefinitionV25(
               : 1,
           featureId: c.featureId,
           resource: c.resource,
-          zone: c.zone === "side" ? "side" : "main",
+          zone: ["side", "H", "P", "D", "I"].includes(c.zone) ? c.zone : "main",
           order: Number.isInteger(c.order) && (c.order as number) >= 0 ? c.order : compIdx,
           hidden: Boolean(c.hidden),
         };

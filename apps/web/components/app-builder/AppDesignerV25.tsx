@@ -48,6 +48,7 @@ import {
 } from "../../lib/app-config/issue-messages";
 import { computeDraftDiffV25 } from "../../lib/app-config/diff-v25";
 import { syncAutoPresetRolesForFeatures } from "../../lib/app-config/role-presets";
+import { buildDefaultAppLayout } from "../../lib/app-config/default-layout";
 import { suggestAction } from "../../lib/assistant/actions";
 import type { AiCitation } from "../../lib/assistant/types";
 import { useUnsavedChangesGuard } from "../../lib/tenant/useUnsavedChangesGuard";
@@ -247,11 +248,20 @@ export default function AppDesignerV25({
     const idempotencyKey = pendingIdempotencyKey || generateIdempotencyKey();
     setPendingIdempotencyKey(idempotencyKey);
 
+    // Recover a new draft whose initial feature PATCH failed. Wait until save
+    // so all features selected in the editor contribute to the preset layout.
+    const selected = new Set(draft.features.map((feature) => feature.id));
+    const defaults = draft.roles.length === 0 && draft.pages.length === 0 && selected.size > 0
+      ? buildDefaultAppLayout(catalogFeatures.filter((feature) => selected.has(feature.id)))
+      : null;
+    const definitionToSave = defaults && defaults.roles.length > 0
+      ? { ...draft, ...defaults }
+      : draft;
     const res = await saveDraftV25Action({
       appId: draft.appId,
       version: draft.version,
       lockVersion,
-      definition: draft,
+      definition: definitionToSave,
       idempotencyKey,
     });
 
@@ -279,7 +289,7 @@ export default function AppDesignerV25({
       return false;
     }
 
-    const savedDef = res.definition || draft;
+    const savedDef = res.definition || definitionToSave;
     setDraft(savedDef);
     setSavedSnapshot(JSON.stringify(savedDef));
     setLockVersion(res.newLockVersion ?? lockVersion + 1);
@@ -291,7 +301,7 @@ export default function AppDesignerV25({
     setHighlightedTarget(null);
     setSaveMessage("Đã lưu bản nháp thành công.");
     return true;
-  }, [effectiveCanEdit, isSaving, pendingIdempotencyKey, draft, lockVersion]);
+  }, [effectiveCanEdit, isSaving, pendingIdempotencyKey, draft, lockVersion, catalogFeatures]);
 
   const handleReload = useCallback(async () => {
     setIsReloading(true);

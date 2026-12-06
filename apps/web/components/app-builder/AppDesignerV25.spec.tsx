@@ -87,6 +87,27 @@ describe("AppDesignerV25 (F05 Trinh thiet ke & Xem truoc)", () => {
     vi.clearAllMocks();
   });
 
+  it("dien san trang va vai tro khi luu ban nhap moi chua co cau hinh", async () => {
+    vi.mocked(actions.saveDraftV25Action).mockResolvedValueOnce({
+      ok: true,
+      newLockVersion: 2,
+    });
+    render(
+      <AppDesignerV25
+        initialDraft={{ ...sampleDraft, roles: [], pages: [] }}
+        initialLockVersion={1}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("btn-save-draft"));
+    await waitFor(() => expect(actions.saveDraftV25Action).toHaveBeenCalled());
+    const definition = vi.mocked(actions.saveDraftV25Action).mock.calls[0]![0].definition;
+    expect(definition.roles.map((role) => role.id)).toEqual(["buyer", "approver", "warehouse"]);
+    expect(definition.pages.map((page) => page.id)).toEqual(["tong-quan", "vat-tu", "yeu-cau-mua"]);
+    expect(definition.pages[0].layout).toBe("hpdi_overview");
+  });
+
   it("hien thi 4 the chinh va an chi tiet ky thuat trong o thu gon", () => {
     render(
       <AppDesignerV25
