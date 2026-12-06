@@ -1528,9 +1528,21 @@ export default function RecordDetailView({
                 <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
                   Tài khoản đăng nhập
                 </label>
-                <span className={`app-badge ${(record.accountLinked ?? Boolean(record.accountMembershipId || record.account_membership_id)) ? "published" : "draft"}`}>
-                  {(record.accountLinked ?? Boolean(record.accountMembershipId || record.account_membership_id)) ? "Đã liên kết" : "Chưa liên kết"}
-                </span>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <span className={`app-badge ${(record.accountLinked ?? Boolean(record.accountMembershipId || record.account_membership_id)) ? "published" : "draft"}`}>
+                    {(record.accountLinked ?? Boolean(record.accountMembershipId || record.account_membership_id)) ? "Đã liên kết" : "Chưa liên kết"}
+                  </span>
+                  {canProvisionEmployee && !employeeAccountLinked && (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={openEmployeeProvision}
+                      style={{ padding: "4px 10px", fontSize: 12, height: "auto" }}
+                    >
+                      Tạo tài khoản
+                    </button>
+                  )}
+                </div>
               </div>
               <div>
                 <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
@@ -2095,11 +2107,6 @@ export default function RecordDetailView({
                 Tạo tài khoản Keycloak, gán vai trò ứng dụng và liên kết với hồ sơ này trong một bước.
               </p>
             </div>
-            {!showProvisionEmployee && (
-              <button type="button" onClick={openEmployeeProvision} className="button secondary" style={{ padding: "4px 10px", fontSize: 12, height: "auto" }}>
-                Tạo tài khoản
-              </button>
-            )}
           </div>
           {showProvisionEmployee && employeeProvisionForm && (
             <form onSubmit={handleProvisionEmployee}>
