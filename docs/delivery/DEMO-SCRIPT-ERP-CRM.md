@@ -27,7 +27,7 @@ Script tạo dữ liệu cho tenant `demo_a`, app ERP `erp-a` và app CRM `crm-a
 - 1 phiếu nhập tương ứng để minh họa tồn kho.
 - 1 khách hàng `KH-DEMO-01`, 1 liên hệ và 1 cơ hội bán hàng ở giai đoạn mới.
 
-Script không xóa dữ liệu, không chạy trong production, không tạo app/version và có thể chạy lại an toàn theo các mã demo.
+Script không xóa dữ liệu, không chạy trong production và có thể chạy lại an toàn theo các mã demo. Nếu app chưa có, script sẽ tạo cấu hình app, published version, role và gán role trước khi seed dữ liệu nghiệp vụ.
 
 ## Chuẩn bị
 
@@ -58,15 +58,25 @@ Get-Content "D:\open-digix-test\secrets-local\demo-users.json"
 
 File `demo-users.json` chứa mật khẩu của `admin.a`, `buyer.a`, `approver.a`, `warehouse.a`, `sales.a`, `viewer.a` và các tài khoản tenant B. Giữ file này ở máy local.
 
-2. Assign role cho tài khoản demo theo hướng dẫn trong `apps/api/src/dev/demo-users/README.md`.
-3. Đăng nhập `admin.a`, tạo và publish `erp-a`/`crm-a` với đúng feature và role trong manifest.
-4. Trong PowerShell bật cờ seed dữ liệu nghiệp vụ:
+Không cần tự tạo app, publish app hoặc chạy `demo-users-assign` cho luồng seed trọn gói. Script `demo-data` sẽ dùng membership đã được `demo-users` tạo để gán role ứng dụng.
+
+Trong PowerShell bật cờ seed dữ liệu nghiệp vụ:
 
 ```powershell
 $env:DEMO_DATA_ENABLED = "true"
 ```
 
-## Chạy seed
+## Chạy seed trọn gói
+
+Ở lần chạy thật, `demo-data` thực hiện theo thứ tự:
+
+1. Tìm hoặc tạo tenant/app `erp-a` và `crm-a` trong tenant `demo_a`.
+2. Nếu app chưa có published version, tạo cấu hình `v2.5` gồm feature, page, component và role demo rồi publish trực tiếp cho môi trường local.
+3. Tạo role `buyer`, `approver`, `warehouse`, `sales` cùng quyền tương ứng; gán `admin.a` vào role `designer` và `publisher`.
+4. Gán role nghiệp vụ cho `buyer.a`, `approver.a`, `warehouse.a`, `sales.a`.
+5. Seed vật tư, yêu cầu mua hàng, phiếu nhập, tồn kho, khách hàng, liên hệ và cơ hội bán hàng.
+
+Nếu app đã có published version, script giữ nguyên version đó và không ghi đè cấu hình hiện tại; script chỉ bổ sung role/gán role còn thiếu và dữ liệu demo chưa có. Muốn có đúng cấu hình mẫu từ đầu, hãy reset database local trước khi chạy.
 
 Xem trước, không ghi dữ liệu:
 
@@ -89,7 +99,7 @@ make demo-data-seed
 
 Kết quả phải có `materials=3`, `purchase_requests=1`, `receipts=1`, `customers=1` ở lần chạy đầu. Lần chạy sau có thể báo số lượng bản ghi hiện có nhưng không tạo bản ghi trùng.
 
-Nếu app chưa publish hoặc tài khoản chưa được seed, script dừng với lỗi rõ ràng thay vì tự tạo scope thiếu kiểm soát.
+Nếu tenant không tồn tại, tài khoản demo chưa được seed hoặc seed bị bật trong production, script dừng với lỗi rõ ràng. App mới được tạo trong seed là dữ liệu synthetic cho local demo; không dùng script này để xóa hoặc thay đổi dữ liệu thật.
 
 ## Kịch bản trình diễn theo tài khoản
 

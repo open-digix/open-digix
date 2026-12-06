@@ -16,6 +16,7 @@
 
 import { Pool, type PoolClient } from 'pg';
 import { getDatabaseConfig } from '../../database/database.config';
+import { builderJsonChecksum } from '../../builder/builder-checksum';
 
 export interface DemoDataSeedSummary {
   readonly dryRun: boolean;
@@ -44,6 +45,7 @@ interface Scope {
 }
 
 interface Memberships {
+  admin: string;
   buyer: string;
   approver: string;
   warehouse: string;
@@ -54,10 +56,220 @@ const DEFAULTS = {
   tenant: 'demo_a',
   erpApp: 'erp-a',
   crmApp: 'crm-a',
+  admin: 'admin.a@example.test',
   buyer: 'buyer.a@example.test',
   approver: 'approver.a@example.test',
   warehouse: 'warehouse.a@example.test',
   sales: 'sales.a@example.test',
+};
+
+interface DemoAppDefinition {
+  readonly appKey: string;
+  readonly name: string;
+  readonly startingPoint: 'erp' | 'crm';
+  readonly features: readonly { id: string; version: number }[];
+  readonly roles: readonly {
+    id: string;
+    name: string;
+    permissions: readonly string[];
+  }[];
+  readonly pages: readonly Record<string, unknown>[];
+}
+
+const ERP_DEFINITION: DemoAppDefinition = {
+  appKey: DEFAULTS.erpApp,
+  name: 'ERP Demo',
+  startingPoint: 'erp',
+  features: [
+    { id: 'erp.materials', version: 1 },
+    { id: 'erp.purchase_requests', version: 1 },
+    { id: 'erp.inventory', version: 1 },
+  ],
+  roles: [
+    {
+      id: 'buyer',
+      name: 'Người mua',
+      permissions: [
+        'erp.materials.materials.read',
+        'erp.purchase_requests.requests.create',
+        'erp.purchase_requests.requests.read',
+        'erp.purchase_requests.requests.submit',
+      ],
+    },
+    {
+      id: 'approver',
+      name: 'Người duyệt',
+      permissions: [
+        'erp.purchase_requests.requests.read',
+        'erp.purchase_requests.requests.approve',
+        'erp.purchase_requests.requests.reject',
+      ],
+    },
+    {
+      id: 'warehouse',
+      name: 'Thủ kho',
+      permissions: [
+        'erp.materials.materials.read',
+        'erp.inventory.receipts.read',
+        'erp.inventory.receipts.receive',
+        'erp.inventory.stock.read',
+      ],
+    },
+  ],
+  pages: [
+    {
+      id: 'p_materials',
+      label: 'Vật tư',
+      path: 'vat-tu',
+      layout: 'single',
+      menuOrder: 1,
+      components: [
+        {
+          id: 'tbl_materials',
+          type: 'table',
+          label: 'Danh sách vật tư',
+          featureId: 'erp.materials',
+          resource: 'materials',
+          action: 'read',
+          zone: 'main',
+          order: 1,
+        },
+      ],
+    },
+    {
+      id: 'p_purchase_requests',
+      label: 'Yêu cầu mua hàng',
+      path: 'yeu-cau-mua-hang',
+      layout: 'single',
+      menuOrder: 2,
+      components: [
+        {
+          id: 'tbl_requests',
+          type: 'table',
+          label: 'Yêu cầu mua hàng',
+          featureId: 'erp.purchase_requests',
+          resource: 'requests',
+          action: 'read',
+          zone: 'main',
+          order: 1,
+        },
+        {
+          id: 'form_requests',
+          type: 'form',
+          label: 'Tạo yêu cầu mua hàng',
+          featureId: 'erp.purchase_requests',
+          resource: 'requests',
+          action: 'create',
+          zone: 'main',
+          order: 2,
+        },
+      ],
+    },
+    {
+      id: 'p_inventory',
+      label: 'Kho và nhập hàng',
+      path: 'kho',
+      layout: 'single',
+      menuOrder: 3,
+      components: [
+        {
+          id: 'tbl_receipts',
+          type: 'table',
+          label: 'Phiếu nhập',
+          featureId: 'erp.inventory',
+          resource: 'receipts',
+          action: 'read',
+          zone: 'main',
+          order: 1,
+        },
+        {
+          id: 'tbl_stock',
+          type: 'table',
+          label: 'Tồn kho',
+          featureId: 'erp.inventory',
+          resource: 'stock',
+          action: 'read',
+          zone: 'main',
+          order: 2,
+        },
+      ],
+    },
+  ],
+};
+
+const CRM_DEFINITION: DemoAppDefinition = {
+  appKey: DEFAULTS.crmApp,
+  name: 'CRM Demo',
+  startingPoint: 'crm',
+  features: [
+    { id: 'crm.customers', version: 1 },
+    { id: 'crm.opportunities', version: 1 },
+  ],
+  roles: [
+    {
+      id: 'sales',
+      name: 'Kinh doanh',
+      permissions: [
+        'crm.customers.customers.create',
+        'crm.customers.customers.read',
+        'crm.customers.contacts.create_contact',
+        'crm.customers.contacts.read',
+        'crm.opportunities.opportunities.create',
+        'crm.opportunities.opportunities.read',
+        'crm.opportunities.opportunities.advance',
+      ],
+    },
+  ],
+  pages: [
+    {
+      id: 'p_customers',
+      label: 'Khách hàng',
+      path: 'khach-hang',
+      layout: 'single',
+      menuOrder: 1,
+      components: [
+        {
+          id: 'tbl_customers',
+          type: 'table',
+          label: 'Danh sách khách hàng',
+          featureId: 'crm.customers',
+          resource: 'customers',
+          action: 'read',
+          zone: 'main',
+          order: 1,
+        },
+        {
+          id: 'form_customers',
+          type: 'form',
+          label: 'Tạo khách hàng',
+          featureId: 'crm.customers',
+          resource: 'customers',
+          action: 'create',
+          zone: 'main',
+          order: 2,
+        },
+      ],
+    },
+    {
+      id: 'p_opportunities',
+      label: 'Cơ hội bán hàng',
+      path: 'co-hoi',
+      layout: 'single',
+      menuOrder: 2,
+      components: [
+        {
+          id: 'tbl_opportunities',
+          type: 'table',
+          label: 'Danh sách cơ hội',
+          featureId: 'crm.opportunities',
+          resource: 'opportunities',
+          action: 'read',
+          zone: 'main',
+          order: 1,
+        },
+      ],
+    },
+  ],
 };
 
 function requiredEnv(
@@ -90,38 +302,17 @@ export function assertDemoDataAllowed(
   }
 }
 
-async function resolveScope(
-  client: PoolClient,
-  tenantSlug: string,
-  appKey: string,
-): Promise<Scope> {
-  const result = await client.query<Scope>(
-    `SELECT t.id AS "tenantId", a.id AS "applicationId",
-            av.id AS "versionId", av.version
-       FROM tenants t
-       JOIN applications a ON a.tenant_id = t.id AND a.app_key = $2
-       JOIN application_versions av
-         ON av.tenant_id = t.id AND av.application_id = a.id
-        AND av.status = 'published'
-      WHERE t.slug = $1 AND t.status = 'active'
-      ORDER BY av.version DESC
-      LIMIT 1`,
-    [tenantSlug, appKey],
-  );
-  if (!result.rows[0]) {
-    throw new Error(
-      `Published app not found for tenant=${tenantSlug}, app=${appKey}. Publish it before seeding demo data.`,
-    );
-  }
-  return result.rows[0];
-}
-
 async function resolveMemberships(
   client: PoolClient,
   tenantSlug: string,
   env: NodeJS.ProcessEnv,
 ): Promise<Memberships> {
   const emails = {
+    admin: requiredEnv(
+      env,
+      'DEMO_DATA_ADMIN_EMAIL',
+      DEFAULTS.admin,
+    ).toLowerCase(),
     buyer: requiredEnv(
       env,
       'DEMO_DATA_BUYER_EMAIL',
@@ -162,11 +353,202 @@ async function resolveMemberships(
     }
   }
   return {
+    admin: byEmail.get(emails.admin)!,
     buyer: byEmail.get(emails.buyer)!,
     approver: byEmail.get(emails.approver)!,
     warehouse: byEmail.get(emails.warehouse)!,
     sales: byEmail.get(emails.sales)!,
   };
+}
+
+function buildDemoDefinition(
+  tenantId: string,
+  applicationId: string,
+  version: number,
+  config: DemoAppDefinition,
+): Record<string, unknown> {
+  return {
+    schemaVersion: '2.5',
+    tenantId,
+    appId: applicationId,
+    version,
+    name: config.name,
+    startingPoint: config.startingPoint,
+    features: config.features,
+    roles: config.roles.map(({ id, permissions }) => ({ id, permissions })),
+    pages: config.pages,
+  };
+}
+
+async function ensureApplication(
+  client: PoolClient,
+  tenantId: string,
+  memberships: Memberships,
+  config: DemoAppDefinition,
+): Promise<Scope> {
+  const application = await client.query<{ id: string }>(
+    `SELECT id FROM applications WHERE tenant_id=$1 AND app_key=$2`,
+    [tenantId, config.appKey],
+  );
+  let applicationId = application.rows[0]?.id;
+  if (!applicationId) {
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO applications (tenant_id, app_key, name, status, goal, department_refs, template_key)
+       VALUES ($1,$2,$3,'active',$4,'[]'::jsonb,$5) RETURNING id`,
+      [
+        tenantId,
+        config.appKey,
+        config.name,
+        'Dữ liệu demo nghiệp vụ',
+        config.startingPoint,
+      ],
+    );
+    applicationId = inserted.rows[0].id;
+  } else {
+    await client.query(
+      `UPDATE applications SET status='active', updated_at=now() WHERE tenant_id=$1 AND id=$2`,
+      [tenantId, applicationId],
+    );
+  }
+
+  const published = await client.query<{
+    id: string;
+    version: number;
+    definition: Record<string, unknown>;
+  }>(
+    `SELECT id, version, definition FROM application_versions
+      WHERE tenant_id=$1 AND application_id=$2 AND status='published'
+      ORDER BY version DESC LIMIT 1`,
+    [tenantId, applicationId],
+  );
+  let versionId = published.rows[0]?.id;
+  let version = published.rows[0]?.version;
+  if (!versionId || version === undefined) {
+    const next = await client.query<{ version: number }>(
+      `SELECT COALESCE(MAX(version), 0) + 1 AS version FROM application_versions WHERE tenant_id=$1 AND application_id=$2`,
+      [tenantId, applicationId],
+    );
+    version = next.rows[0].version;
+    const definition = buildDemoDefinition(
+      tenantId,
+      applicationId,
+      version,
+      config,
+    );
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO application_versions (
+         tenant_id, application_id, version, schema_version, status, definition,
+         definition_checksum, pinned_catalog_version, created_by_membership_id,
+         reviewed_by_membership_id, published_by_membership_id, reviewed_at, published_at
+       ) VALUES ($1,$2,$3,'2.5','published',$4::jsonb,$5,'demo-catalog-v1',$6,$6,$6,now(),now())
+       RETURNING id`,
+      [
+        tenantId,
+        applicationId,
+        version,
+        JSON.stringify(definition),
+        builderJsonChecksum(definition),
+        memberships.admin,
+      ],
+    );
+    versionId = inserted.rows[0].id;
+    const revision = await client.query<{ id: string }>(
+      `INSERT INTO builder_draft_revisions (
+         tenant_id, application_id, application_version_id, revision_no, definition,
+         design_metadata, snapshot_checksum, created_by_membership_id
+       ) VALUES ($1,$2,$3,1,$4::jsonb,$5::jsonb,$6,$7)
+       ON CONFLICT (tenant_id, application_id, application_version_id, revision_no)
+       DO UPDATE SET definition=EXCLUDED.definition, snapshot_checksum=EXCLUDED.snapshot_checksum
+       RETURNING id`,
+      [
+        tenantId,
+        applicationId,
+        versionId,
+        JSON.stringify(definition),
+        JSON.stringify({ sourceMappings: [], openIssues: [] }),
+        builderJsonChecksum(definition),
+        memberships.admin,
+      ],
+    );
+    await client.query(
+      `UPDATE application_versions SET current_revision_id=$1, lock_version=1 WHERE tenant_id=$2 AND application_id=$3 AND id=$4`,
+      [revision.rows[0].id, tenantId, applicationId, versionId],
+    );
+  }
+
+  await ensureApplicationRoles(client, tenantId, applicationId, config.roles);
+  await assignDemoApplicationRoles(
+    client,
+    tenantId,
+    applicationId,
+    memberships,
+    config,
+  );
+  return { tenantId, applicationId, versionId, version };
+}
+
+async function ensureApplicationRoles(
+  client: PoolClient,
+  tenantId: string,
+  applicationId: string,
+  roles: readonly {
+    id: string;
+    name: string;
+    permissions: readonly string[];
+  }[],
+): Promise<void> {
+  await client.query(
+    `INSERT INTO application_roles (tenant_id, application_id, code, name, description, is_system)
+     VALUES ($1,$2,'designer','Designer','Có thể chỉnh sửa bản nháp.',true),
+            ($1,$2,'publisher','Publisher','Có thể xuất bản ứng dụng.',true)
+     ON CONFLICT (tenant_id, application_id, code) DO NOTHING`,
+    [tenantId, applicationId],
+  );
+  for (const role of roles) {
+    const result = await client.query<{ id: string }>(
+      `INSERT INTO application_roles (tenant_id, application_id, code, name, description, is_system)
+       VALUES ($1,$2,$3,$4,'Vai trò demo',false)
+       ON CONFLICT (tenant_id, application_id, code)
+       DO UPDATE SET name=EXCLUDED.name
+       RETURNING id`,
+      [tenantId, applicationId, role.id, role.name],
+    );
+    const roleId = result.rows[0].id;
+    await client.query(
+      `INSERT INTO application_role_permissions (tenant_id, application_id, role_id, permission)
+       SELECT $1,$2,$3,permission FROM unnest($4::text[]) AS permission
+       ON CONFLICT DO NOTHING`,
+      [tenantId, applicationId, roleId, role.permissions],
+    );
+  }
+}
+
+async function assignDemoApplicationRoles(
+  client: PoolClient,
+  tenantId: string,
+  applicationId: string,
+  memberships: Memberships,
+  config: DemoAppDefinition,
+): Promise<void> {
+  const assignments =
+    config.appKey === DEFAULTS.erpApp
+      ? [
+          ['buyer', memberships.buyer],
+          ['approver', memberships.approver],
+          ['warehouse', memberships.warehouse],
+        ]
+      : [['sales', memberships.sales]];
+  assignments.push(['designer', memberships.admin]);
+  assignments.push(['publisher', memberships.admin]);
+  for (const [roleCode, membershipId] of assignments) {
+    await client.query(
+      `INSERT INTO app_membership_roles (tenant_id, application_id, membership_id, role_id, assigned_by_membership_id)
+       SELECT $1,$2,$3,id,$4 FROM application_roles
+        WHERE tenant_id=$1 AND application_id=$2 AND code=$5
+       ON CONFLICT DO NOTHING`,
+      [tenantId, applicationId, membershipId, memberships.admin, roleCode],
+    );
+  }
 }
 
 async function seedErp(
@@ -356,11 +738,33 @@ export async function runDemoDataSeed(
   try {
     await client.query('BEGIN');
     const tenant = requiredEnv(env, 'DEMO_DATA_TENANT_SLUG', DEFAULTS.tenant);
+    const tenantRow = await client.query<{ id: string }>(
+      "SELECT id FROM tenants WHERE slug=$1 AND status='active'",
+      [tenant],
+    );
+    if (!tenantRow.rows[0])
+      throw new Error(`Active tenant not found: ${tenant}`);
+    const memberships = await resolveMemberships(client, tenant, env);
     const erpApp = requiredEnv(env, 'DEMO_DATA_ERP_APP_KEY', DEFAULTS.erpApp);
     const crmApp = requiredEnv(env, 'DEMO_DATA_CRM_APP_KEY', DEFAULTS.crmApp);
-    const erp = await resolveScope(client, tenant, erpApp);
-    const crm = await resolveScope(client, tenant, crmApp);
-    const memberships = await resolveMemberships(client, tenant, env);
+    const erp = await ensureApplication(
+      client,
+      tenantRow.rows[0].id,
+      memberships,
+      {
+        ...ERP_DEFINITION,
+        appKey: erpApp,
+      },
+    );
+    const crm = await ensureApplication(
+      client,
+      tenantRow.rows[0].id,
+      memberships,
+      {
+        ...CRM_DEFINITION,
+        appKey: crmApp,
+      },
+    );
     const erpSummary = await seedErp(client, erp, memberships);
     const crmSummary = await seedCrm(client, crm, memberships);
     if (dryRun) await client.query('ROLLBACK');
