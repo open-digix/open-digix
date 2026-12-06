@@ -860,6 +860,26 @@ describe('BuilderDraftService', () => {
   });
 
   describe('normalizeDraft', () => {
+    it('normalizes a draft version of an active application', async () => {
+      repository.findApplicationVersion.mockResolvedValueOnce({
+        ...appVersionRecord,
+        appStatus: 'active',
+        version: 2,
+      });
+
+      await service.normalizeDraft({
+        tenantId,
+        tenantSlug,
+        applicationId,
+        version: 2,
+        createdByMembershipId,
+      });
+
+      expect(repository.saveNormalizedDraft).toHaveBeenCalledWith(
+        expect.objectContaining({ applicationVersionId: versionId, version: 2 }),
+      );
+    });
+
     it('normalizes draft and persists draft revision successfully', async () => {
       const res = await service.normalizeDraft({
         tenantId,
@@ -959,6 +979,47 @@ describe('BuilderDraftService', () => {
   });
 
   describe('patchDraft', () => {
+    it('updates a draft version of an active application', async () => {
+      repository.findApplicationVersion.mockResolvedValueOnce({
+        ...appVersionRecord,
+        appStatus: 'active',
+        version: 2,
+      });
+
+      await service.patchDraft({
+        tenantId,
+        applicationId,
+        version: 2,
+        lockVersion: 1,
+        createdByMembershipId,
+        definition: { ...normalizedResult.definition, version: 2 },
+      });
+
+      expect(repository.updateDraftRevision).toHaveBeenCalledWith(
+        expect.objectContaining({ applicationVersionId: versionId, version: 2 }),
+      );
+    });
+
+    it('does not update a published version of an active application', async () => {
+      repository.findApplicationVersion.mockResolvedValueOnce({
+        ...appVersionRecord,
+        appStatus: 'active',
+        versionStatus: 'published',
+      });
+
+      await expect(
+        service.patchDraft({
+          tenantId,
+          applicationId,
+          version: 1,
+          lockVersion: 1,
+          createdByMembershipId,
+          definition: normalizedResult.definition,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.updateDraftRevision).not.toHaveBeenCalled();
+    });
+
     it('updates draft revision when lock matches', async () => {
       const res = await service.patchDraft({
         tenantId,
