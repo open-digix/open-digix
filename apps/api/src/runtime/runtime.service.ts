@@ -81,7 +81,8 @@ function isRuntimeComponent(value: unknown): value is RuntimeComponent {
     typeof value.type !== 'string' ||
     typeof value.featureId !== 'string' ||
     typeof value.resource !== 'string' ||
-    (value.zone !== 'main' && value.zone !== 'side')
+    typeof value.zone !== 'string' ||
+    !['main', 'side', 'H', 'P', 'D', 'I'].includes(value.zone)
   ) {
     return false;
   }
@@ -104,7 +105,8 @@ function isRuntimePage(value: unknown): value is RuntimePage {
     typeof value.id !== 'string' ||
     typeof value.label !== 'string' ||
     typeof value.path !== 'string' ||
-    (value.layout !== 'single' && value.layout !== 'two_columns') ||
+    typeof value.layout !== 'string' ||
+    !['single', 'two_columns', 'hpdi_overview'].includes(value.layout) ||
     !Array.isArray(value.components) ||
     !value.components.every(isRuntimeComponent)
   ) {

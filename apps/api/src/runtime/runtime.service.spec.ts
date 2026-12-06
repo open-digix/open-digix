@@ -140,6 +140,72 @@ describe('RuntimeService', () => {
     ]);
   });
 
+  it('serves published HPDI pages without dropping the entire application', async () => {
+    const { service, repository, authorization } = createService();
+    const definition = validDefinition(applicationId, 3, 'ERP app');
+    const hpdiDefinition = {
+      ...definition,
+      pages: [
+        {
+          id: 'overview',
+          label: 'Overview',
+          path: 'tong-quan',
+          layout: 'hpdi_overview',
+          visibleToRoles: ['warehouse'],
+          components: (['H', 'P', 'D', 'I'] as const).map((zone) => ({
+            id: `overview-${zone}`,
+            type: 'metric',
+            featureId: 'erp.materials',
+            resource: 'materials',
+            zone,
+            visibleToRoles: ['warehouse'],
+          })),
+        },
+        ...definition.pages,
+      ],
+    };
+    const record = {
+      applicationId,
+      version: 3,
+      schemaVersion: '2.5',
+      pinnedCatalogVersion: '2026-11-demo-1',
+      snapshotChecksum: 'a'.repeat(64),
+      definition: hpdiDefinition,
+    };
+    authorization.requireAppAccess.mockResolvedValue({
+      tenantId,
+      applicationId,
+      membershipId,
+      applicationStatus: 'active',
+      roleCodes: ['warehouse'],
+      permissions: ['erp.materials.materials.read'],
+    });
+    repository.findPublished.mockResolvedValue(record);
+    repository.listAccessiblePublished.mockResolvedValue([record]);
+
+    await expect(
+      service.getPublishedRuntime(tenantId, membershipId, applicationId),
+    ).resolves.toEqual(
+      expect.objectContaining({
+        pages: expect.arrayContaining([
+          expect.objectContaining({
+            id: 'overview',
+            layout: 'hpdi_overview',
+            components: expect.arrayContaining([
+              expect.objectContaining({ zone: 'H' }),
+              expect.objectContaining({ zone: 'P' }),
+              expect.objectContaining({ zone: 'D' }),
+              expect.objectContaining({ zone: 'I' }),
+            ]),
+          }),
+        ]),
+      }),
+    );
+    await expect(
+      service.listRuntimeApplications(tenantId, membershipId),
+    ).resolves.toEqual([expect.objectContaining({ appId: applicationId })]);
+  });
+
   it('fails closed for a malformed or stale published runtime snapshot', async () => {
     const { service, repository } = createService();
     repository.listAccessiblePublished.mockResolvedValue([
