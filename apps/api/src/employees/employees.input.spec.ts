@@ -21,6 +21,7 @@ import {
 import {
   parseCreateEmployeeBody,
   parseListEmployeesQuery,
+  parseProvisionEmployeeAccountBody,
   parseUpdateEmployeeBody,
   requireEmployeeIdempotencyKey,
 } from './employees.input';
@@ -87,5 +88,32 @@ describe('employees input', () => {
     expect(requireEmployeeIdempotencyKey(' employee-create-1 ')).toBe(
       'employee-create-1',
     );
+  });
+
+  it('parses and normalizes account provisioning input', () => {
+    expect(
+      parseProvisionEmployeeAccountBody({
+        username: '  nguyen.a ',
+        roleCode: ' HR_Manager ',
+        expectedVersion: 3,
+        email: 'A@EXAMPLE.TEST',
+      }),
+    ).toEqual({
+      username: 'nguyen.a',
+      roleCode: 'hr_manager',
+      expectedVersion: 3,
+      email: 'a@example.test',
+    });
+  });
+
+  it('rejects a password or unknown field in account provisioning input', () => {
+    expect(() =>
+      parseProvisionEmployeeAccountBody({
+        username: 'nguyen.a',
+        roleCode: 'hr_manager',
+        expectedVersion: 1,
+        password: 'do-not-store',
+      }),
+    ).toThrow(BadRequestException);
   });
 });

@@ -59,6 +59,12 @@ type EmployeeEditForm = {
   effectiveTo: string;
 };
 
+type EmployeeProvisionForm = {
+  username: string;
+  roleCode: string;
+  email: string;
+};
+
 function toDateTimeLocal(value: unknown): string {
   if (!value) return "";
   const date = new Date(String(value));
@@ -140,6 +146,13 @@ export default function RecordDetailView({
   const [showEditEmployee, setShowEditEmployee] = useState(false);
   const [employeeForm, setEmployeeForm] = useState<EmployeeEditForm | null>(null);
   const [submittingEmployee, setSubmittingEmployee] = useState(false);
+  const [showProvisionEmployee, setShowProvisionEmployee] = useState(false);
+  const [employeeProvisionForm, setEmployeeProvisionForm] = useState<EmployeeProvisionForm | null>(null);
+  const [provisioningEmployee, setProvisioningEmployee] = useState(false);
+  const [provisionedCredentials, setProvisionedCredentials] = useState<{
+    username: string;
+    temporaryPassword: string;
+  } | null>(null);
 
   // ERP: History timeline state
   const [auditHistory, setAuditHistory] = useState<Record<string, unknown>[]>([]);
@@ -712,6 +725,80 @@ export default function RecordDetailView({
     }
   };
 
+  const openEmployeeProvision = () => {
+    if (!record) return;
+    const employeeCode = String(record.employeeCode || record.employee_code || "employee")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, "-")
+      .replace(/^[^a-z]+/, "")
+      .slice(0, 64);
+    setEmployeeProvisionForm({
+      username: employeeCode || "employee",
+      roleCode: "employee",
+      email: String(record.workEmail || record.work_email || "").trim(),
+    });
+    setShowProvisionEmployee(true);
+    setProvisionedCredentials(null);
+    setErrorMessage(null);
+    setActionSuccess(null);
+  };
+
+  const handleProvisionEmployee = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!employeeProvisionForm || !record || provisioningEmployee) return;
+
+    const expectedVersion = Number(record.lockVersion ?? record.lock_version ?? 1);
+    setProvisioningEmployee(true);
+    setAdvanceConflict(null);
+    setActionSuccess(null);
+    setErrorMessage(null);
+
+    const idempotencyKey =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `employee-provision-${Date.now()}`;
+
+    try {
+      const res = await dataSource.runAction(
+        "employees",
+        "provision-account",
+        {
+          id: recordId,
+          username: employeeProvisionForm.username.trim(),
+          roleCode: employeeProvisionForm.roleCode.trim(),
+          email: employeeProvisionForm.email.trim() || undefined,
+          expectedVersion,
+        },
+        { idempotencyKey, expectedVersion, featureId: "hr.employees" },
+      );
+
+      if (res.success) {
+        const data = (res.data || {}) as Record<string, unknown>;
+        const temporaryPassword = String(data.temporaryPassword || "");
+        setShowProvisionEmployee(false);
+        setEmployeeProvisionForm(null);
+        setProvisionedCredentials({
+          username: String(data.username || employeeProvisionForm.username),
+          temporaryPassword,
+        });
+        setActionSuccess("Đã tạo tài khoản và liên kết hồ sơ nhân viên.");
+        await fetchRecord();
+      } else if (res.status === 409 || res.code === "VERSION_CONFLICT") {
+        setAdvanceConflict(
+          res.message ||
+            "Dữ liệu nhân viên đã thay đổi. Vui lòng tải lại bản ghi trước khi tạo tài khoản.",
+        );
+      } else {
+        setErrorMessage(res.message || "Không thể tạo tài khoản cho nhân viên.");
+      }
+    } catch (err: unknown) {
+      setErrorMessage(err instanceof Error ? err.message : "Không thể tạo tài khoản cho nhân viên.");
+    } finally {
+      setProvisioningEmployee(false);
+    }
+  };
+
   // 1. Loading Skeleton State
   if (loading) {
     return (
@@ -842,6 +929,16 @@ export default function RecordDetailView({
     resource: "employees",
     action: "update",
   });
+  const hasEmployeeLinkPerm = hasPermission(currentRole, {
+    featureId: "hr.employees",
+    resource: "employees",
+    action: "link_account",
+  });
+  const employeeAccountLinked = Boolean(
+    record?.accountLinked ??
+      record?.accountMembershipId ??
+      record?.account_membership_id,
+  );
 
   // CRM Next stage calculation
   const isWon = currentStage === "won";
@@ -1954,6 +2051,72 @@ export default function RecordDetailView({
                 <button type="submit" className="button primary" disabled={submittingEmployee}>
                   {submittingEmployee ? "Đang lưu..." : "Lưu thay đổi"}
                 </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+
+      {isEmployeeResource && provisionedCredentials && (
+        <div
+          className="panel"
+          style={{ padding: 20, marginBottom: 20, border: "1px solid var(--ws-teal)" }}
+          data-testid="employee-provisioned-credentials"
+        >
+          <h4 style={{ margin: "0 0 8px", fontSize: 15, fontWeight: 600 }}>
+            Tài khoản đã được tạo
+          </h4>
+          <p style={{ margin: "0 0 12px", color: "var(--ws-muted)", fontSize: 13 }}>
+            Mật khẩu tạm chỉ hiển thị lần này. Hãy sao chép và gửi bảo mật cho nhân viên.
+          </p>
+          <div style={{ display: "grid", gap: 8, fontSize: 14 }}>
+            <div><strong>Tên đăng nhập:</strong> {provisionedCredentials.username}</div>
+            {provisionedCredentials.temporaryPassword ? (
+              <div><strong>Mật khẩu tạm:</strong> <code>{provisionedCredentials.temporaryPassword}</code></div>
+            ) : (
+              <div style={{ color: "var(--ws-muted)" }}>Mật khẩu tạm đã được hiển thị ở lần cấp đầu và không thể xem lại.</div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {isEmployeeResource && hasEmployeeLinkPerm && !employeeAccountLinked && (
+        <div className="panel" style={{ padding: 20, marginBottom: 20 }} data-testid="employee-provision-panel">
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
+            <div>
+              <h4 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Tài khoản đăng nhập</h4>
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--ws-muted)" }}>
+                Tạo tài khoản Keycloak, gán vai trò ứng dụng và liên kết với hồ sơ này trong một bước.
+              </p>
+            </div>
+            {!showProvisionEmployee && (
+              <button type="button" onClick={openEmployeeProvision} className="button secondary" style={{ padding: "4px 10px", fontSize: 12, height: "auto" }}>
+                Tạo tài khoản
+              </button>
+            )}
+          </div>
+          {showProvisionEmployee && employeeProvisionForm && (
+            <form onSubmit={handleProvisionEmployee}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+                <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 600 }}>
+                  Tên đăng nhập *
+                  <input className="input" required value={employeeProvisionForm.username} onChange={(event) => setEmployeeProvisionForm((current) => current ? { ...current, username: event.target.value } : current)} />
+                </label>
+                <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 600 }}>
+                  Mã vai trò ứng dụng *
+                  <input className="input" required placeholder="employee" value={employeeProvisionForm.roleCode} onChange={(event) => setEmployeeProvisionForm((current) => current ? { ...current, roleCode: event.target.value } : current)} />
+                </label>
+                <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 600 }}>
+                  Email công việc
+                  <input className="input" type="email" value={employeeProvisionForm.email} onChange={(event) => setEmployeeProvisionForm((current) => current ? { ...current, email: event.target.value } : current)} />
+                </label>
+              </div>
+              <p style={{ margin: "12px 0 0", color: "var(--ws-muted)", fontSize: 12 }}>
+                Backend vẫn kiểm tra tenant admin, quyền liên kết, phiên bản hồ sơ và vai trò tồn tại.
+              </p>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+                <button type="button" className="button secondary" onClick={() => { setShowProvisionEmployee(false); setEmployeeProvisionForm(null); }} disabled={provisioningEmployee}>Hủy</button>
+                <button type="submit" className="button primary" disabled={provisioningEmployee}>{provisioningEmployee ? "Đang tạo..." : "Tạo và liên kết"}</button>
               </div>
             </form>
           )}

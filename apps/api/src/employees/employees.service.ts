@@ -15,7 +15,9 @@
  */
 
 import {
+  BadRequestException,
   ConflictException,
+  InternalServerErrorException,
   Injectable,
   Logger,
   NotFoundException,
@@ -31,6 +33,15 @@ import {
 } from '../idempotency/idempotency.service';
 import type { IdempotencyScope } from '../idempotency/idempotency.types';
 import { OptimisticVersionService } from '../versioning/optimistic-version.service';
+import {
+  AppRoleManagementService,
+  type ManagedAppRole,
+} from '../identity/app-role-management.service';
+import type { TenantContext } from '../identity/identity.types';
+import {
+  TenantMemberService,
+  type CreatedTenantMember,
+} from '../tenant-members/tenant-member.service';
 import { EmployeesRepository } from './employees.repository';
 import {
   EmployeeAccountLinkConflictError,
@@ -51,6 +62,7 @@ import type {
   CreateEmployeeBody,
   LinkEmployeeAccountBody,
   ListEmployeesQuery,
+  ProvisionEmployeeAccountBody,
   UpdateEmployeeBody,
 } from './employees.input';
 import type { EmployeeRecord } from './employees.types';
@@ -67,6 +79,8 @@ export class EmployeesService {
     private readonly optimisticVersion: OptimisticVersionService,
     private readonly authorization?: AppAuthorizationService,
     private readonly audit?: AuditService,
+    private readonly tenantMembers?: TenantMemberService,
+    private readonly appRoles?: AppRoleManagementService,
   ) {}
 
   async create(input: {
@@ -405,6 +419,178 @@ export class EmployeesService {
     }
   }
 
+  async provisionAccount(input: {
+    context: TenantContext;
+    applicationId: string;
+    actorMembershipId: string;
+    employeeId: string;
+    idempotencyKey: string;
+    body: ProvisionEmployeeAccountBody;
+  }): Promise<{
+    employee: EmployeeRecord;
+    membership: CreatedTenantMember['member'];
+    appRole: ManagedAppRole;
+    username: string;
+    temporaryPassword: string | null;
+  }> {
+    const tenantId = input.context.membership.tenant.id;
+    const tenantMembers = this.tenantMembers;
+    const appRoles = this.appRoles;
+    if (!tenantMembers || !appRoles) {
+      throw new InternalServerErrorException({
+        error: {
+          code: 'EMPLOYEE_ACCOUNT_PROVISIONING_UNAVAILABLE',
+          message: 'Employee account provisioning is not configured.',
+        },
+      });
+    }
+    await this.requireFeature(tenantId, input.applicationId);
+    const scope = this.scope(
+      {
+        tenantId,
+        applicationId: input.applicationId,
+        actorMembershipId: input.actorMembershipId,
+      },
+      'hr.employees.employees.provision_account',
+      input.idempotencyKey,
+    );
+    const payload = {
+      applicationId: input.applicationId,
+      employeeId: input.employeeId,
+      ...input.body,
+    };
+    const claim = await this.idempotency.claim(scope, payload);
+    if (claim.kind === 'replay') {
+      return replayIdempotencyClaim(claim);
+    }
+
+    let createdMember: CreatedTenantMember | undefined;
+    let assignedRole: ManagedAppRole | undefined;
+    try {
+      const employee = await this.repository.findById(
+        tenantId,
+        input.applicationId,
+        input.employeeId,
+      );
+      if (!employee) {
+        throw new NotFoundException({
+          error: {
+            code: 'EMPLOYEE_NOT_FOUND',
+            message: 'The employee was not found in the selected application.',
+          },
+        });
+      }
+      if (employee.accountMembershipId) {
+        throw new ConflictException({
+          error: {
+            code: 'ALREADY_LINKED',
+            message: 'The employee is already linked to an account.',
+          },
+        });
+      }
+
+      const email = input.body.email ?? employee.workEmail;
+      if (!email) {
+        throw new BadRequestException({
+          error: {
+            code: 'EMPLOYEE_WORK_EMAIL_REQUIRED',
+            message: 'A work email is required before creating the account.',
+          },
+        });
+      }
+      const names = employeeNameParts(
+        employee.fullName,
+        input.body.firstName,
+        input.body.lastName,
+      );
+      createdMember = await tenantMembers.create(input.context, {
+        firstName: names.firstName,
+        lastName: names.lastName,
+        email,
+        username: input.body.username,
+        role: 'member',
+      });
+      assignedRole = await appRoles.assign({
+        tenantId,
+        applicationId: input.applicationId,
+        membershipId: createdMember.member.membershipId,
+        roleCode: input.body.roleCode,
+        assignedByMembershipId: input.actorMembershipId,
+      });
+      const linkedEmployee = await this.linkExistingMembership({
+        tenantId,
+        applicationId: input.applicationId,
+        actorMembershipId: input.actorMembershipId,
+        employeeId: input.employeeId,
+        idempotencyKey: `${input.idempotencyKey}:link`,
+        body: {
+          membershipId: createdMember.member.membershipId,
+          expectedVersion: input.body.expectedVersion,
+        },
+      });
+      const result = {
+        employee: linkedEmployee,
+        membership: createdMember.member,
+        appRole: assignedRole,
+        username: createdMember.username,
+        temporaryPassword: createdMember.temporaryPassword,
+      };
+      // Never persist the temporary credential in idempotency_keys. It is only
+      // returned to the original caller and cannot be recovered from a replay.
+      await this.idempotency.complete(scope, payload, 201, {
+        ...result,
+        temporaryPassword: null,
+      });
+      return result;
+    } catch (error) {
+      let reconciliationRequired = false;
+      if (assignedRole) {
+        try {
+          await appRoles.revoke({
+            tenantId,
+            applicationId: input.applicationId,
+            membershipId: assignedRole.membershipId,
+            roleCode: assignedRole.roleCode,
+            assignedByMembershipId: input.actorMembershipId,
+          });
+        } catch (revokeError) {
+          reconciliationRequired = true;
+          this.logger.error(
+            `employee_account_provisioning_role_revoke_failed membership=${assignedRole.membershipId}`,
+            revokeError instanceof Error ? revokeError.stack : undefined,
+          );
+        }
+      }
+      if (createdMember) {
+        try {
+          await tenantMembers.compensateCreatedMember(
+            input.context,
+            createdMember.member.membershipId,
+          );
+        } catch (compensationError) {
+          reconciliationRequired = true;
+          this.logger.error(
+            `employee_account_provisioning_compensation_failed membership=${createdMember.member.membershipId}`,
+            compensationError instanceof Error
+              ? compensationError.stack
+              : undefined,
+          );
+        }
+      }
+      const normalized = reconciliationRequired
+        ? new ConflictException({
+            error: {
+              code: 'EMPLOYEE_ACCOUNT_PROVISIONING_RECONCILIATION_REQUIRED',
+              message:
+                'Account provisioning failed and requires administrator reconciliation.',
+            },
+          })
+        : normalizeEmployeeError(error);
+      await this.completeFailure(scope, payload, normalized);
+      throw normalized;
+    }
+  }
+
   private async requireFeature(
     tenantId: string,
     applicationId: string,
@@ -501,6 +687,20 @@ export class EmployeesService {
 
 function employeeChangedKeys(body: UpdateEmployeeBody): string[] {
   return Object.keys(body).filter((key) => key !== 'expectedVersion');
+}
+
+function employeeNameParts(
+  fullName: string,
+  firstName?: string,
+  lastName?: string,
+): { firstName: string; lastName: string } {
+  if (firstName && lastName) return { firstName, lastName };
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  const derivedFirstName = parts.pop() ?? fullName.trim();
+  return {
+    firstName: firstName ?? derivedFirstName,
+    lastName: lastName ?? (parts.join(' ') || derivedFirstName),
+  };
 }
 
 function normalizeEmployeeError(error: unknown): unknown {

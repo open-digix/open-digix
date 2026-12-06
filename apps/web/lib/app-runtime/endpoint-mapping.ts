@@ -895,6 +895,34 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
       };
     },
   },
+  // 32. HR Employees - Provision account and link
+  {
+    featureId: "hr.employees",
+    resource: "employees",
+    operation: "action",
+    actionName: "provision-account",
+    build: ({ appId, id, payload, idempotencyKey, expectedVersion }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "appId");
+      const cleanId = validateAndEncodePathId(id, "employeeId");
+      const raw = payload || {};
+      const body = {
+        username: String(raw.username || "").trim(),
+        roleCode: String(raw.roleCode || "").trim(),
+        expectedVersion: Number(expectedVersion ?? raw.expectedVersion ?? raw.lockVersion),
+        ...(raw.email == null ? {} : { email: String(raw.email).trim() }),
+        ...(raw.firstName == null ? {} : { firstName: String(raw.firstName).trim() }),
+        ...(raw.lastName == null ? {} : { lastName: String(raw.lastName).trim() }),
+      };
+      const headers: Record<string, string> = {};
+      if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+      return {
+        path: `/v1/apps/${cleanAppId}/employees/${cleanId}/actions/provision-account`,
+        method: "POST",
+        headers,
+        body,
+      };
+    },
+  },
 ];
 
 /**

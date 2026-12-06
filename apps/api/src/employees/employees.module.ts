@@ -19,6 +19,7 @@ import { FeatureModuleModule } from '../feature-modules/feature-module.module';
 import { FeatureModuleRegistry } from '../feature-modules/feature-module.registry';
 import { IdempotencyModule } from '../idempotency/idempotency.module';
 import { IdentityModule } from '../identity/identity.module';
+import { TenantMemberModule } from '../tenant-members/tenant-member.module';
 import { OptimisticVersionModule } from '../versioning/optimistic-version.module';
 import { EmployeesController } from './employees.controller';
 import { EmployeesRepository } from './employees.repository';
@@ -27,6 +28,7 @@ import { EmployeesService } from './employees.service';
 @Module({
   imports: [
     IdentityModule,
+    TenantMemberModule,
     IdempotencyModule,
     OptimisticVersionModule,
     FeatureModuleModule,

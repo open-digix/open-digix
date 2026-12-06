@@ -686,6 +686,33 @@ describe("Endpoint Mapping for CRM (B08 Contract)", () => {
           path: `/v1/apps/${appId}/employees/${employeeId}/actions/update`,
           method: "POST",
         });
+        expect(
+          resolveEndpoint({
+            appId,
+            featureId: "hr.employees",
+            resource: "employees",
+            operation: "action",
+            actionName: "provision-account",
+            id: employeeId,
+            expectedVersion: 3,
+            idempotencyKey: "employee-provision-1",
+            payload: {
+              username: "employee.a",
+              roleCode: "employee",
+              email: "a@example.com",
+            },
+          }),
+        ).toMatchObject({
+          path: `/v1/apps/${appId}/employees/${employeeId}/actions/provision-account`,
+          method: "POST",
+          headers: { "Idempotency-Key": "employee-provision-1" },
+          body: {
+            username: "employee.a",
+            roleCode: "employee",
+            email: "a@example.com",
+            expectedVersion: 3,
+          },
+        });
         expect(inferFeatureId("employees")).toBe("hr.employees");
       });
     });

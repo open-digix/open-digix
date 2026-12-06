@@ -58,6 +58,15 @@ export interface LinkEmployeeAccountBody {
   readonly expectedVersion: number;
 }
 
+export interface ProvisionEmployeeAccountBody {
+  readonly username: string;
+  readonly roleCode: string;
+  readonly expectedVersion: number;
+  readonly email?: string;
+  readonly firstName?: string;
+  readonly lastName?: string;
+}
+
 export interface ListEmployeesQuery {
   readonly limit: number;
   readonly cursor?: EmployeeListCursor;
@@ -132,6 +141,93 @@ export function parseLinkEmployeeAccountBody(
   return {
     membershipId: membershipId!,
     expectedVersion: expectedVersion as number,
+  };
+}
+
+export function parseProvisionEmployeeAccountBody(
+  body: unknown,
+): ProvisionEmployeeAccountBody {
+  const value = asRecord(body);
+  const issues: InputIssue[] = [];
+  const allowed = new Set([
+    'username',
+    'roleCode',
+    'expectedVersion',
+    'email',
+    'firstName',
+    'lastName',
+  ]);
+  for (const key of Object.keys(value)) {
+    if (!allowed.has(key)) {
+      issues.push({ path: `/${key}`, message: 'Property is not allowed.' });
+    }
+  }
+
+  const username = requiredProvisionString(
+    value,
+    'username',
+    64,
+    issues,
+  )?.toLowerCase();
+  if (username && !/^[a-z][a-z0-9._-]{2,63}$/.test(username)) {
+    issues.push({
+      path: '/username',
+      message:
+        'username must start with a lowercase letter and contain 3-64 lowercase letters, digits, dots, underscores or hyphens.',
+    });
+  }
+  const roleCode = requiredProvisionString(
+    value,
+    'roleCode',
+    64,
+    issues,
+  )?.toLowerCase();
+  if (roleCode && !/^[a-z][a-z0-9_-]{1,63}$/.test(roleCode)) {
+    issues.push({
+      path: '/roleCode',
+      message: 'roleCode must be a valid application role code.',
+    });
+  }
+  const expectedVersion = value.expectedVersion;
+  if (
+    typeof expectedVersion !== 'number' ||
+    !Number.isSafeInteger(expectedVersion) ||
+    expectedVersion < 1
+  ) {
+    issues.push({
+      path: '/expectedVersion',
+      message: 'expectedVersion must be a positive integer.',
+    });
+  }
+
+  const email = optionalProvisionString(value, 'email', 320, issues);
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    issues.push({
+      path: '/email',
+      message: 'email must be a valid email address.',
+    });
+  }
+  const firstName = optionalProvisionString(value, 'firstName', 80, issues);
+  const lastName = optionalProvisionString(value, 'lastName', 80, issues);
+  if (
+    firstName !== undefined &&
+    lastName !== undefined &&
+    `${lastName} ${firstName}`.length > 160
+  ) {
+    issues.push({
+      path: '/',
+      message:
+        'firstName and lastName combined must contain at most 160 characters.',
+    });
+  }
+  if (issues.length > 0) throw invalidInput(issues);
+  return {
+    username: username!.toLowerCase(),
+    roleCode: roleCode!.toLowerCase(),
+    expectedVersion: expectedVersion as number,
+    ...(email !== undefined ? { email: email.toLowerCase() } : {}),
+    ...(firstName !== undefined ? { firstName } : {}),
+    ...(lastName !== undefined ? { lastName } : {}),
   };
 }
 
@@ -251,6 +347,38 @@ function asRecord(body: unknown): Record<string, unknown> {
     throw invalidInput([{ path: '/', message: 'Body must be a JSON object.' }]);
   }
   return body as Record<string, unknown>;
+}
+
+function requiredProvisionString(
+  value: Record<string, unknown>,
+  key: string,
+  max: number,
+  issues: InputIssue[],
+): string | undefined {
+  const raw = value[key];
+  if (typeof raw !== 'string' || raw.trim().length === 0) {
+    issues.push({ path: `/${key}`, message: `${key} is required.` });
+    return undefined;
+  }
+  const normalized = raw.trim();
+  if (normalized.length > max) {
+    issues.push({
+      path: `/${key}`,
+      message: `${key} must contain at most ${max} characters.`,
+    });
+    return undefined;
+  }
+  return normalized;
+}
+
+function optionalProvisionString(
+  value: Record<string, unknown>,
+  key: string,
+  max: number,
+  issues: InputIssue[],
+): string | undefined {
+  if (value[key] === undefined) return undefined;
+  return requiredProvisionString(value, key, max, issues);
 }
 
 function requiredString(

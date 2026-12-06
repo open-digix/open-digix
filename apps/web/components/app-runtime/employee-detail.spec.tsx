@@ -144,4 +144,80 @@ describe("Employee detail", () => {
       })
     );
   });
+
+  it("cho phep quan tri vien tao tai khoan va nhan mat khau tam mot lan", async () => {
+    const employee = {
+      id: "11111111-1111-4111-8111-111111111111",
+      employeeCode: "EMP-001",
+      fullName: "Nguyen Van A",
+      workEmail: "a@example.com",
+      accountMembershipId: null,
+      lockVersion: 2,
+      employmentStatus: "active",
+      effectiveFrom: "2026-12-01T00:00:00.000Z",
+      effectiveTo: null,
+    };
+    const runAction = vi.fn((resourceName: string, actionName: string) =>
+      actionName === "history"
+        ? Promise.resolve({ success: true, data: {} })
+        : Promise.resolve({
+            success: true,
+            data: {
+              ...employee,
+              username: "emp-001",
+              temporaryPassword: "Temp-12345!",
+            },
+          }),
+    );
+    const dataSource = {
+      isMock: false,
+      get: vi.fn().mockResolvedValue(employee),
+      list: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+      submit: vi.fn(),
+      runAction,
+    } as unknown as DataSource;
+    const role: AppRole = {
+      id: "hr_manager",
+      permissions: [
+        "hr.employees.employees.read",
+        "hr.employees.employees.link_account",
+      ],
+    };
+
+    render(
+      <RecordDetailView
+        appId="22222222-2222-4222-8222-222222222222"
+        pageId="employees"
+        recordId={employee.id}
+        resource="employees"
+        featureId="hr.employees"
+        dataSource={dataSource}
+        currentRole={role}
+      />,
+    );
+
+    const panel = await screen.findByTestId("employee-provision-panel");
+    fireEvent.click(screen.getByRole("button", { name: "Tạo tài khoản" }));
+    fireEvent.change(screen.getByLabelText("Mã vai trò ứng dụng *"), {
+      target: { value: "hr_employee" },
+    });
+    fireEvent.submit(panel.querySelector("form") as HTMLFormElement);
+
+    await waitFor(() =>
+      expect(runAction).toHaveBeenCalledWith(
+        "employees",
+        "provision-account",
+        expect.objectContaining({
+          id: employee.id,
+          username: "emp-001",
+          roleCode: "hr_employee",
+          expectedVersion: 2,
+        }),
+        expect.objectContaining({ featureId: "hr.employees", expectedVersion: 2 }),
+      ),
+    );
+    expect(await screen.findByTestId("employee-provisioned-credentials")).toHaveTextContent(
+      "Temp-12345!",
+    );
+  });
 });
