@@ -63,7 +63,7 @@ describe('CatalogService', () => {
         'erp.materials.materials.read',
         'erp.materials.materials.update_note',
       ],
-      components: ['form', 'table', 'detail', 'action'],
+      components: ['form', 'table', 'detail', 'metric', 'action', 'context_assistant'],
       status: 'supported',
     });
     expect(features[4]).toMatchObject({
@@ -86,7 +86,7 @@ describe('CatalogService', () => {
         },
       ],
       dependencies: ['crm.customers'],
-      components: ['form', 'table', 'detail', 'metric', 'action'],
+      components: ['form', 'table', 'detail', 'metric', 'action', 'my_tasks', 'process_guard', 'context_assistant'],
     });
   });
 

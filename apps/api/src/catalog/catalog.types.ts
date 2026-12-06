@@ -21,7 +21,14 @@ export type CatalogSchemaVersion = typeof CATALOG_SCHEMA_VERSION;
 export type CatalogFeatureStatus = 'supported' | 'deprecated';
 export type CatalogDomain = 'erp' | 'crm' | 'hr';
 export type CatalogComponent =
-  'form' | 'table' | 'detail' | 'metric' | 'action';
+  | 'form'
+  | 'table'
+  | 'detail'
+  | 'metric'
+  | 'action'
+  | 'my_tasks'
+  | 'process_guard'
+  | 'context_assistant';
 
 export interface CatalogAction {
   readonly resource: string;

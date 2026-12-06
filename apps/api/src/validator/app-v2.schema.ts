@@ -34,12 +34,12 @@ const component = {
   required: ['id', 'type', 'featureId', 'resource', 'zone'],
   properties: {
     id: { $ref: '#/$defs/id' },
-    type: { enum: ['form', 'table', 'detail', 'metric', 'action'] },
+    type: { enum: ['form', 'table', 'detail', 'metric', 'action', 'my_tasks', 'process_guard', 'context_assistant'] },
     componentVersion: { type: 'integer', minimum: 1, default: 1 },
     featureId: { $ref: '#/$defs/featureId' },
     resource: { $ref: '#/$defs/id' },
     action: { $ref: '#/$defs/id' },
-    zone: { enum: ['main', 'side'] },
+    zone: { enum: ['main', 'side', 'H', 'P', 'D', 'I'] },
     label: { type: 'string', minLength: 1 },
     order: { type: 'integer', minimum: 0 },
     visibleToRoles: {
@@ -60,7 +60,7 @@ const page = {
     id: { $ref: '#/$defs/id' },
     label: { type: 'string', minLength: 1 },
     path: { $ref: '#/$defs/id' },
-    layout: { enum: ['single', 'two_columns'] },
+    layout: { enum: ['single', 'two_columns', 'hpdi_overview'] },
     menuOrder: { type: 'integer', minimum: 0 },
     visibleToRoles: {
       type: 'array',
