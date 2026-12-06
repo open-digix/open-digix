@@ -26,6 +26,9 @@ export type RuntimeAiDomain =
   | 'inventory'
   | 'purchase_requests'
   | 'receipts'
+  | 'customers'
+  | 'contacts'
+  | 'opportunities'
   | 'employees'
   | 'builder_records';
 
@@ -77,6 +80,25 @@ interface ReceiptRow extends QueryResultRow {
   created_at: Date;
 }
 
+interface CustomerRow extends QueryResultRow {
+  customer_code: string;
+  name: string;
+}
+
+interface ContactRow extends QueryResultRow {
+  name: string;
+  email: string | null;
+  customer_name: string | null;
+}
+
+interface OpportunityRow extends QueryResultRow {
+  id: string;
+  name: string;
+  stage: string;
+  lock_version: number;
+  customer_name: string | null;
+}
+
 interface EmployeeRow extends QueryResultRow {
   employee_code: string;
   full_name: string;
@@ -95,6 +117,9 @@ const PERMISSIONS = {
   inventory: 'erp.inventory.stock.read',
   purchase_requests: 'erp.purchase_requests.requests.read',
   receipts: 'erp.inventory.receipts.read',
+  customers: 'crm.customers.customers.read',
+  contacts: 'crm.customers.contacts.read',
+  opportunities: 'crm.opportunities.opportunities.read',
   employees: 'hr.employees.employees.read',
 } as const;
 export const RUNTIME_DATA_READ_ALL_PERMISSION = 'ai.runtime_data.read_all';
@@ -104,6 +129,9 @@ const FEATURES = {
   inventory: 'erp.inventory',
   purchase_requests: 'erp.purchase_requests',
   receipts: 'erp.inventory',
+  customers: 'crm.customers',
+  contacts: 'crm.customers',
+  opportunities: 'crm.opportunities',
   employees: 'hr.employees',
 } as const;
 
@@ -153,7 +181,7 @@ export class RuntimeAiContextProvider {
         sourceVersion: published.version,
         content,
         score: 0.95,
-        title: `Dữ liệu ERP · ${runtimeDomainLabel(domain)}`,
+        title: `${runtimeDomainAppLabel(domain)} · ${runtimeDomainLabel(domain)}`,
         domain,
         requiredPermissions: [PERMISSIONS[domain]],
       });
@@ -248,6 +276,12 @@ export class RuntimeAiContextProvider {
         return this.readPurchaseRequests(scope, readAll);
       case 'receipts':
         return this.readReceipts(scope, readAll);
+      case 'customers':
+        return this.readCustomers(scope, readAll);
+      case 'contacts':
+        return this.readContacts(scope, readAll);
+      case 'opportunities':
+        return this.readOpportunities(scope, readAll);
       case 'employees':
         return this.readEmployees(scope, readAll);
       case 'builder_records':
@@ -455,6 +489,107 @@ export class RuntimeAiContextProvider {
       ),
     ].join('\n');
   }
+
+  private async readCustomers(
+    scope: AiScope,
+    readAll: boolean,
+  ): Promise<string | null> {
+    const params: unknown[] = [scope.tenantId, scope.applicationId];
+    const rowScopeClause = readAll
+      ? ''
+      : `AND created_by_membership_id = $${params.push(scope.membershipId)}`;
+    const result = await this.pool.query<CustomerRow>(
+      `
+        SELECT customer_code, name
+        FROM customers
+        WHERE tenant_id = $1
+          AND application_id = $2
+          ${rowScopeClause}
+        ORDER BY customer_code ASC
+        LIMIT ${MAX_ROWS}
+      `,
+      params,
+    );
+    if (!result.rows.length) return null;
+    return [
+      'Danh sách khách hàng hiện tại:',
+      ...result.rows.map(
+        (row) => `- ${safe(row.customer_code)}: ${safe(row.name)}`,
+      ),
+    ].join('\n');
+  }
+
+  private async readContacts(
+    scope: AiScope,
+    readAll: boolean,
+  ): Promise<string | null> {
+    const params: unknown[] = [scope.tenantId, scope.applicationId];
+    const rowScopeClause = readAll
+      ? ''
+      : `AND c.created_by_membership_id = $${params.push(scope.membershipId)}`;
+    const result = await this.pool.query<ContactRow>(
+      `
+        SELECT c.name, c.email, cu.name AS customer_name
+        FROM contacts c
+        LEFT JOIN customers cu
+          ON cu.tenant_id = c.tenant_id
+         AND cu.application_id = c.application_id
+         AND cu.id = c.customer_id
+        WHERE c.tenant_id = $1
+          AND c.application_id = $2
+          ${rowScopeClause}
+        ORDER BY c.created_at DESC, c.id DESC
+        LIMIT ${MAX_ROWS}
+      `,
+      params,
+    );
+    if (!result.rows.length) return null;
+    return [
+      'Danh sách liên hệ khách hàng:',
+      ...result.rows.map(
+        (row) =>
+          `- ${safe(row.name)} (${safe(row.email ?? 'chưa có email')}) · Khách hàng: ${safe(row.customer_name ?? 'chưa rõ')}`,
+      ),
+    ].join('\n');
+  }
+
+  private async readOpportunities(
+    scope: AiScope,
+    readAll: boolean,
+  ): Promise<string | null> {
+    const params: unknown[] = [scope.tenantId, scope.applicationId];
+    const rowScopeClause = readAll
+      ? ''
+      : `AND (o.created_by_membership_id = $${params.push(scope.membershipId)} OR o.assignee_membership_id = $${params.length})`;
+    const result = await this.pool.query<OpportunityRow>(
+      `
+        SELECT o.id::text AS id,
+               o.name,
+               o.stage,
+               o.lock_version,
+               c.name AS customer_name
+        FROM opportunities o
+        LEFT JOIN customers c
+          ON c.tenant_id = o.tenant_id
+         AND c.application_id = o.application_id
+         AND c.id = o.customer_id
+        WHERE o.tenant_id = $1
+          AND o.application_id = $2
+          ${rowScopeClause}
+        ORDER BY o.created_at DESC, o.id DESC
+        LIMIT ${MAX_ROWS}
+      `,
+      params,
+    );
+    if (!result.rows.length) return null;
+    return [
+      'Danh sách cơ hội bán hàng hiện tại:',
+      ...result.rows.map(
+        (row) =>
+          `- ${safe(row.id)}: ${safe(row.name)}; giai đoạn ${safe(row.stage)}; phiên bản ${row.lock_version}; khách hàng ${safe(row.customer_name ?? 'chưa rõ')}`,
+      ),
+    ].join('\n');
+  }
 }
 
 export function classifyRuntimeDomains(
@@ -491,6 +626,23 @@ export function classifyRuntimeDomains(
   ) {
     domains.push('employees');
   }
+  if (
+    /(khách hàng|khach hang|customer|customers|tài khoản|tai khoan|account)/i.test(
+      value,
+    )
+  ) {
+    domains.push('customers');
+  }
+  if (/(liên hệ|lien he|contact|contacts|đầu mối|dau moi)/i.test(value)) {
+    domains.push('contacts');
+  }
+  if (
+    /(cơ hội|co hoi|opportunity|opportunities|pipeline|deal|chốt|chot|giai đoạn|giai doan)/i.test(
+      value,
+    )
+  ) {
+    domains.push('opportunities');
+  }
   return [...new Set(domains)];
 }
 
@@ -512,10 +664,29 @@ function runtimeDomainLabel(domain: RuntimeAiDomain): string {
       return 'yêu cầu mua hàng';
     case 'receipts':
       return 'phiếu nhập kho';
+    case 'customers':
+      return 'khách hàng';
+    case 'contacts':
+      return 'liên hệ';
+    case 'opportunities':
+      return 'cơ hội bán hàng';
     case 'employees':
       return 'nhân viên';
     case 'builder_records':
       return 'dữ liệu tùy biến';
+  }
+}
+
+function runtimeDomainAppLabel(domain: RuntimeAiDomain): string {
+  switch (domain) {
+    case 'customers':
+    case 'contacts':
+    case 'opportunities':
+      return 'Dữ liệu CRM';
+    case 'employees':
+      return 'Dữ liệu HR';
+    default:
+      return 'Dữ liệu ERP';
   }
 }
 
