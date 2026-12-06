@@ -380,6 +380,19 @@ function buildDemoDefinition(
   };
 }
 
+async function ensureApplicationDataScope(
+  client: PoolClient,
+  tenantId: string,
+  applicationId: string,
+): Promise<void> {
+  await client.query(
+    `INSERT INTO application_data_scopes (tenant_id, application_id)
+     VALUES ($1,$2)
+     ON CONFLICT (tenant_id, application_id) DO NOTHING`,
+    [tenantId, applicationId],
+  );
+}
+
 async function ensureApplication(
   client: PoolClient,
   tenantId: string,
@@ -410,6 +423,7 @@ async function ensureApplication(
       [tenantId, applicationId],
     );
   }
+  await ensureApplicationDataScope(client, tenantId, applicationId);
 
   const published = await client.query<{
     id: string;
