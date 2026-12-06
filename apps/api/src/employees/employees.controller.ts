@@ -35,6 +35,7 @@ import {
 import {
   parseCreateEmployeeBody,
   parseEmployeeId,
+  parseLinkEmployeeAccountBody,
   parseListEmployeesQuery,
   parseUpdateEmployeeBody,
   requireEmployeeIdempotencyKey,
@@ -127,6 +128,27 @@ export class EmployeesController {
       employeeId: parseEmployeeId(employeeId),
       idempotencyKey: requireEmployeeIdempotencyKey(idempotencyKey),
       body: parseUpdateEmployeeBody(body),
+    });
+  }
+
+  @Post(':employeeId/actions/link-account')
+  @TenantScoped()
+  @HttpCode(HttpStatus.OK)
+  @RequireAppPermission('hr.employees.employees.update')
+  linkAccount(
+    @Param('appId') appId: string,
+    @Param('employeeId') employeeId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() body: unknown,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.employees.linkExistingMembership({
+      tenantId: context.membership.tenant.id,
+      applicationId: parseAppId(appId),
+      actorMembershipId: context.membership.id,
+      employeeId: parseEmployeeId(employeeId),
+      idempotencyKey: requireEmployeeIdempotencyKey(idempotencyKey),
+      body: parseLinkEmployeeAccountBody(body),
     });
   }
 }

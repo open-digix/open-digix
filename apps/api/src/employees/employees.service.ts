@@ -26,8 +26,13 @@ import {
 import type { IdempotencyScope } from '../idempotency/idempotency.types';
 import { OptimisticVersionService } from '../versioning/optimistic-version.service';
 import { EmployeesRepository } from './employees.repository';
+import {
+  EmployeeAccountLinkConflictError,
+  EmployeeMembershipNotFoundError,
+} from './employees.repository';
 import type {
   CreateEmployeeBody,
+  LinkEmployeeAccountBody,
   ListEmployeesQuery,
   UpdateEmployeeBody,
 } from './employees.input';
@@ -183,6 +188,7 @@ export class EmployeesService {
             tenantId: input.tenantId,
             applicationId: input.applicationId,
             employeeId: input.employeeId,
+            updatedByMembershipId: input.actorMembershipId,
             body: { ...input.body, expectedVersion },
           }),
         getCurrentVersion: () =>
@@ -192,6 +198,56 @@ export class EmployeesService {
             input.employeeId,
           ),
       });
+      await this.idempotency.complete(scope, payload, 200, employee);
+      return employee;
+    } catch (error) {
+      const normalized = normalizeEmployeeError(error);
+      await this.completeFailure(scope, payload, normalized);
+      throw normalized;
+    }
+  }
+
+  async linkExistingMembership(input: {
+    tenantId: string;
+    applicationId: string;
+    actorMembershipId: string;
+    employeeId: string;
+    idempotencyKey: string;
+    body: LinkEmployeeAccountBody;
+  }): Promise<EmployeeRecord> {
+    await this.requireFeature(input.tenantId, input.applicationId);
+    const scope = this.scope(
+      input,
+      'hr.employees.employees.link_account',
+      input.idempotencyKey,
+    );
+    const payload = {
+      applicationId: input.applicationId,
+      employeeId: input.employeeId,
+      ...input.body,
+    };
+    const claim = await this.idempotency.claim(scope, payload);
+    if (claim.kind === 'replay') {
+      return replayIdempotencyClaim<EmployeeRecord>(claim);
+    }
+
+    try {
+      const employee = await this.repository.linkExistingMembership({
+        tenantId: input.tenantId,
+        applicationId: input.applicationId,
+        employeeId: input.employeeId,
+        membershipId: input.body.membershipId,
+        actorMembershipId: input.actorMembershipId,
+        expectedVersion: input.body.expectedVersion,
+      });
+      if (!employee) {
+        throw new NotFoundException({
+          error: {
+            code: 'EMPLOYEE_NOT_FOUND',
+            message: 'The employee was not found in the selected application.',
+          },
+        });
+      }
       await this.idempotency.complete(scope, payload, 200, employee);
       return employee;
     } catch (error) {
@@ -268,6 +324,25 @@ export class EmployeesService {
 }
 
 function normalizeEmployeeError(error: unknown): unknown {
+  if (error instanceof EmployeeMembershipNotFoundError) {
+    return new NotFoundException({
+      error: {
+        code: 'MEMBERSHIP_NOT_FOUND',
+        message: 'The active tenant membership was not found.',
+      },
+    });
+  }
+  if (error instanceof EmployeeAccountLinkConflictError) {
+    const messages: Record<typeof error.reason, string> = {
+      VERSION_CONFLICT: 'The employee was changed by another request.',
+      ALREADY_LINKED: 'The employee is already linked to an account.',
+      MEMBERSHIP_ALREADY_LINKED:
+        'The selected membership is already linked to an employee.',
+    };
+    return new ConflictException({
+      error: { code: error.reason, message: messages[error.reason] },
+    });
+  }
   const databaseError = error as { code?: string; constraint?: string };
   if (
     databaseError.code === '23505' &&

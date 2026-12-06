@@ -53,6 +53,7 @@ describe('EmployeesService', () => {
     history: jest.Mock;
     updateIfVersionMatches: jest.Mock;
     currentVersion: jest.Mock;
+    linkExistingMembership: jest.Mock;
   };
   let idempotency: { claim: jest.Mock; complete: jest.Mock; fail: jest.Mock };
   let optimisticVersion: { update: jest.Mock };
@@ -79,6 +80,7 @@ describe('EmployeesService', () => {
       fail: jest.fn().mockResolvedValue(undefined),
     };
     optimisticVersion = { update: jest.fn().mockResolvedValue(employee) };
+    repository.linkExistingMembership = jest.fn().mockResolvedValue(employee);
     service = new EmployeesService(
       repository as unknown as EmployeesRepository,
       idempotency as unknown as IdempotencyService,
@@ -195,6 +197,37 @@ describe('EmployeesService', () => {
       employee.tenantId,
       employee.applicationId,
       employee.id,
+    );
+  });
+
+  it('links an existing membership with idempotency and app scope', async () => {
+    await expect(
+      service.linkExistingMembership({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+        actorMembershipId: employee.createdByMembershipId,
+        employeeId: employee.id,
+        idempotencyKey: 'employee-link-1',
+        body: {
+          membershipId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+          expectedVersion: 1,
+        },
+      }),
+    ).resolves.toBe(employee);
+    expect(repository.linkExistingMembership).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+        employeeId: employee.id,
+      }),
+    );
+    expect(idempotency.complete).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'hr.employees.employees.link_account',
+      }),
+      expect.any(Object),
+      200,
+      employee,
     );
   });
 });

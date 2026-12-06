@@ -143,49 +143,89 @@ export class EmployeesRepository {
     createdByMembershipId: string;
     body: CreateEmployeeBody;
   }): Promise<EmployeeRecord | null> {
-    const result = await this.pool.query<{ id: string }>(
-      `
-        INSERT INTO employee_records (
-          tenant_id, application_id, application_version_id,
-          employee_code, full_name, work_email, work_phone,
-          department_ref, position_ref, account_membership_id,
-          approver_membership_id, employment_status, effective_from,
-          effective_to, created_by_membership_id
-        )
-        VALUES (
-          $1,
-          $2,
-          (
-            SELECT v.id
-            FROM application_versions v
-            WHERE v.tenant_id = $1
-              AND v.application_id = $2
-              AND v.status = 'published'
-            ORDER BY v.version DESC
-            LIMIT 1
-          ),
-          $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
-        )
-        RETURNING id
-      `,
-      [
-        input.tenantId,
-        input.applicationId,
-        input.body.employeeCode,
-        input.body.fullName,
-        input.body.workEmail,
-        input.body.workPhone,
-        input.body.departmentRef,
-        input.body.positionRef,
-        input.body.accountMembershipId,
-        input.body.approverMembershipId,
-        input.body.employmentStatus,
-        input.body.effectiveFrom,
-        input.body.effectiveTo,
-        input.createdByMembershipId,
-      ],
-    );
-    const id = result.rows[0]?.id;
+    const client = await this.pool.connect();
+    let id: string | undefined;
+    try {
+      await client.query('BEGIN');
+      const result = await client.query<{ id: string }>(
+        `
+          INSERT INTO employee_records (
+            tenant_id, application_id, application_version_id,
+            employee_code, full_name, work_email, work_phone,
+            department_ref, position_ref, account_membership_id,
+            approver_membership_id, employment_status, effective_from,
+            effective_to, created_by_membership_id
+          )
+          VALUES (
+            $1,
+            $2,
+            (
+              SELECT v.id
+              FROM application_versions v
+              WHERE v.tenant_id = $1
+                AND v.application_id = $2
+                AND v.status = 'published'
+              ORDER BY v.version DESC
+              LIMIT 1
+            ),
+            $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
+          )
+          RETURNING id
+        `,
+        [
+          input.tenantId,
+          input.applicationId,
+          input.body.employeeCode,
+          input.body.fullName,
+          input.body.workEmail,
+          input.body.workPhone,
+          input.body.departmentRef,
+          input.body.positionRef,
+          input.body.accountMembershipId,
+          input.body.approverMembershipId,
+          input.body.employmentStatus,
+          input.body.effectiveFrom,
+          input.body.effectiveTo,
+          input.createdByMembershipId,
+        ],
+      );
+      id = result.rows[0]?.id;
+      if (!id) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+      await client.query(
+        `
+          INSERT INTO employee_assignments (
+            tenant_id,
+            application_id,
+            employee_id,
+            department_ref,
+            position_ref,
+            effective_from,
+            effective_to,
+            created_by_membership_id
+          )
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        `,
+        [
+          input.tenantId,
+          input.applicationId,
+          id,
+          input.body.departmentRef,
+          input.body.positionRef,
+          input.body.effectiveFrom,
+          input.body.effectiveTo,
+          input.createdByMembershipId,
+        ],
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
     return id ? this.findById(input.tenantId, input.applicationId, id) : null;
   }
 
@@ -255,49 +295,142 @@ export class EmployeesRepository {
     tenantId: string;
     applicationId: string;
     employeeId: string;
+    updatedByMembershipId: string;
     body: UpdateEmployeeBody;
   }): Promise<EmployeeRecord | null> {
-    const result = await this.pool.query<{ id: string }>(
-      `
-        UPDATE employee_records
-        SET employee_code = $4,
-            full_name = $5,
-            work_email = $6,
-            work_phone = $7,
-            department_ref = $8,
-            position_ref = $9,
-            account_membership_id = $10,
-            approver_membership_id = $11,
-            employment_status = $12,
-            effective_from = $13,
-            effective_to = $14,
-            lock_version = lock_version + 1,
-            updated_at = now()
-        WHERE tenant_id = $1
-          AND application_id = $2
-          AND id = $3
-          AND lock_version = $15
-        RETURNING id
-      `,
-      [
-        input.tenantId,
-        input.applicationId,
-        input.employeeId,
-        input.body.employeeCode,
-        input.body.fullName,
-        input.body.workEmail,
-        input.body.workPhone,
-        input.body.departmentRef,
-        input.body.positionRef,
-        input.body.accountMembershipId,
-        input.body.approverMembershipId,
-        input.body.employmentStatus,
-        input.body.effectiveFrom,
-        input.body.effectiveTo,
-        input.body.expectedVersion,
-      ],
-    );
-    const id = result.rows[0]?.id;
+    const client = await this.pool.connect();
+    let id: string | undefined;
+    try {
+      await client.query('BEGIN');
+      const current = await client.query<{
+        id: string;
+        department_ref: string | null;
+        position_ref: string | null;
+        effective_from: Date;
+        effective_to: Date | null;
+        lock_version: number;
+      }>(
+        `
+          SELECT id, department_ref, position_ref, effective_from, effective_to,
+                 lock_version
+          FROM employee_records
+          WHERE tenant_id = $1 AND application_id = $2 AND id = $3
+          FOR UPDATE
+        `,
+        [input.tenantId, input.applicationId, input.employeeId],
+      );
+      const employee = current.rows[0];
+      if (!employee || employee.lock_version !== input.body.expectedVersion) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+
+      const assignmentChanged =
+        employee.department_ref !== input.body.departmentRef ||
+        employee.position_ref !== input.body.positionRef ||
+        employee.effective_from.getTime() !==
+          new Date(input.body.effectiveFrom).getTime() ||
+        (employee.effective_to?.getTime() ?? null) !==
+          (input.body.effectiveTo
+            ? new Date(input.body.effectiveTo).getTime()
+            : null);
+
+      const result = await client.query<{ id: string }>(
+        `
+          UPDATE employee_records
+          SET employee_code = $4,
+              full_name = $5,
+              work_email = $6,
+              work_phone = $7,
+              department_ref = $8,
+              position_ref = $9,
+              account_membership_id = $10,
+              approver_membership_id = $11,
+              employment_status = $12,
+              effective_from = $13,
+              effective_to = $14,
+              lock_version = lock_version + 1,
+              updated_at = now()
+          WHERE tenant_id = $1
+            AND application_id = $2
+            AND id = $3
+            AND lock_version = $15
+          RETURNING id
+        `,
+        [
+          input.tenantId,
+          input.applicationId,
+          input.employeeId,
+          input.body.employeeCode,
+          input.body.fullName,
+          input.body.workEmail,
+          input.body.workPhone,
+          input.body.departmentRef,
+          input.body.positionRef,
+          input.body.accountMembershipId,
+          input.body.approverMembershipId,
+          input.body.employmentStatus,
+          input.body.effectiveFrom,
+          input.body.effectiveTo,
+          input.body.expectedVersion,
+        ],
+      );
+      id = result.rows[0]?.id;
+      if (!id) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+      if (assignmentChanged) {
+        await client.query(
+          `
+            UPDATE employee_assignments
+            SET effective_to = $4
+            WHERE tenant_id = $1
+              AND application_id = $2
+              AND employee_id = $3
+              AND effective_to IS NULL
+              AND effective_from < $4::timestamptz
+          `,
+          [
+            input.tenantId,
+            input.applicationId,
+            input.employeeId,
+            input.body.effectiveFrom,
+          ],
+        );
+        await client.query(
+          `
+            INSERT INTO employee_assignments (
+              tenant_id,
+              application_id,
+              employee_id,
+              department_ref,
+              position_ref,
+              effective_from,
+              effective_to,
+              created_by_membership_id
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          `,
+          [
+            input.tenantId,
+            input.applicationId,
+            input.employeeId,
+            input.body.departmentRef,
+            input.body.positionRef,
+            input.body.effectiveFrom,
+            input.body.effectiveTo,
+            input.updatedByMembershipId,
+          ],
+        );
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
     return id ? this.findById(input.tenantId, input.applicationId, id) : null;
   }
 
@@ -373,6 +506,139 @@ export class EmployeesRepository {
       assignments: assignments.rows.map(toEmployeeAssignment),
       membershipLinks: membershipLinks.rows.map(toEmployeeMembershipLink),
     };
+  }
+
+  async linkExistingMembership(input: {
+    tenantId: string;
+    applicationId: string;
+    employeeId: string;
+    membershipId: string;
+    actorMembershipId: string;
+    expectedVersion: number;
+  }): Promise<EmployeeRecord | null> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const membership = await client.query<{ id: string }>(
+        `
+          SELECT id
+          FROM tenant_memberships
+          WHERE tenant_id = $1
+            AND id = $2
+            AND status = 'active'
+          FOR KEY SHARE
+        `,
+        [input.tenantId, input.membershipId],
+      );
+      if (!membership.rows[0]) throw new EmployeeMembershipNotFoundError();
+
+      const current = await client.query<{
+        account_membership_id: string | null;
+        lock_version: number;
+      }>(
+        `
+          SELECT account_membership_id, lock_version
+          FROM employee_records
+          WHERE tenant_id = $1
+            AND application_id = $2
+            AND id = $3
+          FOR UPDATE
+        `,
+        [input.tenantId, input.applicationId, input.employeeId],
+      );
+      const employee = current.rows[0];
+      if (!employee) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+      if (employee.lock_version !== input.expectedVersion) {
+        throw new EmployeeAccountLinkConflictError('VERSION_CONFLICT');
+      }
+      if (employee.account_membership_id) {
+        throw new EmployeeAccountLinkConflictError('ALREADY_LINKED');
+      }
+
+      const activeLink = await client.query<{ id: string }>(
+        `
+          SELECT id
+          FROM employee_membership_links
+          WHERE tenant_id = $1
+            AND application_id = $2
+            AND membership_id = $3
+            AND status IN ('pending', 'linked')
+          FOR UPDATE
+        `,
+        [input.tenantId, input.applicationId, input.membershipId],
+      );
+      if (activeLink.rows[0]) {
+        throw new EmployeeAccountLinkConflictError('MEMBERSHIP_ALREADY_LINKED');
+      }
+
+      await client.query(
+        `
+          INSERT INTO employee_membership_links (
+            tenant_id,
+            application_id,
+            employee_id,
+            membership_id,
+            status,
+            linked_at,
+            created_by_membership_id
+          )
+          VALUES ($1, $2, $3, $4, 'linked', now(), $5)
+        `,
+        [
+          input.tenantId,
+          input.applicationId,
+          input.employeeId,
+          input.membershipId,
+          input.actorMembershipId,
+        ],
+      );
+      await client.query(
+        `
+          UPDATE employee_records
+          SET account_membership_id = $4,
+              lock_version = lock_version + 1,
+              updated_at = now()
+          WHERE tenant_id = $1
+            AND application_id = $2
+            AND id = $3
+            AND lock_version = $5
+        `,
+        [
+          input.tenantId,
+          input.applicationId,
+          input.employeeId,
+          input.membershipId,
+          input.expectedVersion,
+        ],
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+    return this.findById(input.tenantId, input.applicationId, input.employeeId);
+  }
+}
+
+export class EmployeeMembershipNotFoundError extends Error {
+  constructor() {
+    super('The active tenant membership was not found.');
+    this.name = 'EmployeeMembershipNotFoundError';
+  }
+}
+
+export class EmployeeAccountLinkConflictError extends Error {
+  constructor(
+    readonly reason:
+      'VERSION_CONFLICT' | 'ALREADY_LINKED' | 'MEMBERSHIP_ALREADY_LINKED',
+  ) {
+    super(`Employee account link conflict: ${reason}.`);
+    this.name = 'EmployeeAccountLinkConflictError';
   }
 }
 
