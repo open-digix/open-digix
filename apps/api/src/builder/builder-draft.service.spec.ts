@@ -876,7 +876,10 @@ describe('BuilderDraftService', () => {
       });
 
       expect(repository.saveNormalizedDraft).toHaveBeenCalledWith(
-        expect.objectContaining({ applicationVersionId: versionId, version: 2 }),
+        expect.objectContaining({
+          applicationVersionId: versionId,
+          version: 2,
+        }),
       );
     });
 
@@ -996,7 +999,10 @@ describe('BuilderDraftService', () => {
       });
 
       expect(repository.updateDraftRevision).toHaveBeenCalledWith(
-        expect.objectContaining({ applicationVersionId: versionId, version: 2 }),
+        expect.objectContaining({
+          applicationVersionId: versionId,
+          version: 2,
+        }),
       );
     });
 

@@ -460,9 +460,7 @@ describe('BuilderDraftRepository', () => {
       const v25Definition = {
         ...dummyDefinition,
         schemaVersion: '2.5',
-        roles: [
-          { id: 'admin', name: 'Quản trị viên', permissions: [] },
-        ],
+        roles: [{ id: 'admin', name: 'Quản trị viên', permissions: [] }],
       } as unknown as BuilderApplicationDefinitionV1;
 
       clientQuery
