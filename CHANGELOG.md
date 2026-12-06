@@ -21,9 +21,28 @@ Mọi thay đổi đáng chú ý của dự án sẽ được ghi nhận tại �
 ## [Chưa phát hành]
 
 ### Chuẩn hóa giấy phép và tài liệu PoF (Proof of FOSS)
-- Bổ sung đầy đủ license header `Apache-2.0` (`Copyright 2026 DigiX Lab`) cho toàn bộ tệp mã nguồn, cấu hình, Docker, workflow, CSS/JS và Keycloak theme (`.ftl`, `.properties`).
-- Đồng bộ trường `"license": "Apache-2.0"` trong `apps/api/package.json` và `apps/web/package.json`.
-- Bổ sung mục **Bug tracker**, **License** và mục đích cấp phép Apache-2.0 trong `README.md`, `README.vi.md` và cập nhật `CONTRIBUTING.md`.
+- Bổ sung đầy đủ license header `Apache-2.0` (`Copyright 2026 DigiX Lab`) cho toàn bộ tệp mã nguồn, cấu hình, Docker, workflow, CSS/JS và Keycloak theme (`.ftl`, `.properties`) (#191).
+- Đồng bộ trường `"license": "Apache-2.0"` trong `apps/api/package.json` và `apps/web/package.json` (#193).
+- Bổ sung mục **Bug tracker**, **License** và mục đích cấp phép Apache-2.0 trong `README.md`, `README.vi.md` và cập nhật `CONTRIBUTING.md` (#193).
+- Bổ sung bảng kê thư viện và giấy phép phụ thuộc `DEPENDENCIES.md` (#214).
+
+### Thay đổi đã merge sau `v0.0.4` (04/12 – 06/12/2026)
+- **Tính năng & giao diện Web / Builder:**
+  - Gỡ chế độ mock và nhãn mẫu thử ở các luồng web đã nối API thật (`feat/xoa-mock-front`, #187).
+  - Tách bề mặt web cha và web con theo biến `DIGIX_SURFACE` (`docs/web-split01` #195, `feat/web-split01` #196).
+  - Tự điền sẵn vai trò, quyền, trang và quy tắc hiển thị mặc định khi tạo app mới từ Builder (`feat/builder-mac-dinh`, #197).
+  - Hoàn thiện trang giới thiệu (`feat/landing-page`, #208), làm lại thanh điều hướng Sidebar (`remake/sidebar`, #181) và cập nhật giao diện ERP/CRM theo HPDI (`remake/crm-arp-with-hpdi`, #218).
+  - Bổ sung biểu tượng cho ứng dụng và trang (`feat/appicon`, #224).
+- **Nghiệp vụ Nhân sự & Tiền lương:**
+  - Triển khai Tiền lương MVP (API và giao diện) (`feat/payroll-mvp`, #209).
+  - Bổ sung hợp đồng dữ liệu nhân sự (`feat/employee-data-contract`, #211), tài liệu hoạch định các ứng dụng HR (`docs/new-app` #206, `andev/three-app-workstreams` #213).
+  - Thêm script seed dữ liệu và kịch bản demo (`feat/demo-seed-script`, #223).
+- **Trợ lý AI:**
+  - Hoàn thiện smoke kiểm thử Cloudflare AI live gateway (`sol/cloudflare-ai-live-gateway`, #178).
+  - Quyền hệ thống AI và chọn nguồn dữ liệu cho Trợ lý trong Builder (`feat/ai-front`, #184), hoàn thiện giao diện AI (`feat/ai-ui-completion`, #202), bộ đọc dữ liệu tổng quát từ Builder (`feat/ai-generic-builder-data-adapter`, #205) và các phần AI còn lại (`feat/ai-remaining-work`, #210).
+- **Sửa lỗi & CI:**
+  - Sửa lỗi CI frontend (`ci-fix-front`, #182), ép kiểu tham số trạng thái ở `PurchaseRequestsRepository.transitionIfVersionMatches` (`fix/purchase-request-transition-42p08`, #185), lỗi định tuyến Next.js (`fix/web-route`, #189), lỗi hydration Sidebar và `performance.measure` (`fix/next-errors`, #201).
+  - Sửa lỗi lưu quyền xem trang theo vai trò (`fix/212-persist-page-view-roles`, #215), sửa lỗi Builder (`fix/builder`, #220), biểu mẫu tạo nhân viên (`fix/employee-create-form`, #221), lỗi phân quyền (`fix/authorization-err`, #222) và quyền Trợ lý AI trong Builder (`fix/216-builder-ai-permission`, #225).
 
 ## [0.0.4] - 2026-12-04
 - Hoàn thiện `README.md` / `README.vi.md`, tài liệu kiến trúc/triển khai B14a, B13b/B13c và kiểm thử tích hợp gateway/AI.

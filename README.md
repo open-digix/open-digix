@@ -14,7 +14,7 @@ DigiX Lab is an open-source implementation of the **DX-OS Lab** model from *Hệ
 
 The project follows the DX-OS **assembly architecture**: a stable, connected data core; business capabilities plugged in through published contracts; and an interface layer a tenant can reconfigure without forking the core. Its intended direction is the DX-OS **uncoupling** path, where control moves from human instinct (H) to process (P), data (D) and intelligence (I) while **H stays in the loop** — intelligence advises within permissions, and people keep the final decision.
 
-**This is a development environment, not a production deployment or a claim that the full product specification is complete.** The API includes application drafts and publishing, runtime and business modules, and tenant-scoped access controls. The web application defaults to `APP_CONFIG_API_MODE=mock`; connecting its runtime to published applications requires configuration and data. Optional third-party AI is disabled by default. See the [documentation index](docs/README.md) for design documents and their individual implementation status.
+**This is a development environment, not a production deployment or a claim that the full product specification is complete.** The API includes application drafts and publishing, runtime and business modules, and tenant-scoped access controls. The web application connects directly to the live API through the APISIX gateway; operating published applications requires a running API stack, tenant/application configuration, and data. Optional third-party AI is disabled by default. See the [documentation index](docs/README.md) for design documents and their individual implementation status.
 
 ### The DX-OS Lab three-tier architecture
 
@@ -67,7 +67,7 @@ docker compose up --build --wait
 | Flowable REST | <http://localhost:8082/flowable-rest> | Local workflow integration |
 | SeaweedFS S3 | <http://localhost:8333> | Object storage; unauthenticated root access may return `AccessDenied` |
 
-The API and PostgreSQL do **not** publish host ports. Database migrations run before the API starts. To check the web-to-API path, open <http://localhost:3000/status>; the gateway health endpoint should return `{"status":"ok","database":"ok"}`.
+The API and PostgreSQL do **not** publish host ports. Database migrations run before the API starts. Check the stack with `curl --fail http://localhost:3001/health` (API and database through the gateway; expected `{"status":"ok","database":"ok"}`) and open the web app at <http://localhost:3000/>. The `/status` smoke page exists only in development mode (`compose.dev.yaml`); production images return 404 for it.
 
 ### Build from source and run outside the source tree
 
@@ -86,7 +86,7 @@ chmod 600 "$run_dir/.env"
 cd "$run_dir"
 docker compose -p digix-portable up --no-build --wait
 curl --fail http://localhost:3001/health
-curl --fail http://localhost:3000/status
+curl --fail -o /dev/null http://localhost:3000/
 ```
 
 The runtime directory contains only `compose.yaml`, `.env`, and the Keycloak/APISIX configuration needed for bind mounts; it contains **no `apps/` source code**. Keep the `digix-portable` project name to reuse the built images. Default ports must be available; if the root stack is already running, stop it with `docker compose down` from the repository root first. Stop the separate stack with `docker compose -p digix-portable down` from `run_dir` (volumes are preserved). Protect `run_dir/.env`, which contains secrets, and remove the temporary directory when finished. This demonstrates source-independent runtime on the **same Docker host**, not a production deployment package.

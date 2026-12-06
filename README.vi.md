@@ -14,7 +14,7 @@ DigiX Lab là bản triển khai mã nguồn mở của mô hình **DX-OS Lab** 
 
 Dự án theo **kiến trúc lắp ghép** của DX-OS: một trục dữ liệu lõi ổn định và liên thông; các năng lực nghiệp vụ được cắm vào qua hợp đồng đã công bố; và một tầng giao diện mà tenant có thể cấu hình lại mà không phải fork lõi. Hướng tiến hóa là con đường **nhả khớp** của DX-OS — quyền điều khiển chuyển từ bản năng con người (H) sang quy trình (P), dữ liệu (D) và trí tuệ (I) — trong khi **H vẫn nằm trong vòng lặp**: trí tuệ chỉ đề xuất trong đúng quyền, con người giữ quyết định cuối.
 
-**Đây là môi trường phát triển, không phải bản triển khai production hay khẳng định đã hoàn tất toàn bộ đặc tả sản phẩm.** API có các chức năng draft/publish ứng dụng, runtime, nghiệp vụ và kiểm soát truy cập theo tenant. Web mặc định chạy với `APP_CONFIG_API_MODE=mock`; muốn kết nối runtime với ứng dụng đã publish cần cấu hình và dữ liệu tương ứng. AI bên thứ ba là tùy chọn và mặc định tắt. Xem [mục lục tài liệu](docs/README.md) để biết tài liệu thiết kế và trạng thái triển khai ghi trong từng tài liệu.
+**Đây là môi trường phát triển, không phải bản triển khai production hay khẳng định đã hoàn tất toàn bộ đặc tả sản phẩm.** API có các chức năng draft/publish ứng dụng, runtime, nghiệp vụ và kiểm soát truy cập theo tenant. Ứng dụng web kết nối trực tiếp tới API thật qua APISIX Gateway; muốn vận hành ứng dụng đã publish cần khởi chạy API, cấu hình tenant/ứng dụng và dữ liệu tương ứng. AI bên thứ ba là tùy chọn và mặc định tắt. Xem [mục lục tài liệu](docs/README.md) để biết tài liệu thiết kế và trạng thái triển khai ghi trong từng tài liệu.
 
 ### Kiến trúc DX-OS Lab ba tầng
 
@@ -80,7 +80,7 @@ Lệnh `ai-up` tự chạy migration AI và khởi động `ai-index-worker`. Kh
 | Flowable REST | <http://localhost:8082/flowable-rest> | Tích hợp workflow local |
 | SeaweedFS S3 | <http://localhost:8333> | Kho tệp; truy cập root không có credential có thể trả `AccessDenied` |
 
-API và PostgreSQL **không** mở cổng ra host. Migration DB chạy trước khi API khởi động. Mở <http://localhost:3000/status> để kiểm tra đường đi từ web đến API; Gateway health dự kiến trả `{"status":"ok","database":"ok"}`.
+API và PostgreSQL **không** mở cổng ra host. Migration DB chạy trước khi API khởi động. Kiểm tra bằng `curl --fail http://localhost:3001/health` (API và cơ sở dữ liệu qua Gateway; kết quả dự kiến `{"status":"ok","database":"ok"}`) và mở web tại <http://localhost:3000/>. Trang kiểm tra `/status` chỉ có ở chế độ phát triển (`compose.dev.yaml`); image production trả 404 cho trang này.
 
 ### Build từ mã nguồn và chạy ngoài thư mục mã nguồn
 
@@ -99,7 +99,7 @@ chmod 600 "$run_dir/.env"
 cd "$run_dir"
 docker compose -p digix-portable up --no-build --wait
 curl --fail http://localhost:3001/health
-curl --fail http://localhost:3000/status
+curl --fail -o /dev/null http://localhost:3000/
 ```
 
 Thư mục chạy chỉ chứa `compose.yaml`, `.env` và cấu hình Keycloak/APISIX cần mount; **không** chứa mã nguồn `apps/`. Giữ nguyên tên project `digix-portable` để Compose dùng lại image đã build. Các cổng mặc định phải trống; nếu stack gốc đang chạy, dừng bằng `docker compose down` ở thư mục gốc trước khi thử. Dừng bản chạy riêng bằng `docker compose -p digix-portable down` trong `run_dir` (giữ volume). `run_dir/.env` chứa secret: bảo vệ tệp và xóa thư mục thử nghiệm khi không còn cần. Đây là cách kiểm chứng chạy độc lập với mã nguồn trên **cùng máy Docker**, không phải gói cài đặt production.
