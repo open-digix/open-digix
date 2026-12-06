@@ -45,4 +45,16 @@ export class StockController {
       cursor: parseStockCursor(query.cursor),
     });
   }
+
+  @Get('metrics')
+  @RequireAppPermission('erp.inventory.stock.read')
+  metrics(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.inventory.stockMetrics({
+      tenantId: context.membership.tenant.id,
+      applicationId: parseAppId(appId),
+    });
+  }
 }

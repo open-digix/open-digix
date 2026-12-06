@@ -74,7 +74,14 @@ export function isComponentVisible(
     });
   }
 
-  if (type === "table" || type === "detail" || type === "metric") {
+  if (
+    type === "table" ||
+    type === "detail" ||
+    type === "metric" ||
+    type === "my_tasks" ||
+    type === "process_guard" ||
+    type === "context_assistant"
+  ) {
     return hasPermission(role, {
       featureId: component.featureId,
       resource: component.resource,

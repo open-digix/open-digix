@@ -57,6 +57,18 @@ export class PurchaseRequestsController {
     });
   }
 
+  @Get('metrics')
+  @RequireAppPermission('erp.purchase_requests.requests.read')
+  metrics(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.purchaseRequests.metrics({
+      tenantId: context.membership.tenant.id,
+      applicationId: parseAppId(appId),
+    });
+  }
+
   @Get(':purchaseRequestId')
   @RequireAppPermission('erp.purchase_requests.requests.read')
   get(

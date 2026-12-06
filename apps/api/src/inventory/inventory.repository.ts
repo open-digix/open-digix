@@ -77,6 +77,59 @@ const RECEIPT_COLUMNS = `
 export class InventoryRepository {
   constructor(@Inject(DATABASE_POOL) private readonly pool: Pool) {}
 
+  async stockMetrics(
+    tenantId: string,
+    applicationId: string,
+  ): Promise<{
+    total: number;
+    lowStockCount: number;
+    updatedAt: string;
+    source: string;
+    definition: string;
+    filterQuery: Record<string, unknown>;
+  }> {
+    const result = await this.pool.query<{
+      total: number;
+      low_stock_count: number;
+      updated_at: Date | null;
+    }>(
+      `
+        WITH stock_summary AS (
+          SELECT m.id,
+                 COALESCE(SUM(l.quantity), 0)::integer AS quantity,
+                 MAX(ir.created_at) AS last_receipt_at
+          FROM materials m
+          LEFT JOIN inventory_receipt_lines l
+            ON l.tenant_id = m.tenant_id
+           AND l.application_id = m.application_id
+           AND l.material_id = m.id
+          LEFT JOIN inventory_receipts ir
+            ON ir.tenant_id = l.tenant_id
+           AND ir.application_id = l.application_id
+           AND ir.id = l.receipt_id
+          WHERE m.tenant_id = $1
+            AND m.application_id = $2
+          GROUP BY m.id
+        )
+        SELECT COUNT(*)::int AS total,
+               COUNT(*) FILTER (WHERE quantity <= 5)::int AS low_stock_count,
+               MAX(last_receipt_at) AS updated_at
+        FROM stock_summary
+      `,
+      [tenantId, applicationId],
+    );
+    const row = result.rows[0];
+    return {
+      total: row?.total ?? 0,
+      lowStockCount: row?.low_stock_count ?? 0,
+      updatedAt: (row?.updated_at ?? new Date()).toISOString(),
+      source: 'stock',
+      definition:
+        'Tổng số mặt hàng tồn kho và số mặt hàng có tồn kho thấp (<= 5).',
+      filterQuery: {},
+    };
+  }
+
   async getPublishedFeatureStatus(
     tenantId: string,
     applicationId: string,

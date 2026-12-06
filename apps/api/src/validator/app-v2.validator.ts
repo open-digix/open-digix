@@ -116,7 +116,7 @@ export interface AppV2Definition {
 interface Page {
   readonly id: string;
   readonly path: string;
-  readonly layout: 'single' | 'two_columns';
+  readonly layout: 'single' | 'two_columns' | 'hpdi_overview';
   readonly menuOrder?: number;
   readonly hidden?: boolean;
   readonly visibleToRoles?: readonly string[];
@@ -131,7 +131,7 @@ interface Component {
   readonly featureId: string;
   readonly resource: string;
   readonly action?: string;
-  readonly zone: 'main' | 'side';
+  readonly zone: 'main' | 'side' | 'H' | 'P' | 'D' | 'I';
   readonly order?: number;
   readonly visibleToRoles?: readonly string[];
   readonly visibilityMode?: 'all' | 'custom';
@@ -550,7 +550,10 @@ export class AppV2Validator {
     if (
       (component.type === 'table' ||
         component.type === 'detail' ||
-        component.type === 'metric') &&
+        component.type === 'metric' ||
+        component.type === 'my_tasks' ||
+        component.type === 'process_guard' ||
+        component.type === 'context_assistant') &&
       action !== 'read'
     ) {
       issues.push(

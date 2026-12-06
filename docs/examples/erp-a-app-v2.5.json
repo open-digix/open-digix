@@ -18,7 +18,17 @@
   ],
   "pages": [
     {
-      "id": "purchase", "label": "Yêu cầu mua", "path": "purchase", "layout": "two_columns", "menuOrder": 0,
+      "id": "overview", "label": "Tổng quan", "path": "overview", "layout": "hpdi_overview", "menuOrder": 0,
+      "components": [
+        { "id": "erp_my_tasks", "type": "my_tasks", "featureId": "erp.purchase_requests", "resource": "requests", "zone": "H", "label": "Việc của tôi (Mua hàng)" },
+        { "id": "erp_process_guard", "type": "process_guard", "featureId": "erp.purchase_requests", "resource": "requests", "zone": "P", "label": "Tiến trình mua sắm & Poka-yoke" },
+        { "id": "erp_requests_metric", "type": "metric", "featureId": "erp.purchase_requests", "resource": "requests", "zone": "D", "label": "Yêu cầu mua hàng" },
+        { "id": "erp_stock_metric", "type": "metric", "featureId": "erp.inventory", "resource": "stock", "zone": "D", "label": "Tồn kho vật tư" },
+        { "id": "erp_context_ai", "type": "context_assistant", "featureId": "erp.purchase_requests", "resource": "requests", "zone": "I", "label": "Trợ lý ngữ cảnh ERP" }
+      ]
+    },
+    {
+      "id": "purchase", "label": "Yêu cầu mua", "path": "purchase", "layout": "two_columns", "menuOrder": 1,
       "components": [
         { "id": "purchase_form", "type": "form", "featureId": "erp.purchase_requests", "resource": "requests", "action": "create", "zone": "main" },
         { "id": "purchase_tasks", "type": "table", "featureId": "erp.purchase_requests", "resource": "requests", "zone": "main" },
@@ -27,7 +37,7 @@
       ]
     },
     {
-      "id": "stock", "label": "Tồn kho", "path": "stock", "layout": "single", "menuOrder": 1,
+      "id": "stock", "label": "Tồn kho", "path": "stock", "layout": "single", "menuOrder": 2,
       "components": [
         { "id": "stock_table", "type": "table", "featureId": "erp.inventory", "resource": "stock", "zone": "main" },
         { "id": "receipt_action", "type": "action", "featureId": "erp.inventory", "resource": "receipts", "action": "receive", "zone": "main" }

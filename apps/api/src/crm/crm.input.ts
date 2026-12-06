@@ -80,7 +80,7 @@ export function opportunityInput(raw: unknown) {
 
 export function advanceInput(raw: unknown) {
   const body = object(raw);
-  exact(body, ['expectedStage', 'expectedVersion']);
+  exact(body, ['expectedStage', 'expectedVersion', 'reason']);
   if (
     typeof body.expectedStage !== 'string' ||
     !['new', 'qualified', 'proposal', 'won'].includes(body.expectedStage)
@@ -91,9 +91,14 @@ export function advanceInput(raw: unknown) {
     (body.expectedVersion as number) < 1
   )
     invalid('expectedVersion');
+  const reason =
+    body.reason === undefined || body.reason === null
+      ? undefined
+      : text(body.reason, 'reason', 500);
   return {
     expectedStage: body.expectedStage,
     expectedVersion: body.expectedVersion as number,
+    ...(reason !== undefined ? { reason } : {}),
   };
 }
 

@@ -57,9 +57,19 @@ const COMPONENT_TYPE_LABELS: Record<AppDraftComponent["type"], string> = {
   detail: "Chi tiết bản ghi",
   metric: "Chỉ số thống kê",
   action: "Nút thao tác",
+  my_tasks: "Việc của tôi (H)",
+  process_guard: "Quy trình & Rào chắn (P)",
+  context_assistant: "Trợ lý ngữ cảnh (I)",
 };
 
-const READ_ONLY_TYPES = new Set<AppDraftComponent["type"]>(["table", "detail", "metric"]);
+const READ_ONLY_TYPES = new Set<AppDraftComponent["type"]>([
+  "table",
+  "detail",
+  "metric",
+  "my_tasks",
+  "process_guard",
+  "context_assistant",
+]);
 
 export function slugifyVietnamesePath(input: string): string {
   const slug = input

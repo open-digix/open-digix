@@ -47,11 +47,12 @@ describe("buildDefaultAppLayout", () => {
     expect(roles.some((r) => ["designer", "publisher", "sales"].includes(r.id))).toBe(false);
   });
 
-  it("CRM: chi co sales va du 3 trang", () => {
+  it("CRM: chi co sales va du trang Tong quan HPDI + nghiep vu", () => {
     const { roles, pages } = buildDefaultAppLayout(CRM);
     expect(roles.map((r) => r.id)).toEqual(["sales"]);
     // Liên hệ nằm trong chi tiết khách hàng, không có trang riêng (cần khách hàng cha)
-    expect(pages.map((p) => p.label)).toEqual(["Khách hàng", "Cơ hội"]);
+    expect(pages.map((p) => p.label)).toEqual(["Tổng quan", "Khách hàng", "Cơ hội"]);
+    expect(pages[0].layout).toBe("hpdi_overview");
   });
 
   it("an/hien dung theo quyen: khoi chi hien voi vai tro co quyen, trang hien voi vai tro thay it nhat 1 khoi", () => {

@@ -23,6 +23,9 @@ import TableComponent from "./components/TableComponent";
 import DetailComponent from "./components/DetailComponent";
 import MetricComponent from "./components/MetricComponent";
 import ActionComponent from "./components/ActionComponent";
+import MyTasksComponent from "./components/MyTasksComponent";
+import ProcessGuardComponent from "./components/ProcessGuardComponent";
+import ContextAssistantCard from "./components/ContextAssistantCard";
 
 export interface ComponentRendererProps {
   component: NormalizedComponent;
@@ -33,6 +36,8 @@ export interface ComponentRendererProps {
   readOnlyPreview?: boolean;
   currentMembershipId?: string;
   userRoles?: string[];
+  aiEnabled?: boolean;
+  resourcePagePaths?: Record<string, string>;
 }
 
 export type ComponentRenderer = React.ComponentType<ComponentRendererProps>;
@@ -82,6 +87,9 @@ const REGISTRY: Record<string, Record<number, ComponentRenderer>> = {
   detail: { 1: DetailComponent },
   metric: { 1: MetricComponent },
   action: { 1: ActionComponent },
+  my_tasks: { 1: MyTasksComponent },
+  process_guard: { 1: ProcessGuardComponent },
+  context_assistant: { 1: ContextAssistantCard as unknown as ComponentRenderer },
 };
 
 /**
@@ -112,6 +120,8 @@ export function RenderDynamicComponent({
   readOnlyPreview,
   currentMembershipId,
   userRoles,
+  aiEnabled,
+  resourcePagePaths,
 }: ComponentRendererProps) {
   const { type, componentVersion } = component;
 
@@ -146,7 +156,45 @@ export function RenderDynamicComponent({
       case "detail":
         return <DetailComponent component={component} dataSource={dataSource} onActionCompleted={onActionCompleted} />;
       case "metric":
-        return <MetricComponent component={component} dataSource={dataSource} onActionCompleted={onActionCompleted} />;
+        return (
+          <MetricComponent
+            component={component}
+            dataSource={dataSource}
+            onActionCompleted={onActionCompleted}
+            appId={appId}
+            pageId={pageId}
+            readOnlyPreview={readOnlyPreview}
+            resourcePagePaths={resourcePagePaths}
+          />
+        );
+      case "my_tasks":
+        return (
+          <MyTasksComponent
+            component={component}
+            dataSource={dataSource}
+            appId={appId}
+            pageId={pageId}
+            readOnlyPreview={readOnlyPreview}
+            currentMembershipId={currentMembershipId}
+            userRoles={userRoles}
+          />
+        );
+      case "process_guard":
+        return <ProcessGuardComponent component={component} dataSource={dataSource} />;
+      case "context_assistant":
+        return (
+          <ContextAssistantCard
+            appId={appId}
+            featureId={component.featureId}
+            resource={component.resource}
+            roleId={userRoles?.[0]}
+            aiEnabled={aiEnabled}
+            readOnlyPreview={readOnlyPreview}
+            isMock={dataSource.isMock}
+            label={component.label}
+            testId={`hpdi-i-${component.id}`}
+          />
+        );
       case "action":
         return (
           <ActionComponent

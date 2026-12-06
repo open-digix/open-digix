@@ -21,12 +21,14 @@ import type {
   DataSourceSubmitOptions,
   DataSourceActionOptions,
   DataSourceOperationResult,
+  SourcedMetricResult,
 } from "./types";
 import {
   runtimeListAction,
   runtimeGetAction,
   runtimeSubmitAction,
   runtimeRunAction,
+  runtimeMetricsAction,
 } from "./actions";
 
 export class ApiDataSource implements DataSource {
@@ -39,6 +41,16 @@ export class ApiDataSource implements DataSource {
 
   public getAppId(): string {
     return this.appId;
+  }
+
+  public async getMetrics(resource: string): Promise<SourcedMetricResult> {
+    const res = await runtimeMetricsAction(this.appId, resource);
+    if (!res.ok || !res.data) {
+      const err = new Error(res.message || "Không thể tải chỉ số từ nguồn.");
+      Object.assign(err, { status: res.status, code: res.code });
+      throw err;
+    }
+    return res.data;
   }
 
   public async list(

@@ -19,6 +19,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import { DATABASE_POOL } from '../database/database.module';
@@ -38,9 +39,17 @@ function missing(): never {
     error: { code: 'CRM_NOT_FOUND', message: 'Resource not found.' },
   });
 }
-function conflict(code: string): never {
+function conflict(
+  code: string,
+  message = 'CRM operation conflicts with current state.',
+): never {
   throw new ConflictException({
-    error: { code, message: 'CRM operation conflicts with current state.' },
+    error: { code, message },
+  });
+}
+function unprocessable(code: string, message: string): never {
+  throw new UnprocessableEntityException({
+    error: { code, message },
   });
 }
 function dbError(error: unknown): never {
@@ -143,6 +152,65 @@ export class CrmRepository {
     };
   }
 
+  async customerMetrics(scope: CrmScope): Promise<{
+    total: number;
+    updatedAt: string;
+    source: string;
+    definition: string;
+    filterQuery: Record<string, unknown>;
+  }> {
+    const result = await this.pool.query<{
+      total: number;
+      updated_at: Date | null;
+    }>(
+      `SELECT COUNT(*)::int AS total, MAX(updated_at) AS updated_at
+       FROM customers
+       WHERE tenant_id = $1 AND application_id = $2`,
+      [scope.tenantId, scope.appId],
+    );
+    const row = result.rows[0];
+    return {
+      total: row?.total ?? 0,
+      updatedAt: (row?.updated_at ?? new Date()).toISOString(),
+      source: 'customers',
+      definition: 'Tổng số khách hàng thuộc ứng dụng trong phạm vi quyền.',
+      filterQuery: {},
+    };
+  }
+
+  async opportunityMetrics(scope: CrmScope): Promise<{
+    total: number;
+    openCount: number;
+    updatedAt: string;
+    source: string;
+    definition: string;
+    filterQuery: Record<string, unknown>;
+  }> {
+    const result = await this.pool.query<{
+      total: number;
+      open_count: number;
+      updated_at: Date | null;
+    }>(
+      `SELECT COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE stage <> 'won')::int AS open_count,
+              MAX(updated_at) AS updated_at
+       FROM opportunities
+       WHERE tenant_id = $1 AND application_id = $2
+         AND (created_by_membership_id = $3 OR assignee_membership_id = $3)`,
+      [scope.tenantId, scope.appId, scope.membershipId],
+    );
+    const row = result.rows[0];
+    return {
+      total: row?.total ?? 0,
+      openCount: row?.open_count ?? 0,
+      updatedAt: (row?.updated_at ?? new Date()).toISOString(),
+      source: 'opportunities',
+      definition:
+        'Số cơ hội bán hàng đang mở (chưa chốt thắng) trong phạm vi quyền của bạn.',
+      filterQuery: {},
+    };
+  }
+
   async contacts(
     scope: CrmScope,
     customerId: string,
@@ -196,6 +264,20 @@ export class CrmRepository {
       [scope.tenantId, scope.appId, customerId, contactId],
     );
     return result.rows[0] ?? missing();
+  }
+
+  async hasPrimaryContact(
+    scope: CrmScope,
+    customerId: string,
+    client: PoolClient | Pool = this.pool,
+  ): Promise<boolean> {
+    const result = await client.query<{ cnt: number }>(
+      `SELECT COUNT(*)::int AS cnt
+       FROM contacts
+       WHERE tenant_id = $1 AND application_id = $2 AND customer_id = $3`,
+      [scope.tenantId, scope.appId, customerId],
+    );
+    return (result.rows[0]?.cnt ?? 0) > 0;
   }
 
   async history(scope: CrmScope, id: string): Promise<Row[]> {
@@ -378,13 +460,35 @@ export class CrmRepository {
         [scope.tenantId, scope.appId, id, scope.membershipId],
       );
       if (!existing.rowCount) missing();
-      conflict('STAGE_TERMINAL');
+      conflict('STAGE_TERMINAL', 'Cơ hội đã ở giai đoạn kết thúc (won).');
     }
     const next: Record<string, string> = {
       new: 'qualified',
       qualified: 'proposal',
       proposal: 'won',
     };
+    const nextStage = next[expectedStage];
+    if (nextStage === 'proposal' || nextStage === 'won') {
+      const opp = await client.query<{ customer_id: string }>(
+        `SELECT customer_id FROM opportunities WHERE tenant_id = $1 AND application_id = $2
+         AND id = $3 AND (created_by_membership_id = $4 OR assignee_membership_id = $4)`,
+        [scope.tenantId, scope.appId, id, scope.membershipId],
+      );
+      const customerId = opp.rows[0]?.customer_id;
+      if (!customerId) missing();
+      const hasContact = await this.hasPrimaryContact(
+        scope,
+        customerId,
+        client,
+      );
+      if (!hasContact) {
+        unprocessable(
+          'POKAYOKE_CONTACT_REQUIRED',
+          'Khách hàng chưa có liên hệ chính; cần thêm ít nhất 1 liên hệ trước khi chuyển giai đoạn.',
+        );
+      }
+    }
+    if (!nextStage) conflict('STAGE_TERMINAL', 'Không có bước kế tiếp hợp lệ.');
     const result = await client.query<Row>(
       `UPDATE opportunities SET stage = $5, lock_version = lock_version + 1,
          updated_at = now()
@@ -397,7 +501,7 @@ export class CrmRepository {
         scope.appId,
         id,
         expectedStage,
-        next[expectedStage],
+        nextStage,
         expectedVersion,
         scope.membershipId,
       ],
@@ -410,7 +514,10 @@ export class CrmRepository {
         [scope.tenantId, scope.appId, id, scope.membershipId],
       );
       if (!existing.rowCount) missing();
-      conflict('VERSION_CONFLICT');
+      conflict(
+        'VERSION_CONFLICT',
+        'Trạng thái hoặc phiên bản cơ hội đã thay đổi; vui lòng tải lại trước khi chuyển bước.',
+      );
     }
     await client.query(
       `INSERT INTO opportunity_stage_events

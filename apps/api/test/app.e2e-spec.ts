@@ -430,13 +430,14 @@ describe('AppController (e2e)', () => {
     };
 
     expect(body.catalogVersion).toBe('2026-11-demo-1');
-    expect(body.features).toHaveLength(5);
+    expect(body.features).toHaveLength(6);
     expect(body.features.map(({ id }) => id)).toEqual([
       'erp.materials',
       'erp.purchase_requests',
       'erp.inventory',
       'crm.customers',
       'crm.opportunities',
+      'hr.employees',
     ]);
 
     const inventory = body.features.find(({ id }) => id === 'erp.inventory');

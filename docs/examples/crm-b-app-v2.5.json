@@ -14,7 +14,17 @@
   ],
   "pages": [
     {
-      "id": "pipeline", "label": "Cơ hội", "path": "pipeline", "layout": "two_columns", "menuOrder": 0,
+      "id": "overview", "label": "Tổng quan", "path": "overview", "layout": "hpdi_overview", "menuOrder": 0,
+      "components": [
+        { "id": "crm_my_tasks", "type": "my_tasks", "featureId": "crm.opportunities", "resource": "opportunities", "zone": "H", "label": "Việc của tôi (Cơ hội)" },
+        { "id": "crm_process_guard", "type": "process_guard", "featureId": "crm.opportunities", "resource": "opportunities", "zone": "P", "label": "Pipeline & Rào chắn chuyển bước" },
+        { "id": "crm_opp_metric", "type": "metric", "featureId": "crm.opportunities", "resource": "opportunities", "zone": "D", "label": "Cơ hội bán hàng" },
+        { "id": "crm_cust_metric", "type": "metric", "featureId": "crm.customers", "resource": "customers", "zone": "D", "label": "Khách hàng" },
+        { "id": "crm_context_ai", "type": "context_assistant", "featureId": "crm.opportunities", "resource": "opportunities", "zone": "I", "label": "Trợ lý ngữ cảnh CRM" }
+      ]
+    },
+    {
+      "id": "pipeline", "label": "Cơ hội", "path": "pipeline", "layout": "two_columns", "menuOrder": 1,
       "components": [
         { "id": "opportunity_table", "type": "table", "featureId": "crm.opportunities", "resource": "opportunities", "zone": "main" },
         { "id": "opportunity_form", "type": "form", "featureId": "crm.opportunities", "resource": "opportunities", "action": "create", "zone": "main" },
@@ -22,7 +32,7 @@
       ]
     },
     {
-      "id": "customers", "label": "Khách hàng", "path": "customers", "layout": "single", "menuOrder": 1,
+      "id": "customers", "label": "Khách hàng", "path": "customers", "layout": "single", "menuOrder": 2,
       "components": [
         { "id": "customer_form", "type": "form", "featureId": "crm.customers", "resource": "customers", "action": "create", "zone": "main" },
         { "id": "contact_form", "type": "form", "featureId": "crm.customers", "resource": "contacts", "action": "create_contact", "zone": "main" }

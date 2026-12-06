@@ -80,6 +80,47 @@ export class PurchaseRequestsRepository {
     private readonly audit: AuditService,
   ) {}
 
+  async metrics(
+    tenantId: string,
+    applicationId: string,
+  ): Promise<{
+    total: number;
+    pendingCount: number;
+    approvedCount: number;
+    updatedAt: string;
+    source: string;
+    definition: string;
+    filterQuery: Record<string, unknown>;
+  }> {
+    const result = await this.pool.query<{
+      total: number;
+      pending_count: number;
+      approved_count: number;
+      updated_at: Date | null;
+    }>(
+      `
+        SELECT COUNT(*)::int AS total,
+               COUNT(*) FILTER (WHERE status = 'submitted')::int AS pending_count,
+               COUNT(*) FILTER (WHERE status = 'approved')::int AS approved_count,
+               MAX(updated_at) AS updated_at
+        FROM purchase_requests
+        WHERE tenant_id = $1
+          AND application_id = $2
+      `,
+      [tenantId, applicationId],
+    );
+    const row = result.rows[0];
+    return {
+      total: row?.total ?? 0,
+      pendingCount: row?.pending_count ?? 0,
+      approvedCount: row?.approved_count ?? 0,
+      updatedAt: (row?.updated_at ?? new Date()).toISOString(),
+      source: 'requests',
+      definition: 'Tổng số yêu cầu mua hàng và số yêu cầu đang chờ phê duyệt.',
+      filterQuery: {},
+    };
+  }
+
   async getPublishedFeatureStatus(
     tenantId: string,
     applicationId: string,

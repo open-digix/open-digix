@@ -48,7 +48,7 @@ export interface CatalogFeature {
   resources: string[];
   actions: FeatureAction[];
   permissions: string[];
-  components: Array<"form" | "table" | "detail" | "metric" | "action">;
+  components: Array<"form" | "table" | "detail" | "metric" | "action" | "my_tasks" | "process_guard" | "context_assistant">;
   status: string; // e.g., "supported", "beta", "deprecated"
   label?: string; // Optional in catalog contract
   description?: string; // Optional in catalog contract
@@ -84,12 +84,12 @@ export interface AppDraftRole {
 
 export interface AppDraftComponent {
   id: string;
-  type: "form" | "table" | "detail" | "metric" | "action";
+  type: "form" | "table" | "detail" | "metric" | "action" | "my_tasks" | "process_guard" | "context_assistant";
   componentVersion?: number;
   featureId: FeatureId;
   resource: string;
   action?: string; // Optional per schema draft/published
-  zone: "main" | "side";
+  zone: "main" | "side" | "H" | "P" | "D" | "I";
   label?: string; // Optional per schema draft/published
   order?: number;
   visibleToRoles?: string[];
@@ -101,7 +101,7 @@ export interface AppDraftPage {
   id: string;
   label: string;
   path: string;
-  layout: "single" | "two_columns";
+  layout: "single" | "two_columns" | "hpdi_overview";
   menuOrder?: number;
   visibleToRoles?: string[];
   visibilityMode?: "all" | "custom";

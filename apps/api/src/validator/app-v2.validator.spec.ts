@@ -43,6 +43,7 @@ interface Fixture {
     path: string;
     components: {
       resource: string;
+      featureId?: string;
       action?: string;
       type: string;
       zone: string;
@@ -68,6 +69,9 @@ const registry = {
     detail: [1],
     metric: [1],
     action: [1],
+    my_tasks: [1],
+    process_guard: [1],
+    context_assistant: [1],
   },
 };
 const draft: AppV2DraftContext = { target: 'draft', ...registry };
@@ -168,7 +172,10 @@ describe('AppV2Validator', () => {
   it('accepts ERP without inventory, CRM with materials and blank after selection', () => {
     const erp = load('erp-a-app-v2.5.json');
     erp.features = erp.features.filter((f) => f.id !== 'erp.inventory');
-    erp.pages.splice(1, 1);
+    erp.pages[0].components = erp.pages[0].components.filter(
+      (c) => c.featureId !== 'erp.inventory',
+    );
+    erp.pages.splice(2, 1);
     erp.roles[2].permissions = ['erp.materials.materials.read'];
     expect(validate(erp)).toEqual({ valid: true, issues: [] });
 
@@ -238,7 +245,7 @@ describe('AppV2Validator', () => {
     value.startingPoint = 'erp';
     value.features.splice(0, 1);
     has(value, 'MISSING_DEPENDENCY', '/features/0');
-    has(value, 'COMPONENT_FEATURE_DISABLED', '/pages/0/components/0/featureId');
+    has(value, 'COMPONENT_FEATURE_DISABLED', '/pages/1/components/0/featureId');
   });
 
   it('checks feature identity, version, status and dependency', () => {
@@ -281,29 +288,29 @@ describe('AppV2Validator', () => {
 
   it('checks resource/action/type and exact resource permission', () => {
     const value = load('erp-a-app-v2.5.json');
-    value.pages[1].components[0].resource = 'receipts';
+    value.pages[2].components[0].resource = 'receipts';
     // warehouse can read stock, but cannot read receipts
-    has(value, 'ROLE_LACKS_PERMISSION', '/pages/1/components/0/action');
-    value.pages[1].components[0].type = 'action';
-    value.pages[1].components[0].action = 'bogus';
-    has(value, 'INVALID_BINDING', '/pages/1/components/0/action');
-    value.pages[1].components[0].resource = 'outside';
-    has(value, 'UNKNOWN_RESOURCE', '/pages/1/components/0/resource');
-    value.pages[1].components[0].resource = 'stock';
-    value.pages[1].components[0].type = 'form';
-    has(value, 'UNSUPPORTED_COMPONENT', '/pages/1/components/0/type');
-    value.pages[1].components[0].type = 'table';
-    value.pages[1].components[0].action = 'receive';
-    value.pages[1].components[0].resource = 'receipts';
-    has(value, 'READ_ONLY_COMPONENT_ACTION', '/pages/1/components/0/action');
+    has(value, 'ROLE_LACKS_PERMISSION', '/pages/2/components/0/action');
+    value.pages[2].components[0].type = 'action';
+    value.pages[2].components[0].action = 'bogus';
+    has(value, 'INVALID_BINDING', '/pages/2/components/0/action');
+    value.pages[2].components[0].resource = 'outside';
+    has(value, 'UNKNOWN_RESOURCE', '/pages/2/components/0/resource');
+    value.pages[2].components[0].resource = 'stock';
+    value.pages[2].components[0].type = 'form';
+    has(value, 'UNSUPPORTED_COMPONENT', '/pages/2/components/0/type');
+    value.pages[2].components[0].type = 'table';
+    value.pages[2].components[0].action = 'receive';
+    value.pages[2].components[0].resource = 'receipts';
+    has(value, 'READ_ONLY_COMPONENT_ACTION', '/pages/2/components/0/action');
   });
 
   it('checks visible roles, page identity, order, zone and component version', () => {
     const value = load('crm-a-app-v2.5.json');
-    value.pages[1].path = value.pages[0].path;
-    value.pages[0].components[0].visibleToRoles = ['missing'];
-    value.pages[1].components[0].componentVersion = 2;
-    value.pages[1].components[0].zone = 'side';
+    value.pages[2].path = value.pages[1].path;
+    value.pages[1].components[0].visibleToRoles = ['missing'];
+    value.pages[2].components[0].componentVersion = 2;
+    value.pages[2].components[0].zone = 'side';
     has(value, 'DUPLICATE_PATH');
     has(value, 'UNKNOWN_ROLE');
     has(value, 'UNSUPPORTED_COMPONENT_VERSION');
@@ -350,8 +357,8 @@ describe('AppV2Validator', () => {
 
   it('does not infer permission across customer and contact resources', () => {
     const value = load('crm-a-app-v2.5.json');
-    value.pages[0].components[0].resource = 'contacts';
-    has(value, 'ROLE_LACKS_PERMISSION', '/pages/0/components/0/action');
+    value.pages[1].components[0].resource = 'contacts';
+    has(value, 'ROLE_LACKS_PERMISSION', '/pages/1/components/0/action');
   });
 
   it('checks workflow trigger and in-use feature removal', () => {
@@ -439,7 +446,7 @@ describe('AppV2Validator', () => {
   it('reports invalid draft dependencies, actions and permissions at their paths', () => {
     const value = load('crm-a-app-v2.5.json');
     value.features.splice(0, 1);
-    value.pages.splice(0, 1);
+    value.pages.splice(0, 2);
     value.pages[0].components[0].action = 'invented';
     value.roles[0].permissions.push('crm.opportunities.opportunities.invented');
 
@@ -485,14 +492,14 @@ describe('AppV2Validator', () => {
 
   it('rejects a role explicitly shown an action it cannot perform', () => {
     const value = load('erp-a-app-v2.5.json');
-    value.pages[0].components[2].visibleToRoles = ['buyer'];
-    has(value, 'ROLE_LACKS_PERMISSION', '/pages/0/components/2/visibleToRoles');
-    const component = value.pages[0]
-      .components[2] as (typeof value.pages)[0]['components'][number] & {
+    value.pages[1].components[2].visibleToRoles = ['buyer'];
+    has(value, 'ROLE_LACKS_PERMISSION', '/pages/1/components/2/visibleToRoles');
+    const component = value.pages[1]
+      .components[2] as (typeof value.pages)[1]['components'][number] & {
       hidden?: boolean;
     };
     component.hidden = true;
-    has(value, 'ROLE_LACKS_PERMISSION', '/pages/0/components/2/visibleToRoles');
+    has(value, 'ROLE_LACKS_PERMISSION', '/pages/1/components/2/visibleToRoles');
   });
 
   it('requires the published server to supply system permissions', () => {
