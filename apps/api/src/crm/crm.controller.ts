@@ -62,6 +62,15 @@ export class CrmController {
     return this.crm.listCustomers(scope(app, ctx), pageInput(limit, cursor));
   }
 
+  @Get('customers/metrics')
+  @RequireAppPermission('crm.customers.customers.read')
+  customerMetrics(
+    @Param('appId') app: string,
+    @CurrentTenantContext() ctx: TenantContext,
+  ) {
+    return this.crm.customerMetrics(scope(app, ctx));
+  }
+
   @Get('customers/:id')
   @RequireAppPermission('crm.customers.customers.read')
   customer(
@@ -147,6 +156,15 @@ export class CrmController {
       scope(app, ctx),
       pageInput(limit, cursor),
     );
+  }
+
+  @Get('opportunities/metrics')
+  @RequireAppPermission('crm.opportunities.opportunities.read')
+  opportunityMetrics(
+    @Param('appId') app: string,
+    @CurrentTenantContext() ctx: TenantContext,
+  ) {
+    return this.crm.opportunityMetrics(scope(app, ctx));
   }
 
   @Get('opportunities/:id')

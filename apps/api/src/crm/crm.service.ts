@@ -40,6 +40,16 @@ export class CrmService {
     return this.repository.list('customers', scope, page);
   }
 
+  async customerMetrics(scope: CrmScope) {
+    await this.repository.version(scope, 'crm.customers');
+    return this.repository.customerMetrics(scope);
+  }
+
+  async opportunityMetrics(scope: CrmScope) {
+    await this.repository.version(scope, 'crm.opportunities');
+    return this.repository.opportunityMetrics(scope);
+  }
+
   async customer(scope: CrmScope, id: string) {
     await this.repository.version(scope, 'crm.customers');
     return this.repository.detail('customers', scope, id);
@@ -109,7 +119,39 @@ export class CrmService {
   async opportunity(scope: CrmScope, id: string) {
     await this.repository.version(scope, 'crm.opportunities');
     const row = await this.repository.detail('opportunities', scope, id);
-    return { ...row, history: await this.repository.history(scope, id) };
+    const history = await this.repository.history(scope, id);
+    const customerId = typeof row.customer_id === 'string' ? row.customer_id : '';
+    const hasPrimaryContact = customerId
+      ? await this.repository.hasPrimaryContact(scope, customerId)
+      : false;
+    const stage = typeof row.stage === 'string' ? row.stage : 'new';
+    const nextMap: Record<string, string> = {
+      new: 'qualified',
+      qualified: 'proposal',
+      proposal: 'won',
+    };
+    const nextStage = nextMap[stage] ?? null;
+    const blockedReasons: string[] = [];
+    if (stage === 'won') {
+      blockedReasons.push('Cơ hội đã ở giai đoạn kết thúc (won).');
+    } else if ((stage === 'qualified' || stage === 'proposal') && !hasPrimaryContact) {
+      blockedReasons.push(
+        'Khách hàng chưa có liên hệ chính; cần bổ sung liên hệ trước khi chuyển giai đoạn.',
+      );
+    }
+    return {
+      ...row,
+      history,
+      workflow: {
+        currentStage: stage,
+        nextStage,
+        nextStages: nextStage ? [nextStage] : [],
+        workflowVersion: 1,
+        hasPrimaryContact,
+        canAdvance: Boolean(nextStage) && blockedReasons.length === 0,
+        blockedReasons,
+      },
+    };
   }
 
   async createOpportunity(scope: CrmScope, key: string, input: Opportunity) {
