@@ -45,6 +45,12 @@ import { RuntimeModule } from './runtime/runtime.module';
 import { AppShareModule } from './app-shares/app-share.module';
 import { TenantMemberModule } from './tenant-members/tenant-member.module';
 import { EmployeesModule } from './employees/employees.module';
+import { AttendanceModule } from './attendance/attendance.module';
+import { attendanceIntegrationEnabled } from './attendance/attendance.integration-gate';
+
+const integrationAttendanceModules = attendanceIntegrationEnabled()
+  ? [AttendanceModule]
+  : [];
 
 @Module({
   imports: [
@@ -69,6 +75,7 @@ import { EmployeesModule } from './employees/employees.module';
     RuntimeModule,
     AppShareModule,
     EmployeesModule,
+    ...integrationAttendanceModules,
   ],
   controllers: [AppController, HealthController],
   providers: [

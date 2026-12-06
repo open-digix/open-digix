@@ -1,10 +1,11 @@
 # Attendance slice (An) — integration handoff
 
-**Isolated implementation; not enabled in production.** The module and migration
-are deliberately **not registered** in shared `AppModule`, `catalog.registry.ts`,
-`database/migrations.ts`, the runtime menu or the Gateway. This keeps the three
-owners' PRs from editing the same integration files. Do not present the UI as a
-working attendance app until the integration PR lands.
+**Integration-only implementation.** The feature, API module and migrations
+are registered only when both `APP_ENV=integration` and
+`ATTENDANCE_INTEGRATION_ENABLED=true`. All other environments (including
+production) omit the route, catalog feature and migrations; the module's
+source provider remains `UnavailableEmployeeSource` unless that exact gate is
+active and C2 DI is loaded. Do not present the UI as a production feature.
 
 For a separate deployment's OIDC/Gateway/UI gate, see
 [`INTEGRATION.md`](INTEGRATION.md) and its read-only smoke CLI.
@@ -67,10 +68,17 @@ The present `app_shares` material-ID example cannot be reused unchanged.
 
 ## Decisions that block a real rollout
 
-1. **Q4**: approved attendance rule version, cutoff/time zone, correction
-   evidence and adjustment semantics, overtime and partial leave policy.
-   Approved corrections currently yield `UNRESOLVED_CORRECTION` so no snapshot
-   silently interprets them as a clock event. There is no paid-minute formula.
+1. **Q4 baseline approved (2026-12-06):** monthly calendar periods in the
+   worksite IANA time zone; overnight shifts use actual instants across DST;
+   missing clock evidence is an exception, never an inferred absence/pay
+   deduction; late/early grace is policy-configured; leave/overtime affect
+   attendance only after approval; request creator cannot approve their own
+   request; confirmed snapshots are immutable and late corrections create an
+   audited new revision. Each tenant still needs explicit rule values for
+   time zone, cutoff, shift templates, grace thresholds, leave/overtime policy,
+   approvers and correction evidence before a period can be confirmed. Approved
+   corrections currently yield `UNRESOLVED_CORRECTION` pending a versioned
+   rule implementation; no paid-minute formula exists.
 2. **C1/C2**: published `hr.attendance` catalog feature, per-action roles,
    migration number/registration, Employee projection source + field-scoped
    share/expiry/revocation and app-scoped UI route. None is provided by this PR.

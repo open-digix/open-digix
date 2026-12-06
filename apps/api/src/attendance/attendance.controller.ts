@@ -39,6 +39,15 @@ export class AttendanceController {
     };
   }
 
+  @Get('me/employee')
+  @RequireAppPermission('hr.attendance.events.record_self')
+  selfEmployee(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.attendance.selfEmployeeRef(this.scope(appId, context));
+  }
+
   @Post('shifts')
   @RequireAppPermission('hr.attendance.shifts.create')
   createShift(

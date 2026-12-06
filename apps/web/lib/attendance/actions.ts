@@ -51,6 +51,25 @@ function base(appId: string): string {
   return `/v1/apps/${id(appId)}/attendance`;
 }
 
+export async function getSelfAttendanceEmployee(
+  appId: string,
+): Promise<{ sourceAppId: string; employeeId: string } | null> {
+  try {
+    const ref = await apiCall<{
+      tenantId: string;
+      sourceAppId: string;
+      employeeId: string;
+    } | null>(`${base(appId)}/me/employee`);
+    if (!ref || !UUID.test(ref.sourceAppId) || !UUID.test(ref.employeeId)) {
+      return null;
+    }
+    return { sourceAppId: ref.sourceAppId, employeeId: ref.employeeId };
+  } catch {
+    // No identity/share is a normal fail-closed state for this optional UI.
+    return null;
+  }
+}
+
 export async function listAttendance(
   appId: string,
   from: string,

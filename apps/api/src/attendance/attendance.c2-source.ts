@@ -47,6 +47,11 @@ type ReadInput = {
  * Never implement this by joining an Employee table from Attendance.
  */
 export interface C2EmployeeReadPort {
+  selfEmployeeRef?(input: {
+    tenantId: string;
+    targetAppId: string;
+    actorMembershipId: string;
+  }): Promise<EmployeeRef | null>;
   currentGrant(this: void, input: ReadInput): Promise<EmployeeReadGrant | null>;
   readProjection(
     this: void,
@@ -107,6 +112,14 @@ function validGrant(
  */
 export class C2EmployeeProjectionSource implements EmployeeProjectionSource {
   constructor(private readonly c2: C2EmployeeReadPort) {}
+
+  selfEmployeeRef(input: {
+    tenantId: string;
+    targetAppId: string;
+    actorMembershipId: string;
+  }): Promise<EmployeeRef | null> {
+    return this.c2.selfEmployeeRef?.(input) ?? Promise.resolve(null);
+  }
 
   async resolve(input: ReadInput): Promise<EmployeeProjection> {
     const grant = await this.c2.currentGrant(input);

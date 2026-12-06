@@ -103,6 +103,16 @@ export class AttendanceService {
     return created;
   }
 
+  async selfEmployeeRef(scope: ActorScope): Promise<EmployeeRef | null> {
+    return (
+      this.employees.source.selfEmployeeRef?.({
+        tenantId: scope.tenantId,
+        targetAppId: scope.applicationId,
+        actorMembershipId: scope.actorMembershipId,
+      }) ?? null
+    );
+  }
+
   shifts(scope: ActorScope) {
     return this.repository.shifts(scope);
   }
