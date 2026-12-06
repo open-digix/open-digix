@@ -171,7 +171,7 @@ describe("app-config Server Actions role enforcement", () => {
       const patch = vi.mocked(client.patchDraft).mock.calls.at(-1)?.[1];
       const def = patch?.definition;
       expect(def?.roles.map((r) => r.id)).toEqual(["buyer", "approver", "warehouse"]);
-      expect(def?.pages.map((p) => p.id)).toEqual(["vat-tu", "yeu-cau-mua", "nhap-kho", "ton-kho"]);
+      expect(def?.pages.map((p) => p.id)).toEqual(["tong-quan", "vat-tu", "yeu-cau-mua", "nhap-kho", "ton-kho"]);
     });
 
     it("van luu chuc nang khi khong lay duoc catalog", async () => {
