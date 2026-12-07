@@ -93,7 +93,8 @@ function validGrant(
     grant.tenantId === input.employee.tenantId &&
     grant.sourceAppId === input.employee.sourceAppId &&
     grant.targetAppId === input.targetAppId &&
-    grant.sourceAppId !== grant.targetAppId &&
+    (grant.sourceAppId !== grant.targetAppId ||
+      grant.id === grant.targetAppId) &&
     grant.resourceType === 'employees' &&
     grant.allowedActions.includes('read') &&
     grant.recordIds.includes(input.employee.employeeId) &&
@@ -107,8 +108,9 @@ function validGrant(
 }
 
 /**
- * Not registered in AttendanceModule. Replace the unavailable default only
- * once C2 supplies a field-scoped, revocable C2EmployeeReadPort.
+ * Registered through HrEmployeeReadService when the Attendance runtime is on.
+ * Same-app reads use the application ID as a local marker; cross-app reads
+ * still require a revocable, field-scoped grant.
  */
 export class C2EmployeeProjectionSource implements EmployeeProjectionSource {
   constructor(private readonly c2: C2EmployeeReadPort) {}

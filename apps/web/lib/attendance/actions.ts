@@ -77,6 +77,35 @@ export async function getSelfAttendanceEmployee(
   }
 }
 
+export async function listAttendanceEmployees(
+  appId: string,
+): Promise<ActionResult<{ id: string; employeeCode: string; fullName: string }[]>> {
+  return run(async () => {
+    const employees: { id: string; employeeCode: string; fullName: string }[] = [];
+    let cursor: string | null = null;
+    do {
+      const query = new URLSearchParams({ limit: "100", status: "active" });
+      if (cursor) query.set("cursor", cursor);
+      const page: {
+        items: { id: string; employeeCode: string; fullName: string }[];
+        nextCursor: string | null;
+      } = await apiCall(`/v1/apps/${id(appId)}/employees?${query}`);
+      employees.push(
+        ...page.items.map(({ id: employeeId, employeeCode, fullName }) => ({
+          id: employeeId,
+          employeeCode,
+          fullName,
+        })),
+      );
+      cursor = page.nextCursor;
+      if (cursor && employees.length >= 2000) {
+        throw new ApiError(422, "EMPLOYEE_LIST_TOO_LARGE", "Danh sách nhân viên quá lớn.");
+      }
+    } while (cursor);
+    return employees;
+  });
+}
+
 export async function listAttendance(
   appId: string,
   from: string,

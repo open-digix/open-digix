@@ -48,12 +48,12 @@ describe("AssistantFloatingButton", () => {
     render(<AssistantFloatingButton />);
 
     const button = await screen.findByTestId("assistant-floating-button");
-    expect(button).toHaveAttribute("aria-label", "Mở trợ lý AI của ERP A Demo");
+    expect(button).toHaveAttribute("aria-label", "Mở Digi của ERP A Demo");
 
     fireEvent.click(button);
     const panel = await screen.findByTestId("assistant-floating-panel");
-    expect(within(panel).getAllByText("Trợ lý AI").length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("button", { name: "Đóng trợ lý AI" }));
+    expect(within(panel).getAllByText("Digi").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Đóng Digi" }));
     expect(screen.queryByTestId("assistant-floating-panel")).not.toBeInTheDocument();
   });
 

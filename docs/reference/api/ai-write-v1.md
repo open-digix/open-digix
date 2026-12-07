@@ -72,7 +72,9 @@ rolled back — partial execution is possible; see plan section 13).
 
 - `AI_WRITE_DISABLED` — AI write is off for this deployment.
 - `AI_WRITE_INTENT_UNCLEAR` — the question does not clearly ask for a
-  supported write, or a required value (id/version) is missing.
+  supported write.
+- `AI_WRITE_MISSING_FIELDS` — the request is a write, but a required
+  value (id/version/code/name) is missing.
 - `INVALID_AI_WRITE_PLAN` — unknown tool, unknown field, bad UUID.
 - `AI_WRITE_STALE_PLAN` — the record changed since the proposal.
 - `AI_WRITE_NO_CHANGE` — the proposed value equals the current value.

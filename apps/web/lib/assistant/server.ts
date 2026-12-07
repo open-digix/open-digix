@@ -60,26 +60,34 @@ export interface AiActionProposalView {
   };
 }
 
-export interface CustomerActionPreview {
-  kind: "crm.customer.create";
-  input: { customerCode: string; name: string };
-  expiresAt: string;
-  /** proposalId + proposalChecksum for the API confirm step. */
-  proposalId: string;
-  proposalChecksum: string;
-  idempotencyKey: string;
-  /**
-   * Kept for the existing AssistantView confirm button: it carries
-   * `${proposalId}.${proposalChecksum}` to the server action, which
-   * splits it and calls the API with proposalId + proposalChecksum.
-   * The token itself is never sent to the API.
-   */
-  token: string;
-}
-
 export type CustomerActionResult<T> =
   | { ok: true; data: T }
-  | { ok: false; error: string };
+  | { ok: false; error: string; code?: string };
+
+const AI_ACTION_GENERIC_ERROR =
+  "Không thể thực hiện thao tác. Kiểm tra dữ liệu hoặc thử lại.";
+const AI_ACTION_PERMISSION_ERROR =
+  "Bạn chưa có quyền dùng AI và thực hiện thao tác này trong ứng dụng này.";
+
+/**
+ * A 403 from /ai/actions is not always a missing app role permission:
+ * the tenant AI egress policy (and the deployment AI_WRITE_ENABLED flag)
+ * can also deny the request. Map those codes to their real cause so the
+ * user does not go looking for a role permission that is already granted.
+ */
+function aiActionErrorMessage(error: unknown): string {
+  if (!(error instanceof ApiError)) return AI_ACTION_GENERIC_ERROR;
+  switch (error.code) {
+    case "AI_EGRESS_DENIED":
+      return "Doanh nghiệp chưa cho phép trợ lý AI thực hiện loại thao tác này. Quản trị viên cần bật quyền ghi AI cho nhóm thao tác tương ứng trong chính sách dữ liệu AI.";
+    case "AI_WRITE_DISABLED":
+      return "Tính năng trợ lý AI thực hiện thao tác đang tắt cho doanh nghiệp này.";
+    default:
+      return error.status === 403
+        ? AI_ACTION_PERMISSION_ERROR
+        : AI_ACTION_GENERIC_ERROR;
+  }
+}
 
 async function aiActionCall<T>(
   appId: string,
@@ -97,11 +105,16 @@ async function aiActionCall<T>(
     );
     return { ok: true, data };
   } catch (error) {
+    // Keep the API error code: the AssistantView Enter flow needs it to
+    // tell "missing required fields" (AI_WRITE_INTENT_UNCLEAR /
+    // INVALID_AI_WRITE_PLAN, show a notice and do NOT fall back to ask)
+    // apart from "not a write" (same code from a question the client
+    // did not classify as a write — fall back to ask).
+    const code = error instanceof ApiError ? error.code : undefined;
     return {
       ok: false,
-      error: error instanceof ApiError && error.status === 403
-        ? "Bạn chưa có quyền dùng AI và thực hiện thao tác này trong ứng dụng này."
-        : "Không thể thực hiện thao tác. Kiểm tra dữ liệu hoặc thử lại.",
+      error: aiActionErrorMessage(error),
+      ...(code ? { code } : {}),
     };
   }
 }
@@ -181,45 +194,6 @@ export function restoreAiActionServer(appId: string, proposalId: string) {
     "POST",
     {},
   );
-}
-
-export async function previewCustomerActionServer(
-  appId: string,
-  instruction: string,
-): Promise<CustomerActionResult<CustomerActionPreview>> {
-  const result = await proposeAiActionServer(appId, { question: instruction });
-  if (!result.ok) return { ok: false, error: result.error };
-  const view = result.data;
-  if (view.tool !== "customers.create") {
-    return {
-      ok: false,
-      error: "Yêu cầu này không phải là tạo khách hàng.",
-    };
-  }
-  const input = view.payload as { customerCode: string; name: string };
-  return {
-    ok: true,
-    data: {
-      kind: "crm.customer.create",
-      input,
-      expiresAt: view.expiresAt,
-      proposalId: view.id,
-      proposalChecksum: view.proposalChecksum,
-      idempotencyKey: view.idempotencyKey,
-      token: `${view.id}.${view.proposalChecksum}`,
-    },
-  };
-}
-
-export function confirmCustomerActionServer(appId: string, token: string) {
-  const [proposalId, proposalChecksum] = (token || "").split(".");
-  if (!proposalId || !proposalChecksum) {
-    return Promise.resolve({
-      ok: false as const,
-      error: "Đề xuất không hợp lệ. Vui lòng xem trước lại.",
-    });
-  }
-  return confirmAiActionServer(appId, proposalId, proposalChecksum);
 }
 
 function isValidUuid(value: string): boolean {

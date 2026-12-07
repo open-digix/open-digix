@@ -26,10 +26,16 @@ import {
   getConversationAction,
   getAiPolicyAction,
   listConversationsAction,
-  previewCustomerAction,
-  confirmCustomerAction,
+  proposeAiAction,
+  confirmAiAction,
 } from "../../lib/assistant/actions";
-import type { CustomerActionPreview } from "../../lib/assistant/server";
+import type { AiActionProposalView } from "../../lib/assistant/server";
+import {
+  classifyClientAiIntent,
+  aiWriteToolLabelVi,
+  aiWriteToolMissingFieldsHint,
+  aiWriteToolRequiresSecondApprover,
+} from "../../lib/assistant/intent";
 import {
   getAiSourceDetailAction,
   listAiSourcesAction,
@@ -56,6 +62,7 @@ import type {
   AiSourceListItem,
 } from "../../lib/ai-sources/types";
 import { ASSISTANT_MAX_QUESTION_LENGTH } from "../../lib/assistant/types";
+import { getAssistantPromptSuggestions } from "../../lib/assistant/prompt-suggestions";
 
 function sourceIndexStatusVi(
   sourceStatus: AiSourceListItem["status"] | undefined,
@@ -79,6 +86,28 @@ function sourceIndexStatusVi(
   }
 }
 
+function formatPreviewValue(value: unknown): string {
+  if (value === null || value === undefined) return "—";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
+    return String(value);
+  return JSON.stringify(value);
+}
+
+function confirmButtonLabel(operation: string): string {
+  switch (operation) {
+    case "create":
+      return "Xác nhận tạo";
+    case "update":
+      return "Xác nhận sửa";
+    case "delete":
+      return "Xác nhận xóa";
+    case "receive":
+      return "Xác nhận nhập kho";
+    default:
+      return "Xác nhận";
+  }
+}
+
 export interface AssistantViewProps {
   initialApps?: AiAppOption[];
   initialSelectedAppId?: string;
@@ -92,7 +121,7 @@ export default function AssistantView({
   initialSelectedAppId,
   lockedAppId,
   initialHistory,
-  userName = "Dung",
+  userName = "bạn",
 }: AssistantViewProps) {
   const isAppLocked = Boolean(lockedAppId);
   const resolvedInitialApps = useMemo(() => initialApps ?? [], [initialApps]);
@@ -113,7 +142,7 @@ export default function AssistantView({
   const [messages, setMessages] = useState<AiChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
-  const [actionPreview, setActionPreview] = useState<(CustomerActionPreview & { appId: string }) | null>(null);
+  const [actionPreview, setActionPreview] = useState<(AiActionProposalView & { appId: string }) | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -134,6 +163,9 @@ export default function AssistantView({
 
   // Drawer states
   const [isHistoryDrawerOpen, setIsHistoryDrawerOpen] = useState(false);
+  const [isHistoryCollapsed, setIsHistoryCollapsed] = useState(false);
+  const [activeNav, setActiveNav] = useState<"history" | "sources">("history");
+  const historyCollapsedBeforeSourcesRef = useRef<boolean | null>(null);
   const [isSourcesDrawerOpen, setIsSourcesDrawerOpen] = useState(false);
   const [isSourcesCollapsed, setIsSourcesCollapsed] = useState(true);
   const [sources, setSources] = useState<AiSourceListItem[]>([]);
@@ -160,6 +192,13 @@ export default function AssistantView({
   const msgSeqRef = useRef<number>(10);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (actionPreview?.appId === currentAppId && messagesContainerRef.current) {
+      messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+    }
+  }, [actionPreview, currentAppId]);
 
   const refreshHistory = useCallback(
     async (appId: string) => {
@@ -285,6 +324,19 @@ export default function AssistantView({
   }, [lockedAppId]);
 
   const currentApp = apps.find((a) => a.id === currentAppId) || apps[0];
+  const promptSuggestions = useMemo(
+    () => getAssistantPromptSuggestions(currentApp),
+    [currentApp],
+  );
+
+  const restoreHistoryAfterSources = useCallback(() => {
+    const previousCollapsed = historyCollapsedBeforeSourcesRef.current;
+    historyCollapsedBeforeSourcesRef.current = null;
+    setIsSourcesDrawerOpen(false);
+    setIsSourcesCollapsed(true);
+    setActiveNav("history");
+    setIsHistoryCollapsed(previousCollapsed ?? false);
+  }, []);
 
   const handleSelectHistory = (item: AiHistoryItem) => {
     setSelectedHistoryId(item.id);
@@ -504,30 +556,67 @@ export default function AssistantView({
     }
   };
 
-  const handleActionPreview = async () => {
+  /**
+   * Generic proposal preview for ANY write tool (not just customers).
+   * Enter only ever reaches here — it never executes a write.
+   * - Server says "not a write" (AI_WRITE_INTENT_UNCLEAR): fall back
+   *   to the read-only ask flow for the same text.
+   * - Server says a required value is missing (AI_WRITE_MISSING_FIELDS
+   *   / INVALID_AI_WRITE_PLAN): show a tool-specific notice asking
+   *   for the missing fields, and do NOT fall back to ask.
+   */
+  const handleActionPreview = async (expectedTool: string) => {
     if (!input.trim() || actionBusy || isLoading || !currentAppId) return;
     const appId = currentAppId;
     setActionPreview(null);
     setActionNotice(null);
     setActionBusy(true);
+    let fallbackToAsk = false;
     try {
-      const response = await previewCustomerAction(appId, input.trim());
+      const response = await proposeAiAction(appId, { question: input.trim() });
       if (appId !== currentAppId) return;
-      if (response.ok) setActionPreview({ ...response.data, appId });
-      else setActionNotice(response.error);
+      if (response.ok) {
+        setActionPreview({ ...response.data, appId });
+      } else if (response.code === "AI_WRITE_INTENT_UNCLEAR") {
+        fallbackToAsk = true;
+      } else if (
+        response.code === "AI_WRITE_MISSING_FIELDS" ||
+        response.code === "INVALID_AI_WRITE_PLAN"
+      ) {
+        setActionNotice(
+          `Thiếu thông tin cần thiết để ${aiWriteToolLabelVi(expectedTool).toLowerCase()}. Vui lòng bổ sung ${aiWriteToolMissingFieldsHint(expectedTool)}.`,
+        );
+      } else {
+        setActionNotice(response.error);
+      }
     } finally {
       setActionBusy(false);
     }
+    if (fallbackToAsk) void handleSend();
   };
 
   const handleActionConfirm = async () => {
     if (!actionPreview || actionPreview.appId !== currentAppId || actionBusy) return;
     const preview = actionPreview;
+    const label = aiWriteToolLabelVi(preview.tool);
     setActionPreview(null);
     setActionBusy(true);
     try {
-      const response = await confirmCustomerAction(preview.appId, preview.token);
-      setActionNotice(response.ok ? "Đã tạo khách hàng." : response.error);
+      const response = await confirmAiAction(
+        preview.appId,
+        preview.id,
+        preview.proposalChecksum,
+        preview.idempotencyKey,
+      );
+      if (!response.ok) {
+        setActionNotice(response.error);
+      } else if (response.data.status === "pending_approval") {
+        setActionNotice(
+          `Đã gửi đề xuất ${label.toLowerCase()} chờ phê duyệt cấp 2. Người phê duyệt phải khác người tạo.`,
+        );
+      } else {
+        setActionNotice(`${label} đã xong.`);
+      }
     } finally {
       setActionBusy(false);
     }
@@ -538,10 +627,23 @@ export default function AssistantView({
     setIsLoading(false);
   };
 
+  /**
+   * Enter is the single common button for asking AND adding: the
+   * client intent detector routes a write request to the proposal
+   * preview and everything else to the existing read-only ask flow.
+   * Shift+Enter is still a newline. The send button uses this too,
+   * so keyboard and mouse behave the same.
+   */
+  const handleSubmit = () => {
+    const intent = classifyClientAiIntent(input);
+    if (intent.kind === "write") void handleActionPreview(intent.tool);
+    else void handleSend();
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      void handleSend();
+      handleSubmit();
     }
   };
 
@@ -677,7 +779,19 @@ export default function AssistantView({
       {/* Cột trái: Lịch sử */}
       <AssistantHistory
         isOpen={isHistoryDrawerOpen}
+        isVisible
+        isCollapsed={isHistoryCollapsed}
         onClose={() => setIsHistoryDrawerOpen(false)}
+        onToggleCollapsed={() => {
+          if (activeNav === "sources") {
+            restoreHistoryAfterSources();
+            return;
+          }
+          setActiveNav("history");
+          setIsSourcesDrawerOpen(false);
+          setIsSourcesCollapsed(true);
+          setIsHistoryCollapsed((collapsed) => !collapsed);
+        }}
         historyItems={history}
         selectedId={selectedHistoryId}
         onSelectHistory={handleSelectHistory}
@@ -694,29 +808,24 @@ export default function AssistantView({
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <button
               type="button"
-              className="assistant-btn-drawer-trigger assistant-history-trigger"
-              onClick={() => setIsHistoryDrawerOpen(true)}
-              aria-label="Mở lịch sử cuộc trò chuyện"
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                aria-hidden="true"
-              >
-                <path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <span>Lịch sử</span>
-            </button>
-            <button
-              type="button"
               className="assistant-btn-drawer-trigger assistant-sources-trigger"
               onClick={() => {
+                const shouldCloseSources =
+                  activeNav === "sources" &&
+                  (!isSourcesCollapsed || isSourcesDrawerOpen);
+                if (shouldCloseSources) {
+                  restoreHistoryAfterSources();
+                  return;
+                }
+
+                if (activeNav !== "sources") {
+                  historyCollapsedBeforeSourcesRef.current = isHistoryCollapsed;
+                }
+                setActiveNav("sources");
+                setIsHistoryCollapsed(true);
                 const isNarrowViewport =
                   typeof window !== "undefined" &&
+                  typeof window.matchMedia === "function" &&
                   window.matchMedia("(max-width: 1099px)").matches;
                 if (isNarrowViewport) {
                   setIsSourcesCollapsed(false);
@@ -726,18 +835,17 @@ export default function AssistantView({
                   setIsSourcesCollapsed((collapsed) => !collapsed);
                 }
               }}
-              aria-label="Mở nguồn AI"
-              aria-expanded={!isSourcesCollapsed}
+              aria-label={activeNav === "sources" ? "Đóng nguồn AI" : "Mở nguồn AI"}
+              aria-expanded={activeNav === "sources" && !isSourcesCollapsed}
               data-testid="assistant-sources-trigger"
             >
               <span>Nguồn</span>
             </button>
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <div className="assistant-center-title">Trợ lý AI</div>
               </div>
               <div className="assistant-center-subtitle">
-                Trả lời từ nguồn quản trị đã chọn cho ứng dụng. Không tự thực hiện thao tác.
+                Digi có thể giúp bạn hiểu dữ liệu và xử lý công việc từ các nguồn được phép.
               </div>
             </div>
           </div>
@@ -768,6 +876,7 @@ export default function AssistantView({
         {/* Nội dung vùng tin nhắn */}
         <div
           className="assistant-center-messages"
+          ref={messagesContainerRef}
           role="region"
           aria-label="Vùng tin nhắn trò chuyện"
         >
@@ -779,7 +888,7 @@ export default function AssistantView({
             {!currentAppId && apps.length === 0 ? (
               <div className="assistant-state-box" data-testid="assistant-no-apps">
                 <h2 className="assistant-state-title">
-                  Chưa có ứng dụng nào sẵn sàng cho trợ lý
+                  Chưa có ứng dụng nào sẵn sàng cho Digi
                 </h2>
                 <p className="assistant-state-desc">
                   Bạn cần có quyền truy cập ít nhất một ứng dụng đã xuất bản để đặt câu hỏi.
@@ -792,18 +901,22 @@ export default function AssistantView({
               /* Màn bắt đầu */
               <div className="assistant-state-box assistant-start-screen">
                 <div
-                  className="assistant-state-icon teal"
+                  className="assistant-state-icon digix-outline"
                   aria-hidden="true"
                 >
                   <svg
-                    width="22"
-                    height="22"
-                    viewBox="0 0 24 24"
+                    width="42"
+                    height="42"
+                    viewBox="106 106 300 300"
                     fill="none"
                     stroke="currentColor"
-                    strokeWidth="2"
+                    strokeWidth="10"
+                    strokeLinejoin="round"
                   >
-                    <path d="M12 3l2.2 5.6L20 11l-5.8 2.4L12 19l-2.2-5.6L4 11l5.8-2.4z" />
+                    <path d="M136 120H200L240 200V232H208L136 160Z" />
+                    <path d="M376 120V184L296 240H264V208L336 120Z" />
+                    <path d="M376 392H312L272 312V280H304L376 352Z" />
+                    <path d="M136 392V328L216 272H248V304L176 392Z" />
                   </svg>
                 </div>
                 <h2 className="assistant-state-title">
@@ -811,34 +924,34 @@ export default function AssistantView({
                 </h2>
                 <p className="assistant-state-desc">
                   Đang hỏi trong <strong>{currentApp?.name}</strong>.{" "}
-                  Trợ lý chỉ trả lời khi có căn cứ từ nguồn bạn được phép xem.
+                  Digi chỉ trả lời khi có căn cứ từ nguồn bạn được phép xem.
                 </p>
 
-                <div className="assistant-start-suggestions">
+                {promptSuggestions.length > 0 && <div className="assistant-start-suggestions">
                   <button
                     type="button"
                     className="assistant-start-suggestion-btn"
-                    onClick={() => void handleSend("Yêu cầu mua trên 50 triệu cần ai duyệt?")}
+                    onClick={() => void handleSend(promptSuggestions[0])}
                   >
-                    Yêu cầu mua trên 50 triệu cần ai duyệt?
+                    {promptSuggestions[0]}
                   </button>
                   <button
                     type="button"
                     className="assistant-start-suggestion-btn"
                     onClick={() =>
-                      void handleSend("Khi nào được nhập kho một yêu cầu mua?")
+                      void handleSend(promptSuggestions[1])
                     }
                   >
-                    Khi nào được nhập kho một yêu cầu mua?
+                    {promptSuggestions[1]}
                   </button>
                   <button
                     type="button"
                     className="assistant-start-suggestion-btn"
-                    onClick={() => void handleSend("Tồn kho được tính như thế nào?")}
+                    onClick={() => void handleSend(promptSuggestions[2])}
                   >
-                    Tồn kho được tính như thế nào?
+                    {promptSuggestions[2]}
                   </button>
-                </div>
+                </div>}
               </div>
             ) : (
               /* Danh sách tin nhắn */
@@ -895,13 +1008,13 @@ export default function AssistantView({
                       <div className="assistant-card-response warning" role="status">
                         <div className="assistant-response-title-warning">
                           {isDisabled
-                            ? "Trợ lý chưa bật cho ứng dụng này"
+                            ? "Digi chưa bật cho ứng dụng này"
                             : "Tạm thời không trả lời được"}
                         </div>
                         <div style={{ marginTop: 4 }}>
                           {isDisabled
-                            ? "Các ứng dụng, việc cần duyệt và hồ sơ vẫn hoạt động bình thường. Hãy liên hệ quản trị viên khi cần bật trợ lý."
-                            : "Hệ thống trợ lý đang bận hoặc tạm gián đoạn. Bạn có thể thử gửi lại câu hỏi."}
+                            ? "Các ứng dụng, việc cần duyệt và hồ sơ vẫn hoạt động bình thường. Hãy liên hệ quản trị viên khi cần bật Digi."
+                            : "Digi đang bận hoặc tạm gián đoạn. Bạn có thể thử gửi lại câu hỏi."}
                         </div>
                         {!isDisabled && m.retryable && m.retryQuestion && (
                           <div style={{ marginTop: 10 }}>
@@ -1194,6 +1307,76 @@ export default function AssistantView({
                 </button>
               </div>
             )}
+            {actionPreview?.appId === currentAppId && (
+              <section
+                className="assistant-action-preview"
+                role="group"
+                aria-label="Xem trước thao tác AI"
+                data-testid="assistant-action-preview"
+              >
+                <div className="assistant-action-preview-header">
+                  <span className="assistant-action-preview-eyebrow">Xem trước thao tác</span>
+                  <h3>AI đề xuất {aiWriteToolLabelVi(actionPreview.tool).toLowerCase()}</h3>
+                  <p>Kiểm tra trước khi xác nhận. Chưa có dữ liệu nào được tạo hoặc thay đổi.</p>
+                </div>
+                <div className="assistant-action-preview-body">
+                  <div className="assistant-action-preview-meta">
+                    <span>Công cụ: {actionPreview.tool}</span>
+                    <span>Miền: {actionPreview.domain}</span>
+                    <span>Thao tác: {actionPreview.operation}</span>
+                  </div>
+                  <h4>Thay đổi</h4>
+                  <ul className="assistant-action-preview-list">
+                    {actionPreview.preview.diff.map((entry) => (
+                      <li key={entry.field}>
+                        <span className="assistant-action-preview-field">{entry.field}</span>
+                        <span className="assistant-action-preview-value">
+                          <span>{formatPreviewValue(entry.before)}</span>
+                          <span aria-hidden="true">→</span>
+                          <strong>{formatPreviewValue(entry.after)}</strong>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <details className="assistant-action-preview-details">
+                    <summary>Sau khi xác nhận</summary>
+                    <ul className="assistant-action-preview-list">
+                      {Object.entries(actionPreview.preview.after).map(([field, value]) => (
+                        <li key={field}>
+                          <span className="assistant-action-preview-field">{field}</span>
+                          <strong className="assistant-action-preview-value">{formatPreviewValue(value)}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                  {aiWriteToolRequiresSecondApprover(actionPreview.tool) && (
+                    <p className="assistant-action-preview-warning">
+                      Cần phê duyệt cấp 2: người phê duyệt phải khác người tạo.
+                    </p>
+                  )}
+                  <p className="assistant-action-preview-expiry">
+                    Hết hạn: {new Date(actionPreview.expiresAt).toLocaleString("vi-VN")}
+                  </p>
+                </div>
+                <div className="assistant-action-preview-footer">
+                  <button
+                    type="button"
+                    className="assistant-btn-primary"
+                    disabled={actionBusy}
+                    onClick={() => void handleActionConfirm()}
+                  >
+                    {confirmButtonLabel(actionPreview.operation)}
+                  </button>
+                  <button
+                    type="button"
+                    className="assistant-btn-secondary"
+                    onClick={() => setActionPreview(null)}
+                  >
+                    Huỷ
+                  </button>
+                </div>
+              </section>
+            )}
             <div ref={messagesEndRef} />
           </div>
         </div>
@@ -1201,33 +1384,6 @@ export default function AssistantView({
         {/* Khung nhập dính đáy */}
         <div className="assistant-center-input-wrap">
           <div className="assistant-input-inner">
-            {/* Hàng câu gợi ý pill (chỉ khi có app và không disabled) */}
-            {messages.length === 0 && apps.length > 0 && !isDisabledForApp && (
-              <div className="assistant-prompt-pills">
-                <button
-                  type="button"
-                  className="assistant-prompt-pill"
-                  onClick={() => void handleSend("Nhập kho khi nào?")}
-                >
-                  Nhập kho khi nào?
-                </button>
-                <button
-                  type="button"
-                  className="assistant-prompt-pill"
-                  onClick={() => void handleSend("Ai được sửa yêu cầu đã gửi?")}
-                >
-                  Ai được sửa yêu cầu đã gửi?
-                </button>
-                <button
-                  type="button"
-                  className="assistant-prompt-pill"
-                  onClick={() => void handleSend("Tồn kho tính thế nào?")}
-                >
-                  Tồn kho tính thế nào?
-                </button>
-              </div>
-            )}
-
             {/* Lỗi tại ô nhập (422 / rỗng / > 4000 ký tự) */}
             {inputError && (
               <div
@@ -1245,13 +1401,6 @@ export default function AssistantView({
               </div>
             )}
 
-            {actionPreview?.appId === currentAppId && (
-              <div role="group" aria-label="Xem trước thao tác AI">
-                <p>AI đề xuất tạo khách hàng: <strong>{actionPreview.input.name}</strong> (mã: {actionPreview.input.customerCode}). Kiểm tra trước khi xác nhận.</p>
-                <button type="button" disabled={actionBusy} onClick={() => void handleActionConfirm()}>Xác nhận tạo</button>
-                <button type="button" onClick={() => setActionPreview(null)}>Huỷ</button>
-              </div>
-            )}
             {actionNotice && <p role="status">{actionNotice}</p>}
             {/* Khung nhập chính */}
             {isDisabledForApp ? (
@@ -1260,7 +1409,7 @@ export default function AssistantView({
                 data-testid="assistant-input-locked"
               >
                 <span style={{ flex: 1, fontSize: 14 }}>
-                  Trợ lý chưa bật cho ứng dụng này
+                  Digi chưa bật cho ứng dụng này
                 </span>
               </div>
             ) : (
@@ -1269,7 +1418,7 @@ export default function AssistantView({
                   htmlFor="assistant-query-input"
                   className="sr-only"
                 >
-                  Câu hỏi cho trợ lý
+                  Câu hỏi cho Digi
                 </label>
                 <textarea
                   id="assistant-query-input"
@@ -1277,8 +1426,8 @@ export default function AssistantView({
                   rows={2}
                   placeholder={
                     currentApp
-                      ? `Hỏi về quy chế, cách dùng ứng dụng ${currentApp.name}…`
-                      : "Chọn ứng dụng để đặt câu hỏi…"
+                      ? `Hỏi về ứng dụng ${currentApp.name} hoặc yêu cầu tạo mới, ví dụ: thêm nhân viên…`
+                      : "Chọn ứng dụng để đặt câu hỏi hoặc yêu cầu tạo mới…"
                   }
                   value={input}
                   onChange={handleTextareaInput}
@@ -1291,11 +1440,11 @@ export default function AssistantView({
                 <button
                   type="button"
                   className={`assistant-btn-send ${input.trim() ? "has-text" : ""}`}
-                  onClick={() => void handleSend()}
+                  onClick={() => handleSubmit()}
                   disabled={
                     isLoading || apps.length === 0
                   }
-                  aria-label="Gửi câu hỏi"
+                  aria-label="Gửi câu hỏi hoặc xem trước thao tác"
                   data-testid="assistant-send-btn"
                 >
                   <svg
@@ -1314,10 +1463,10 @@ export default function AssistantView({
             )}
 
             <div className="assistant-input-hint">
-              <button type="button" disabled={!input.trim() || actionBusy || isLoading || isDisabledForApp || !currentAppId} onClick={() => void handleActionPreview()}>
+              <button type="button" disabled={!input.trim() || actionBusy || isLoading || isDisabledForApp || !currentAppId} onClick={() => void handleActionPreview("customers.create")}>
                 Xem trước tạo khách hàng
               </button>{" "}
-              Enter để gửi · Shift + Enter để xuống dòng · Trợ lý có thể sai, hãy mở
+              Enter để gửi · Shift + Enter để xuống dòng · Digi có thể sai, hãy mở
               nguồn để đối chiếu.
             </div>
           </div>
@@ -1328,11 +1477,11 @@ export default function AssistantView({
         <div
           className="assistant-drawer-scrim assistant-sources-scrim"
           aria-hidden="true"
-          onClick={() => setIsSourcesDrawerOpen(false)}
+              onClick={restoreHistoryAfterSources}
         />
       )}
       <aside
-        className={`assistant-sidebar-right ${isSourcesCollapsed ? "collapsed" : ""} ${isSourcesDrawerOpen ? "drawer-open" : ""}`}
+        className={`assistant-sidebar-right ${activeNav !== "sources" ? "nav-hidden" : ""} ${isSourcesCollapsed ? "collapsed" : ""} ${isSourcesDrawerOpen ? "drawer-open" : ""}`}
         aria-label="Nguồn AI"
         data-testid="assistant-sources-sidebar"
       >
@@ -1346,10 +1495,7 @@ export default function AssistantView({
           <button
             type="button"
             className="assistant-drawer-close assistant-source-close"
-            onClick={() => {
-              setIsSourcesDrawerOpen(false);
-              setIsSourcesCollapsed(true);
-            }}
+            onClick={restoreHistoryAfterSources}
             aria-label="Đóng nguồn AI"
             data-testid="assistant-sources-close"
           >
@@ -1380,12 +1526,12 @@ export default function AssistantView({
               <div className="assistant-source-card-role">
                 {egressPolicy.enabled
                   ? `Cho phép: ${[
-                      egressPolicy.allowRuntimeData ? "dữ liệu nghiệp vụ" : null,
-                      egressPolicy.allowPublishedConfig ? "cấu hình đã xuất bản" : null,
-                      egressPolicy.allowFiles ? "tệp" : null,
-                    ]
-                      .filter(Boolean)
-                      .join(", ") || "chưa có loại dữ liệu nào"}.`
+                    egressPolicy.allowRuntimeData ? "dữ liệu nghiệp vụ" : null,
+                    egressPolicy.allowPublishedConfig ? "cấu hình đã xuất bản" : null,
+                    egressPolicy.allowFiles ? "tệp" : null,
+                  ]
+                    .filter(Boolean)
+                    .join(", ") || "chưa có loại dữ liệu nào"}.`
                   : "AI sẽ không gửi evidence ra nhà cung cấp khi chính sách đang tắt."}
               </div>
             </div>
@@ -1428,8 +1574,8 @@ export default function AssistantView({
                   <div className="assistant-source-card-role">
                     {source.readerRoles?.length
                       ? `Vai trò đọc: ${source.readerRoles
-                          .map((role) => formatAiRoleLabelVi(role.name || role.code))
-                          .join(", ")}`
+                        .map((role) => formatAiRoleLabelVi(role.name || role.code))
+                        .join(", ")}`
                       : "Phạm vi: nguồn nội bộ của ứng dụng"}
                   </div>
                 </button>

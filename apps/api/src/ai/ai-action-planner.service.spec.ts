@@ -288,6 +288,40 @@ describe('AiActionPlannerService', () => {
     });
   });
 
+  it('proposes an employees.create plan with forced safe defaults', async () => {
+    const { planner } = setup();
+    const view = await planner.propose(TENANT, APP, MEMBER, {
+      plan: {
+        tool: 'employees.create',
+        payload: { employeeCode: 'NV001', fullName: 'Nguyễn Văn A' },
+      },
+    });
+    expect(view.tool).toBe('employees.create');
+    expect(view.domain).toBe('employees');
+    expect(view.status).toBe('proposed');
+    expect(view.payload).not.toHaveProperty('accountMembershipId');
+    expect(view.payload.approverMembershipId).toBeNull();
+    expect(view.payload.employmentStatus).toBe('active');
+    expect(view.preview.after.employeeCode).toBe('NV001');
+    expect(view.preview.diff).toContainEqual({
+      field: 'fullName',
+      before: null,
+      after: 'Nguyễn Văn A',
+    });
+  });
+
+  it('reports missing model values as AI_WRITE_MISSING_FIELDS, not unclear intent', async () => {
+    const { planner, model } = setup();
+    model.generate.mockResolvedValue(JSON.stringify({ tool: null }));
+    await expect(
+      planner.propose(TENANT, APP, MEMBER, {
+        question: 'Thêm vật tư mới mã SKU-2 tên Vật tư B',
+      }),
+    ).rejects.toMatchObject({
+      response: { error: { code: 'AI_WRITE_MISSING_FIELDS' } },
+    });
+  });
+
   it('builds a plan from a model answer for a write question', async () => {
     const { planner, model } = setup();
     model.generate.mockResolvedValue(

@@ -22,7 +22,10 @@ import { formatAssistantTimestamp } from "../../lib/assistant/client";
 
 export interface AssistantHistoryProps {
   isOpen: boolean;
+  isVisible?: boolean;
+  isCollapsed?: boolean;
   onClose: () => void;
+  onToggleCollapsed?: () => void;
   historyItems: AiHistoryItem[];
   selectedId: string | null;
   onSelectHistory: (item: AiHistoryItem) => void | Promise<void>;
@@ -34,7 +37,10 @@ export interface AssistantHistoryProps {
 
 export default function AssistantHistory({
   isOpen,
+  isVisible = true,
+  isCollapsed = false,
   onClose,
+  onToggleCollapsed,
   historyItems,
   selectedId,
   onSelectHistory,
@@ -69,8 +75,56 @@ export default function AssistantHistory({
       )}
       <aside
         aria-label="Cuộc trò chuyện"
-        className={`assistant-sidebar-left ${isOpen ? "drawer-open" : ""}`}
+        className={`assistant-sidebar-left ${isVisible ? "" : "nav-hidden"} ${isOpen ? "drawer-open" : ""} ${isCollapsed ? "is-collapsed" : ""}`}
+        data-testid="assistant-history-sidebar"
       >
+        <div className="assistant-history-brand-header">
+          <button
+            type="button"
+            className="assistant-history-brand"
+            onClick={isCollapsed ? onToggleCollapsed : undefined}
+            aria-label={isCollapsed ? "Mở rộng lịch sử hội thoại" : "Lịch sử hội thoại"}
+            aria-disabled={!isCollapsed}
+          >
+            <svg
+              width="30"
+              height="30"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="8.5" />
+              <path d="M12 7.5v5l3.2 2" />
+            </svg>
+            <span>Lịch sử</span>
+          </button>
+          <button
+            type="button"
+            className="assistant-history-collapse-btn"
+            onClick={onToggleCollapsed}
+            aria-label={isCollapsed ? "Mở rộng lịch sử hội thoại" : "Thu gọn lịch sử hội thoại"}
+            aria-expanded={!isCollapsed}
+            data-testid="assistant-history-collapse"
+            title={isCollapsed ? "Mở rộng lịch sử hội thoại" : "Thu gọn lịch sử hội thoại"}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              aria-hidden="true"
+            >
+              <path d={isCollapsed ? "M9 6l6 6-6 6" : "M15 6l-6 6 6 6"} />
+            </svg>
+          </button>
+        </div>
+
         <div className="assistant-sidebar-header-mobile">
           <span style={{ fontWeight: 600, fontSize: 14 }}>Lịch sử hội thoại</span>
           <button

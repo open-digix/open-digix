@@ -10,6 +10,7 @@ import {
   decideAttendanceRequest,
   listAttendance,
   listAttendanceApprovalInbox,
+  listAttendanceEmployees,
   recordAttendance,
   reconcileAttendancePeriod,
   reviewAttendancePeriod,
@@ -92,8 +93,16 @@ export default function AttendanceWorkspace({
   const [shiftFrom, setShiftFrom] = useState("");
   const [shiftTo, setShiftTo] = useState("");
   const [assignedShift, setAssignedShift] = useState("");
-  const [sourceAppId, setSourceAppId] = useState("");
-  const [employeeId, setEmployeeId] = useState("");
+  const [selectedEmployee, setSelectedEmployee] = useState({ appId, id: "" });
+  const [employeeList, setEmployeeList] = useState<{
+    appId: string;
+    items: { id: string; employeeCode: string; fullName: string }[];
+    error: string;
+  }>({ appId: "", items: [], error: "" });
+  const employeeId = selectedEmployee.appId === appId ? selectedEmployee.id : "";
+  const employees = employeeList.appId === appId ? employeeList.items : [];
+  const employeeListError =
+    employeeList.appId === appId ? employeeList.error : "";
   const [requestType, setRequestType] = useState<
     "correction" | "leave" | "overtime"
   >("correction");
@@ -150,6 +159,22 @@ export default function AttendanceWorkspace({
     // Schedule outside the synchronous effect body; old app data stays gated.
     void Promise.resolve().then(refresh);
   }, [refresh]);
+
+  useEffect(() => {
+    if (!canManage) return;
+    let current = true;
+    void listAttendanceEmployees(appId).then((result) => {
+      if (!current) return;
+      setEmployeeList({
+        appId,
+        items: result.ok ? result.data : [],
+        error: result.ok ? "" : result.message,
+      });
+    });
+    return () => {
+      current = false;
+    };
+  }, [appId, canManage]);
 
   async function mutate<T>(
     work: () => Promise<
@@ -404,8 +429,8 @@ export default function AttendanceWorkspace({
               <details>
                 <summary>Tạo ca và phân ca</summary>
                 <p>
-                  Chỉ phân ca cho Employee được liên kết và chia sẻ đúng phạm
-                  vi. API xác minh quyền; nhập UUID không tự cấp quyền.
+                  Chọn nhân viên từ module Nhân sự của ứng dụng hiện tại. API
+                  kiểm tra quyền và trạng thái hồ sơ trước khi phân ca.
                 </p>
                 {view !== "assignments" && (
                   <form
@@ -459,7 +484,7 @@ export default function AttendanceWorkspace({
                       void mutate(
                         () =>
                           assignAttendanceShift(appId, assignedShift, {
-                            sourceAppId,
+                            sourceAppId: appId,
                             employeeId,
                           }),
                         "Đã phân ca.",
@@ -484,22 +509,24 @@ export default function AttendanceWorkspace({
                       </select>
                     </label>
                     <label>
-                      App nhân viên (UUID){" "}
-                      <input
-                        required
-                        value={sourceAppId}
-                        onChange={(event) => setSourceAppId(event.target.value)}
-                      />
-                    </label>
-                    <label>
-                      Nhân viên (UUID){" "}
-                      <input
+                      Nhân viên{" "}
+                      <select
                         required
                         value={employeeId}
-                        onChange={(event) => setEmployeeId(event.target.value)}
-                      />
+                        onChange={(event) =>
+                          setSelectedEmployee({ appId, id: event.target.value })
+                        }
+                      >
+                        <option value="">Chọn nhân viên</option>
+                        {employees.map((employee) => (
+                          <option key={employee.id} value={employee.id}>
+                            {employee.employeeCode} · {employee.fullName}
+                          </option>
+                        ))}
+                      </select>
                     </label>
-                    <button disabled={busy}>Phân ca</button>
+                    {employeeListError && <p role="alert">{employeeListError}</p>}
+                    <button disabled={busy || employees.length === 0}>Phân ca</button>
                   </form>
                 )}
               </details>

@@ -547,6 +547,14 @@ export default function AppRenderer({
             currentMembershipId={currentMembershipId}
             userRoles={userRoles}
             aiEnabled={aiEnabled}
+            receiptsPagePath={
+              normalizedApp.pages.find((p) =>
+                p.components.some((c) => c.resource === "receipts"),
+              )?.path ||
+              normalizedApp.pages.find((p) =>
+                p.components.some((c) => c.resource === "receipts"),
+              )?.id
+            }
             onBack={() =>
               router.push(
                 `/app/${normalizedApp.appId}/${activePage.path || activePage.id}`,

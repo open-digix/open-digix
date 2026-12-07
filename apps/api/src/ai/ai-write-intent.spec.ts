@@ -67,8 +67,39 @@ describe('AiWriteIntentService', () => {
     });
   });
 
+  it('routes a create-employee question to employees.create', () => {
+    expect(
+      intent.classify('Thêm nhân viên mới mã NV001 tên Nguyễn Văn A'),
+    ).toEqual({
+      kind: 'write',
+      tool: 'employees.create',
+    });
+    expect(intent.classify('Tạo nhân viên mã NV002 tên Trần Thị B')).toEqual({
+      kind: 'write',
+      tool: 'employees.create',
+    });
+    expect(intent.classify('Add employee NV003 John Doe')).toEqual({
+      kind: 'write',
+      tool: 'employees.create',
+    });
+  });
+
+  it('still routes employee contact updates to employees.update', () => {
+    expect(intent.classify('Sửa thông tin liên hệ của nhân viên NV-1')).toEqual(
+      {
+        kind: 'write',
+        tool: 'employees.update',
+      },
+    );
+    expect(intent.classify('Cập nhật email của nhân viên NV-1')).toEqual({
+      kind: 'write',
+      tool: 'employees.update',
+    });
+  });
+
   it('does not route a bare delete sentence to the planner', () => {
     expect(intent.classify('Xóa vật tư VT-1')).toEqual({ kind: 'unclear' });
+    expect(intent.classify('Xóa nhân viên NV-1')).toEqual({ kind: 'unclear' });
   });
 
   it('routes read questions to read-only ask', () => {
