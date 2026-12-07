@@ -25,8 +25,14 @@ import { normalizeApp } from "@/lib/app-runtime/normalize";
 import { deriveRuntimeAccessRole } from "@/lib/app-runtime/permissions";
 import {
   attendancePageView,
-  isDedicatedAttendancePage,
 } from "@/lib/app-runtime/attendance-pages";
+import {
+  isDedicatedHrPage,
+  isHrLandingOverviewPage,
+} from "@/lib/app-runtime/hr-navigation";
+import { getPayrollAccessAction } from "@/lib/payroll/actions";
+import { listAttendanceApprovalInbox, listAttendancePeriods } from "@/lib/attendance/actions";
+import { attendanceUiEnabled } from "@/lib/attendance/availability";
 import {
   isCrmSeedSlug as checkCrmSeedSlug,
   isErpSeedSlug as checkErpSeedSlug,
@@ -135,7 +141,47 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
 
   const runtimeRes = await getRuntimeDetailed(appId);
 
+  // B11 filters features to visible generic pages. A domain-only role can
+  // therefore receive a valid runtime with no pages and no feature entries.
+  if (runtimeRes.ok && !page?.length && runtimeRes.app.pages.length === 0) {
+    const permissions = runtimeRes.app.effectivePermissions ?? [];
+    if (permissions.some((permission) => [
+      "hr.payroll.payslips.read", "hr.payroll.periods.read",
+      "hr.payroll.rules.read", "hr.payroll.runs.read",
+    ].includes(permission))) {
+      const payrollAccess = await getPayrollAccessAction(appId);
+      if (payrollAccess.ok) redirect(`/app/${appId}/nhan-su/tong-quan`);
+    }
+    if (attendanceUiEnabled() && permissions.some((permission) => [
+      "hr.attendance.requests.approve", "hr.attendance.periods.read",
+    ].includes(permission))) {
+      const inbox = await listAttendanceApprovalInbox(appId);
+      if (inbox.ok || (await listAttendancePeriods(appId)).ok) {
+        redirect(`/app/${appId}/nhan-su/tong-quan`);
+      }
+    }
+  }
+
   if (!runtimeRes.ok) {
+    // Domain-only members can have no readable generic runtime page.
+    // A domain API must independently confirm access before routing.
+    if (!page?.length && runtimeRes.reason === "forbidden") {
+      const payrollAccess = await getPayrollAccessAction(appId);
+      if (payrollAccess.ok && [
+        "hr.payroll.payslips.read",
+        "hr.payroll.periods.read",
+        "hr.payroll.rules.read",
+        "hr.payroll.runs.read",
+      ].some((permission) => payrollAccess.data.permissions.includes(permission))) {
+        redirect(`/app/${appId}/nhan-su/tong-quan`);
+      }
+      if (attendanceUiEnabled()) {
+        const inbox = await listAttendanceApprovalInbox(appId);
+        if (inbox.ok || (await listAttendancePeriods(appId)).ok) {
+          redirect(`/app/${appId}/nhan-su/tong-quan`);
+        }
+      }
+    }
     let isUnpublishedDraft = runtimeRes.reason === "unpublished";
     if (!isUnpublishedDraft && runtimeRes.reason === "not_found") {
       try {
@@ -258,6 +304,21 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
 
   // B11 không trả roles: dựng vai trò ảo từ các thành phần được phép để màn chi tiết bật đúng nút
   const runtimeApp = runtimeRes.app;
+  const hasHrWorkspace = runtimeApp.features.some((feature) =>
+    ["hr.employees", "hr.attendance", "hr.payroll"].includes(feature.id),
+  );
+  const requestedPageSlug = page?.[0];
+  const legacyOverview = requestedPageSlug
+    ? runtimeApp.pages.find(
+        (runtimePage) =>
+          (runtimePage.path === requestedPageSlug ||
+            runtimePage.id === requestedPageSlug) &&
+          isHrLandingOverviewPage(runtimePage),
+      )
+    : undefined;
+  if (hasHrWorkspace && (!requestedPageSlug || legacyOverview)) {
+    redirect(`/app/${appId}/nhan-su/tong-quan`);
+  }
   // B11 resolves permissions from the current application membership. Use
   // that server-authorized set as the runtime role; the published role
   // definitions are intentionally not returned by B11.
@@ -278,7 +339,7 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
   const app = {
     ...appWithRoles,
     pages: appWithRoles.pages.filter(
-      (runtimePage) => !isDedicatedAttendancePage(runtimePage),
+      (runtimePage) => !isDedicatedHrPage(runtimePage),
     ),
   };
   const normalized = normalizeApp(app);
@@ -320,20 +381,33 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
     initialIncomingShares && initialIncomingShares.items.length > 0,
   );
 
-  const requestedPageSlug = page?.[0];
   const recordId = page?.[1];
   const requestedAttendancePage = requestedPageSlug
     ? runtimeApp.pages.find(
         (runtimePage) =>
           (runtimePage.path === requestedPageSlug ||
             runtimePage.id === requestedPageSlug) &&
-          isDedicatedAttendancePage(runtimePage),
+          attendancePageView(runtimePage) !== null,
       )
     : undefined;
   if (requestedAttendancePage) {
     redirect(
-      `/app/${appId}/cham-cong?view=${attendancePageView(requestedAttendancePage)}`,
+      `/app/${appId}/cham-cong/${attendancePageView(requestedAttendancePage)}`,
     );
+  }
+  const requestedPayrollPage = requestedPageSlug
+    ? runtimeApp.pages.find(
+        (runtimePage) =>
+          (runtimePage.path === requestedPageSlug ||
+            runtimePage.id === requestedPageSlug) &&
+          isDedicatedHrPage(runtimePage) &&
+          runtimePage.components[0]?.featureId === "hr.payroll",
+      )
+    : undefined;
+  if (requestedPayrollPage) {
+    const resource = requestedPayrollPage.components[0].resource;
+    const tab = resource === "rules" ? "rule_sets" : resource === "payslips" ? "my_payslips" : "periods";
+    redirect(`/app/${appId}/tien-luong?tab=${tab}`);
   }
   const isRequestedSharedTab =
     requestedPageSlug === "du-lieu-chia-se" && hasIncomingShares;
@@ -406,6 +480,12 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
     : matchedPage
       ? matchedPage.id
       : visiblePages[0]?.id;
+
+  if (!requestedPageSlug && !visiblePages.length) {
+    if (runtimeApp.features.some((feature) => feature.id === "hr.attendance" || feature.id === "hr.payroll")) {
+      redirect(`/app/${appId}/nhan-su/tong-quan`);
+    }
+  }
 
   return (
     <AppPageClient

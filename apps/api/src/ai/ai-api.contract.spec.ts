@@ -24,6 +24,7 @@ interface Operation {
   security: readonly { bearerAuth: readonly [] }[];
   parameters: readonly { name: string }[];
   requestBody?: {
+    required?: boolean;
     content: {
       'application/json': { schema: { properties: Record<string, unknown> } };
     };

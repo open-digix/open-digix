@@ -45,6 +45,23 @@ describe('RuntimeService', () => {
         components: ['table'],
         status: 'supported',
       },
+      {
+        id: 'hr.attendance',
+        version: 1,
+        domain: 'hr',
+        resources: ['periods'],
+        actions: [
+          {
+            resource: 'periods',
+            action: 'read',
+            permission: 'hr.attendance.periods.read',
+          },
+        ],
+        permissions: ['hr.attendance.periods.read'],
+        dependencies: [],
+        components: ['table'],
+        status: 'supported',
+      },
     ],
   };
 
@@ -138,6 +155,56 @@ describe('RuntimeService', () => {
       expect.objectContaining({ appId: 'app-b', name: 'CRM app', version: 1 }),
       expect.objectContaining({ appId: 'app-a', name: 'ERP app', version: 2 }),
     ]);
+  });
+
+  it('lists a published attendance app for a periods.read-only member, but not an unauthorized member', async () => {
+    const { service, repository, authorization } = createService();
+    const record = {
+      applicationId,
+      version: 1,
+      schemaVersion: '2.5',
+      pinnedCatalogVersion: '2026-11-demo-1',
+      snapshotChecksum: 'a'.repeat(64),
+      definition: {
+        ...validDefinition(applicationId, 1, 'Attendance'),
+        features: [{ id: 'hr.attendance', version: 1 }],
+        pages: [],
+      },
+    };
+    repository.listAccessiblePublished.mockResolvedValue([record]);
+    authorization.requireAppAccess.mockResolvedValue({
+      tenantId,
+      applicationId,
+      membershipId,
+      applicationStatus: 'active',
+      roleCodes: ['period_reader'],
+      permissions: ['hr.attendance.periods.read'],
+    });
+    await expect(
+      service.listRuntimeApplications(tenantId, membershipId),
+    ).resolves.toEqual([expect.objectContaining({ appId: applicationId })]);
+    authorization.requireAppAccess.mockResolvedValue({
+      tenantId,
+      applicationId,
+      membershipId,
+      applicationStatus: 'active',
+      roleCodes: ['inbox_approver'],
+      permissions: ['hr.attendance.requests.approve'],
+    });
+    await expect(
+      service.listRuntimeApplications(tenantId, membershipId),
+    ).resolves.toEqual([expect.objectContaining({ appId: applicationId })]);
+    authorization.requireAppAccess.mockResolvedValue({
+      tenantId,
+      applicationId,
+      membershipId,
+      applicationStatus: 'active',
+      roleCodes: ['no_access'],
+      permissions: [],
+    });
+    await expect(
+      service.listRuntimeApplications(tenantId, membershipId),
+    ).resolves.toEqual([]);
   });
 
   it('serves published HPDI pages without dropping the entire application', async () => {

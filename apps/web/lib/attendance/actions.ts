@@ -4,6 +4,7 @@ import { apiCall, ApiError } from "@/lib/api/server";
 import type {
   ActionResult,
   AttendancePolicy,
+  AttendanceReadable,
   Assignment,
   Event,
   Period,
@@ -117,19 +118,43 @@ export async function listAttendance(
     events: Event[];
     requests: Request[];
     periods: Period[];
+    readable: AttendanceReadable;
   }>
 > {
   return run(async () => {
     const path = base(appId);
     const query = new URLSearchParams({ from, to }).toString();
+    // Each resource has its own app permission. A 403 for one resource must
+    // not hide another resource the caller can read (notably periods.read).
+    // Other failures still fail closed so stale personnel data is cleared.
+    async function readable<T>(url: string): Promise<{ allowed: boolean; data: T[] }> {
+      try {
+        return { allowed: true, data: await apiCall<T[]>(url) };
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 403) {
+          return { allowed: false, data: [] };
+        }
+        throw error;
+      }
+    }
     const [shifts, assignments, events, requests, periods] = await Promise.all([
-      apiCall<Shift[]>(`${path}/shifts`),
-      apiCall<Assignment[]>(`${path}/assignments?${query}`),
-      apiCall<Event[]>(`${path}/events?${query}`),
-      apiCall<Request[]>(`${path}/requests?${query}`),
-      apiCall<Period[]>(`${path}/periods`),
+      readable<Shift>(`${path}/shifts`),
+      readable<Assignment>(`${path}/assignments?${query}`),
+      readable<Event>(`${path}/events?${query}`),
+      readable<Request>(`${path}/requests?${query}`),
+      readable<Period>(`${path}/periods`),
     ]);
-    return { shifts, assignments, events, requests, periods };
+    if (![shifts, assignments, events, requests, periods].some((item) => item.allowed)) {
+      throw new ApiError(403, "APP_PERMISSION_DENIED", "Không có quyền đọc Chấm công.");
+    }
+    return {
+      shifts: shifts.data, assignments: assignments.data, events: events.data,
+      requests: requests.data, periods: periods.data,
+      readable: {
+        shifts: shifts.allowed, assignments: assignments.allowed,
+        events: events.allowed, requests: requests.allowed, periods: periods.allowed,
+      },
+    };
   });
 }
 
@@ -137,6 +162,12 @@ export async function listAttendanceApprovalInbox(
   appId: string,
 ): Promise<ActionResult<Request[]>> {
   return run(() => apiCall<Request[]>(`${base(appId)}/requests/inbox`));
+}
+
+export async function listAttendancePeriods(
+  appId: string,
+): Promise<ActionResult<Period[]>> {
+  return run(() => apiCall<Period[]>(`${base(appId)}/periods`));
 }
 
 export async function getAttendancePolicy(

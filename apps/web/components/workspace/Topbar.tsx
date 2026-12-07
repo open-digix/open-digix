@@ -105,6 +105,19 @@ export default function Topbar({
       (pathname === `/app/${currentAppId}/tien-luong` ||
         pathname.startsWith(`/app/${currentAppId}/tien-luong/`)),
   );
+  const isAppHrOverviewPage = Boolean(currentAppId &&
+    pathname === `/app/${currentAppId}/nhan-su/tong-quan`);
+  const attendanceBase = currentAppId ? `/app/${currentAppId}/cham-cong` : null;
+  const attendanceView = attendanceBase && pathname.startsWith(`${attendanceBase}/`)
+    ? pathname.slice(attendanceBase.length + 1).split("/")[0]
+    : undefined;
+  const isAppAttendancePage = Boolean(currentAppId &&
+    (pathname === `/app/${currentAppId}/cham-cong` || attendanceView));
+  const attendanceTitle: Record<string, string> = {
+    shifts: "Ca làm việc", assignments: "Phân ca",
+    events: "Chấm công", requests: "Đơn của tôi",
+    approvals: "Việc cần duyệt", periods: "Kỳ công",
+  };
 
   const [runtimeState, setRuntimeState] = useState<{
     appId: string | null;
@@ -167,12 +180,14 @@ export default function Topbar({
         return appRoles.map((r) => getRoleLabel(r.id));
       }
     }
+    const isHr = isAppHrOverviewPage || isAppAttendancePage || isAppPayrollPage ||
+      currentApp?.features?.some((feature) => feature.id.startsWith("hr."));
     return roles.map((r) => {
-      if (r === "employee") return "Người mua hàng";
-      if (r === "manager") return "Người phê duyệt";
+      if (r === "employee") return isHr ? "Nhân viên" : "Người mua hàng";
+      if (r === "manager") return isHr ? "Quản lý" : "Người phê duyệt";
       return getRoleLabel(r);
     });
-  }, [currentApp, roles]);
+  }, [currentApp, roles, isAppHrOverviewPage, isAppAttendancePage, isAppPayrollPage]);
 
   // Tenant name
   const currentTenant = activeMemberships.find((m) => m.tenant.id === currentTenantId)?.tenant;
@@ -206,13 +221,23 @@ export default function Topbar({
           <span className="root">Không gian làm việc</span>
           <span className="sep">/</span>
           {currentAppId ? (
-            isAppAssistantPage || isAppPayrollPage ? (
+             isAppAssistantPage || isAppPayrollPage || isAppAttendancePage || isAppHrOverviewPage ? (
               <>
                 <span className="tenant-crumb">{tenantName}</span>
                 <span className="sep">/</span>
                 <span>{currentApp ? `${currentApp.name} v${currentApp.version}` : "Ứng dụng"}</span>
                 <span className="sep">/</span>
-                <strong>{isAppPayrollPage ? "Tiền lương" : "Trợ lý AI"}</strong>
+                {(isAppPayrollPage || isAppAttendancePage) && (
+                  <>
+                    <span>Nhân sự</span>
+                    <span className="sep">/</span>
+                  </>
+                )}
+                <strong>
+                  {isAppPayrollPage ? "Tiền lương"
+                    : isAppAttendancePage ? `Chấm công${attendanceView ? ` / ${attendanceTitle[attendanceView] ?? attendanceView}` : ""}`
+                      : isAppHrOverviewPage ? "Nhân sự / Tổng quan" : "Trợ lý AI"}
+                </strong>
               </>
             ) : (
               <>

@@ -89,12 +89,13 @@ const ASSIGN_TENANT_ADMIN_PUBLISHERS_QUERY = `
     m.id,
     ar.id,
     $3
-  FROM memberships m
+  FROM tenant_memberships m
   JOIN membership_roles mr
     ON mr.tenant_id = m.tenant_id
    AND mr.membership_id = m.id
-  JOIN roles r
-    ON r.id = mr.role_id
+  JOIN tenant_roles r
+    ON r.tenant_id = mr.tenant_id
+   AND r.id = mr.role_id
    AND r.code = 'tenant_admin'
   JOIN application_roles ar
     ON ar.tenant_id = $1

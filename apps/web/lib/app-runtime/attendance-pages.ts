@@ -8,6 +8,7 @@ export const ATTENDANCE_VIEWS = [
   "assignments",
   "events",
   "requests",
+  "approvals",
   "periods",
 ] as const;
 

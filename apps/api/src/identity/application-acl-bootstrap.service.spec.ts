@@ -51,6 +51,13 @@ describe('ApplicationAclBootstrapService', () => {
       'app-a',
       'membership-a',
     ]);
+    expect(client.query).toHaveBeenNthCalledWith(
+      3,
+      expect.stringMatching(
+        /FROM tenant_memberships m\s+JOIN membership_roles mr[\s\S]*JOIN tenant_roles r/,
+      ),
+      ['tenant-a', 'app-a', 'membership-a'],
+    );
     expect(audit.record).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
