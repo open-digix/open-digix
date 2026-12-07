@@ -17,6 +17,7 @@
 import "server-only";
 import { apiCall, ApiError, getTenantContext } from "../api/server";
 import type {
+  AiActionProposalView,
   AskActionResult,
   AskAiResponse,
   AiConversationDetail,
@@ -34,31 +35,7 @@ import {
   ASSISTANT_UUID_REGEX,
 } from "./types";
 
-/**
- * AI write proposal view (subset of the API response). The confirm step
- * is a button press carrying proposalId + proposalChecksum — never chat
- * text (Decision 4).
- */
-export interface AiActionProposalView {
-  id: string;
-  tool: string;
-  domain: string;
-  operation: string;
-  targetId: string | null;
-  payload: Record<string, unknown>;
-  batchItems: unknown[] | null;
-  beforeSnapshot: Record<string, unknown> | null;
-  expectedVersion: number | null;
-  proposalChecksum: string;
-  idempotencyKey: string;
-  status: string;
-  expiresAt: string;
-  preview: {
-    before: Record<string, unknown> | null;
-    after: Record<string, unknown>;
-    diff: readonly { field: string; before: unknown; after: unknown }[];
-  };
-}
+export type { AiActionProposalView } from "./types";
 
 export type CustomerActionResult<T> =
   | { ok: true; data: T }

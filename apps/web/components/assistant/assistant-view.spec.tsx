@@ -27,6 +27,7 @@ const mockListAiSourcesAction = vi.fn();
 const mockGetAiPolicyAction = vi.fn();
 const mockProposeAiAction = vi.fn();
 const mockConfirmAiAction = vi.fn();
+const mockCancelAiAction = vi.fn();
 
 vi.mock("../../lib/assistant/actions", () => ({
   askAction: (...args: unknown[]) => mockAskAction(...args),
@@ -36,6 +37,7 @@ vi.mock("../../lib/assistant/actions", () => ({
   getAiPolicyAction: (...args: unknown[]) => mockGetAiPolicyAction(...args),
   proposeAiAction: (...args: unknown[]) => mockProposeAiAction(...args),
   confirmAiAction: (...args: unknown[]) => mockConfirmAiAction(...args),
+  cancelAiAction: (...args: unknown[]) => mockCancelAiAction(...args),
 }));
 
 vi.mock("../../lib/ai-sources/actions", () => ({
@@ -64,6 +66,243 @@ import * as assistantClient from "../../lib/assistant/client";
 
 const ERP_ID = "11111111-1111-4111-8111-111111111111";
 const CRM_ID = "22222222-2222-4222-8222-222222222222";
+const PROPOSAL_ID = "60000000-0000-4000-8000-000000000006";
+const PROPOSAL_CHECKSUM = "a".repeat(64);
+
+function employeeProposal(overrides: Record<string, unknown> = {}) {
+  return {
+    id: PROPOSAL_ID,
+    tool: "employees.create",
+    domain: "employees",
+    operation: "create",
+    targetId: null,
+    payload: { employeeCode: "NV001", fullName: "Nguyễn Văn A" },
+    batchItems: null,
+    beforeSnapshot: null,
+    expectedVersion: null,
+    proposalChecksum: PROPOSAL_CHECKSUM,
+    idempotencyKey: "key-1",
+    status: "proposed",
+    expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+    preview: {
+      before: null,
+      after: { employeeCode: "NV001", fullName: "Nguyễn Văn A" },
+      diff: [
+        { field: "employeeCode", before: null, after: "NV001" },
+        { field: "fullName", before: null, after: "Nguyễn Văn A" },
+      ],
+    },
+    ...overrides,
+  };
+}
+
+async function openEmployeePreview() {
+  mockProposeAiAction.mockResolvedValueOnce({
+    ok: true,
+    data: employeeProposal(),
+  });
+
+  render(
+    <AssistantView
+      initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
+    />,
+  );
+
+  const textarea = screen.getByTestId("assistant-query-input");
+  fireEvent.change(textarea, {
+    target: { value: "Thêm nhân viên mới mã NV001 tên Nguyễn Văn A" },
+  });
+  fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+  await waitFor(() => {
+    expect(screen.getByTestId("assistant-action-preview")).toBeTruthy();
+  });
+}
+
+/**
+ * Trường hợp trong ảnh chụp của Pham: employees.create cho NV-TEST-01 /
+ * Nguyễn Văn An, đủ 8 trường như server trả về (kể cả effectiveFrom
+ * dạng ISO do server ép ngày tạo, và effectiveTo null).
+ */
+const SCREENSHOT_EFFECTIVE_FROM = "2026-12-07T10:00:00.000Z";
+
+function fullEmployeeProposal(overrides: Record<string, unknown> = {}) {
+  const payload = {
+    employeeCode: "NV-TEST-01",
+    fullName: "Nguyễn Văn An",
+    workEmail: "an.nguyen@congty.vn",
+    workPhone: "0901234567",
+    departmentRef: "Kinh doanh",
+    positionRef: "Nhân viên kinh doanh",
+    effectiveFrom: SCREENSHOT_EFFECTIVE_FROM,
+    effectiveTo: null,
+  };
+  const diff = [
+    { field: "fullName", before: null, after: "Nguyễn Văn An" },
+    { field: "workEmail", before: null, after: "an.nguyen@congty.vn" },
+    { field: "workPhone", before: null, after: "0901234567" },
+    { field: "effectiveTo", before: null, after: null },
+    { field: "positionRef", before: null, after: "Nhân viên kinh doanh" },
+    { field: "employeeCode", before: null, after: "NV-TEST-01" },
+    { field: "departmentRef", before: null, after: "Kinh doanh" },
+    { field: "effectiveFrom", before: null, after: SCREENSHOT_EFFECTIVE_FROM },
+  ];
+  return {
+    id: PROPOSAL_ID,
+    tool: "employees.create",
+    domain: "employees",
+    operation: "create",
+    targetId: null,
+    payload,
+    batchItems: null,
+    beforeSnapshot: null,
+    expectedVersion: null,
+    proposalChecksum: PROPOSAL_CHECKSUM,
+    idempotencyKey: "key-1",
+    status: "proposed",
+    expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+    preview: {
+      before: null,
+      after: { ...payload },
+      diff,
+    },
+    ...overrides,
+  };
+}
+
+async function openFullEmployeePreview() {
+  mockProposeAiAction.mockResolvedValueOnce({
+    ok: true,
+    data: fullEmployeeProposal(),
+  });
+
+  render(
+    <AssistantView
+      initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
+    />,
+  );
+
+  const textarea = screen.getByTestId("assistant-query-input");
+  fireEvent.change(textarea, {
+    target: { value: "Thêm nhân viên mới mã NV-TEST-01 tên Nguyễn Văn An" },
+  });
+  fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+  await waitFor(() => {
+    expect(screen.getByTestId("assistant-action-preview")).toBeTruthy();
+  });
+}
+
+/**
+ * employees.update: payload server lưu là toàn bộ body đã gộp từ bản
+ * ghi hiện tại (xem maybeMergeEmployeePlan) — plan gốc của model chỉ
+ * có workEmail/workPhone. Diff vì vậy liệt kê cả các trường không đổi.
+ */
+const EMPLOYEE_UPDATE_TARGET_ID = "50000000-0000-4000-8000-000000000005";
+
+function employeeUpdateProposal(overrides: Record<string, unknown> = {}) {
+  const mergedPayload = {
+    employeeCode: "NV001",
+    fullName: "Nguyễn Văn A",
+    workEmail: "a@congty.vn",
+    workPhone: "0901234567",
+    departmentRef: null,
+    positionRef: null,
+    approverMembershipId: null,
+    employmentStatus: "active",
+    effectiveFrom: "2026-12-07",
+    effectiveTo: null,
+  };
+  const before = {
+    employeeCode: "NV001",
+    fullName: "Nguyễn Văn A",
+    workEmail: "a@congty.vn",
+    workPhone: "0901111111",
+    departmentRef: null,
+    positionRef: null,
+    employmentStatus: "active",
+    effectiveFrom: "2026-12-07",
+    effectiveTo: null,
+  };
+  return {
+    id: PROPOSAL_ID,
+    tool: "employees.update",
+    domain: "employees",
+    operation: "update",
+    targetId: EMPLOYEE_UPDATE_TARGET_ID,
+    payload: mergedPayload,
+    batchItems: null,
+    beforeSnapshot: before,
+    expectedVersion: 3,
+    proposalChecksum: PROPOSAL_CHECKSUM,
+    idempotencyKey: "key-1",
+    status: "proposed",
+    expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+    preview: {
+      before,
+      after: { ...before, workPhone: "0901234567" },
+      diff: [
+        { field: "employeeCode", before: "NV001", after: "NV001" },
+        { field: "fullName", before: "Nguyễn Văn A", after: "Nguyễn Văn A" },
+        { field: "workEmail", before: "a@congty.vn", after: "a@congty.vn" },
+        { field: "workPhone", before: "0901111111", after: "0901234567" },
+        { field: "departmentRef", before: null, after: null },
+        { field: "positionRef", before: null, after: null },
+        { field: "employmentStatus", before: "active", after: "active" },
+        { field: "effectiveFrom", before: "2026-12-07", after: "2026-12-07" },
+        { field: "effectiveTo", before: null, after: null },
+      ],
+    },
+    ...overrides,
+  };
+}
+
+/** Đề xuất gộp (batch) materials.create: mục đầu + 2 mục còn lại. */
+function materialBatchProposal(overrides: Record<string, unknown> = {}) {
+  const batchItems = [
+    {
+      tool: "materials.create",
+      domain: "materials",
+      operation: "create",
+      targetId: null,
+      payload: { sku: "VT002", name: "Bu lông", unit: "cái" },
+      expectedVersion: null,
+    },
+    {
+      tool: "materials.create",
+      domain: "materials",
+      operation: "create",
+      targetId: null,
+      payload: { sku: "VT003", name: "Đinh vít", unit: "cái" },
+      expectedVersion: null,
+    },
+  ];
+  return {
+    id: PROPOSAL_ID,
+    tool: "materials.create",
+    domain: "materials",
+    operation: "create",
+    targetId: null,
+    payload: { sku: "VT001", name: "Ốc vít", unit: "cái" },
+    batchItems,
+    beforeSnapshot: null,
+    expectedVersion: null,
+    proposalChecksum: PROPOSAL_CHECKSUM,
+    idempotencyKey: "key-1",
+    status: "proposed",
+    expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+    preview: {
+      before: null,
+      after: { sku: "VT001", name: "Ốc vít", unit: "cái" },
+      diff: [
+        { field: "sku", before: null, after: "VT001" },
+        { field: "name", before: null, after: "Ốc vít" },
+        { field: "unit", before: null, after: "cái" },
+      ],
+    },
+    ...overrides,
+  };
+}
 
 describe("AssistantView Component (F09 B13b)", () => {
   beforeEach(() => {
@@ -479,6 +718,619 @@ describe("AssistantView Component (F09 B13b)", () => {
     expect(screen.getByText("Xác nhận tạo")).toBeTruthy();
   });
 
+  // Chat-persistent proposal tests live here (not at the end of this
+  // describe block) so tests appended at the end by main merge cleanly.
+  it("đề xuất hiển thị dưới dạng tin nhắn chat sau câu của người dùng, trường sửa được", async () => {
+    await openEmployeePreview();
+
+    const proposalMessage = screen.getByTestId(
+      "assistant-action-proposal-message",
+    );
+    expect(proposalMessage.closest(".assistant-messages-inner")).not.toBeNull();
+    expect(
+      screen
+        .getByTestId("assistant-query-input")
+        .closest(".assistant-center-input-wrap")
+        ?.querySelector('[data-testid="assistant-action-preview"]'),
+    ).toBeNull();
+    // Câu của người dùng cũng nằm trong chat, trước thẻ xem trước.
+    const messages = screen.getByTestId("assistant-action-proposal-message")
+      .parentElement?.children;
+    expect(screen.getByText("Thêm nhân viên mới mã NV001 tên Nguyễn Văn A")).toBeTruthy();
+    expect(messages).toBeTruthy();
+    expect(
+      screen.getByTestId("assistant-action-preview-field-employeeCode"),
+    ).toBeTruthy();
+    expect(
+      (
+        screen.getByTestId(
+          "assistant-action-preview-field-employeeCode",
+        ) as HTMLInputElement
+      ).value,
+    ).toBe("NV001");
+  });
+
+  it("xác nhận thành công ẩn nút trên thẻ và thêm tin nhắn kết quả vào chat", async () => {
+    mockConfirmAiAction.mockResolvedValueOnce({
+      ok: true,
+      data: { status: "executed" },
+    });
+    await openEmployeePreview();
+
+    fireEvent.click(screen.getByText("Xác nhận tạo"));
+
+    await waitFor(() => {
+      expect(mockConfirmAiAction).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(screen.queryByText("Xác nhận tạo")).toBeNull();
+    });
+    expect(screen.queryByText("Huỷ")).toBeNull();
+    const card = screen.getByTestId("assistant-action-preview");
+    expect(card.textContent).toContain("đã xong");
+    const resultCards = screen.getAllByTestId("assistant-answered-card");
+    expect(
+      resultCards.some((c) => c.textContent?.includes("Tạo nhân viên đã xong.")),
+    ).toBe(true);
+  });
+
+  it("xác nhận chờ phê duyệt cấp 2 hiển thị trạng thái chờ duyệt và tin nhắn kết quả", async () => {
+    mockConfirmAiAction.mockResolvedValueOnce({
+      ok: true,
+      data: { status: "pending_approval" },
+    });
+    await openEmployeePreview();
+
+    fireEvent.click(screen.getByText("Xác nhận tạo"));
+
+    await waitFor(() => {
+      expect(screen.queryByText("Xác nhận tạo")).toBeNull();
+    });
+    const card = screen.getByTestId("assistant-action-preview");
+    expect(card.textContent).toContain("chờ phê duyệt");
+    const resultCards = screen.getAllByTestId("assistant-answered-card");
+    expect(
+      resultCards.some((c) => c.textContent?.includes("chờ phê duyệt cấp 2")),
+    ).toBe(true);
+  });
+
+  it("xác nhận thất bại đánh dấu thẻ failed, ẩn nút, thêm tin nhắn lỗi vào chat", async () => {
+    mockConfirmAiAction.mockResolvedValueOnce({
+      ok: false,
+      error: "Hệ thống bận, thử lại sau.",
+    });
+    await openEmployeePreview();
+
+    fireEvent.click(screen.getByText("Xác nhận tạo"));
+
+    await waitFor(() => {
+      expect(screen.queryByText("Xác nhận tạo")).toBeNull();
+    });
+    expect(screen.queryByText("Huỷ")).toBeNull();
+    const card = screen.getByTestId("assistant-action-preview");
+    expect(card.textContent).toContain("Hệ thống bận, thử lại sau.");
+    expect(screen.getByTestId("assistant-error-card")).toBeTruthy();
+    expect(screen.getByTestId("assistant-error-card").textContent).toContain(
+      "Hệ thống bận, thử lại sau.",
+    );
+  });
+
+  it("huỷ đề xuất gọi cancelAiAction và ẩn nút trên thẻ", async () => {
+    mockCancelAiAction.mockResolvedValueOnce({
+      ok: true,
+      data: { status: "cancelled" },
+    });
+    await openEmployeePreview();
+
+    fireEvent.click(screen.getByText("Huỷ"));
+
+    await waitFor(() => {
+      expect(mockCancelAiAction).toHaveBeenCalledWith(ERP_ID, PROPOSAL_ID);
+    });
+    await waitFor(() => {
+      expect(screen.queryByText("Xác nhận tạo")).toBeNull();
+    });
+    expect(screen.queryByText("Huỷ")).toBeNull();
+    expect(screen.getByTestId("assistant-action-preview").textContent).toContain(
+      "Đã huỷ",
+    );
+  });
+
+  it("sửa trường rồi xác nhận thì re-propose với giá trị mới rồi mới confirm bản mới", async () => {
+    const freshId = "70000000-0000-4000-8000-000000000007";
+    const freshChecksum = "b".repeat(64);
+    await openEmployeePreview();
+
+    mockProposeAiAction.mockResolvedValueOnce({
+      ok: true,
+      data: employeeProposal({
+        id: freshId,
+        proposalChecksum: freshChecksum,
+        idempotencyKey: "key-2",
+        payload: { employeeCode: "NV002", fullName: "Nguyễn Văn A" },
+        preview: {
+          before: null,
+          after: { employeeCode: "NV002", fullName: "Nguyễn Văn A" },
+          diff: [
+            { field: "employeeCode", before: null, after: "NV002" },
+            { field: "fullName", before: null, after: "Nguyễn Văn A" },
+          ],
+        },
+      }),
+    });
+    mockConfirmAiAction.mockResolvedValueOnce({
+      ok: true,
+      data: { status: "executed" },
+    });
+
+    fireEvent.change(
+      screen.getByTestId("assistant-action-preview-field-employeeCode"),
+      { target: { value: "NV002" } },
+    );
+    fireEvent.click(screen.getByText("Xác nhận tạo"));
+
+    await waitFor(() => {
+      expect(mockProposeAiAction).toHaveBeenNthCalledWith(2, ERP_ID, {
+        plan: {
+          tool: "employees.create",
+          targetId: null,
+          expectedVersion: null,
+          payload: { employeeCode: "NV002", fullName: "Nguyễn Văn A" },
+        },
+      });
+    });
+    await waitFor(() => {
+      expect(mockConfirmAiAction).toHaveBeenCalledWith(
+        ERP_ID,
+        freshId,
+        freshChecksum,
+        "key-2",
+      );
+    });
+    // Không bao giờ confirm bản đề xuất cũ đã bị sửa.
+    expect(mockConfirmAiAction).not.toHaveBeenCalledWith(
+      ERP_ID,
+      PROPOSAL_ID,
+      PROPOSAL_CHECKSUM,
+      expect.anything(),
+    );
+  });
+
+  it("sửa trường thành rỗng thì báo lỗi inline, không gọi server", async () => {
+    await openEmployeePreview();
+
+    fireEvent.change(
+      screen.getByTestId("assistant-action-preview-field-employeeCode"),
+      { target: { value: "   " } },
+    );
+    fireEvent.click(screen.getByText("Xác nhận tạo"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("assistant-action-preview-field-error")).toBeTruthy();
+    });
+    expect(mockProposeAiAction).toHaveBeenCalledTimes(1);
+    expect(mockConfirmAiAction).not.toHaveBeenCalled();
+    expect(screen.getByText("Xác nhận tạo")).toBeTruthy();
+  });
+
+  it("đề xuất mới thay thế đề xuất đang chờ cũ, ẩn nút của thẻ cũ", async () => {
+    await openEmployeePreview();
+
+    mockProposeAiAction.mockResolvedValueOnce({
+      ok: true,
+      data: employeeProposal({
+        id: "70000000-0000-4000-8000-000000000007",
+        proposalChecksum: "b".repeat(64),
+        idempotencyKey: "key-2",
+        payload: { employeeCode: "NV002", fullName: "Nguyễn Văn B" },
+        preview: {
+          before: null,
+          after: { employeeCode: "NV002", fullName: "Nguyễn Văn B" },
+          diff: [
+            { field: "employeeCode", before: null, after: "NV002" },
+            { field: "fullName", before: null, after: "Nguyễn Văn B" },
+          ],
+        },
+      }),
+    });
+
+    const textarea = screen.getByTestId("assistant-query-input");
+    fireEvent.change(textarea, {
+      target: { value: "Thêm nhân viên mới mã NV002 tên Nguyễn Văn B" },
+    });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+    await waitFor(() => {
+      expect(mockProposeAiAction).toHaveBeenCalledTimes(2);
+    });
+    await waitFor(() => {
+      expect(screen.getAllByTestId("assistant-action-preview")).toHaveLength(2);
+    });
+    // Chỉ thẻ mới còn nút xác nhận.
+    expect(screen.getAllByText("Xác nhận tạo")).toHaveLength(1);
+    const cards = screen.getAllByTestId("assistant-action-preview");
+    expect(cards[0].textContent).toContain("Đã thay bằng bản xem trước mới hơn.");
+    expect(cards[1].textContent).toContain("NV002");
+  });
+
+  it("đề xuất hết hạn thì không confirm, ẩn nút, báo hết hạn", async () => {
+    mockProposeAiAction.mockResolvedValueOnce({
+      ok: true,
+      data: employeeProposal({
+        expiresAt: new Date(Date.now() - 60_000).toISOString(),
+      }),
+    });
+
+    render(
+      <AssistantView
+        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
+      />,
+    );
+
+    const textarea = screen.getByTestId("assistant-query-input");
+    fireEvent.change(textarea, {
+      target: { value: "Thêm nhân viên mới mã NV001 tên Nguyễn Văn A" },
+    });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("assistant-action-preview")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByText("Xác nhận tạo"));
+
+    await waitFor(() => {
+      expect(screen.queryByText("Xác nhận tạo")).toBeNull();
+    });
+    expect(mockConfirmAiAction).not.toHaveBeenCalled();
+    expect(screen.getByTestId("assistant-action-preview").textContent).toContain(
+      "hết hạn",
+    );
+  });
+
+  it("sửa employees.update thì re-propose chỉ gửi workEmail/workPhone, không gửi toàn bộ body đã gộp", async () => {
+    const freshId = "70000000-0000-4000-8000-000000000007";
+    const freshChecksum = "b".repeat(64);
+    mockProposeAiAction.mockResolvedValueOnce({
+      ok: true,
+      data: employeeUpdateProposal(),
+    });
+
+    render(
+      <AssistantView
+        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
+      />,
+    );
+
+    const textarea = screen.getByTestId("assistant-query-input");
+    fireEvent.change(textarea, {
+      target: { value: "Sửa thông tin nhân viên mã NV001 số điện thoại 0909999999" },
+    });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("assistant-action-preview")).toBeTruthy();
+    });
+
+    // Các trường đã gộp từ bản ghi (mã, tên, phòng ban...) không sửa được:
+    // plan gốc của model chỉ có liên hệ, server sẽ từ chối field lạ.
+    expect(
+      screen.queryByTestId("assistant-action-preview-field-employeeCode"),
+    ).toBeNull();
+    expect(
+      screen.getByTestId("assistant-action-preview-field-workPhone"),
+    ).toBeTruthy();
+
+    mockProposeAiAction.mockResolvedValueOnce({
+      ok: true,
+      data: employeeUpdateProposal({
+        id: freshId,
+        proposalChecksum: freshChecksum,
+        idempotencyKey: "key-2",
+        payload: {
+          employeeCode: "NV001",
+          fullName: "Nguyễn Văn A",
+          workEmail: "a@congty.vn",
+          workPhone: "0909999999",
+          departmentRef: null,
+          positionRef: null,
+          approverMembershipId: null,
+          employmentStatus: "active",
+          effectiveFrom: "2026-12-07",
+          effectiveTo: null,
+        },
+        preview: {
+          before: {
+            employeeCode: "NV001",
+            fullName: "Nguyễn Văn A",
+            workEmail: "a@congty.vn",
+            workPhone: "0901111111",
+            departmentRef: null,
+            positionRef: null,
+            employmentStatus: "active",
+            effectiveFrom: "2026-12-07",
+            effectiveTo: null,
+          },
+          after: {
+            employeeCode: "NV001",
+            fullName: "Nguyễn Văn A",
+            workEmail: "a@congty.vn",
+            workPhone: "0909999999",
+            departmentRef: null,
+            positionRef: null,
+            employmentStatus: "active",
+            effectiveFrom: "2026-12-07",
+            effectiveTo: null,
+          },
+          diff: [
+            { field: "employeeCode", before: "NV001", after: "NV001" },
+            { field: "fullName", before: "Nguyễn Văn A", after: "Nguyễn Văn A" },
+            { field: "workEmail", before: "a@congty.vn", after: "a@congty.vn" },
+            { field: "workPhone", before: "0901111111", after: "0909999999" },
+          ],
+        },
+      }),
+    });
+    mockConfirmAiAction.mockResolvedValueOnce({
+      ok: true,
+      data: { status: "executed" },
+    });
+
+    fireEvent.change(
+      screen.getByTestId("assistant-action-preview-field-workPhone"),
+      { target: { value: "0909999999" } },
+    );
+    fireEvent.click(screen.getByText("Xác nhận sửa"));
+
+    await waitFor(() => {
+      expect(mockProposeAiAction).toHaveBeenNthCalledWith(2, ERP_ID, {
+        plan: {
+          tool: "employees.update",
+          targetId: EMPLOYEE_UPDATE_TARGET_ID,
+          expectedVersion: 3,
+          payload: { workEmail: "a@congty.vn", workPhone: "0909999999" },
+        },
+      });
+    });
+    await waitFor(() => {
+      expect(mockConfirmAiAction).toHaveBeenCalledWith(
+        ERP_ID,
+        freshId,
+        freshChecksum,
+        "key-2",
+      );
+    });
+  });
+
+  it("sửa trường trong đề xuất gộp thì re-propose dạng batch, giữ nguyên các mục còn lại", async () => {
+    const freshId = "70000000-0000-4000-8000-000000000007";
+    const freshChecksum = "b".repeat(64);
+    mockProposeAiAction.mockResolvedValueOnce({
+      ok: true,
+      data: materialBatchProposal(),
+    });
+
+    render(
+      <AssistantView
+        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
+      />,
+    );
+
+    const textarea = screen.getByTestId("assistant-query-input");
+    fireEvent.change(textarea, {
+      target: { value: "Tạo vật tư mã VT001 tên Ốc vít đơn vị cái" },
+    });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("assistant-action-preview")).toBeTruthy();
+    });
+
+    const batchItems = materialBatchProposal().batchItems as unknown[];
+    mockProposeAiAction.mockResolvedValueOnce({
+      ok: true,
+      data: materialBatchProposal({
+        id: freshId,
+        proposalChecksum: freshChecksum,
+        idempotencyKey: "key-2",
+        payload: { sku: "VT001", name: "Ốc vít M6", unit: "cái" },
+        preview: {
+          before: null,
+          after: { sku: "VT001", name: "Ốc vít M6", unit: "cái" },
+          diff: [
+            { field: "sku", before: null, after: "VT001" },
+            { field: "name", before: null, after: "Ốc vít M6" },
+            { field: "unit", before: null, after: "cái" },
+          ],
+        },
+      }),
+    });
+    mockConfirmAiAction.mockResolvedValueOnce({
+      ok: true,
+      data: { status: "executed" },
+    });
+
+    fireEvent.change(
+      screen.getByTestId("assistant-action-preview-field-name"),
+      { target: { value: "Ốc vít M6" } },
+    );
+    fireEvent.click(screen.getByText("Xác nhận tạo"));
+
+    await waitFor(() => {
+      expect(mockProposeAiAction).toHaveBeenNthCalledWith(2, ERP_ID, {
+        batch: [
+          {
+            tool: "materials.create",
+            targetId: null,
+            expectedVersion: null,
+            payload: { sku: "VT001", name: "Ốc vít M6", unit: "cái" },
+          },
+          ...batchItems,
+        ],
+      });
+    });
+    await waitFor(() => {
+      expect(mockConfirmAiAction).toHaveBeenCalledWith(
+        ERP_ID,
+        freshId,
+        freshChecksum,
+        "key-2",
+      );
+    });
+  });
+
+  it("huỷ thất bại thì vẫn ẩn thẻ và báo lỗi vào chat", async () => {
+    mockCancelAiAction.mockResolvedValueOnce({
+      ok: false,
+      error: "Máy chủ bận, thử lại sau.",
+    });
+    await openEmployeePreview();
+
+    fireEvent.click(screen.getByText("Huỷ"));
+
+    await waitFor(() => {
+      expect(mockCancelAiAction).toHaveBeenCalledWith(ERP_ID, PROPOSAL_ID);
+    });
+    await waitFor(() => {
+      expect(screen.queryByText("Xác nhận tạo")).toBeNull();
+    });
+    expect(screen.queryByText("Huỷ")).toBeNull();
+    expect(screen.getByTestId("assistant-action-preview").textContent).toContain(
+      "Đã ẩn bản xem trước",
+    );
+    expect(screen.getByTestId("assistant-error-card").textContent).toContain(
+      "Máy chủ bận, thử lại sau.",
+    );
+  });
+
+  it("đang tải đề xuất mới thì nút trên thẻ đang chờ bị vô hiệu", async () => {
+    await openEmployeePreview();
+
+    let resolveSecond: (value: unknown) => void = () => {};
+    const secondProposal = new Promise((resolve) => {
+      resolveSecond = resolve;
+    });
+    mockProposeAiAction.mockReturnValueOnce(secondProposal);
+
+    const textarea = screen.getByTestId("assistant-query-input");
+    fireEvent.change(textarea, {
+      target: { value: "Thêm nhân viên mới mã NV002 tên Nguyễn Văn B" },
+    });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+    await waitFor(() => {
+      expect(screen.getByText("Xác nhận tạo")).toBeDisabled();
+    });
+    expect(screen.getByText("Huỷ")).toBeDisabled();
+
+    resolveSecond({
+      ok: true,
+      data: employeeProposal({
+        id: "70000000-0000-4000-8000-000000000007",
+        proposalChecksum: "b".repeat(64),
+        idempotencyKey: "key-2",
+        payload: { employeeCode: "NV002", fullName: "Nguyễn Văn B" },
+        preview: {
+          before: null,
+          after: { employeeCode: "NV002", fullName: "Nguyễn Văn B" },
+          diff: [
+            { field: "employeeCode", before: null, after: "NV002" },
+            { field: "fullName", before: null, after: "Nguyễn Văn B" },
+          ],
+        },
+      }),
+    });
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId("assistant-action-preview")).toHaveLength(2);
+    });
+  });
+
+  it("tiêu đề trường hiển thị tiếng Việt như form bên ngoài, không phải tên biến", async () => {
+    await openFullEmployeePreview();
+
+    const card = screen.getByTestId("assistant-action-preview");
+    // Mỗi nhãn xuất hiện 2 lần: một ở danh sách thay đổi, một ở "Sau khi xác nhận".
+    for (const label of [
+      "Mã nhân viên",
+      "Họ và tên",
+      "Email công việc",
+      "Số điện thoại",
+      "Phòng ban",
+      "Chức vụ",
+      "Hiệu lực từ",
+      "Hiệu lực đến",
+    ]) {
+      expect(screen.getAllByText(label)).toHaveLength(2);
+    }
+    // Tên biến thô không được xuất hiện dưới dạng chữ hiển thị.
+    for (const raw of [
+      "employeeCode",
+      "fullName",
+      "workEmail",
+      "workPhone",
+      "departmentRef",
+      "positionRef",
+      "effectiveFrom",
+      "effectiveTo",
+    ]) {
+      expect(screen.queryByText(raw)).toBeNull();
+    }
+    expect(card.textContent).toContain("Nguyễn Văn An");
+    expect(card.textContent).toContain("NV-TEST-01");
+  });
+
+  it("ngày hiển thị dạng Việt Nam ở phần chỉ đọc, ô nhập vẫn giữ giá trị thô", async () => {
+    await openFullEmployeePreview();
+
+    // Phần "Sau khi xác nhận" chỉ đọc: ngày hiệu lực thành 07/12/2026.
+    const card = screen.getByTestId("assistant-action-preview");
+    expect(card.textContent).toContain("07/12/2026");
+    expect(card.textContent).not.toContain("2026-12-07T10:00:00.000Z");
+    // Ô nhập sửa vẫn giữ chuỗi ISO thô để payload re-propose không đổi.
+    expect(
+      (
+        screen.getByTestId(
+          "assistant-action-preview-field-effectiveFrom",
+        ) as HTMLInputElement
+      ).value,
+    ).toBe("2026-12-07T10:00:00.000Z");
+  });
+
+  it("dấu + của dòng thay đổi nằm trong cột riêng, không đè lên nhãn", async () => {
+    await openFullEmployeePreview();
+
+    const card = screen.getByTestId("assistant-action-preview");
+    const diffList = card.querySelector(".assistant-action-preview-diff");
+    expect(diffList).toBeTruthy();
+    // Class này là móc nối với lưới 3 cột (cột dấu 20px) trong workspace.css.
+    expect(diffList!.className).toContain("assistant-action-preview-diff");
+    const rows = Array.from(diffList!.children);
+    expect(rows).toHaveLength(8);
+    rows.forEach((row) => {
+      const marker = row.firstElementChild;
+      expect(marker).toBeTruthy();
+      expect(
+        marker!.classList.contains("assistant-action-preview-diff-marker"),
+      ).toBe(true);
+      // Nhãn nằm ở cột sau marker, là phần tử riêng — không bị đè.
+      expect(row.children[1].classList.contains("assistant-action-preview-field")).toBe(
+        true,
+      );
+      expect(window.getComputedStyle(marker!).position).not.toBe("absolute");
+    });
+    // Chỉ hàng thực sự thêm giá trị mới có dấu "+"; hàng không đổi
+    // (effectiveTo null → null) giữ ô dấu trống để không ghi sai thay đổi.
+    const labelOf = (row: Element) => row.children[1].textContent;
+    expect(
+      rows.find((row) => labelOf(row) === "Mã nhân viên")!.firstElementChild!
+        .textContent,
+    ).toBe("+");
+    expect(
+      rows.find((row) => labelOf(row) === "Hiệu lực đến")!.firstElementChild!
+        .textContent,
+    ).toBe("");
+  });
+
   it("Enter với câu hỏi thường vẫn đi hỏi đáp, không mở xem trước", async () => {
     mockAskAction.mockResolvedValueOnce({
       ok: true,
@@ -603,7 +1455,7 @@ describe("AssistantView Component (F09 B13b)", () => {
         proposalChecksum: "a".repeat(64),
         idempotencyKey: "key-1",
         status: "proposed",
-        expiresAt: "2026-12-07T06:00:00.000Z",
+        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
         preview: {
           before: null,
           after: { employeeCode: "NV001", fullName: "Nguyễn Văn A" },
