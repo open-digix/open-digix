@@ -19,6 +19,9 @@
 const base = process.env.AI_WRITE_BASE ?? 'http://localhost:3001';
 const token = process.env.AI_WRITE_TOKEN;
 const appId = process.env.AI_WRITE_APP_ID;
+// Direct API calls (no APISIX gateway) need the tenant header explicitly;
+// the gateway injects it from the JWT. Optional for gateway runs.
+const tenantId = process.env.AI_WRITE_TENANT_ID;
 
 if (!token || !appId) {
   console.error('Set AI_WRITE_TOKEN and AI_WRITE_APP_ID first.');
@@ -39,6 +42,7 @@ async function call(path, method, body) {
     headers: {
       'content-type': 'application/json',
       authorization: `Bearer ${token}`,
+      ...(tenantId ? { 'x-tenant-id': tenantId } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
