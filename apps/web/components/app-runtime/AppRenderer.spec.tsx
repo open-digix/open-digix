@@ -15,11 +15,17 @@
  */
 
 import React from "react";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import AppRenderer from "./AppRenderer";
 import { MockDataSource } from "@/lib/app-runtime/data-source";
 import { FIXTURE_ERP_A, FIXTURE_CRM_A } from "@/lib/app-runtime/fixtures";
+
+const routerPush = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: routerPush }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 describe("AppRenderer", () => {
   const dataSource = new MockDataSource();
@@ -126,6 +132,42 @@ describe("AppRenderer", () => {
     };
     render(<AppRenderer app={app} roleId="employee" dataSource={dataSource} />);
     expect(screen.queryByTestId("tab-attendance")).toBeNull();
+  });
+
+  it("opens the HR overview tab directly, without visiting the legacy overview route", () => {
+    const app = {
+      ...FIXTURE_ERP_A,
+      features: [...FIXTURE_ERP_A.features, { id: "hr.employees", version: 1 }],
+      pages: [
+        { ...FIXTURE_ERP_A.pages[0], id: "overview", path: "tong-quan", label: "Tổng quan" },
+        { ...FIXTURE_ERP_A.pages[0], id: "employees", path: "nhan-su", label: "Hồ sơ nhân viên" },
+      ],
+    };
+    render(
+      <AppRenderer app={app} dataSource={dataSource} activePageId="employees" skipClientRoleFilter />,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Tổng quan" }));
+
+    expect(routerPush).toHaveBeenCalledWith(`/app/${app.appId}/nhan-su/tong-quan`);
+  });
+
+  it("keeps non-HR overview tabs on their published route", () => {
+    routerPush.mockClear();
+    const app = {
+      ...FIXTURE_ERP_A,
+      pages: [
+        { ...FIXTURE_ERP_A.pages[0], id: "overview", path: "tong-quan", label: "Tổng quan" },
+        { ...FIXTURE_ERP_A.pages[0], id: "other", path: "khac", label: "Khác" },
+      ],
+    };
+    render(
+      <AppRenderer app={app} dataSource={dataSource} activePageId="other" skipClientRoleFilter />,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Tổng quan" }));
+
+    expect(routerPush).toHaveBeenCalledWith(`/app/${app.appId}/tong-quan`);
   });
 
   it("render ở viewport 375px thu gọn container và gán data-viewport=375", () => {

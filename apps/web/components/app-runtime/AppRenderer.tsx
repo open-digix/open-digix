@@ -30,6 +30,7 @@ import SingleLayout from "./layouts/SingleLayout";
 import TwoColumnsLayout from "./layouts/TwoColumnsLayout";
 import HpdiOverviewLayout from "./layouts/HpdiOverviewLayout";
 import { RUNTIME_ACCESS_ROLE_ID } from "../../lib/app-runtime/permissions";
+import { isHrLandingOverviewPage } from "@/lib/app-runtime/hr-navigation";
 import RecordDetailView from "./RecordDetailView";
 import SharedDataSection from "./SharedDataSection";
 
@@ -149,6 +150,18 @@ export default function AppRenderer({
   }, [activePage, normalizedApp, currentRole, roleId, skipClientRoleFilter]);
 
   const handleSelectPage = (pageId: string) => {
+    const target = visiblePages.find((p) => p.id === pageId);
+    if (
+      !readOnlyPreview &&
+      target &&
+      normalizedApp.features.some((feature) =>
+        ["hr.employees", "hr.attendance", "hr.payroll"].includes(feature.id),
+      ) &&
+      isHrLandingOverviewPage(target)
+    ) {
+      router.push(`/app/${normalizedApp.appId}/nhan-su/tong-quan`);
+      return;
+    }
     setPageSelection({ sourceControlled: controlledPageId, pageId });
     onPageChange?.(pageId);
     if (!readOnlyPreview) {
@@ -156,7 +169,6 @@ export default function AppRenderer({
         router.push(`/app/${normalizedApp.appId}/${SHARED_DATA_TAB_ID}`);
         return;
       }
-      const target = visiblePages.find((p) => p.id === pageId);
       const slug = target?.path || pageId;
       router.push(`/app/${normalizedApp.appId}/${slug}`);
     }
