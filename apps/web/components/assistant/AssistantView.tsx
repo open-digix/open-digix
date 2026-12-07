@@ -26,7 +26,10 @@ import {
   getConversationAction,
   getAiPolicyAction,
   listConversationsAction,
+  previewCustomerAction,
+  confirmCustomerAction,
 } from "../../lib/assistant/actions";
+import type { CustomerActionPreview } from "../../lib/assistant/server";
 import {
   getAiSourceDetailAction,
   listAiSourcesAction,
@@ -110,6 +113,9 @@ export default function AssistantView({
   const [messages, setMessages] = useState<AiChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
+  const [actionPreview, setActionPreview] = useState<(CustomerActionPreview & { appId: string }) | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isConversationLoading, setIsConversationLoading] = useState(false);
 
@@ -241,6 +247,7 @@ export default function AssistantView({
       setMessages([]);
       setSelectedHistoryId(null);
       setConversationId(null);
+      setActionPreview(null);
       setActiveCitation(null);
       setInputError(null);
       setIsDisabledForApp(false);
@@ -266,6 +273,7 @@ export default function AssistantView({
       setMessages([]);
       setSelectedHistoryId(null);
       setConversationId(null);
+      setActionPreview(null);
       setHistory([]);
       setHistoryError(null);
       setActiveCitation(null);
@@ -310,6 +318,7 @@ export default function AssistantView({
     setMessages([]);
     setSelectedHistoryId(null);
     setConversationId(null);
+    setActionPreview(null);
     setHistoryError(null);
     setActiveCitation(null);
     setInput("");
@@ -337,6 +346,7 @@ export default function AssistantView({
     setMessages([]);
     setSelectedHistoryId(null);
     setConversationId(null);
+    setActionPreview(null);
     setActiveCitation(null);
     setInput("");
     setInputError(null);
@@ -494,6 +504,35 @@ export default function AssistantView({
     }
   };
 
+  const handleActionPreview = async () => {
+    if (!input.trim() || actionBusy || isLoading || !currentAppId) return;
+    const appId = currentAppId;
+    setActionPreview(null);
+    setActionNotice(null);
+    setActionBusy(true);
+    try {
+      const response = await previewCustomerAction(appId, input.trim());
+      if (appId !== currentAppId) return;
+      if (response.ok) setActionPreview({ ...response.data, appId });
+      else setActionNotice(response.error);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleActionConfirm = async () => {
+    if (!actionPreview || actionPreview.appId !== currentAppId || actionBusy) return;
+    const preview = actionPreview;
+    setActionPreview(null);
+    setActionBusy(true);
+    try {
+      const response = await confirmCustomerAction(preview.appId, preview.token);
+      setActionNotice(response.ok ? "Đã tạo khách hàng." : response.error);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const handleStop = () => {
     abortRef.current = true;
     setIsLoading(false);
@@ -507,6 +546,8 @@ export default function AssistantView({
   };
 
   const handleTextareaInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setActionPreview(null);
+    setActionNotice(null);
     const val = e.target.value;
     setInput(val);
     if (val.trim().length > ASSISTANT_MAX_QUESTION_LENGTH) {
@@ -1204,6 +1245,14 @@ export default function AssistantView({
               </div>
             )}
 
+            {actionPreview?.appId === currentAppId && (
+              <div role="group" aria-label="Xem trước thao tác AI">
+                <p>AI đề xuất tạo khách hàng: <strong>{actionPreview.input.name}</strong> (mã: {actionPreview.input.customerCode}). Kiểm tra trước khi xác nhận.</p>
+                <button type="button" disabled={actionBusy} onClick={() => void handleActionConfirm()}>Xác nhận tạo</button>
+                <button type="button" onClick={() => setActionPreview(null)}>Huỷ</button>
+              </div>
+            )}
+            {actionNotice && <p role="status">{actionNotice}</p>}
             {/* Khung nhập chính */}
             {isDisabledForApp ? (
               <div
@@ -1265,6 +1314,9 @@ export default function AssistantView({
             )}
 
             <div className="assistant-input-hint">
+              <button type="button" disabled={!input.trim() || actionBusy || isLoading || isDisabledForApp || !currentAppId} onClick={() => void handleActionPreview()}>
+                Xem trước tạo khách hàng
+              </button>{" "}
               Enter để gửi · Shift + Enter để xuống dòng · Trợ lý có thể sai, hãy mở
               nguồn để đối chiếu.
             </div>

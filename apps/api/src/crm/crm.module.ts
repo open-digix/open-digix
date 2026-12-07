@@ -25,6 +25,7 @@ import { CrmService } from './crm.service';
   imports: [FeatureModuleModule],
   controllers: [CrmController],
   providers: [CrmRepository, CrmService],
+  exports: [CrmService],
 })
 export class CrmModule implements OnModuleInit {
   constructor(private readonly registry: FeatureModuleRegistry) {}

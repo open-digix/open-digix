@@ -34,6 +34,49 @@ import {
   ASSISTANT_UUID_REGEX,
 } from "./types";
 
+export interface CustomerActionPreview {
+  kind: "crm.customer.create";
+  input: { customerCode: string; name: string };
+  expiresAt: string;
+  token: string;
+}
+
+export type CustomerActionResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: string };
+
+async function customerAction<T>(
+  appId: string,
+  endpoint: "preview" | "confirm",
+  body: Record<string, string>,
+): Promise<CustomerActionResult<T>> {
+  if (!isValidUuid(appId)) return { ok: false, error: "Ứng dụng không hợp lệ." };
+  if (!(await getTenantContext())?.currentTenant?.id)
+    return { ok: false, error: "Vui lòng đăng nhập lại." };
+  try {
+    const data = await apiCall<T>(
+      `/v1/apps/${encodeURIComponent(appId)}/ai/actions/${endpoint}`,
+      { method: "POST", body },
+    );
+    return { ok: true, data };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof ApiError && error.status === 403
+        ? "Bạn chưa có quyền dùng AI và tạo khách hàng trong ứng dụng này."
+        : "Không thể thực hiện thao tác. Kiểm tra dữ liệu hoặc thử lại.",
+    };
+  }
+}
+
+export function previewCustomerActionServer(appId: string, instruction: string) {
+  return customerAction<CustomerActionPreview>(appId, "preview", { instruction });
+}
+
+export function confirmCustomerActionServer(appId: string, token: string) {
+  return customerAction<unknown>(appId, "confirm", { token });
+}
+
 function isValidUuid(value: string): boolean {
   return ASSISTANT_UUID_REGEX.test((value || "").trim());
 }

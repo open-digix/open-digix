@@ -54,6 +54,10 @@ import { RuntimeAiContextProvider } from './runtime-ai-context.provider';
 import { AiConversationRepository } from './ai-conversation.repository';
 import { AiEgressPolicyRepository } from './ai-egress-policy.repository';
 import { AiEgressPolicyService } from './ai-egress-policy.service';
+import { CrmModule } from '../crm/crm.module';
+import { CrmService } from '../crm/crm.service';
+import { AiActionController } from './ai-action.controller';
+import { AiActionService } from './ai-action.service';
 
 export { AI_CONFIG } from './ai.config';
 
@@ -70,9 +74,29 @@ export { AI_CONFIG } from './ai.config';
     ValidatorModule,
     IdempotencyModule,
     AppShareModule,
+    CrmModule,
   ],
-  controllers: [AiController, AiSourceController],
+  controllers: [AiController, AiSourceController, AiActionController],
   providers: [
+    {
+      provide: AiActionService,
+      inject: [
+        AppAuthorizationService,
+        CrmService,
+        ThirdPartyAiAdapter,
+        AiEgressPolicyService,
+        AuditService,
+        AI_CONFIG,
+      ],
+      useFactory: (
+        auth: AppAuthorizationService,
+        crm: CrmService,
+        model: ThirdPartyAiAdapter,
+        policy: AiEgressPolicyService,
+        audit: AuditService,
+        config: AiConfig,
+      ) => new AiActionService(auth, crm, model, policy, audit, config),
+    },
     { provide: AI_CONFIG, useFactory: loadAiConfig },
     {
       provide: ThirdPartyAiAdapter,

@@ -24,7 +24,24 @@ import {
   updateAiPolicyServer,
   listAiConversationsServer,
   suggestWorkflowServer,
+  previewCustomerActionServer,
+  confirmCustomerActionServer,
 } from "./server";
+import type { CustomerActionPreview, CustomerActionResult } from "./server";
+
+export async function previewCustomerAction(
+  appId: string,
+  instruction: string,
+): Promise<CustomerActionResult<CustomerActionPreview>> {
+  return previewCustomerActionServer(appId, instruction);
+}
+
+export async function confirmCustomerAction(
+  appId: string,
+  token: string,
+): Promise<CustomerActionResult<unknown>> {
+  return confirmCustomerActionServer(appId, token);
+}
 import type {
   AiConversationDetail,
   AiConversationSummary,
