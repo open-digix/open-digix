@@ -58,7 +58,6 @@ const TABS: ReadonlyArray<{
 }> = [
   { key: "periods", label: "Kỳ lương", permission: "periods.read" },
   { key: "manual_input", label: "Nhập thủ công", permission: "inputs.import" },
-  { key: "run_detail", label: "Chi tiết lần tính", permission: "runs.read" },
   { key: "rule_sets", label: "Bộ quy tắc", permission: "rules.read" },
   { key: "my_payslips", label: "Phiếu của tôi", permission: "payslips.read" },
 ];
@@ -67,14 +66,28 @@ export interface PayrollWorkspaceProps {
   appId: string;
   appName: string;
   hasPayrollFeature: boolean;
+  initialTab?: string;
 }
+
+const VALID_TABS = new Set<PayrollTabKey>([
+  "periods",
+  "manual_input",
+  "run_detail",
+  "rule_sets",
+  "my_payslips",
+]);
 
 export default function PayrollWorkspace({
   appId,
   appName,
   hasPayrollFeature,
+  initialTab,
 }: PayrollWorkspaceProps) {
-  const [activeTab, setActiveTab] = useState<PayrollTabKey>("periods");
+  const [activeTab, setActiveTab] = useState<PayrollTabKey>(
+    initialTab && VALID_TABS.has(initialTab as PayrollTabKey)
+      ? (initialTab as PayrollTabKey)
+      : "periods",
+  );
   const [access, setAccess] = useState<PayrollAccess | null>(null);
 
   const [periods, setPeriods] = useState<PayrollPeriod[]>([]);
@@ -376,19 +389,34 @@ export default function PayrollWorkspace({
       )}
 
       {activeTab === "run_detail" && canPayroll(access, "runs.read") && (
-        <PayrollRunDetailTab
-          access={access}
-          appId={appId}
-          runDetail={runDetail}
-          loading={loadingRunDetail}
-          periodRuns={periodDetail?.runs ?? []}
-          onRefreshRun={loadRunDetail}
-          onRefreshPeriod={async () => {
-            if (selectedPeriodId) await loadPeriodDetail(selectedPeriodId);
-            await loadPeriods(selectedPeriodId ?? undefined);
-            await loadPayslips();
-          }}
-        />
+        <div style={{ display: "grid", gap: 12 }}>
+          {canPayroll(access, "periods.read") && (
+            <div>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setActiveTab("periods")}
+                data-testid="btn-back-to-periods"
+              >
+                ← Quay lại Kỳ lương
+              </button>
+            </div>
+          )}
+          <PayrollRunDetailTab
+            access={access}
+            appId={appId}
+            runDetail={runDetail}
+            loading={loadingRunDetail}
+            periodRuns={periodDetail?.runs ?? []}
+            ruleSets={ruleSets}
+            onRefreshRun={loadRunDetail}
+            onRefreshPeriod={async () => {
+              if (selectedPeriodId) await loadPeriodDetail(selectedPeriodId);
+              await loadPeriods(selectedPeriodId ?? undefined);
+              await loadPayslips();
+            }}
+          />
+        </div>
       )}
 
       {activeTab === "rule_sets" && canPayroll(access, "rules.read") && (

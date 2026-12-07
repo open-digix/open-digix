@@ -580,6 +580,9 @@ export default function TableComponent({
     if (col === "status" || col === "stage" || col === "requestStatus") {
       return renderStatusPill(val);
     }
+    if (col === "approvedAt" || col === "approved_at") {
+      return formatDateVi(val, true);
+    }
     if (
       col === "date" ||
       col === "createdAt" ||
@@ -587,7 +590,11 @@ export default function TableComponent({
       col === "updatedAt" ||
       col === "updated_at" ||
       col === "submittedAt" ||
-      col === "decidedAt"
+      col === "decidedAt" ||
+      col === "startDate" ||
+      col === "start_date" ||
+      col === "endDate" ||
+      col === "end_date"
     ) {
       return formatDate(val);
     }

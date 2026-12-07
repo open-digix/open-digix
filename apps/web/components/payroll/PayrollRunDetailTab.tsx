@@ -17,9 +17,10 @@
 "use client";
 
 import { canPayroll } from "../../lib/payroll/access";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   approvePayrollRunAction,
+  getInputBatchAction,
   rejectPayrollRunAction,
   submitPayrollRunAction,
 } from "../../lib/payroll/actions";
@@ -30,8 +31,11 @@ import {
   generateUuid,
   PAYROLL_DEMO_NOTICE,
 } from "../../lib/payroll/format";
+import { inputLabel } from "../../lib/payroll/labels";
 import type {
   PayrollAccess,
+  PayrollInputBatchDetail,
+  PayrollRuleSet,
   PayrollRun,
   PayrollRunDetail,
 } from "../../lib/payroll/types";
@@ -41,6 +45,7 @@ interface PayrollRunDetailTabProps {
   runDetail: PayrollRunDetail | null;
   loading: boolean;
   periodRuns: PayrollRun[];
+  ruleSets?: PayrollRuleSet[];
   onRefreshRun: (runId: string) => Promise<void>;
   onRefreshPeriod: () => Promise<void>;
   /** Quyền của người đang đăng nhập; chỉ dùng để ẩn/hiện nút. */
@@ -52,6 +57,7 @@ export default function PayrollRunDetailTab({
   runDetail,
   loading,
   periodRuns,
+  ruleSets = [],
   onRefreshRun,
   onRefreshPeriod,
   access,
@@ -63,6 +69,60 @@ export default function PayrollRunDetailTab({
     kind: "success" | "error" | "conflict";
     text: string;
   } | null>(null);
+  const [batchLinesByEmpId, setBatchLinesByEmpId] = useState<
+    Map<string, PayrollInputBatchDetail["lines"][number]>
+  >(() => new Map());
+
+  const hasMissingInputLine = Boolean(
+    runDetail?.lines.some(
+      (l) => l.status === "blocked" && l.errorCode === "MISSING_INPUT",
+    ),
+  );
+  const canReadInputs = canPayroll(access, "inputs.read");
+
+  useEffect(() => {
+    let active = true;
+    if (!runDetail || !hasMissingInputLine || !canReadInputs) {
+      return;
+    }
+    void getInputBatchAction(appId, runDetail.periodId, runDetail.inputBatchId)
+      .then((res) => {
+        if (!active || !res.ok) return;
+        const map = new Map<string, PayrollInputBatchDetail["lines"][number]>();
+        for (const item of res.data.lines) {
+          map.set(item.employeeRecordId, item);
+        }
+        setBatchLinesByEmpId(map);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [appId, runDetail, hasMissingInputLine, canReadInputs]);
+
+  const activeRuleSet = useMemo(
+    () => ruleSets.find((r) => r.id === runDetail?.ruleSetId) ?? null,
+    [ruleSets, runDetail?.ruleSetId],
+  );
+
+  const formatLineBlockedReason = (
+    employeeRecordId: string,
+    errorCode: string | null,
+  ): string => {
+    if (errorCode === "MISSING_INPUT" && activeRuleSet) {
+      const batchLine = batchLinesByEmpId.get(employeeRecordId);
+      if (batchLine) {
+        const missing = activeRuleSet.inputs.filter((code) => {
+          const val = batchLine.values?.[code];
+          return val === undefined || val === null || String(val).trim() === "";
+        });
+        if (missing.length > 0) {
+          return `Thiếu ${missing.map(inputLabel).join(", ")}`;
+        }
+      }
+    }
+    return formatBlockedReasonVi(errorCode);
+  };
 
   const componentColumns = useMemo(() => {
     if (!runDetail) return [];
@@ -270,10 +330,9 @@ export default function PayrollRunDetailTab({
               Lần tính #{runDetail.runNo} — {formatRunStatusVi(runDetail.status)}
             </h2>
             <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--ws-muted)" }}>
-              Tổng thu nhập: <strong>{formatVndAmount(runDetail.totalGross)}</strong> ·
-              Khấu trừ: <strong>{formatVndAmount(runDetail.totalDeductions)}</strong> ·
-              Thực lĩnh: <strong>{formatVndAmount(runDetail.totalNet)}</strong> ·
-              Dòng bị chặn: <strong>{runDetail.blockedCount}</strong>
+              Tổng thu nhập: <strong>{formatVndAmount(runDetail.totalGross)}</strong> ·{" "}
+              Khấu trừ: <strong>{formatVndAmount(runDetail.totalDeductions)}</strong> ·{" "}
+              Thực lĩnh: <strong>{formatVndAmount(runDetail.totalNet)}</strong>
             </p>
             {runDetail.decisionReason && (
               <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--ws-danger)" }}>
@@ -282,7 +341,24 @@ export default function PayrollRunDetailTab({
             )}
           </div>
 
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+            <span
+              className={`app-badge ${hasBlocked ? "failed" : "published"}`}
+              style={{
+                fontSize: 12,
+                padding: "4px 10px",
+                ...(hasBlocked
+                  ? {
+                      background: "var(--ws-bg-danger-soft, transparent)",
+                      color: "var(--ws-danger)",
+                      border: "1px solid var(--ws-danger)",
+                    }
+                  : {}),
+              }}
+              data-testid="payroll-run-error-count"
+            >
+              Lỗi: {runDetail.blockedCount}
+            </span>
             {runDetail.status === "draft" && canPayroll(access, "runs.submit") && (
               <button
                 type="button"
@@ -418,7 +494,10 @@ export default function PayrollRunDetailTab({
                         <span
                           style={{ color: "var(--ws-danger)", fontWeight: 600 }}
                         >
-                          Bị chặn — {formatBlockedReasonVi(line.errorCode)}
+                          {formatLineBlockedReason(
+                            line.employeeRecordId,
+                            line.errorCode,
+                          )}
                         </span>
                       ) : (
                         <span className="app-badge published">Hợp lệ</span>

@@ -19,6 +19,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   formatComponentKindVi,
+  formatIsoDateVi,
   formatVndAmount,
 } from "../../lib/payroll/format";
 import type { PayrollPayslip } from "../../lib/payroll/types";
@@ -110,7 +111,7 @@ export default function PayrollMyPayslipsTab({
                     <strong>{slip.periodCode}</strong> — {slip.periodName}
                   </td>
                   <td>
-                    {slip.startDate} → {slip.endDate}
+                    {formatIsoDateVi(slip.startDate)} → {formatIsoDateVi(slip.endDate)}
                   </td>
                   <td>#{slip.runNo}</td>
                   <td>{formatVndAmount(slip.gross)}</td>
@@ -149,53 +150,160 @@ export default function PayrollMyPayslipsTab({
             Chi tiết phiếu lương — {activeSlip.periodCode} ({activeSlip.fullName} ·{" "}
             {activeSlip.employeeCode})
           </h3>
-          <p style={{ margin: "0 0 12px", fontSize: 13, color: "var(--ws-muted)" }}>
-            Kỳ: {activeSlip.startDate} → {activeSlip.endDate} · Duyệt lúc:{" "}
-            {new Date(activeSlip.approvedAt).toLocaleString("vi-VN")}
+          <p style={{ margin: "0 0 14px", fontSize: 13, color: "var(--ws-muted)" }}>
+            Kỳ: {formatIsoDateVi(activeSlip.startDate)} →{" "}
+            {formatIsoDateVi(activeSlip.endDate)} · Duyệt lúc:{" "}
+            {new Date(activeSlip.approvedAt).toLocaleString("vi-VN", {
+              day: "2-digit",
+              month: "2-digit",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
           </p>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+              gap: 12,
+              marginBottom: 16,
+            }}
+          >
+            <div
+              style={{
+                padding: "10px 14px",
+                borderRadius: 8,
+                border: "1px solid var(--ws-border)",
+              }}
+            >
+              <div style={{ fontSize: 12, color: "var(--ws-muted)" }}>Tổng thu nhập</div>
+              <div
+                style={{
+                  fontSize: 16,
+                  fontWeight: 700,
+                  marginTop: 4,
+                  fontVariantNumeric: "tabular-nums",
+                }}
+              >
+                {formatVndAmount(activeSlip.gross)}
+              </div>
+            </div>
+            <div
+              style={{
+                padding: "10px 14px",
+                borderRadius: 8,
+                border: "1px solid var(--ws-border)",
+              }}
+            >
+              <div style={{ fontSize: 12, color: "var(--ws-muted)" }}>Tổng khấu trừ</div>
+              <div
+                style={{
+                  fontSize: 16,
+                  fontWeight: 700,
+                  marginTop: 4,
+                  color: "var(--ws-danger)",
+                  fontVariantNumeric: "tabular-nums",
+                }}
+              >
+                {formatVndAmount(activeSlip.deductions)}
+              </div>
+            </div>
+            <div
+              style={{
+                padding: "10px 14px",
+                borderRadius: 8,
+                border: "1px solid var(--ws-success)",
+                background: "var(--ws-bg-success-soft, transparent)",
+              }}
+            >
+              <div style={{ fontSize: 12, color: "var(--ws-muted)" }}>Thực lĩnh</div>
+              <div
+                style={{
+                  fontSize: 17,
+                  fontWeight: 700,
+                  marginTop: 4,
+                  color: "var(--ws-success)",
+                  fontVariantNumeric: "tabular-nums",
+                }}
+              >
+                {formatVndAmount(activeSlip.net)}
+              </div>
+            </div>
+          </div>
+
           <table className="data-table" style={{ width: "100%" }}>
             <thead>
               <tr>
                 <th>Thành phần</th>
-                <th>Loại</th>
-                <th>Số tiền</th>
+                <th style={{ textAlign: "center", whiteSpace: "nowrap", width: 140 }}>
+                  Loại
+                </th>
+                <th style={{ textAlign: "right", whiteSpace: "nowrap", width: 180 }}>
+                  Số tiền
+                </th>
               </tr>
             </thead>
             <tbody>
-              {activeSlip.components.map((c) => (
-                <tr key={c.code}>
-                  <td>
-                    {c.name}
-                  </td>
-                  <td>{formatComponentKindVi(c.kind)}</td>
-                  <td>{formatVndAmount(c.amount)}</td>
-                </tr>
-              ))}
+              {activeSlip.components.map((c) => {
+                const isDeduction = c.kind === "deduction";
+                const isEarning = c.kind === "earning";
+                return (
+                  <tr key={c.code}>
+                    <td style={{ verticalAlign: "middle" }}>{c.name}</td>
+                    <td style={{ textAlign: "center", verticalAlign: "middle", whiteSpace: "nowrap" }}>
+                      <span
+                        className={`app-badge ${isEarning ? "published" : "draft"}`}
+                        style={
+                          isDeduction
+                            ? {
+                                background: "var(--ws-bg-danger-soft, transparent)",
+                                color: "var(--ws-danger)",
+                                border: "1px solid var(--ws-danger)",
+                              }
+                            : undefined
+                        }
+                      >
+                        {formatComponentKindVi(c.kind)}
+                      </span>
+                    </td>
+                    <td
+                      style={{
+                        textAlign: "right",
+                        verticalAlign: "middle",
+                        whiteSpace: "nowrap",
+                        fontVariantNumeric: "tabular-nums",
+                        fontWeight: 600,
+                        color: isDeduction ? "var(--ws-danger)" : undefined,
+                      }}
+                    >
+                      {isDeduction ? "− " : ""}
+                      {formatVndAmount(c.amount)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
               <tr>
-                <td colSpan={2}>
-                  <strong>Tổng thu nhập</strong>
-                </td>
-                <td>
-                  <strong>{formatVndAmount(activeSlip.gross)}</strong>
-                </td>
-              </tr>
-              <tr>
-                <td colSpan={2}>
-                  <strong>Tổng khấu trừ</strong>
-                </td>
-                <td>
-                  <strong>{formatVndAmount(activeSlip.deductions)}</strong>
-                </td>
-              </tr>
-              <tr>
-                <td colSpan={2}>
+                <td colSpan={2} style={{ borderTop: "2px solid var(--ws-border)", paddingTop: 12 }}>
                   <strong>Thực lĩnh</strong>
                 </td>
-                <td>
+                <td
+                  style={{
+                    borderTop: "2px solid var(--ws-border)",
+                    paddingTop: 12,
+                    textAlign: "right",
+                    whiteSpace: "nowrap",
+                    fontVariantNumeric: "tabular-nums",
+                    fontSize: 15,
+                    color: "var(--ws-success)",
+                  }}
+                >
                   <strong>{formatVndAmount(activeSlip.net)}</strong>
                 </td>
               </tr>
-            </tbody>
+            </tfoot>
           </table>
         </section>
       )}

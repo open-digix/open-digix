@@ -118,6 +118,7 @@ describe('BuilderApplicationRepository', () => {
   });
 
   it('lists applications through the membership app permission query', async () => {
+    const updatedAt = '2026-01-01T00:00:00.000Z';
     query.mockResolvedValueOnce({
       rows: [
         {
@@ -125,6 +126,7 @@ describe('BuilderApplicationRepository', () => {
           app_key: input.appKey,
           name: input.name,
           app_status: 'draft',
+          updated_at: updatedAt,
           schema_version: '1.0',
           version: 1,
           version_status: 'draft',
@@ -146,6 +148,7 @@ describe('BuilderApplicationRepository', () => {
         appKey: input.appKey,
         name: input.name,
         appStatus: 'draft',
+        updatedAt,
         schemaVersion: '1.0',
         version: 1,
         versionStatus: 'draft',
@@ -158,6 +161,19 @@ describe('BuilderApplicationRepository', () => {
       expect.stringContaining('app.draft.read'),
       [input.tenantId, input.createdByMembershipId],
     );
+  });
+
+  it('retires an active or draft application', async () => {
+    query.mockResolvedValueOnce({
+      rows: [{ id: applicationRow.id }],
+    });
+
+    await expect(
+      repository.retireApplication(input.tenantId, applicationRow.id),
+    ).resolves.toEqual({
+      appId: applicationRow.id,
+      status: 'retired',
+    });
   });
 
   it('creates the next v2.5 draft from a published version atomically', async () => {

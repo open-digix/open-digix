@@ -25,14 +25,17 @@ export const metadata: Metadata = {
 
 interface AppPayrollPageProps {
   params: Promise<{ appId: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }
 
 async function AppPayrollPageContent({
   params,
+  searchParams,
 }: {
   params: Promise<{ appId: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }) {
-  const { appId } = await params;
+  const [{ appId }, { tab }] = await Promise.all([params, searchParams]);
   const trimmedAppId = (appId || "").trim();
 
   let appName = "Ứng dụng";
@@ -58,11 +61,12 @@ async function AppPayrollPageContent({
       appId={trimmedAppId}
       appName={appName}
       hasPayrollFeature={hasPayrollFeature}
+      initialTab={tab}
     />
   );
 }
 
-export default function AppPayrollPage({ params }: AppPayrollPageProps) {
+export default function AppPayrollPage({ params, searchParams }: AppPayrollPageProps) {
   return (
     <Suspense
       fallback={
@@ -75,7 +79,7 @@ export default function AppPayrollPage({ params }: AppPayrollPageProps) {
         </div>
       }
     >
-      <AppPayrollPageContent params={params} />
+      <AppPayrollPageContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

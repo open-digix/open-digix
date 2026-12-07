@@ -78,6 +78,27 @@ export function codeFromName(name: string, taken: ReadonlySet<string>): string {
   return candidate;
 }
 
+/** Sinh mã bộ quy tắc ẩn từ tên tiếng Việt ("Bảng Lương Chuẩn" → "BANG-LUONG-CHUAN"). */
+export function ruleSetCodeFromName(name: string, taken: ReadonlySet<string>): string {
+  const takenUpper = new Set([...taken].map((c) => c.toUpperCase()));
+  let base = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 56);
+  if (!/^[A-Z0-9]/.test(base)) base = "BO-QUY-TAC";
+  let candidate = base;
+  let n = 2;
+  while (takenUpper.has(candidate)) {
+    candidate = `${base}-${n}`;
+    n += 1;
+  }
+  return candidate;
+}
+
 /** Mã → nhãn cho cả đầu vào và thành phần của một bộ quy tắc. */
 export function ruleSetLabelMap(ruleSet: {
   inputs: readonly string[];

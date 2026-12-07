@@ -31,17 +31,32 @@ describe("getPageIcon", () => {
     expect(
       getPageIcon({
         ...page,
+        label: "Tiền lương",
+        path: "payroll",
+        components: [],
+      }),
+    ).toBe("coins");
+  });
+
+  it.each([
+    ["rules", "sliders"],
+    ["periods", "calendar"],
+    ["payslips", "receipt"],
+  ] as const)("maps payroll resource %s to %s", (resource, expectedIcon) => {
+    expect(
+      getPageIcon({
+        ...page,
         components: [
           {
-            id: "summary",
+            id: `payroll_${resource}`,
             type: "table",
             featureId: "hr.payroll",
-            resource: "payslips",
+            resource,
             zone: "main",
           },
         ],
       }),
-    ).toBe("coins");
+    ).toBe(expectedIcon);
   });
 
   it("uses an explicit icon before inference", () => {

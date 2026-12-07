@@ -75,6 +75,36 @@ const ASSIGN_DESIGNER_QUERY = `
   RETURNING role_id
 `;
 
+const ASSIGN_TENANT_ADMIN_PUBLISHERS_QUERY = `
+  INSERT INTO app_membership_roles (
+    tenant_id,
+    application_id,
+    membership_id,
+    role_id,
+    assigned_by_membership_id
+  )
+  SELECT
+    $1,
+    $2,
+    m.id,
+    ar.id,
+    $3
+  FROM memberships m
+  JOIN membership_roles mr
+    ON mr.tenant_id = m.tenant_id
+   AND mr.membership_id = m.id
+  JOIN roles r
+    ON r.id = mr.role_id
+   AND r.code = 'tenant_admin'
+  JOIN application_roles ar
+    ON ar.tenant_id = $1
+   AND ar.application_id = $2
+   AND ar.code = 'publisher'
+  WHERE m.tenant_id = $1
+    AND m.status = 'active'
+  ON CONFLICT DO NOTHING
+`;
+
 export interface InitializeApplicationAclInput {
   readonly tenantId: string;
   readonly applicationId: string;
@@ -119,6 +149,12 @@ export class ApplicationAclBootstrapService {
     if (assignment.rowCount !== 1) {
       throw new Error('Database did not assign the application designer role');
     }
+
+    await client.query(ASSIGN_TENANT_ADMIN_PUBLISHERS_QUERY, [
+      input.tenantId,
+      input.applicationId,
+      input.creatorMembershipId,
+    ]);
 
     await this.audit.record(
       {

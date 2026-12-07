@@ -470,3 +470,19 @@ export async function assignAppRole(
     throw err;
   }
 }
+
+/**
+ * DELETE /v1/apps/:appId
+ */
+export async function retireApp(
+  appId: string,
+): Promise<{ appId: string; status: "retired" }> {
+  await requireTenant();
+  const safeAppId = encodeURIComponent(assertValidApiAppId(appId));
+  return apiCall<{ appId: string; status: "retired" }>(
+    `/v1/apps/${safeAppId}`,
+    {
+      method: "DELETE",
+    },
+  );
+}

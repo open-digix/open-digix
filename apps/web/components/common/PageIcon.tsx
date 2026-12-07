@@ -111,6 +111,17 @@ const paths: Record<PageIconName, React.ReactNode> = {
       <path d="M7 3v4m10-4v4M3 10h18m5 5 2 2 4-4" />
     </>
   ),
+  sliders: (
+    <>
+      <path d="M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M2 14h4m4-6h4m4 8h4" />
+    </>
+  ),
+  receipt: (
+    <>
+      <path d="M5 3v18l3-2 2 2 2-2 2 2 2-2 3 2V3l-3 2-2-2-2 2-2-2-2 2-3-2z" />
+      <path d="M9 9h6M9 13h6M9 17h4" />
+    </>
+  ),
 };
 
 export default function PageIcon({ name }: { name: PageIconName }) {

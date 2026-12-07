@@ -18,6 +18,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   HttpException,
@@ -56,6 +57,7 @@ export interface BuilderApplicationListItemResponse {
   readonly appKey: string;
   readonly name: string;
   readonly status: string;
+  readonly updatedAt?: string;
   readonly schemaVersion: string;
   readonly version: number;
   readonly versionStatus: string;
@@ -97,6 +99,7 @@ export class BuilderApplicationController {
       appKey: application.appKey,
       name: application.name,
       status: application.appStatus,
+      updatedAt: application.updatedAt,
       schemaVersion: application.schemaVersion,
       version: application.version,
       versionStatus: application.versionStatus,
@@ -236,6 +239,18 @@ export class BuilderApplicationController {
       }
       throw error;
     }
+  }
+
+  @Delete(':appId')
+  @RequireRoles('designer', 'tenant_admin')
+  async retire(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ): Promise<{ readonly appId: string; readonly status: 'retired' }> {
+    return this.applications.retireApplication(
+      context.membership.tenant.id,
+      parseApplicationId(appId),
+    );
   }
 }
 
