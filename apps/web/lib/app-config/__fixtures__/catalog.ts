@@ -222,6 +222,13 @@ export const CATALOG_FIXTURE_PRESETS: CatalogPreset[] = [
     description: PRESET_LABELS.crm.description,
   },
   {
+    id: "hr",
+    version: 1,
+    suggestedFeatures: ["hr.employees", "hr.payroll"],
+    label: PRESET_LABELS.hr.label,
+    description: PRESET_LABELS.hr.description,
+  },
+  {
     id: "blank",
     version: 1,
     suggestedFeatures: [],

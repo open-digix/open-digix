@@ -42,7 +42,7 @@ export interface CreateBlankBuilderApplicationCommand {
   readonly goal?: string;
   readonly departmentRefs?: readonly string[];
   readonly schemaVersion?: '2.5';
-  readonly startingPoint?: 'erp' | 'crm' | 'blank';
+  readonly startingPoint?: 'erp' | 'crm' | 'hr' | 'blank';
   readonly presetVersion?: number;
 }
 

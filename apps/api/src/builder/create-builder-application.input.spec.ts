@@ -115,6 +115,18 @@ describe('parseCreateBuilderApplicationBody', () => {
     });
   });
 
+  it('accepts the HR starter for schema v2.5', () => {
+    expect(
+      parseCreateBuilderApplicationBody({
+        schemaVersion: '2.5',
+        appKey: 'hr_app',
+        name: 'HR app',
+        startingPoint: 'hr',
+        presetVersion: 1,
+      }),
+    ).toMatchObject({ startingPoint: 'hr', schemaVersion: '2.5' });
+  });
+
   it('rejects v2.5 template keys and invalid preset metadata', () => {
     expectInvalid(
       {

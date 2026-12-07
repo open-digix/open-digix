@@ -75,11 +75,14 @@ export default function NewAppWizard({
   // Wizard state
   const [currentStep, setCurrentStep] = useState<WizardStep>(1);
   const [startingPoint, setStartingPoint] = useState<StartingPoint>("erp");
-  const [selectedFeatures, setSelectedFeatures] = useState<FeatureId[]>([
-    "erp.materials",
-    "erp.purchase_requests",
-    "erp.inventory",
-  ]);
+  const [selectedFeatures, setSelectedFeatures] = useState<FeatureId[]>(() => {
+    const preset = initialPresets.find((item) => item.id === "erp");
+    return preset ? [...preset.suggestedFeatures] : [
+      "erp.materials",
+      "erp.purchase_requests",
+      "erp.inventory",
+    ];
+  });
   const [isDirty, setIsDirty] = useState<boolean>(false);
 
   // Form metadata
@@ -488,7 +491,47 @@ export default function NewAppWizard({
               </div>
             </div>
 
-            {/* Card 3: BLANK */}
+            {/* Card 3: HR */}
+            <div
+              className={`panel card-select ${startingPoint === "hr" ? "selected" : ""}`}
+              style={{
+                padding: 24,
+                cursor: "pointer",
+                border: startingPoint === "hr" ? "2px solid var(--ws-teal)" : "1px solid var(--ws-line)",
+                boxShadow: startingPoint === "hr" ? "0 0 0 1px var(--ws-teal)" : undefined,
+                borderRadius: 8,
+              }}
+              tabIndex={0}
+              role="button"
+              aria-pressed={startingPoint === "hr"}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  handleSelectStartingPoint("hr");
+                }
+              }}
+              onClick={() => handleSelectStartingPoint("hr")}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+                <span aria-hidden="true" style={{ color: "var(--ws-accent)", fontSize: 22 }}>♙</span>
+                <h3 style={{ margin: 0, fontSize: 18 }}>Bắt đầu với HR</h3>
+              </div>
+              <p style={{ fontSize: 14, color: "var(--ws-muted)", marginBottom: 16 }}>
+                Gợi ý sẵn bộ chức năng quản lý hồ sơ nhân viên và chấm công.
+              </p>
+              <ul style={{ fontSize: 13, paddingLeft: 18, color: "var(--ws-muted)" }}>
+                <li>Hồ sơ nhân viên</li>
+                <li>Ca làm và chấm công (khi được bật)</li>
+                <li>Có thể bổ sung Tiền lương từ danh sách chức năng</li>
+              </ul>
+              <div style={{ marginTop: 20 }}>
+                <span className="button secondary full-width" style={{ textAlign: "center" }}>
+                  {startingPoint === "hr" ? "Đang chọn" : "Chọn HR"}
+                </span>
+              </div>
+            </div>
+
+            {/* Card 4: BLANK */}
             <div
               className={`panel card-select ${startingPoint === "blank" ? "selected" : ""}`}
               style={{

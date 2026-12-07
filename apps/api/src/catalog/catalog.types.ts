@@ -49,7 +49,7 @@ export interface CatalogFeature {
 }
 
 export interface CatalogPreset {
-  readonly id: 'erp' | 'crm' | 'blank';
+  readonly id: 'erp' | 'crm' | 'hr' | 'blank';
   readonly version: CatalogSchemaVersion;
   readonly suggestedFeatures: readonly string[];
 }

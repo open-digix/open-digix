@@ -18,7 +18,8 @@ import { BadRequestException } from '@nestjs/common';
 
 const IDENTIFIER_PATTERN = /^[a-z][a-z0-9_-]{1,63}$/;
 const SCHEMA_VERSION = '2.5' as const;
-const STARTING_POINTS = new Set(['erp', 'crm', 'blank']);
+const STARTING_POINTS = new Set(['erp', 'crm', 'hr', 'blank']);
+type StartingPoint = 'erp' | 'crm' | 'hr' | 'blank';
 const ALLOWED_KEYS = new Set([
   'appKey',
   'name',
@@ -37,7 +38,7 @@ export interface CreateBuilderApplicationBody {
   readonly departmentRefs: readonly string[];
   readonly templateKey?: string;
   readonly schemaVersion?: typeof SCHEMA_VERSION;
-  readonly startingPoint?: 'erp' | 'crm' | 'blank';
+  readonly startingPoint?: StartingPoint;
   readonly presetVersion?: number;
 }
 
@@ -140,16 +141,16 @@ function parseSchemaVersion(
 function parseStartingPoint(
   value: unknown,
   issues: InputIssue[],
-): 'erp' | 'crm' | 'blank' | undefined {
+): StartingPoint | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== 'string' || !STARTING_POINTS.has(value)) {
     issues.push({
       path: '/startingPoint',
-      message: 'startingPoint must be one of erp, crm or blank.',
+      message: 'startingPoint must be one of erp, crm, hr or blank.',
     });
     return undefined;
   }
-  return value as 'erp' | 'crm' | 'blank';
+  return value as StartingPoint;
 }
 
 function parsePresetVersion(

@@ -25,53 +25,76 @@ export interface FeatureLabelInfo {
 export const FEATURE_LABELS: Record<string, FeatureLabelInfo> = {
   "erp.materials": {
     label: "Quản lý vật tư",
-    description: "Quản lý danh mục vật tư, đơn vị tính, quy cách và chia sẻ ghi chú giữa các ứng dụng.",
+    description:
+      "Quản lý danh mục vật tư, đơn vị tính, quy cách và chia sẻ ghi chú giữa các ứng dụng.",
     domainLabel: "Quản lý nguồn lực (ERP)",
   },
   "erp.purchase_requests": {
     label: "Yêu cầu mua hàng",
-    description: "Tạo, gửi duyệt và phê duyệt đề xuất mua vật tư theo quy trình nhiều cấp.",
+    description:
+      "Tạo, gửi duyệt và phê duyệt đề xuất mua vật tư theo quy trình nhiều cấp.",
     domainLabel: "Quản lý nguồn lực (ERP)",
   },
   "erp.inventory": {
     label: "Quản lý kho & Nhập hàng",
-    description: "Ghi nhận phiếu nhập kho dựa trên yêu cầu mua đã duyệt và theo dõi tồn kho tức thời.",
+    description:
+      "Ghi nhận phiếu nhập kho dựa trên yêu cầu mua đã duyệt và theo dõi tồn kho tức thời.",
     domainLabel: "Quản lý nguồn lực (ERP)",
   },
   "crm.customers": {
     label: "Quản lý khách hàng & Liên hệ",
-    description: "Lưu trữ thông tin khách hàng doanh nghiệp, người liên hệ và lịch sử tương tác.",
+    description:
+      "Lưu trữ thông tin khách hàng doanh nghiệp, người liên hệ và lịch sử tương tác.",
     domainLabel: "Quan hệ khách hàng (CRM)",
   },
   "crm.opportunities": {
     label: "Cơ hội bán hàng",
-    description: "Theo dõi quy trình bán hàng qua từng giai đoạn từ tạo mới, đánh giá tới thành công.",
+    description:
+      "Theo dõi quy trình bán hàng qua từng giai đoạn từ tạo mới, đánh giá tới thành công.",
     domainLabel: "Quan hệ khách hàng (CRM)",
   },
   "hr.payroll": {
     label: "Tiền lương",
-    description: "Quản lý bộ quy tắc tính lương, kỳ lương, lô đầu vào, chạy tính lương và xem phiếu lương cá nhân.",
+    description:
+      "Quản lý bộ quy tắc tính lương, kỳ lương, lô đầu vào, chạy tính lương và xem phiếu lương cá nhân.",
     domainLabel: "Nhân sự (HR)",
   },
   "hr.employees": {
     label: "Nhân viên",
-    description: "Quản lý hồ sơ, trạng thái và thông tin công việc của nhân viên.",
+    description:
+      "Quản lý hồ sơ, trạng thái và thông tin công việc của nhân viên.",
     domainLabel: "Quản lý nhân sự (HR)",
+  },
+  "hr.attendance": {
+    label: "Chấm công",
+    description:
+      "Quản lý ca làm việc, phân ca, ghi nhận chấm công, đơn từ và kỳ công.",
+    domainLabel: "Nhân sự (HR)",
   },
 };
 
-export const PRESET_LABELS: Record<string, { label: string; description: string }> = {
+export const PRESET_LABELS: Record<
+  string,
+  { label: string; description: string }
+> = {
   erp: {
     label: "Bắt đầu với ERP",
-    description: "Gợi ý sẵn bộ 3 chức năng: Quản lý vật tư, Yêu cầu mua hàng và Quản lý kho.",
+    description:
+      "Gợi ý sẵn bộ 3 chức năng: Quản lý vật tư, Yêu cầu mua hàng và Quản lý kho.",
   },
   crm: {
     label: "Bắt đầu với CRM",
-    description: "Gợi ý sẵn bộ 2 chức năng: Quản lý khách hàng và Cơ hội bán hàng.",
+    description:
+      "Gợi ý sẵn bộ 2 chức năng: Quản lý khách hàng và Cơ hội bán hàng.",
+  },
+  hr: {
+    label: "Bắt đầu với HR",
+    description: "Gợi ý hồ sơ nhân viên, chấm công và các chức năng nhân sự khả dụng.",
   },
   blank: {
     label: "Tạo từ trống",
-    description: "Không chọn sẵn chức năng nào; tự do lựa chọn và tùy biến cấu hình theo nhu cầu riêng.",
+    description:
+      "Không chọn sẵn chức năng nào; tự do lựa chọn và tùy biến cấu hình theo nhu cầu riêng.",
   },
 };
 
@@ -119,7 +142,9 @@ export function formatActionLabel(action: string): string {
  * Định dạng danh sách hành động gom nhóm theo từng resource:
  * Ví dụ: "Phiếu nhập: nhận, xem · Tồn kho: xem"
  */
-export function formatFeatureActionsByResource(actions: FeatureAction[]): string {
+export function formatFeatureActionsByResource(
+  actions: FeatureAction[],
+): string {
   if (!actions || actions.length === 0) return "";
   const groups = new Map<string, string[]>();
   for (const a of actions) {
@@ -128,7 +153,10 @@ export function formatFeatureActionsByResource(actions: FeatureAction[]): string
     groups.set(a.resource, list);
   }
   return Array.from(groups.entries())
-    .map(([resource, actionLabels]) => `${formatResourceLabel(resource)}: ${actionLabels.join(", ")}`)
+    .map(
+      ([resource, actionLabels]) =>
+        `${formatResourceLabel(resource)}: ${actionLabels.join(", ")}`,
+    )
     .join(" · ");
 }
 

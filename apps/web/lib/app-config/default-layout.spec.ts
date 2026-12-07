@@ -63,6 +63,42 @@ describe("buildDefaultAppLayout", () => {
     expect(tasks?.type).toBe("my_tasks");
     expect(tasks?.visibleToRoles).toContain("approver");
     expect(tasks?.visibleToRoles).not.toContain("employee");
+    expect(pages.find((page) => page.id === "don-cham-cong")?.label).toBe(
+      "Đơn chấm công",
+    );
+  });
+
+  it("uses Vietnamese page names for HR attendance resources", () => {
+    const attendance: CatalogFeature = {
+      id: "hr.attendance",
+      version: 1,
+      domain: "hr",
+      resources: ["shifts", "assignments", "events", "requests", "periods"],
+      actions: [
+        ...["shifts", "assignments", "events", "requests", "periods"].map(
+          (resource) => ({
+            resource,
+            action: "read",
+            permission: `hr.attendance.${resource}.read`,
+          }),
+        ),
+      ],
+      permissions: [],
+      components: ["table"],
+      dependencies: [],
+      status: "supported",
+    };
+    const { pages } = buildDefaultAppLayout([attendance]);
+
+    expect(pages.map(({ id, label }) => [id, label])).toEqual(
+      expect.arrayContaining([
+        ["ca-lam-viec", "Ca làm việc"],
+        ["phan-ca", "Phân ca"],
+        ["bang-cham-cong", "Bảng chấm công"],
+        ["don-cham-cong", "Đơn chấm công"],
+        ["ky-cong", "Kỳ công"],
+      ]),
+    );
   });
 
   it("ERP: tao san buyer, approver, warehouse voi quyen mau va Dung tro ly AI", () => {

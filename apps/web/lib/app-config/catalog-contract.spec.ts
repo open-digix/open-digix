@@ -72,13 +72,13 @@ describe("Catalog & API v2.5 Contract Verification", () => {
       }
     });
 
-    it("documents backend live CatalogController returning 200 for /v1/catalog/presets with 3 presets", () => {
+    it("documents backend live CatalogController returning 200 for /v1/catalog/presets with 4 presets", () => {
       const { getCatalogPresets: presets } = fixtureData.endpoints;
       expect(presets.status).toBe(200);
       expect(presets.response.catalogVersion).toBe("2026-11-demo-1");
-      expect(presets.response.presets).toHaveLength(3);
+      expect(presets.response.presets).toHaveLength(4);
       const presetIds = presets.response.presets.map((p) => p.id);
-      expect(presetIds).toEqual(["erp", "crm", "blank"]);
+      expect(presetIds).toEqual(["erp", "crm", "hr", "blank"]);
     });
 
     it("documents POST /v1/apps rejecting v2.5 payload with INVALID_APP_INPUT", () => {
@@ -122,7 +122,7 @@ describe("Catalog & API v2.5 Contract Verification", () => {
       };
 
       expect(presets.catalogVersion).toBe(CATALOG_FIXTURE_VERSION);
-      expect(presets.presets.length).toBe(3);
+      expect(presets.presets.length).toBe(4);
 
       for (const p of presets.presets) {
         expect(p).toHaveProperty("id");
@@ -151,7 +151,7 @@ describe("Catalog & API v2.5 Contract Verification", () => {
 
       const res = await getPresets();
       expect(res.catalogVersion).toBe("2026-11-demo-1");
-      expect(res.presets).toHaveLength(3);
+      expect(res.presets).toHaveLength(4);
     });
 
     it("rethrows non-404 errors in API mode", async () => {

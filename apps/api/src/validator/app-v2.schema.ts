@@ -87,7 +87,7 @@ const page = {
 };
 const properties = {
   schemaVersion: { const: '2.5' },
-  startingPoint: { enum: ['erp', 'crm', 'blank'] },
+  startingPoint: { enum: ['erp', 'crm', 'hr', 'blank'] },
   tenantId: { $ref: '#/$defs/uuid' },
   appId: { $ref: '#/$defs/uuid' },
   version: { type: 'integer', minimum: 1 },
