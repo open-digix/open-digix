@@ -23,6 +23,9 @@ import { aiMaterialLinksMigration } from './ai-material-links.migration';
 import { aiConversationsMigration } from './ai-conversations.migration';
 import { aiEgressPolicyMigration } from './ai-egress-policy.migration';
 import { builderAiSourcesMigration } from './builder-ai-sources.migration';
+import { aiWriteEgressMigration } from './ai-write-egress.migration';
+import { aiActionProposalsMigration } from './ai-action-proposals.migration';
+import { aiWriteSoftDeleteMigration } from './ai-write-soft-delete.migration';
 
 export const aiMigrations = [
   aiIndexMigration,
@@ -31,6 +34,9 @@ export const aiMigrations = [
   aiConversationsMigration,
   aiEgressPolicyMigration,
   builderAiSourcesMigration,
+  aiWriteEgressMigration,
+  aiActionProposalsMigration,
+  aiWriteSoftDeleteMigration,
 ] as const;
 
 export async function migrateAi(pool: Pool): Promise<void> {
@@ -54,7 +60,7 @@ if (require.main === module) {
   void migrateAi(pool)
     .then(() =>
       console.log(
-        'AI schema verified: 0200_ai_index, 0201_ai_source_grants, 0202_ai_material_links, 0203_ai_conversations, 0204_ai_egress_policies, 0205_builder_ai_sources',
+        'AI schema verified: 0200_ai_index, 0201_ai_source_grants, 0202_ai_material_links, 0203_ai_conversations, 0204_ai_egress_policies, 0205_builder_ai_sources, 0206_ai_write_egress, 0207_ai_action_proposals, 0208_ai_write_soft_delete',
       ),
     )
     .catch(() => {

@@ -42,6 +42,13 @@ describe("system permissions (AI front)", () => {
       "ai.runtime_data.read_all",
       "ai.sources.manage",
       "ai.egress.manage",
+      "ai.write.propose",
+      "ai.write.create",
+      "ai.write.update",
+      "ai.write.delete",
+      "ai.write.receive",
+      "ai.write.approve",
+      "ai.write.restore",
       "share.manage",
     ]);
     expect(isSystemPermission("ai.ask")).toBe(true);

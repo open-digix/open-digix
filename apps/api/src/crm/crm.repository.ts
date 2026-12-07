@@ -94,6 +94,7 @@ export class CrmRepository {
   ): Promise<Row> {
     const result = await this.pool.query<Row>(
       `SELECT * FROM ${table} WHERE tenant_id = $1 AND application_id = $2 AND id = $3
+       ${table === 'customers' ? 'AND deleted_at IS NULL' : ''}
        ${table === 'opportunities' ? 'AND (created_by_membership_id = $4 OR assignee_membership_id = $4)' : ''}`,
       table === 'opportunities'
         ? [scope.tenantId, scope.appId, id, scope.membershipId]
@@ -126,6 +127,7 @@ export class CrmRepository {
       values.push(page.cursor[0], page.cursor[1]);
       condition += ` AND (created_at, id) < ($${values.length - 1}::timestamptz, $${values.length}::uuid)`;
     }
+    if (table === 'customers') condition += ' AND deleted_at IS NULL';
     values.push(page.limit + 1);
     const result = await this.pool.query<Row>(
       `SELECT *, created_at::text AS cursor_created_at
@@ -165,7 +167,7 @@ export class CrmRepository {
     }>(
       `SELECT COUNT(*)::int AS total, MAX(updated_at) AS updated_at
        FROM customers
-       WHERE tenant_id = $1 AND application_id = $2`,
+       WHERE tenant_id = $1 AND application_id = $2 AND deleted_at IS NULL`,
       [scope.tenantId, scope.appId],
     );
     const row = result.rows[0];
@@ -365,6 +367,59 @@ export class CrmRepository {
     } finally {
       client.release();
     }
+  }
+
+  /**
+   * Soft-delete a customer (migration 0208). The row stays in the table
+   * and can be restored; there is no hard-delete. Only a live row at the
+   * expected version can be deleted.
+   */
+  async softDeleteCustomer(
+    client: PoolClient,
+    scope: CrmScope,
+    id: string,
+    expectedVersion: number,
+    deletedByMembershipId: string,
+  ): Promise<Row> {
+    const result = await client.query<Row>(
+      `UPDATE customers
+       SET deleted_at = now(), deleted_by_membership_id = $4,
+           lock_version = lock_version + 1, updated_at = now()
+       WHERE tenant_id = $1 AND application_id = $2 AND id = $3
+         AND lock_version = $5 AND deleted_at IS NULL
+       RETURNING *`,
+      [scope.tenantId, scope.appId, id, deletedByMembershipId, expectedVersion],
+    );
+    const row = result.rows[0];
+    if (!row) {
+      const existing = await client.query(
+        `SELECT 1 FROM customers WHERE tenant_id = $1 AND application_id = $2 AND id = $3`,
+        [scope.tenantId, scope.appId, id],
+      );
+      if (!existing.rowCount) missing();
+      conflict(
+        'VERSION_CONFLICT',
+        'The customer changed since the proposal was previewed.',
+      );
+    }
+    return row;
+  }
+
+  async restoreCustomer(
+    client: PoolClient,
+    scope: CrmScope,
+    id: string,
+  ): Promise<Row> {
+    const result = await client.query<Row>(
+      `UPDATE customers
+       SET deleted_at = NULL, deleted_by_membership_id = NULL,
+           lock_version = lock_version + 1, updated_at = now()
+       WHERE tenant_id = $1 AND application_id = $2 AND id = $3
+         AND deleted_at IS NOT NULL
+       RETURNING *`,
+      [scope.tenantId, scope.appId, id],
+    );
+    return result.rows[0] ?? missing();
   }
 
   async createCustomer(

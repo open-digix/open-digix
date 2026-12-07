@@ -48,6 +48,8 @@ export const PAYROLL_PERMISSIONS = [
     // Replaced by the Employee/Attendance adapter in the integration PR.
     { provide: PAYROLL_SOURCE, useClass: UnconnectedPayrollSource },
   ],
+  // Exported for AiModule (AI write executor, Phase 4 period/compute only).
+  exports: [PayrollService],
 })
 export class PayrollModule implements OnModuleInit {
   constructor(private readonly registry: FeatureModuleRegistry) {}

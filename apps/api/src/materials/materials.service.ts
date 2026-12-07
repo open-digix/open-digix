@@ -204,6 +204,111 @@ export class MaterialsService {
     }
   }
 
+  /**
+   * Soft-delete a material (Phase 2, second approver required upstream).
+   * Idempotency + optimistic locking, same pattern as updateNote.
+   */
+  async softDelete(input: {
+    tenantId: string;
+    applicationId: string;
+    actorMembershipId: string;
+    materialId: string;
+    idempotencyKey: string;
+    expectedVersion: number;
+    reason: string;
+  }): Promise<MaterialRecord> {
+    await this.requireFeature(input.tenantId, input.applicationId);
+
+    const scope = this.scope(
+      input,
+      'erp.materials.materials.delete',
+      input.idempotencyKey,
+    );
+    const payload = {
+      applicationId: input.applicationId,
+      materialId: input.materialId,
+      expectedVersion: input.expectedVersion,
+      reason: input.reason,
+    };
+    const claim = await this.idempotency.claim(scope, payload);
+    if (claim.kind === 'replay') {
+      return replayIdempotencyClaim<MaterialRecord>(claim);
+    }
+
+    try {
+      const material = await this.optimisticVersion.update({
+        expectedVersion: input.expectedVersion,
+        updateIfVersionMatches: (expectedVersion) =>
+          this.repository.softDeleteIfVersionMatches({
+            tenantId: input.tenantId,
+            applicationId: input.applicationId,
+            materialId: input.materialId,
+            expectedVersion,
+            deletedByMembershipId: input.actorMembershipId,
+          }),
+        getCurrentVersion: () =>
+          this.repository.currentVersion(
+            input.tenantId,
+            input.applicationId,
+            input.materialId,
+          ),
+      });
+      await this.idempotency.complete(scope, payload, 200, material);
+      return material;
+    } catch (error) {
+      const normalizedError = normalizeMaterialError(error);
+      await this.completeFailure(scope, payload, normalizedError);
+      throw normalizedError;
+    }
+  }
+
+  /** Restore a soft-deleted material (Decision 6, within 30 days). */
+  async restore(input: {
+    tenantId: string;
+    applicationId: string;
+    actorMembershipId: string;
+    materialId: string;
+    idempotencyKey: string;
+  }): Promise<MaterialRecord> {
+    await this.requireFeature(input.tenantId, input.applicationId);
+
+    const scope = this.scope(
+      input,
+      'erp.materials.materials.restore',
+      input.idempotencyKey,
+    );
+    const payload = {
+      applicationId: input.applicationId,
+      materialId: input.materialId,
+    };
+    const claim = await this.idempotency.claim(scope, payload);
+    if (claim.kind === 'replay') {
+      return replayIdempotencyClaim<MaterialRecord>(claim);
+    }
+
+    try {
+      const material = await this.repository.restoreIfVersionMatches({
+        tenantId: input.tenantId,
+        applicationId: input.applicationId,
+        materialId: input.materialId,
+      });
+      if (!material) {
+        throw new NotFoundException({
+          error: {
+            code: 'MATERIAL_NOT_FOUND',
+            message: 'The material was not found or is not deleted.',
+          },
+        });
+      }
+      await this.idempotency.complete(scope, payload, 200, material);
+      return material;
+    } catch (error) {
+      const normalizedError = normalizeMaterialError(error);
+      await this.completeFailure(scope, payload, normalizedError);
+      throw normalizedError;
+    }
+  }
+
   async updateSharedNote(input: {
     tenantId: string;
     targetApplicationId: string;

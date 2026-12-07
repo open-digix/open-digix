@@ -40,5 +40,7 @@ import { PurchaseRequestsService } from './purchase-requests.service';
     PurchaseRequestWorkflowRepository,
     PurchaseRequestWorkflowService,
   ],
+  // Exported for AiModule (AI write executor, Phase 2 draft only).
+  exports: [PurchaseRequestsService],
 })
 export class PurchaseRequestsModule {}

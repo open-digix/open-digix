@@ -41,6 +41,18 @@ export interface AiConfig {
   pollMs: number;
   indexRevision: string;
   maxChunks: number;
+  /** AI write is a separate, opt-in gate; off by default (Decision 10). */
+  writeEnabled: boolean;
+  /** Proposal lifetime in minutes (Decision 6: 15). */
+  writeProposalTtlMinutes: number;
+  /** Daily executed-proposal quota per tenant (Decision 5: 50). */
+  writeDailyQuotaTenant: number;
+  /** Daily executed-proposal quota per member (Decision 5: 10). */
+  writeDailyQuotaUser: number;
+  /** Undo window for create/update in minutes (Decision 6: 15). */
+  writeUndoMinutes: number;
+  /** Restore window for soft-deleted records in days (Decision 6: 30). */
+  writeRestoreDays: number;
 }
 
 function integer(
@@ -159,5 +171,30 @@ export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
     pollMs: integer(env, 'AI_POLL_MS', 2000, 100, 60000),
     indexRevision,
     maxChunks: integer(env, 'AI_MAX_CHUNKS', 512, 1, 2048),
+    writeEnabled: booleanFlag(env, 'AI_WRITE_ENABLED'),
+    writeProposalTtlMinutes: integer(
+      env,
+      'AI_WRITE_PROPOSAL_TTL_MINUTES',
+      15,
+      1,
+      1440,
+    ),
+    writeDailyQuotaTenant: integer(
+      env,
+      'AI_WRITE_DAILY_QUOTA_TENANT',
+      50,
+      1,
+      1000,
+    ),
+    writeDailyQuotaUser: integer(env, 'AI_WRITE_DAILY_QUOTA_USER', 10, 1, 100),
+    writeUndoMinutes: integer(env, 'AI_WRITE_UNDO_MINUTES', 15, 1, 1440),
+    writeRestoreDays: integer(env, 'AI_WRITE_RESTORE_DAYS', 30, 1, 90),
   };
+}
+
+function booleanFlag(env: NodeJS.ProcessEnv, name: string): boolean {
+  const value = env[name];
+  if (value !== undefined && !['true', 'false'].includes(value))
+    throw new Error(`Invalid ${name}`);
+  return value === 'true';
 }

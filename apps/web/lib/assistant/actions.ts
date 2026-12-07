@@ -24,7 +24,94 @@ import {
   updateAiPolicyServer,
   listAiConversationsServer,
   suggestWorkflowServer,
+  previewCustomerActionServer,
+  confirmCustomerActionServer,
+  proposeAiActionServer,
+  listAiActionsServer,
+  getAiActionServer,
+  confirmAiActionServer,
+  cancelAiActionServer,
+  approveAiActionServer,
+  rejectAiActionServer,
+  restoreAiActionServer,
 } from "./server";
+import type {
+  AiActionProposalView,
+  CustomerActionPreview,
+  CustomerActionResult,
+} from "./server";
+
+export async function previewCustomerAction(
+  appId: string,
+  instruction: string,
+): Promise<CustomerActionResult<CustomerActionPreview>> {
+  return previewCustomerActionServer(appId, instruction);
+}
+
+export async function confirmCustomerAction(
+  appId: string,
+  token: string,
+): Promise<CustomerActionResult<unknown>> {
+  return confirmCustomerActionServer(appId, token);
+}
+
+export async function proposeAiAction(
+  appId: string,
+  body: { question?: string; plan?: unknown; batch?: unknown },
+): Promise<CustomerActionResult<AiActionProposalView>> {
+  return proposeAiActionServer(appId, body);
+}
+
+export async function listAiActions(
+  appId: string,
+): Promise<CustomerActionResult<AiActionProposalView[]>> {
+  return listAiActionsServer(appId);
+}
+
+export async function getAiAction(
+  appId: string,
+  proposalId: string,
+): Promise<CustomerActionResult<AiActionProposalView>> {
+  return getAiActionServer(appId, proposalId);
+}
+
+export async function confirmAiAction(
+  appId: string,
+  proposalId: string,
+  proposalChecksum: string,
+  idempotencyKey?: string,
+): Promise<CustomerActionResult<AiActionProposalView>> {
+  return confirmAiActionServer(appId, proposalId, proposalChecksum, idempotencyKey);
+}
+
+export async function cancelAiAction(
+  appId: string,
+  proposalId: string,
+): Promise<CustomerActionResult<AiActionProposalView>> {
+  return cancelAiActionServer(appId, proposalId);
+}
+
+export async function approveAiAction(
+  appId: string,
+  proposalId: string,
+): Promise<CustomerActionResult<AiActionProposalView>> {
+  return approveAiActionServer(appId, proposalId);
+}
+
+export async function rejectAiAction(
+  appId: string,
+  proposalId: string,
+  reason: string,
+): Promise<CustomerActionResult<AiActionProposalView>> {
+  return rejectAiActionServer(appId, proposalId, reason);
+}
+
+export async function restoreAiAction(
+  appId: string,
+  proposalId: string,
+): Promise<CustomerActionResult<AiActionProposalView>> {
+  return restoreAiActionServer(appId, proposalId);
+}
 import type {
   AiConversationDetail,
   AiConversationSummary,

@@ -158,6 +158,7 @@ export class MaterialsRepository {
         FROM materials
         WHERE tenant_id = $1
           AND application_id = $2
+          AND deleted_at IS NULL
           AND (
             $3::timestamptz IS NULL
             OR (created_at, id) < ($3::timestamptz, $4::uuid)
@@ -198,6 +199,7 @@ export class MaterialsRepository {
         SELECT ${MATERIAL_COLUMNS}
         FROM materials
         WHERE tenant_id = $1 AND application_id = $2 AND id = $3
+          AND deleted_at IS NULL
       `,
       [tenantId, applicationId, materialId],
     );
@@ -282,6 +284,7 @@ export class MaterialsRepository {
           AND application_id = $2
           AND id = $3
           AND lock_version = $5
+          AND deleted_at IS NULL
         RETURNING ${MATERIAL_COLUMNS}
       `,
       [
@@ -365,6 +368,66 @@ export class MaterialsRepository {
     return result.rows[0] ? toMaterial(result.rows[0]) : null;
   }
 
+  /**
+   * Soft-delete (migration 0208). The row stays in the table and can be
+   * restored; there is no hard-delete. Only a live row at the expected
+   * version can be deleted.
+   */
+  async softDeleteIfVersionMatches(input: {
+    tenantId: string;
+    applicationId: string;
+    materialId: string;
+    expectedVersion: number;
+    deletedByMembershipId: string;
+  }): Promise<MaterialRecord | null> {
+    const result = await this.pool.query<MaterialRow>(
+      `
+        UPDATE materials
+        SET deleted_at = now(),
+            deleted_by_membership_id = $4,
+            lock_version = lock_version + 1,
+            updated_at = now()
+        WHERE tenant_id = $1
+          AND application_id = $2
+          AND id = $3
+          AND lock_version = $5
+          AND deleted_at IS NULL
+        RETURNING ${MATERIAL_COLUMNS}
+      `,
+      [
+        input.tenantId,
+        input.applicationId,
+        input.materialId,
+        input.deletedByMembershipId,
+        input.expectedVersion,
+      ],
+    );
+    return result.rows[0] ? toMaterial(result.rows[0]) : null;
+  }
+
+  async restoreIfVersionMatches(input: {
+    tenantId: string;
+    applicationId: string;
+    materialId: string;
+  }): Promise<MaterialRecord | null> {
+    const result = await this.pool.query<MaterialRow>(
+      `
+        UPDATE materials
+        SET deleted_at = NULL,
+            deleted_by_membership_id = NULL,
+            lock_version = lock_version + 1,
+            updated_at = now()
+        WHERE tenant_id = $1
+          AND application_id = $2
+          AND id = $3
+          AND deleted_at IS NOT NULL
+        RETURNING ${MATERIAL_COLUMNS}
+      `,
+      [input.tenantId, input.applicationId, input.materialId],
+    );
+    return result.rows[0] ? toMaterial(result.rows[0]) : null;
+  }
+
   async currentVersion(
     tenantId: string,
     applicationId: string,
@@ -375,6 +438,7 @@ export class MaterialsRepository {
         SELECT lock_version
         FROM materials
         WHERE tenant_id = $1 AND application_id = $2 AND id = $3
+          AND deleted_at IS NULL
       `,
       [tenantId, applicationId, materialId],
     );

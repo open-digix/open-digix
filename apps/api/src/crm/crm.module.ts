@@ -25,6 +25,7 @@ import { CrmService } from './crm.service';
   imports: [FeatureModuleModule],
   controllers: [CrmController],
   providers: [CrmRepository, CrmService],
+  exports: [CrmService],
 })
 export class CrmModule implements OnModuleInit {
   constructor(private readonly registry: FeatureModuleRegistry) {}
@@ -37,6 +38,8 @@ export class CrmModule implements OnModuleInit {
       permissions: [
         'crm.customers.customers.create',
         'crm.customers.customers.read',
+        'crm.customers.customers.delete',
+        'crm.customers.customers.restore',
         'crm.customers.contacts.create_contact',
         'crm.customers.contacts.read',
       ],

@@ -16,6 +16,7 @@
 
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { AiConfig } from './ai.config';
+import type { AiWriteDomain, AiWriteOperation } from './ai-write-tools';
 import {
   AiEgressPolicyRepository,
   type AiTenantPolicy,
@@ -77,6 +78,26 @@ export class AiEgressPolicyService {
       throw egressDenied();
     }
     return policy;
+  }
+
+  /**
+   * AI write egress gate (plan section 5.2). Fail-closed: the tenant
+   * policy must enable AI write and allowlist the exact domain and
+   * operation. The provider must match the AI config, as for read egress.
+   */
+  async requireAiWrite(
+    tenantId: string,
+    domain: AiWriteDomain,
+    operation: AiWriteOperation,
+  ): Promise<void> {
+    const policy = await this.requireEnabled(tenantId);
+    if (
+      !policy.allowAiWrite ||
+      !policy.allowAiWriteDomains.includes(domain) ||
+      !policy.allowAiWriteOperations.includes(operation)
+    ) {
+      throw egressDenied();
+    }
   }
 
   async requireAllowed(

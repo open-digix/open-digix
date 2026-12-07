@@ -54,6 +54,16 @@ import { RuntimeAiContextProvider } from './runtime-ai-context.provider';
 import { AiConversationRepository } from './ai-conversation.repository';
 import { AiEgressPolicyRepository } from './ai-egress-policy.repository';
 import { AiEgressPolicyService } from './ai-egress-policy.service';
+import { CrmModule } from '../crm/crm.module';
+import { EmployeesModule } from '../employees/employees.module';
+import { InventoryModule } from '../inventory/inventory.module';
+import { MaterialsModule } from '../materials/materials.module';
+import { PurchaseRequestsModule } from '../purchase-requests/purchase-requests.module';
+import { AiActionController } from './ai-action.controller';
+import { AiActionExecutorService } from './ai-action-executor.service';
+import { AiActionPlannerService } from './ai-action-planner.service';
+import { AiActionProposalRepository } from './ai-action-proposal.repository';
+import { AiWriteIntentService } from './ai-write-intent.service';
 
 export { AI_CONFIG } from './ai.config';
 
@@ -70,9 +80,28 @@ export { AI_CONFIG } from './ai.config';
     ValidatorModule,
     IdempotencyModule,
     AppShareModule,
+    CrmModule,
+    MaterialsModule,
+    EmployeesModule,
+    PurchaseRequestsModule,
+    InventoryModule,
+    // AttendanceModule and PayrollModule are intentionally NOT imported:
+    // AppModule only imports AttendanceModule when the integration gate
+    // is on, and PayrollModule is not imported there at all. The planner
+    // and executor inject those two services with @Optional() instead.
   ],
-  controllers: [AiController, AiSourceController],
+  controllers: [AiController, AiSourceController, AiActionController],
   providers: [
+    // Unified AI write proposal system (plan sections 3-6). It replaces
+    // the gateway branch's token-based AiActionService.
+    {
+      provide: AiActionProposalRepository,
+      inject: [DATABASE_POOL],
+      useFactory: (pool: Pool) => new AiActionProposalRepository(pool),
+    },
+    AiWriteIntentService,
+    AiActionPlannerService,
+    AiActionExecutorService,
     { provide: AI_CONFIG, useFactory: loadAiConfig },
     {
       provide: ThirdPartyAiAdapter,

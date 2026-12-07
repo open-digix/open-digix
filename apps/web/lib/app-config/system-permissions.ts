@@ -52,6 +52,41 @@ export const SYSTEM_PERMISSIONS: readonly SystemPermissionDef[] = [
     description: "Cho phép quản trị tenant bật hoặc tắt từng loại dữ liệu gửi tới nhà cung cấp AI.",
   },
   {
+    permission: "ai.write.propose",
+    label: "Đề xuất thao tác bằng AI",
+    description: "Cho phép trợ lý AI đề xuất thao tác thêm/sửa/xoá để người dùng xem trước và xác nhận.",
+  },
+  {
+    permission: "ai.write.create",
+    label: "AI tạo bản ghi",
+    description: "Cho phép xác nhận đề xuất tạo bản ghi của AI (kèm quyền domain gốc).",
+  },
+  {
+    permission: "ai.write.update",
+    label: "AI sửa bản ghi",
+    description: "Cho phép xác nhận đề xuất sửa bản ghi của AI (kèm quyền domain gốc).",
+  },
+  {
+    permission: "ai.write.delete",
+    label: "AI xoá mềm bản ghi",
+    description: "Cho phép xác nhận đề xuất xoá mềm bản ghi của AI; luôn cần người phê duyệt thứ hai.",
+  },
+  {
+    permission: "ai.write.receive",
+    label: "AI nhập kho",
+    description: "Cho phép xác nhận đề xuất nhập kho của AI; luôn cần người phê duyệt thứ hai.",
+  },
+  {
+    permission: "ai.write.approve",
+    label: "Phê duyệt thao tác AI",
+    description: "Cho phép phê duyệt thao tác AI của người khác (không được tự duyệt).",
+  },
+  {
+    permission: "ai.write.restore",
+    label: "Hoàn tác / khôi phục thao tác AI",
+    description: "Cho phép hoàn tác thao tác AI trong 15 phút hoặc khôi phục bản ghi đã xoá mềm trong 30 ngày.",
+  },
+  {
     permission: "share.manage",
     label: "Quản lý chia sẻ",
     description: "Cấu hình chia sẻ dữ liệu của ứng dụng sang ứng dụng khác.",
