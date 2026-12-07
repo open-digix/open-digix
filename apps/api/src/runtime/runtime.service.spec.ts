@@ -198,6 +198,71 @@ describe('RuntimeService', () => {
     ).resolves.toEqual([expect.objectContaining({ appId: applicationId })]);
   });
 
+  it('keeps app pages visible to the admin role while enforcing component permissions', async () => {
+    const { service, repository, authorization } = createService();
+    authorization.requireAppAccess.mockResolvedValue({
+      tenantId,
+      applicationId,
+      membershipId,
+      applicationStatus: 'active',
+      roleCodes: ['admin'],
+      permissions: ['erp.materials.materials.read'],
+    });
+    repository.findPublished.mockResolvedValue({
+      applicationId,
+      version: 1,
+      schemaVersion: '2.5',
+      pinnedCatalogVersion: '2026-11-demo-1',
+      snapshotChecksum: 'a'.repeat(64),
+      definition: {
+        schemaVersion: '2.5',
+        appId: applicationId,
+        version: 1,
+        name: 'Materials app',
+        features: [{ id: 'erp.materials', version: 1 }],
+        pages: [
+          {
+            id: 'materials',
+            label: 'Materials',
+            path: '/materials',
+            layout: 'single',
+            visibleToRoles: ['warehouse'],
+            components: [
+              {
+                id: 'materials-table',
+                type: 'table',
+                featureId: 'erp.materials',
+                resource: 'materials',
+                zone: 'main',
+                visibleToRoles: ['warehouse'],
+              },
+              {
+                id: 'materials-create',
+                type: 'form',
+                featureId: 'erp.materials',
+                resource: 'materials',
+                action: 'create',
+                zone: 'main',
+                visibleToRoles: ['warehouse'],
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    const result = await service.getPublishedRuntime(
+      tenantId,
+      membershipId,
+      applicationId,
+    );
+
+    expect(result.pages).toHaveLength(1);
+    expect(result.pages[0].components.map(({ id }) => id)).toEqual([
+      'materials-table',
+    ]);
+  });
+
   it('fails closed for a malformed or stale published runtime snapshot', async () => {
     const { service, repository } = createService();
     repository.listAccessiblePublished.mockResolvedValue([
