@@ -114,6 +114,25 @@ describe("entry for members with no generic HR pages", () => {
       .toHaveAttribute("href", `/app/${APP_ID}/cham-cong/periods`);
   });
 
+  it("sends the legacy app landing and its old overview URL to the HR overview", async () => {
+    mocks.runtime.mockResolvedValue({ ok: true, app: {
+      appId: APP_ID,
+      name: "HR3",
+      features: [{ id: "hr.attendance" }],
+      pages: [{
+        id: "overview", label: "Tổng quan", path: "overview",
+        components: [{ id: "summary", type: "table", featureId: "hr.employees",
+          resource: "employees", zone: "main" }],
+      }],
+      effectivePermissions: ["hr.attendance.periods.read"],
+    } });
+    await expect(AppPageContent({ params: Promise.resolve({ appId: APP_ID }) }))
+      .rejects.toThrow(`REDIRECT:/app/${APP_ID}/nhan-su/tong-quan`);
+    await expect(AppPageContent({
+      params: Promise.resolve({ appId: APP_ID, page: ["overview"] }),
+    })).rejects.toThrow(`REDIRECT:/app/${APP_ID}/nhan-su/tong-quan`);
+  });
+
   it("continues from /apps through HR overview to the authorized period route", async () => {
     mocks.runtime.mockResolvedValue({ ok: false, reason: "forbidden" });
     mocks.access.mockResolvedValue({ ok: false, status: 403 });

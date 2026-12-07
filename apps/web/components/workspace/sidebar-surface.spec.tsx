@@ -253,6 +253,10 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
           { id: "hr.payroll", version: 1 },
         ],
         pages: [
+          { ...BASE_APP.pages[0], id: "overview", label: "Tổng quan",
+            path: "overview", components: [
+              { id: "overview-table", type: "table", featureId: "hr.employees", resource: "employees" },
+            ] },
           { ...BASE_APP.pages[0], id: "employees", label: "Hồ sơ nhân viên",
             path: "nhan-su", components: [
               { id: "employees-table", type: "table", featureId: "hr.employees", resource: "employees" },
@@ -274,6 +278,7 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
 
     expect(await screen.findByRole("link", { name: "Tổng quan nhân sự" }))
       .toHaveAttribute("href", `/app/${APP_ID}/nhan-su/tong-quan`);
+    expect(screen.queryByRole("link", { name: "Tổng quan" })).toBeNull();
     expect(screen.getByRole("link", { name: "Hồ sơ nhân viên" }))
       .toHaveAttribute("href", `/app/${APP_ID}/nhan-su`);
     expect(screen.getByRole("link", { name: "Tiền lương" }))

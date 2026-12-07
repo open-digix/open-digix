@@ -16,6 +16,18 @@ export function isDedicatedHrPage(page: Page): boolean {
   );
 }
 
+/** The generic app landing page is replaced by the HR workspace overview. */
+export function isHrLandingOverviewPage(page: Page): boolean {
+  const identifiers = [page.id, page.path, page.label]
+    .filter((value): value is string => typeof value === "string")
+    .map((value) =>
+      value.trim().replace(/^\/+|\/+$/g, "").toLocaleLowerCase("vi"),
+    );
+  return identifiers.some((value) =>
+    ["overview", "tong-quan", "tổng quan"].includes(value),
+  );
+}
+
 export function isEmployeePage(page: Page): boolean {
   return page.components.some((component) => component.featureId === "hr.employees");
 }

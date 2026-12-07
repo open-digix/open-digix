@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { isDedicatedHrPage, isEmployeePage } from "./hr-navigation";
+import {
+  isDedicatedHrPage,
+  isEmployeePage,
+  isHrLandingOverviewPage,
+} from "./hr-navigation";
 import type { PublishedAppV25 } from "./types";
 
 type Page = PublishedAppV25["pages"][number];
@@ -32,5 +36,20 @@ describe("HR workspace routing", () => {
   it("keeps mixed or task pages in the generic runtime", () => {
     expect(isDedicatedHrPage({ ...page("hr.payroll", "periods"), components: [] })).toBe(false);
     expect(isEmployeePage(page("hr.employees", "employees"))).toBe(true);
+  });
+
+  it("identifies the legacy HR app landing page", () => {
+    expect(isHrLandingOverviewPage({
+      ...page("hr.employees", "employees"),
+      id: "overview",
+      label: "Tổng quan",
+      path: "overview",
+    })).toBe(true);
+    expect(isHrLandingOverviewPage({
+      ...page("hr.employees", "employees"),
+      id: "hr-home",
+      label: "Home",
+      path: "/overview/",
+    })).toBe(true);
   });
 });

@@ -26,7 +26,10 @@ import { deriveRuntimeAccessRole } from "@/lib/app-runtime/permissions";
 import {
   attendancePageView,
 } from "@/lib/app-runtime/attendance-pages";
-import { isDedicatedHrPage } from "@/lib/app-runtime/hr-navigation";
+import {
+  isDedicatedHrPage,
+  isHrLandingOverviewPage,
+} from "@/lib/app-runtime/hr-navigation";
 import { getPayrollAccessAction } from "@/lib/payroll/actions";
 import { listAttendanceApprovalInbox, listAttendancePeriods } from "@/lib/attendance/actions";
 import { attendanceUiEnabled } from "@/lib/attendance/availability";
@@ -301,6 +304,21 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
 
   // B11 không trả roles: dựng vai trò ảo từ các thành phần được phép để màn chi tiết bật đúng nút
   const runtimeApp = runtimeRes.app;
+  const hasHrWorkspace = runtimeApp.features.some((feature) =>
+    ["hr.employees", "hr.attendance", "hr.payroll"].includes(feature.id),
+  );
+  const requestedPageSlug = page?.[0];
+  const legacyOverview = requestedPageSlug
+    ? runtimeApp.pages.find(
+        (runtimePage) =>
+          (runtimePage.path === requestedPageSlug ||
+            runtimePage.id === requestedPageSlug) &&
+          isHrLandingOverviewPage(runtimePage),
+      )
+    : undefined;
+  if (hasHrWorkspace && (!requestedPageSlug || legacyOverview)) {
+    redirect(`/app/${appId}/nhan-su/tong-quan`);
+  }
   // B11 resolves permissions from the current application membership. Use
   // that server-authorized set as the runtime role; the published role
   // definitions are intentionally not returned by B11.
@@ -363,7 +381,6 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
     initialIncomingShares && initialIncomingShares.items.length > 0,
   );
 
-  const requestedPageSlug = page?.[0];
   const recordId = page?.[1];
   const requestedAttendancePage = requestedPageSlug
     ? runtimeApp.pages.find(

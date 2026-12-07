@@ -28,7 +28,11 @@ import { useSurface } from "./SurfaceProvider";
 import { getPageIcon } from "../../lib/app-runtime/page-icon";
 import PageIcon from "../common/PageIcon";
 import { attendancePageView } from "../../lib/app-runtime/attendance-pages";
-import { isDedicatedHrPage, isEmployeePage } from "../../lib/app-runtime/hr-navigation";
+import {
+  isDedicatedHrPage,
+  isEmployeePage,
+  isHrLandingOverviewPage,
+} from "../../lib/app-runtime/hr-navigation";
 
 interface SidebarProps {
   roles: string[];
@@ -265,12 +269,14 @@ export default function Sidebar({
             </div>
             {(() => {
               const normalized = normalizeApp(currentApp);
-              // Server B11 đã lọc sẵn trang theo vai trò nên không lọc lại ở client
-              const menuPages = normalized.pages.filter(
-                (page) => !isDedicatedHrPage(page),
-              );
               const hasHr = currentApp.features?.some((feature) =>
                 ["hr.employees", "hr.attendance", "hr.payroll"].includes(feature.id),
+              );
+              // Server B11 lọc quyền; HR workspace thay trang landing chung.
+              const menuPages = normalized.pages.filter(
+                (page) =>
+                  !isDedicatedHrPage(page) &&
+                  !(hasHr && isHrLandingOverviewPage(page)),
               );
               const employeePages = hasHr
                 ? menuPages.filter(isEmployeePage)
@@ -322,7 +328,13 @@ export default function Sidebar({
               </>
             )}
             {normalizeApp(currentApp).pages
-              .filter((page) => isEmployeePage(page) && !isDedicatedHrPage(page))
+              .filter((page) =>
+                isEmployeePage(page) &&
+                !isDedicatedHrPage(page) &&
+                !(currentApp.features?.some((feature) =>
+                  ["hr.employees", "hr.attendance", "hr.payroll"].includes(feature.id),
+                ) && isHrLandingOverviewPage(page)),
+              )
               .map((page) => {
                 const href = `/app/${currentAppId}/${page.path || page.id}`;
                 const active = pathname === href;
