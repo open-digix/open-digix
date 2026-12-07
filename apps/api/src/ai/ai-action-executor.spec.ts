@@ -208,7 +208,6 @@ describe('AiActionExecutorService', () => {
       workPhone: null,
       departmentRef: null,
       positionRef: null,
-      accountMembershipId: null,
       approverMembershipId: null,
       employmentStatus: 'active',
       effectiveFrom: '2026-12-07T00:00:00.000Z',

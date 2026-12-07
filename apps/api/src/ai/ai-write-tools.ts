@@ -540,7 +540,9 @@ export function validateAiWritePlan(raw: unknown): AiWritePlan {
         throw invalidPlan('expectedVersion');
       // Only identity/contact fields may come from the plan. Account
       // linking, approver and status are never AI-supplied (Decision 7):
-      // they are forced here, and effectiveFrom is today.
+      // they are forced here, and effectiveFrom is today. Create input
+      // rejects accountMembershipId entirely; account linking is a
+      // separate flow.
       if (
         Object.keys(payload).some(
           (key) =>
@@ -569,7 +571,6 @@ export function validateAiWritePlan(raw: unknown): AiWritePlan {
         targetId: null,
         payload: parseCreateEmployeeBody({
           ...payload,
-          accountMembershipId: null,
           approverMembershipId: null,
           employmentStatus: 'active',
           effectiveFrom: new Date().toISOString(),

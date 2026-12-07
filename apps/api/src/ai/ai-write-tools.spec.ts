@@ -215,7 +215,8 @@ describe('AI write tool registry', () => {
     expect(plan.targetId).toBeNull();
     expect(plan.expectedVersion).toBeNull();
     // AI must never link accounts or set approver/status (Decision 7).
-    expect(plan.payload.accountMembershipId).toBeNull();
+    // Create input has no account field at all; linking is separate.
+    expect(plan.payload).not.toHaveProperty('accountMembershipId');
     expect(plan.payload.approverMembershipId).toBeNull();
     expect(plan.payload.employmentStatus).toBe('active');
     expect(plan.payload.effectiveTo).toBeNull();

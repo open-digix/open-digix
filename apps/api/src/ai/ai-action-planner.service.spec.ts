@@ -299,7 +299,7 @@ describe('AiActionPlannerService', () => {
     expect(view.tool).toBe('employees.create');
     expect(view.domain).toBe('employees');
     expect(view.status).toBe('proposed');
-    expect(view.payload.accountMembershipId).toBeNull();
+    expect(view.payload).not.toHaveProperty('accountMembershipId');
     expect(view.payload.approverMembershipId).toBeNull();
     expect(view.payload.employmentStatus).toBe('active');
     expect(view.preview.after.employeeCode).toBe('NV001');
