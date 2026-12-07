@@ -109,6 +109,20 @@ export function formatComponentKindVi(kind: PayrollComponentKind): string {
   }
 }
 
+export function formatRoundingVi(digits: number): string {
+  const n = Math.max(0, Math.min(4, Math.trunc(digits) || 0));
+  if (n === 0) return "Số nguyên (không lẻ)";
+  return `,${"x".repeat(n)} (${n} chữ số)`;
+}
+
+/** Chuyển "2026-12-01" (hoặc ISO datetime) → "01/12/2026" dùng dấu "/". */
+export function formatIsoDateVi(value: string | null | undefined): string {
+  if (!value) return "—";
+  const m = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  return value;
+}
+
 export function formatSourceTypeVi(sourceType: string): string {
   switch (sourceType) {
     case "manual":
@@ -401,8 +415,10 @@ export function periodFromCode(
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
-  if (year < 2000 || year > 2100) return null;
-  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (year < 1 || year > 9999) return null;
+  const end = new Date(0);
+  end.setUTCFullYear(year, month, 0);
+  const lastDay = end.getUTCDate();
   return {
     name: `Kỳ lương tháng ${match[2]}/${match[1]}`,
     startDate: `${match[1]}-${match[2]}-01`,

@@ -18,8 +18,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import PayrollRunDetailTab from "./PayrollRunDetailTab";
 import PayrollRuleSetsTab from "./PayrollRuleSetsTab";
+import PayrollRuleSetDetail from "./PayrollRuleSetDetail";
 import PayrollManualInputTab from "./PayrollManualInputTab";
 import PayrollMyPayslipsTab from "./PayrollMyPayslipsTab";
+import PayrollPeriodsTab from "./PayrollPeriodsTab";
 import { CATALOG_FIXTURE_FEATURES } from "../../lib/app-config/__fixtures__/catalog";
 import { buildDefaultPages, buildDefaultRoles } from "../../lib/app-config/default-layout";
 import { resolveEndpoint } from "../../lib/app-runtime/endpoint-mapping";
@@ -27,6 +29,9 @@ import type { PayrollRunDetail } from "../../lib/payroll/types";
 
 const mockValidateRuleSetAction = vi.fn();
 const mockImportManualInputsAction = vi.fn();
+const mockGetRuleSetAction = vi.fn();
+const mockGetPayrollAccessAction = vi.fn();
+const mockGetInputBatchAction = vi.fn();
 
 vi.mock("../../lib/payroll/actions", () => ({
   submitPayrollRunAction: vi.fn(),
@@ -36,6 +41,11 @@ vi.mock("../../lib/payroll/actions", () => ({
     mockValidateRuleSetAction(...args),
   createRuleSetAction: vi.fn(),
   approveRuleSetAction: vi.fn(),
+  getRuleSetAction: (...args: unknown[]) => mockGetRuleSetAction(...args),
+  getPayrollAccessAction: (...args: unknown[]) =>
+    mockGetPayrollAccessAction(...args),
+  getInputBatchAction: (...args: unknown[]) =>
+    mockGetInputBatchAction(...args),
   importManualInputsAction: (...args: unknown[]) =>
     mockImportManualInputsAction(...args),
 }));
@@ -56,7 +66,38 @@ describe("Payroll UI components (MVP)", () => {
     vi.clearAllMocks();
   });
 
-  it("bang tinh voi dong bi chan khong hien 0 va khoa nut Gui duyet", () => {
+  it("bang tinh voi dong bi chan khong hien 0 va khoa nut Gui duyet", async () => {
+    mockGetInputBatchAction.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: {
+        id: "44444444-4444-4444-8444-444444444444",
+        periodId: "33333333-3333-4333-8333-333333333333",
+        sourceType: "manual",
+        sourceRef: "csv",
+        sourceRevision: null,
+        checksum: "a".repeat(64),
+        lineCount: 2,
+        createdByMembershipId: "m-1",
+        createdAt: "2026-12-06T00:00:00Z",
+        lines: [
+          {
+            employeeRecordId: "e-1",
+            employeeCode: "NV01",
+            fullName: "Nguyen Van A MẪU THỬ",
+            membershipId: null,
+            values: { base_salary: "15000000", work_days: "22", standard_days: "22" },
+          },
+          {
+            employeeRecordId: "e-2",
+            employeeCode: "NV02",
+            fullName: "Tran Thi B MẪU THỬ",
+            membershipId: null,
+            values: { base_salary: "12000000", standard_days: "22" },
+          },
+        ],
+      },
+    });
     const runDetail: PayrollRunDetail = {
       id: "55555555-5555-4555-8555-555555555555",
       periodId: "22222222-2222-4222-8222-222222222222",
@@ -120,6 +161,21 @@ describe("Payroll UI components (MVP)", () => {
         runDetail={runDetail}
         loading={false}
         periodRuns={[runDetail]}
+        ruleSets={[
+          {
+            id: "33333333-3333-4333-8333-333333333333",
+            code: "LUONG",
+            revision: 1,
+            name: "Bảng lương chuẩn",
+            inputs: ["base_salary", "work_days", "standard_days"],
+            components: [],
+            status: "approved",
+            createdByMembershipId: "m-1",
+            approvedByMembershipId: "m-2",
+            approvedAt: "2026-12-06T00:00:00Z",
+            createdAt: "2026-12-06T00:00:00Z",
+          },
+        ]}
         onRefreshRun={async () => {}}
         onRefreshPeriod={async () => {}}
       />,
@@ -130,9 +186,8 @@ describe("Payroll UI components (MVP)", () => {
     );
 
     const blockedRow = screen.getByTestId("payroll-line-NV02");
-    expect(within(blockedRow).getByText(/Bị chặn/)).toBeInTheDocument();
     expect(
-      within(blockedRow).getByText(/Thiếu dữ liệu đầu vào/),
+      await within(blockedRow).findByText(/Thiếu Ngày công thực tế/),
     ).toBeInTheDocument();
     expect(within(blockedRow).queryByText("0 đ")).not.toBeInTheDocument();
     expect(within(blockedRow).queryByText("0")).not.toBeInTheDocument();
@@ -160,6 +215,20 @@ describe("Payroll UI components (MVP)", () => {
         onRefresh={async () => {}}
       />,
     );
+
+    // Không còn ô nhập mã kỹ thuật thủ công.
+    expect(screen.queryByTestId("ruleset-code-input")).toBeNull();
+
+    // Chưa nhập tên bộ quy tắc: chặn ngay ở trình duyệt, không gọi API.
+    fireEvent.click(screen.getByTestId("btn-validate-ruleset"));
+    expect(screen.getByTestId("ruleset-feedback")).toHaveTextContent(
+      "Hãy nhập tên bộ quy tắc.",
+    );
+    expect(mockValidateRuleSetAction).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByTestId("ruleset-name-input"), {
+      target: { value: "Bảng Lương Chuẩn" },
+    });
 
     // Chưa đặt tên khoản: chặn ngay ở trình duyệt, không gọi API.
     fireEvent.click(screen.getByTestId("btn-validate-ruleset"));
@@ -209,6 +278,8 @@ describe("Payroll UI components (MVP)", () => {
     expect(mockValidateRuleSetAction).toHaveBeenCalledWith(
       APP_ID,
       expect.objectContaining({
+        code: "BANG-LUONG-CHUAN",
+        name: "Bảng Lương Chuẩn",
         inputs: ["base_salary", "work_days", "standard_days"],
         components: [
           expect.objectContaining({
@@ -223,6 +294,124 @@ describe("Payroll UI components (MVP)", () => {
       }),
     );
     expect(screen.queryByText(/base_salary/)).toBeNull();
+  });
+
+  it("nut Tao phien ban moi nap lai bo cu va giu nguyen code khi luu", async () => {
+    mockValidateRuleSetAction.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: { valid: true },
+    });
+
+    render(
+      <PayrollRuleSetsTab
+        access={MAKER_ACCESS}
+        appId={APP_ID}
+        ruleSets={[
+          {
+            id: "rs-1",
+            code: "LUONG-MAU-THU",
+            revision: 1,
+            name: "Bảng lương chuẩn",
+            inputs: ["base_salary", "work_days", "standard_days"],
+            components: [
+              {
+                code: "luong_theo_cong",
+                name: "Lương theo ngày công",
+                kind: "earning",
+                formula: "base_salary * work_days / standard_days",
+                rounding: 0,
+              },
+            ],
+            status: "approved",
+            createdByMembershipId: "m-other",
+            approvedByMembershipId: "m-app",
+            approvedAt: "2026-12-06T00:00:00Z",
+            createdAt: "2026-12-06T00:00:00Z",
+          },
+        ]}
+        loading={false}
+        onRefresh={async () => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("btn-new-version-rs-1"));
+    expect(screen.getByTestId("ruleset-version-banner")).toHaveTextContent(
+      "phiên bản 2",
+    );
+    expect(
+      (screen.getByTestId("ruleset-name-input") as HTMLInputElement).value,
+    ).toBe("Bảng lương chuẩn");
+
+    // Bang ben ngoai dung 5 cot va co link Xem chi tiet toi trang rieng.
+    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers).toEqual([
+      "Tên bộ quy tắc",
+      "Phiên bản",
+      "Trạng thái",
+      "Chi tiết",
+      "Thao tác",
+    ]);
+    expect(screen.getByTestId("link-ruleset-detail-rs-1").getAttribute("href")).toBe(
+      `/app/${APP_ID}/tien-luong/bo-quy-tac/rs-1`,
+    );
+
+    fireEvent.click(screen.getByTestId("btn-validate-ruleset"));
+    await waitFor(() => {
+      expect(mockValidateRuleSetAction).toHaveBeenCalledWith(
+        APP_ID,
+        expect.objectContaining({
+          code: "LUONG-MAU-THU",
+          name: "Bảng lương chuẩn",
+        }),
+      );
+    });
+  });
+
+  it("trang chi tiet bo quy tac hien day du dau vao va cong thuc bang tieng Viet", async () => {
+    mockGetPayrollAccessAction.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: MAKER_ACCESS,
+    });
+    mockGetRuleSetAction.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: {
+        id: "rs-1",
+        code: "LUONG-MAU-THU",
+        revision: 1,
+        name: "Bảng Lương Chuẩn",
+        inputs: ["base_salary", "work_days", "standard_days"],
+        components: [
+          {
+            code: "luong_theo_cong",
+            name: "Lương Theo Ngày Công",
+            kind: "earning",
+            formula: "base_salary * work_days / standard_days",
+            rounding: 0,
+          },
+        ],
+        status: "draft",
+        createdByMembershipId: "m-other",
+        approvedByMembershipId: null,
+        approvedAt: null,
+        createdAt: "2026-12-07T10:00:00Z",
+      },
+    });
+
+    render(<PayrollRuleSetDetail appId={APP_ID} ruleSetId="rs-1" />);
+
+    expect(await screen.findByText("Bảng Lương Chuẩn")).toBeInTheDocument();
+    expect(screen.getByText("Lương cơ bản")).toBeInTheDocument();
+    expect(screen.getByText("Ngày công thực tế")).toBeInTheDocument();
+    expect(
+      screen.getByText("Lương cơ bản × Ngày công thực tế ÷ Ngày công chuẩn"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("btn-back-to-rulesets").getAttribute("href"),
+    ).toBe(`/app/${APP_ID}/tien-luong?tab=rule_sets`);
+    expect(screen.getByTestId("btn-approve-ruleset-detail")).toBeInTheDocument();
   });
 
   it("nhap thu cong dan CSV nap duoc bang va goi importManualInputsAction", async () => {
@@ -396,5 +585,44 @@ describe("Payroll UI components (MVP)", () => {
     expect(screen.getByTestId("btn-view-payslip-run-1")).toHaveTextContent("Đóng phiếu");
     fireEvent.click(screen.getByTestId("btn-view-payslip-run-1"));
     expect(screen.queryByTestId("payslip-detail")).toBeNull();
+  });
+
+  it("format ma ky NĂM-THÁNG va chan thang ngoai 01..12", () => {
+    render(
+      <PayrollPeriodsTab
+        access={MAKER_ACCESS}
+        appId={APP_ID}
+        periods={[]}
+        selectedPeriodId={null}
+        periodDetail={null}
+        loadingPeriods={false}
+        loadingDetail={false}
+        approvedRuleSets={[]}
+        onSelectPeriod={() => {}}
+        onRefreshPeriods={async () => {}}
+        onRefreshDetail={async () => {}}
+        onOpenManualInput={() => {}}
+        onOpenRunDetail={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("btn-toggle-create-period"));
+    const codeInput = screen.getByPlaceholderText("2026-12") as HTMLInputElement;
+    const nameInput = screen.getByPlaceholderText(
+      "Ví dụ: Kỳ lương tháng 12/2026",
+    ) as HTMLInputElement;
+
+    fireEvent.change(codeInput, { target: { value: "202611" } });
+    expect(codeInput.value).toBe("2026-11");
+    expect(nameInput.value).toBe("");
+
+    // Chặn tháng > 12 và < 1.
+    fireEvent.change(codeInput, { target: { value: "202613" } });
+    expect(codeInput.value).toBe("2026-11");
+    expect(screen.getByText("Tháng phải từ 01 đến 12.")).toBeInTheDocument();
+
+    fireEvent.change(codeInput, { target: { value: "202600" } });
+    expect(codeInput.value).toBe("2026-11");
+    expect(screen.getByText("Tháng phải từ 01 đến 12.")).toBeInTheDocument();
   });
 });

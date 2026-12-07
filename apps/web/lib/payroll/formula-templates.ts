@@ -165,3 +165,36 @@ export function buildFormula(
       };
   }
 }
+
+/** Khôi phục lựa chọn mẫu công thức từ chuỗi công thức API (dùng khi tạo phiên bản mới). */
+export function formulaToChoice(
+  formula: string,
+  labelOfCode: (code: string) => string,
+): FormulaChoice {
+  const f = formula.trim();
+  const byDays = f.match(/^([a-z][a-z0-9_]*)\s*\*\s*work_days\s*\/\s*standard_days$/);
+  if (byDays) {
+    return { template: "by_days", source: labelOfCode(byDays[1]), amount: "" };
+  }
+  const percent = f.match(/^([a-z][a-z0-9_]*)\s*\*\s*(\d+(?:\.\d+)?)\s*\/\s*100$/);
+  if (percent) {
+    return { template: "percent", source: labelOfCode(percent[1]), amount: percent[2] };
+  }
+  const cap = f.match(/^min\(\s*([a-z][a-z0-9_]*)\s*,\s*(\d+(?:\.\d+)?)\s*\)$/);
+  if (cap) {
+    return { template: "cap", source: labelOfCode(cap[1]), amount: cap[2] };
+  }
+  const overtime = f.match(
+    /^([a-z][a-z0-9_]*)\s*\/\s*standard_days\s*\/\s*8\s*\*\s*(\d+(?:\.\d+)?)\s*\*\s*ot_hours$/,
+  );
+  if (overtime) {
+    return { template: "overtime", source: labelOfCode(overtime[1]), amount: overtime[2] };
+  }
+  if (/^\d+(?:\.\d+)?$/.test(f)) {
+    return { template: "fixed", source: "", amount: f };
+  }
+  if (/^[a-z][a-z0-9_]*$/.test(f)) {
+    return { template: "value", source: labelOfCode(f), amount: "" };
+  }
+  return { template: "value", source: labelOfCode("base_salary"), amount: "" };
+}

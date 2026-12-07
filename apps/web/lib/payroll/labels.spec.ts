@@ -27,6 +27,7 @@ import {
   formulaToLabels,
   inputLabel,
   normalizeLabel,
+  ruleSetCodeFromName,
   ruleSetLabel,
 } from "./labels";
 
@@ -108,5 +109,12 @@ describe("nhãn Tiền lương", () => {
     });
     expect(periodFromCode("2028-02")?.endDate).toBe("2028-02-29");
     expect(periodFromCode("2026-13")).toBeNull();
+  });
+
+  it("sinh mã bộ quy tắc ẩn từ tên tiếng Việt và tránh trùng", () => {
+    const taken = new Set(["BANG-LUONG-CHUAN"]);
+    expect(ruleSetCodeFromName("Bảng Lương Chuẩn", new Set())).toBe("BANG-LUONG-CHUAN");
+    expect(ruleSetCodeFromName("Bảng Lương Chuẩn", taken)).toBe("BANG-LUONG-CHUAN-2");
+    expect(ruleSetCodeFromName("!!!", new Set())).toBe("BO-QUY-TAC");
   });
 });

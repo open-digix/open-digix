@@ -21,11 +21,13 @@ import Link from "next/link";
 import {
   listAppsAction,
   reconcilePublishAction,
+  retireAppAction,
 } from "@/lib/app-config/actions";
 import {
   groupAppVersions,
   type GroupedAppSummary,
 } from "@/lib/app-config/app-list";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { useToast } from "@/components/workspace/Toast";
 import { getAppInitials } from "@/lib/app-runtime/initials";
 import { useSurface } from "@/components/workspace/SurfaceProvider";
@@ -98,6 +100,8 @@ export default function BuilderListView() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [reconcilingAppId, setReconcilingAppId] = useState<string | null>(null);
+  const [appToRetire, setAppToRetire] = useState<GroupedAppSummary | null>(null);
+  const [retiringAppId, setRetiringAppId] = useState<string | null>(null);
   const { showToast, ToastContainer } = useToast();
 
   useEffect(() => {
@@ -158,6 +162,26 @@ export default function BuilderListView() {
     }
   };
 
+  const handleConfirmRetire = async () => {
+    if (!appToRetire || retiringAppId) return;
+    const target = appToRetire;
+    setRetiringAppId(target.appId);
+    try {
+      const res = await retireAppAction(target.appId);
+      if (!res.ok) {
+        showToast(res.error || "Không thể loại bỏ ứng dụng.");
+      } else {
+        setAppToRetire(null);
+        showToast(`Đã loại bỏ ứng dụng "${target.name}".`);
+        await loadApps();
+      }
+    } catch {
+      showToast("Không thể kết nối máy chủ để loại bỏ ứng dụng.");
+    } finally {
+      setRetiringAppId(null);
+    }
+  };
+
   const filteredApps = apps.filter((app) => {
     if (search.trim()) {
       const q = search.toLowerCase();
@@ -170,6 +194,109 @@ export default function BuilderListView() {
     }
     return true;
   });
+
+  const completedApps = filteredApps.filter((app) => Boolean(app.published));
+  const draftApps = filteredApps.filter((app) => !app.published);
+
+  const renderAppCard = (app: GroupedAppSummary) => {
+    const statusInfo = resolveBuilderAppStatus(app.latestStatus);
+    const updatedLabel = formatUpdatedAtVi(app.updatedAt);
+    const needsReconcile =
+      statusInfo.code === "failed" ||
+      statusInfo.code === "reconciliation_required";
+
+    return (
+      <div
+        key={app.appId}
+        className="panel app-card"
+        data-testid={`builder-app-card-${app.appKey}`}
+      >
+        <div className="app-card-head">
+          <span className="app-icon">{getAppInitials(app.name)}</span>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <span className="badge" style={{ fontSize: 11 }}>
+              {formatStartingPointShort(app.startingPoint)}
+            </span>
+            <span
+              className={statusInfo.badgeClass}
+              style={{
+                color: statusInfo.color,
+                borderColor: statusInfo.color,
+              }}
+              data-testid={`builder-app-status-${app.appKey}`}
+            >
+              {statusInfo.label}
+            </span>
+          </div>
+        </div>
+        <h3>{app.name}</h3>
+        <p style={{ fontSize: 12, color: "var(--ws-muted)", margin: "4px 0 12px" }}>
+          Phiên bản v{app.latestVersion}
+          {app.published && statusInfo.code !== "published"
+            ? ` · Đang chạy v${app.published.version}`
+            : ""}
+          {updatedLabel ? ` · Cập nhật ${updatedLabel}` : ""}
+        </p>
+        <div
+          className="app-card-foot"
+          style={{ flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}
+        >
+          {needsReconcile && (
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => void handleReconcile(app)}
+              disabled={reconcilingAppId === app.appId}
+              data-testid={`btn-reconcile-${app.appKey}`}
+            >
+              {reconcilingAppId === app.appId
+                ? "Đang đối soát..."
+                : "Đối soát"}
+            </button>
+          )}
+          {app.published && (
+            <a
+              href={buildSurfaceUrl(appUrl, `/app/${app.appId}`)}
+              className="button primary"
+              data-testid={`btn-open-app-${app.appKey}`}
+            >
+              Mở ứng dụng
+            </a>
+          )}
+          <Link
+            href={`/builder/${app.appId}`}
+            className="button secondary"
+            data-testid={`btn-continue-design-${app.appKey}`}
+          >
+            <span>Tiếp tục thiết kế</span>
+            <svg
+              aria-hidden="true"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          </Link>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => setAppToRetire(app)}
+            disabled={retiringAppId === app.appId}
+            data-testid={`btn-retire-app-${app.appKey}`}
+            style={{ color: "var(--ws-danger)" }}
+          >
+            Loại bỏ
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="page apps-page builder-list-page">
@@ -226,98 +353,80 @@ export default function BuilderListView() {
           </Link>
         </div>
       ) : (
-        <div className="app-grid" style={{ gap: 20 }}>
-          {filteredApps.map((app) => {
-            const statusInfo = resolveBuilderAppStatus(app.latestStatus);
-            const updatedLabel = formatUpdatedAtVi(app.updatedAt);
-            const needsReconcile =
-              statusInfo.code === "failed" ||
-              statusInfo.code === "reconciliation_required";
-
-            return (
-              <div
-                key={app.appId}
-                className="panel app-card"
-                data-testid={`builder-app-card-${app.appKey}`}
-              >
-                <div className="app-card-head">
-                  <span className="app-icon">{getAppInitials(app.name)}</span>
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                    <span className="badge" style={{ fontSize: 11 }}>
-                      {formatStartingPointShort(app.startingPoint)}
-                    </span>
-                    <span
-                      className={statusInfo.badgeClass}
-                      style={{
-                        color: statusInfo.color,
-                        borderColor: statusInfo.color,
-                      }}
-                      data-testid={`builder-app-status-${app.appKey}`}
-                    >
-                      {statusInfo.label}
-                    </span>
-                  </div>
-                </div>
-                <h3>{app.name}</h3>
-                <p style={{ fontSize: 12, color: "var(--ws-muted)", margin: "4px 0 12px" }}>
-                  Phiên bản v{app.latestVersion}
-                  {app.published && statusInfo.code !== "published"
-                    ? ` · Đang chạy v${app.published.version}`
-                    : ""}
-                  {updatedLabel ? ` · Cập nhật ${updatedLabel}` : ""}
+        <div style={{ display: "flex", flexDirection: "column", gap: 28, marginTop: 20 }}>
+          <section data-testid="builder-section-completed">
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+              <h2 style={{ margin: 0, fontSize: 16 }}>
+                Bản hoàn thành ({completedApps.length})
+              </h2>
+            </div>
+            {completedApps.length === 0 ? (
+              <div className="panel empty-state" style={{ padding: 24, textAlign: "center" }}>
+                <p style={{ margin: 0, color: "var(--ws-text-muted)" }}>
+                  Chưa có ứng dụng nào ở bản hoàn thành.
                 </p>
-                <div
-                  className="app-card-foot"
-                  style={{ flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}
-                >
-                  {needsReconcile && (
-                    <button
-                      type="button"
-                      className="button primary"
-                      onClick={() => void handleReconcile(app)}
-                      disabled={reconcilingAppId === app.appId}
-                      data-testid={`btn-reconcile-${app.appKey}`}
-                    >
-                      {reconcilingAppId === app.appId
-                        ? "Đang đối soát..."
-                        : "Đối soát"}
-                    </button>
-                  )}
-                  {app.published && (
-                    <a
-                      href={buildSurfaceUrl(appUrl, `/app/${app.appId}`)}
-                      className="button primary"
-                      data-testid={`btn-open-app-${app.appKey}`}
-                    >
-                      Mở ứng dụng
-                    </a>
-                  )}
-                  <Link
-                    href={`/builder/${app.appId}`}
-                    className="button secondary"
-                    data-testid={`btn-continue-design-${app.appKey}`}
-                  >
-                    <span>Tiếp tục thiết kế</span>
-                    <svg
-                      aria-hidden="true"
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M5 12h14M13 6l6 6-6 6" />
-                    </svg>
-                  </Link>
-                </div>
               </div>
-            );
-          })}
+            ) : (
+              <div className="app-grid" style={{ gap: 20 }}>
+                {completedApps.map(renderAppCard)}
+              </div>
+            )}
+          </section>
+
+          <section data-testid="builder-section-drafts">
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+              <h2 style={{ margin: 0, fontSize: 16 }}>
+                Bản nháp ({draftApps.length})
+              </h2>
+            </div>
+            {draftApps.length === 0 ? (
+              <div className="panel empty-state" style={{ padding: 24, textAlign: "center" }}>
+                <p style={{ margin: 0, color: "var(--ws-text-muted)" }}>
+                  Không có bản nháp nào.
+                </p>
+              </div>
+            ) : (
+              <div className="app-grid" style={{ gap: 20 }}>
+                {draftApps.map(renderAppCard)}
+              </div>
+            )}
+          </section>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={Boolean(appToRetire)}
+        onClose={() => {
+          if (!retiringAppId) setAppToRetire(null);
+        }}
+        title="Loại bỏ ứng dụng"
+        description={
+          appToRetire
+            ? `Bạn có chắc muốn loại bỏ "${appToRetire.name}"?`
+            : undefined
+        }
+      >
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => setAppToRetire(null)}
+            disabled={Boolean(retiringAppId)}
+          >
+            Hủy
+          </button>
+          <button
+            type="button"
+            className="button primary"
+            onClick={() => void handleConfirmRetire()}
+            disabled={Boolean(retiringAppId)}
+            data-testid="btn-confirm-retire-app"
+            style={{ backgroundColor: "var(--ws-danger)", borderColor: "var(--ws-danger)" }}
+          >
+            {retiringAppId ? "Đang loại bỏ..." : "Xác nhận loại bỏ"}
+          </button>
+        </div>
+      </ConfirmDialog>
 
       <ToastContainer />
     </div>

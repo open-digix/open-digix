@@ -222,6 +222,32 @@ export class TenantMemberRepository {
           roleId,
           input.actorMembershipId,
         ]);
+        await client.query(
+          `
+            INSERT INTO app_membership_roles (
+              tenant_id,
+              application_id,
+              membership_id,
+              role_id,
+              assigned_by_membership_id
+            )
+            SELECT
+              $1,
+              a.id,
+              $2,
+              ar.id,
+              $3
+            FROM applications a
+            JOIN application_roles ar
+              ON ar.tenant_id = a.tenant_id
+             AND ar.application_id = a.id
+             AND ar.code = 'publisher'
+            WHERE a.tenant_id = $1
+              AND a.status <> 'retired'
+            ON CONFLICT DO NOTHING
+          `,
+          [input.tenantId, membership.id, input.actorMembershipId],
+        );
       }
       await this.audit.record(
         {

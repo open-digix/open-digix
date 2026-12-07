@@ -94,5 +94,12 @@ export function groupAppVersions(
     }
   }
 
-  return order.map((id) => byAppId.get(id)!);
+  const grouped = order.map((id) => byAppId.get(id)!);
+  return grouped.sort((a, b) => {
+    const timeA = a.updatedAt ? Date.parse(a.updatedAt) : 0;
+    const timeB = b.updatedAt ? Date.parse(b.updatedAt) : 0;
+    const validA = Number.isNaN(timeA) ? 0 : timeA;
+    const validB = Number.isNaN(timeB) ? 0 : timeB;
+    return validB - validA;
+  });
 }

@@ -33,6 +33,8 @@ export const PAGE_ICONS = [
   ["clock", "Chấm công"],
   ["clipboard", "Đơn chấm công"],
   ["calendar-check", "Kỳ công"],
+  ["sliders", "Bộ quy tắc lương"],
+  ["receipt", "Phiếu lương"],
 ] as const;
 
 export type PageIconName = (typeof PAGE_ICONS)[number][0];
@@ -83,6 +85,18 @@ export function getPageIcon(page: PageConfig): PageIconName {
     if (resource === "events") return "clock";
     if (resource === "requests") return "clipboard";
     if (resource === "periods") return "calendar-check";
+  }
+  const payrollComponents = page.components.filter(
+    (component) => component.featureId === "hr.payroll",
+  );
+  if (
+    payrollComponents.length > 0 &&
+    payrollComponents.length === page.components.length
+  ) {
+    const resource = payrollComponents[0].resource;
+    if (resource === "rules") return "sliders";
+    if (resource === "periods") return "calendar";
+    if (resource === "payslips") return "receipt";
   }
   const context = [
     page.label,

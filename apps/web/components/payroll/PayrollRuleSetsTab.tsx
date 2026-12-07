@@ -18,21 +18,19 @@
 
 import { canPayroll } from "../../lib/payroll/access";
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   approveRuleSetAction,
   createRuleSetAction,
   validateRuleSetAction,
 } from "../../lib/payroll/actions";
-import {
-  formatComponentKindVi,
-  generateUuid,
-} from "../../lib/payroll/format";
+import { formatRoundingVi, generateUuid } from "../../lib/payroll/format";
 import {
   codeFromName,
-  formulaToLabels,
   inputLabel,
   normalizeLabel,
   PAYROLL_INPUT_CATALOG,
+  ruleSetCodeFromName,
   ruleSetLabel,
   ruleSetLabelMap,
 } from "../../lib/payroll/labels";
@@ -40,6 +38,7 @@ import {
   buildFormula,
   describeFormula,
   FORMULA_TEMPLATES,
+  formulaToChoice,
   sanitizeAmountInput,
   templateById,
   type FormulaChoice,
@@ -111,8 +110,12 @@ export default function PayrollRuleSetsTab({
   const canApprove = (ruleSet: PayrollRuleSet) =>
     canPayroll(access, "rules.approve") &&
     ruleSet.createdByMembershipId !== access?.membershipId;
-  const [code, setCode] = useState("");
   const [name, setName] = useState("");
+  const [versionTarget, setVersionTarget] = useState<{
+    code: string;
+    name: string;
+    nextRevision: number;
+  } | null>(null);
   const [inputs, setInputs] = useState<string[]>(DEFAULT_INPUTS);
   const [components, setComponents] = useState<EditorComponent[]>([
     { ...DEFAULT_COMPONENT },
@@ -137,6 +140,9 @@ export default function PayrollRuleSetsTab({
   };
 
   const buildPayload = (): BuiltPayload => {
+    const trimmedName = name.trim();
+    if (!trimmedName)
+      return { ok: false, message: "Hãy nhập tên bộ quy tắc." };
     if (inputs.length === 0)
       return { ok: false, message: "Hãy chọn ít nhất một dữ liệu đầu vào." };
     const labelToCode = new Map<string, string>();
@@ -172,9 +178,13 @@ export default function PayrollRuleSetsTab({
         rounding: Number(comp.rounding) || 0,
       });
     }
+    const existingCodes = new Set(ruleSets.map((r) => r.code));
+    const effectiveCode = versionTarget
+      ? versionTarget.code
+      : ruleSetCodeFromName(trimmedName, existingCodes);
     return {
       ok: true,
-      payload: { code: code.trim(), name: name.trim(), inputs, components: built },
+      payload: { code: effectiveCode, name: trimmedName, inputs, components: built },
     };
   };
 
@@ -219,10 +229,47 @@ export default function PayrollRuleSetsTab({
         kind: "success",
         text: `Đã tạo bộ quy tắc ${ruleSetLabel(res.data)}.`,
       });
+      setName("");
+      setVersionTarget(null);
+      setInputs(DEFAULT_INPUTS);
+      setComponents([{ ...DEFAULT_COMPONENT }]);
       await onRefresh();
     } finally {
       setIsCreating(false);
     }
+  };
+
+  const startNewVersion = (ruleSet: PayrollRuleSet) => {
+    const labels = ruleSetLabelMap(ruleSet);
+    const maxRevision = ruleSets
+      .filter((r) => r.code === ruleSet.code)
+      .reduce((max, r) => Math.max(max, r.revision), ruleSet.revision);
+    setVersionTarget({
+      code: ruleSet.code,
+      name: ruleSet.name,
+      nextRevision: maxRevision + 1,
+    });
+    setName(ruleSet.name);
+    setInputs(ruleSet.inputs.length > 0 ? [...ruleSet.inputs] : DEFAULT_INPUTS);
+    setComponents(
+      ruleSet.components.map((c) => {
+        const choice = formulaToChoice(c.formula, (token) => labels.get(token) ?? inputLabel(token));
+        return {
+          name: c.name,
+          kind: c.kind,
+          rounding: c.rounding,
+          ...choice,
+        };
+      }),
+    );
+    setFeedback(null);
+  };
+
+  const cancelNewVersion = () => {
+    setVersionTarget(null);
+    setName("");
+    setInputs(DEFAULT_INPUTS);
+    setComponents([{ ...DEFAULT_COMPONENT }]);
   };
 
   const handleApprove = async (ruleSet: PayrollRuleSet) => {
@@ -296,43 +343,42 @@ export default function PayrollRuleSetsTab({
             <table className="data-table" style={{ width: "100%" }}>
               <thead>
                 <tr>
-                  <th>Mã</th>
-                  <th>Phiên bản</th>
                   <th>Tên bộ quy tắc</th>
-                  <th>Đầu vào</th>
-                  <th>Các khoản</th>
-                  <th>Trạng thái</th>
+                  <th style={{ whiteSpace: "nowrap", textAlign: "center" }}>Phiên bản</th>
+                  <th style={{ whiteSpace: "nowrap", textAlign: "center" }}>Trạng thái</th>
+                  <th style={{ whiteSpace: "nowrap", textAlign: "center" }}>Chi tiết</th>
                   <th>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
-                {ruleSets.map((rs) => {
-                  const labels = ruleSetLabelMap(rs);
-                  return (
-                    <tr key={rs.id}>
-                      <td>
-                        <strong>{rs.code}</strong>
-                      </td>
-                      <td>{rs.revision}</td>
-                      <td>{rs.name}</td>
-                      <td>{rs.inputs.map(inputLabel).join(", ")}</td>
-                      <td>
-                        {rs.components.map((c) => (
-                          <div key={c.code} style={{ fontSize: 12 }}>
-                            <strong>{c.name}</strong> ·{" "}
-                            {formatComponentKindVi(c.kind)}:{" "}
-                            {formulaToLabels(c.formula, labels)}
-                          </div>
-                        ))}
-                      </td>
-                      <td>
-                        <span
-                          className={`app-badge ${rs.status === "approved" ? "published" : "draft"}`}
-                        >
-                          {rs.status === "approved" ? "Đã duyệt" : "Bản nháp"}
-                        </span>
-                      </td>
-                      <td>
+                {ruleSets.map((rs) => (
+                  <tr key={rs.id}>
+                    <td style={{ verticalAlign: "middle" }}>
+                      <strong>{rs.name}</strong>
+                    </td>
+                    <td style={{ whiteSpace: "nowrap", textAlign: "center", verticalAlign: "middle" }}>
+                      Phiên bản {rs.revision}
+                    </td>
+                    <td style={{ whiteSpace: "nowrap", textAlign: "center", verticalAlign: "middle" }}>
+                      <span
+                        className={`app-badge ${rs.status === "approved" ? "published" : "draft"}`}
+                        style={{ whiteSpace: "nowrap", display: "inline-flex", alignItems: "center" }}
+                      >
+                        {rs.status === "approved" ? "Đã duyệt" : "Bản nháp"}
+                      </span>
+                    </td>
+                    <td style={{ whiteSpace: "nowrap", textAlign: "center", verticalAlign: "middle" }}>
+                      <Link
+                        href={`/app/${appId}/tien-luong/bo-quy-tac/${rs.id}`}
+                        className="button secondary"
+                        style={{ whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+                        data-testid={`link-ruleset-detail-${rs.id}`}
+                      >
+                        Xem chi tiết
+                      </Link>
+                    </td>
+                    <td style={{ verticalAlign: "middle" }}>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                         {rs.status === "draft" && canApprove(rs) ? (
                           <button
                             type="button"
@@ -347,13 +393,36 @@ export default function PayrollRuleSetsTab({
                           <span style={{ fontSize: 12, color: "var(--ws-muted)" }}>
                             Chờ người khác duyệt
                           </span>
-                        ) : (
-                          "—"
+                        ) : canPayroll(access, "rules.approve") ? (
+                          <button
+                            type="button"
+                            className="button primary"
+                            disabled
+                            style={{ opacity: 0.4, cursor: "not-allowed" }}
+                            title="Bộ quy tắc này đã được duyệt"
+                            data-testid={`btn-approve-ruleset-disabled-${rs.id}`}
+                          >
+                            Duyệt
+                          </button>
+                        ) : null}
+                        {canCreate && (
+                          <button
+                            type="button"
+                            className="button secondary"
+                            onClick={() => startNewVersion(rs)}
+                            data-testid={`btn-new-version-${rs.id}`}
+                          >
+                            Tạo phiên bản mới
+                          </button>
                         )}
-                      </td>
-                    </tr>
-                  );
-                })}
+                        {rs.status !== "draft" &&
+                          !canPayroll(access, "rules.approve") &&
+                          !canCreate &&
+                          "—"}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -364,43 +433,51 @@ export default function PayrollRuleSetsTab({
       {canCreate && (
       <section className="panel" style={{ padding: 20 }}>
         <h2 style={{ margin: "0 0 12px", fontSize: 16 }}>
-          Tạo bộ quy tắc (hoặc phiên bản mới)
+          {versionTarget
+            ? `Tạo phiên bản ${versionTarget.nextRevision} cho "${versionTarget.name}"`
+            : "Tạo bộ quy tắc mới"}
         </h2>
-        <form onSubmit={handleCreate} style={{ display: "grid", gap: 14 }}>
+        {versionTarget && (
           <div
+            className="info-banner"
             style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-              gap: 12,
+              marginBottom: 12,
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 8,
+              flexWrap: "wrap",
             }}
+            data-testid="ruleset-version-banner"
           >
-            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              <span>Mã bộ quy tắc *</span>
-              <input
-                className="input"
-                type="text"
-                required
-                placeholder="LUONG-MAU-THU"
-                maxLength={64}
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                data-testid="ruleset-code-input"
-              />
-            </label>
-            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              <span>Tên bộ quy tắc *</span>
-              <input
-                className="input"
-                type="text"
-                required
-                placeholder="Quy tắc lương MẪU THỬ"
-                maxLength={160}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                data-testid="ruleset-name-input"
-              />
-            </label>
+            <span>
+              Đang soạn <strong>phiên bản {versionTarget.nextRevision}</strong> dựa trên{" "}
+              <strong>{versionTarget.name}</strong>.
+            </span>
+            <button
+              type="button"
+              className="button secondary"
+              onClick={cancelNewVersion}
+              data-testid="btn-cancel-new-version"
+            >
+              Hủy, tạo bộ mới
+            </button>
           </div>
+        )}
+        <form onSubmit={handleCreate} style={{ display: "grid", gap: 14 }}>
+          <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+            <span>Tên bộ quy tắc *</span>
+            <input
+              className="input"
+              type="text"
+              required
+              placeholder="Ví dụ: Bảng lương chuẩn"
+              maxLength={160}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              data-testid="ruleset-name-input"
+            />
+          </label>
 
           <fieldset
             style={{ border: "1px solid var(--ws-line)", borderRadius: 8, padding: 12 }}
@@ -531,19 +608,23 @@ export default function PayrollRuleSetsTab({
                       />
                     </label>
                     <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
-                      <span>Số lẻ</span>
-                      <input
+                      <span>Làm tròn</span>
+                      <select
                         className="input"
-                        type="number"
-                        min={0}
-                        max={4}
                         value={comp.rounding}
+                        aria-label={`Làm tròn khoản ${idx + 1}`}
                         onChange={(e) =>
                           updateComponent(idx, {
                             rounding: Math.max(0, Math.min(4, Number(e.target.value) || 0)),
                           })
                         }
-                      />
+                      >
+                        {[0, 1, 2, 3, 4].map((d) => (
+                          <option key={d} value={d}>
+                            {formatRoundingVi(d)}
+                          </option>
+                        ))}
+                      </select>
                     </label>
                     {components.length > 1 ? (
                       <button

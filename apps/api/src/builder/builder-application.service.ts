@@ -164,4 +164,23 @@ export class BuilderApplicationService {
       throw error;
     }
   }
+
+  async retireApplication(
+    tenantId: string,
+    applicationId: string,
+  ): Promise<{ readonly appId: string; readonly status: 'retired' }> {
+    try {
+      return await this.repository.retireApplication(tenantId, applicationId);
+    } catch (error) {
+      if (error instanceof BuilderApplicationNotFoundError) {
+        throw new NotFoundException({
+          error: {
+            code: 'APPLICATION_NOT_FOUND',
+            message: 'Application was not found in the active tenant.',
+          },
+        });
+      }
+      throw error;
+    }
+  }
 }

@@ -33,6 +33,7 @@ import {
   validateDraft,
   listApps,
   listRuntimeApps,
+  retireApp,
   getRuntime,
 } from "./client";
 import type { PublishedAppV25 } from "../app-runtime/types";
@@ -912,6 +913,33 @@ export async function listAppsAction(): Promise<AppSummary[]> {
 
 export async function listRuntimeAppsAction(): Promise<RuntimeAppSummary[]> {
   return listRuntimeApps();
+}
+
+export async function retireAppAction(appId: string): Promise<{
+  ok: boolean;
+  appId?: string;
+  error?: string;
+}> {
+  try {
+    const context = await getTenantContext();
+    if (!context) {
+      return {
+        ok: false,
+        error: "Yêu cầu đăng nhập.",
+      };
+    }
+
+    const res = await retireApp(appId);
+    return { ok: true, appId: res.appId };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: sanitizeServerErrorMessage(
+        err,
+        "Không thể loại bỏ ứng dụng. Vui lòng thử lại sau.",
+      ),
+    };
+  }
 }
 
 export async function getRuntimeAction(

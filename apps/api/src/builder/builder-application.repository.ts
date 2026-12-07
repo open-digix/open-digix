@@ -98,6 +98,7 @@ export interface AccessibleBuilderApplication {
   readonly appKey: string;
   readonly name: string;
   readonly appStatus: string;
+  readonly updatedAt: string;
   readonly schemaVersion: string;
   readonly version: number;
   readonly versionStatus: string;
@@ -146,6 +147,7 @@ interface AccessibleApplicationRow extends QueryResultRow {
   app_key: string;
   name: string;
   app_status: string;
+  updated_at: Date | string;
   schema_version: string;
   version: number;
   version_status: string;
@@ -160,6 +162,7 @@ const LIST_ACCESSIBLE_APPLICATIONS_QUERY = `
     a.app_key,
     a.name,
     a.status AS app_status,
+    a.updated_at,
     v.schema_version,
     v.version,
     v.status AS version_status,
@@ -171,6 +174,7 @@ const LIST_ACCESSIBLE_APPLICATIONS_QUERY = `
     ON v.tenant_id = a.tenant_id
    AND v.application_id = a.id
   WHERE a.tenant_id = $1
+    AND a.status <> 'retired'
     AND EXISTS (
       SELECT 1
       FROM app_membership_roles amr
@@ -184,6 +188,16 @@ const LIST_ACCESSIBLE_APPLICATIONS_QUERY = `
         AND arp.permission = 'app.draft.read'
     )
   ORDER BY a.updated_at DESC, a.id, v.version DESC
+`;
+
+const RETIRE_APPLICATION_QUERY = `
+  UPDATE applications
+  SET status = 'retired',
+      updated_at = now()
+  WHERE tenant_id = $1
+    AND id = $2
+    AND status <> 'retired'
+  RETURNING id
 `;
 
 const CREATE_APPLICATION_QUERY = `
@@ -278,6 +292,10 @@ export class BuilderApplicationRepository {
       appKey: row.app_key,
       name: row.name,
       appStatus: row.app_status,
+      updatedAt:
+        row.updated_at instanceof Date
+          ? row.updated_at.toISOString()
+          : String(row.updated_at),
       schemaVersion: row.schema_version,
       version: row.version,
       versionStatus: row.version_status,
@@ -402,6 +420,23 @@ export class BuilderApplicationRepository {
     } finally {
       client.release();
     }
+  }
+
+  async retireApplication(
+    tenantId: string,
+    applicationId: string,
+  ): Promise<{ readonly appId: string; readonly status: 'retired' }> {
+    const result = await this.pool.query<{ id: string }>(
+      RETIRE_APPLICATION_QUERY,
+      [tenantId, applicationId],
+    );
+    if (result.rows.length === 0) {
+      throw new BuilderApplicationNotFoundError();
+    }
+    return {
+      appId: result.rows[0].id,
+      status: 'retired',
+    };
   }
 }
 

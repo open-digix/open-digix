@@ -25,6 +25,7 @@ import {
   syncPeriodInputsAction,
 } from "../../lib/payroll/actions";
 import {
+  formatIsoDateVi,
   formatRunStatusVi,
   formatSourceTypeVi,
   formatVndAmount,
@@ -82,17 +83,19 @@ export default function PayrollPeriodsTab({
   const [endDate, setEndDate] = useState("");
   const [codeError, setCodeError] = useState<string | null>(null);
 
-  // Gõ đủ NĂM-THÁNG thì tự điền tên và ngày, trừ khi người dùng đã tự sửa.
+  // Chỉ format NĂM-THÁNG và chặn tháng < 1 (00) hoặc > 12 (13..99).
   const handleCodeChange = (raw: string) => {
     const next = maskPeriodCode(raw);
-    const previous = periodFromCode(code);
+    const twoDigitMonth = /^\d{4}-(\d{2})$/.exec(next);
+    if (twoDigitMonth) {
+      const monthNum = Number(twoDigitMonth[1]);
+      if (monthNum < 1 || monthNum > 12) {
+        setCodeError("Tháng phải từ 01 đến 12.");
+        return;
+      }
+    }
     setCode(next);
     setCodeError(null);
-    const filled = periodFromCode(next);
-    if (!filled) return;
-    if (!name || name === previous?.name) setName(filled.name);
-    if (!startDate || startDate === previous?.startDate) setStartDate(filled.startDate);
-    if (!endDate || endDate === previous?.endDate) setEndDate(filled.endDate);
   };
   const [isCreating, setIsCreating] = useState(false);
 
@@ -113,7 +116,7 @@ export default function PayrollPeriodsTab({
     if (isCreating) return;
     setNotice(null);
     if (!periodFromCode(code)) {
-      setCodeError("Mã kỳ phải theo dạng NĂM-THÁNG, ví dụ 2026-12.");
+      setCodeError("Mã kỳ phải theo dạng NĂM-THÁNG (tháng từ 01 đến 12), ví dụ 2026-11.");
       return;
     }
     setIsCreating(true);
@@ -290,6 +293,7 @@ export default function PayrollPeriodsTab({
             style={{
               display: "grid",
               gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+              alignItems: "end",
               gap: 12,
               padding: 14,
               borderRadius: 8,
@@ -311,9 +315,6 @@ export default function PayrollPeriodsTab({
                 onChange={(e) => handleCodeChange(e.target.value)}
                 data-testid="input-period-code"
               />
-              {codeError && (
-                <span style={{ color: "var(--ws-danger)", fontSize: 12 }}>{codeError}</span>
-              )}
             </label>
             <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
               <span>Tên kỳ *</span>
@@ -321,7 +322,7 @@ export default function PayrollPeriodsTab({
                 className="input"
                 type="text"
                 required
-                placeholder="Kỳ lương tháng 12/2026"
+                placeholder="Ví dụ: Kỳ lương tháng 12/2026"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -352,9 +353,20 @@ export default function PayrollPeriodsTab({
                 className="button primary"
                 disabled={isCreating}
               >
-                {isCreating ? "Đang tạo..." : "Lưu kỳ lương"}
+                {isCreating ? "Đang tạo..." : "Tạo kỳ lương"}
               </button>
             </div>
+            {codeError && (
+              <div
+                style={{
+                  gridColumn: "1 / -1",
+                  color: "var(--ws-danger)",
+                  fontSize: 12,
+                }}
+              >
+                {codeError}
+              </div>
+            )}
           </form>
         )}
 
@@ -396,7 +408,7 @@ export default function PayrollPeriodsTab({
                       </td>
                       <td>{p.name}</td>
                       <td>
-                        {p.startDate} → {p.endDate}
+                        {formatIsoDateVi(p.startDate)} → {formatIsoDateVi(p.endDate)}
                       </td>
                       <td>
                         <span
@@ -446,7 +458,8 @@ export default function PayrollPeriodsTab({
                     Chi tiết kỳ: {periodDetail.code} — {periodDetail.name}
                   </h2>
                   <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--ws-muted)" }}>
-                    {periodDetail.startDate} → {periodDetail.endDate}
+                    {formatIsoDateVi(periodDetail.startDate)} →{" "}
+                    {formatIsoDateVi(periodDetail.endDate)}
                   </p>
                 </div>
                 {isClosed && (

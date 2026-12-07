@@ -297,14 +297,35 @@ export default function AppDesignerV25({
       setSnapshotChecksum(res.snapshotChecksum);
     }
     setPendingIdempotencyKey("");
-    const savedIssues = res.issues ?? [];
-    setIssues(savedIssues);
-    setValidationValid(savedIssues.length === 0);
+    let savedIssues = res.issues;
+    let isValid = savedIssues ? savedIssues.length === 0 : true;
+    if (savedIssues === undefined) {
+      setIsValidating(true);
+      try {
+        const valRes = await validateDraftAction(draft.appId, {
+          version: draft.version,
+        });
+        if (valRes && valRes.ok) {
+          savedIssues = valRes.issues || [];
+          isValid = valRes.valid;
+          if (valRes.snapshotChecksum) {
+            setSnapshotChecksum(valRes.snapshotChecksum);
+          }
+        }
+      } catch {
+        // Fallback if validate call is unavailable
+      } finally {
+        setIsValidating(false);
+      }
+    }
+    const finalIssues = savedIssues ?? [];
+    setIssues(finalIssues);
+    setValidationValid(isValid && finalIssues.length === 0);
     setHighlightedTarget(null);
     setSaveMessage(
-      savedIssues.length > 0
-        ? `Đã lưu bản nháp nhưng còn ${savedIssues.length} lỗi cần sửa. Bản nháp chưa thể xem trước hoặc xuất bản.`
-        : "Đã lưu bản nháp thành công.",
+      finalIssues.length > 0
+        ? `Đã lưu bản nháp nhưng còn ${finalIssues.length} lỗi cần sửa. Bản nháp chưa thể xem trước hoặc xuất bản.`
+        : "Đã lưu và kiểm tra bản nháp hợp lệ.",
     );
     return true;
   }, [effectiveCanEdit, isSaving, pendingIdempotencyKey, draft, lockVersion, catalogFeatures]);
@@ -338,54 +359,6 @@ export default function AppDesignerV25({
       setIsReloading(false);
     }
   }, [draft.appId, draft.version, router]);
-
-  const handleValidate = useCallback(async () => {
-    if (isValidating) return;
-    setIsValidating(true);
-    setSaveError(null);
-    setSaveMessage(null);
-    setIsConflict(false);
-
-    const idempotencyKey = pendingIdempotencyKey || generateIdempotencyKey();
-    setPendingIdempotencyKey(idempotencyKey);
-
-    const res = await validateDraftAction(draft.appId, {
-      version: draft.version,
-      ...(effectiveCanEdit
-        ? { lockVersion, definition: draft, idempotencyKey }
-        : {}),
-    });
-
-    setIsValidating(false);
-
-    if (res.newLockVersion !== undefined) {
-      setLockVersion(res.newLockVersion);
-      setSavedSnapshot(JSON.stringify(draft));
-      setPendingIdempotencyKey("");
-    }
-    if (res.snapshotChecksum) {
-      setSnapshotChecksum(res.snapshotChecksum);
-    }
-
-    if (!res.ok) {
-      if (res.status === 409 || res.kind === "conflict") {
-        setIsConflict(true);
-        setSaveError(
-          res.error || "Bản nháp đã bị sửa ở nơi khác. Vui lòng tải lại.",
-        );
-        return;
-      }
-      setSaveError(res.error || "Không thể kiểm tra bản nháp.");
-      return;
-    }
-
-    setIssues(res.issues || []);
-    setValidationValid(res.valid);
-    if (res.valid) {
-      setHighlightedTarget(null);
-      setSaveMessage("Bản nháp hợp lệ.");
-    }
-  }, [effectiveCanEdit, isValidating, pendingIdempotencyKey, draft, lockVersion]);
 
   const handlePublished = useCallback(
     (published: PublishDraftResponse) => {
@@ -783,15 +756,6 @@ export default function AppDesignerV25({
                   {isRequestingAiSuggest ? "Đang gợi ý..." : "Gợi ý bằng AI"}
                 </button>
               )}
-              <button
-                type="button"
-                className="button secondary"
-                onClick={handleValidate}
-                disabled={isValidating || isSaving}
-                data-testid="btn-validate-draft"
-              >
-                {isValidating ? "Đang kiểm tra..." : "Kiểm tra"}
-              </button>
               {effectiveCanEdit && (
                 <button
                   type="button"
@@ -799,6 +763,7 @@ export default function AppDesignerV25({
                   onClick={handleSave}
                   disabled={isSaving || isValidating}
                   data-testid="btn-save-draft"
+                  title="Lưu và kiểm tra"
                 >
                   {isSaving ? "Đang lưu..." : "Lưu"}
                 </button>
