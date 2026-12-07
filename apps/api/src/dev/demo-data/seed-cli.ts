@@ -17,8 +17,9 @@
 import { formatDemoDataSummary, runDemoDataSeed } from './seed';
 
 const dryRun = process.argv.includes('--dry-run');
+const showcase = process.argv.includes('--showcase');
 
-runDemoDataSeed({ dryRun })
+runDemoDataSeed({ dryRun, showcase })
   .then((summary) => {
     console.log(formatDemoDataSummary(summary));
   })
