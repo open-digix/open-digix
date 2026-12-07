@@ -290,7 +290,7 @@ describe('database migrations', () => {
       'payroll_runs',
       'payroll_lines',
     ]) {
-      expect(sql).toContain(`CREATE TABLE ${table}`);
+      expect(sql).toContain(`CREATE TABLE IF NOT EXISTS ${table}`);
     }
     expect(sql).toContain('payroll_runs_one_approved_per_period');
     expect(sql).toContain('payroll_runs_no_self_decision');

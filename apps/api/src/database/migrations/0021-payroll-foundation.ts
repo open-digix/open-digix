@@ -31,7 +31,7 @@ import type { Migration } from '../migrations';
 export const payrollFoundationMigration: Migration = {
   id: '0021_payroll_foundation',
   sql: String.raw`
-    CREATE TABLE payroll_rule_sets (
+    CREATE TABLE IF NOT EXISTS payroll_rule_sets (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
       application_id uuid NOT NULL,
@@ -73,7 +73,7 @@ export const payrollFoundationMigration: Migration = {
         UNIQUE (tenant_id, application_id, id)
     );
 
-    CREATE TABLE payroll_periods (
+    CREATE TABLE IF NOT EXISTS payroll_periods (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
       application_id uuid NOT NULL,
@@ -107,7 +107,7 @@ export const payrollFoundationMigration: Migration = {
         UNIQUE (tenant_id, application_id, id)
     );
 
-    CREATE TABLE payroll_input_batches (
+    CREATE TABLE IF NOT EXISTS payroll_input_batches (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
       application_id uuid NOT NULL,
@@ -135,7 +135,7 @@ export const payrollFoundationMigration: Migration = {
         UNIQUE (tenant_id, application_id, period_id, id)
     );
 
-    CREATE TABLE payroll_input_lines (
+    CREATE TABLE IF NOT EXISTS payroll_input_lines (
       tenant_id uuid NOT NULL,
       application_id uuid NOT NULL,
       batch_id uuid NOT NULL,
@@ -157,7 +157,7 @@ export const payrollFoundationMigration: Migration = {
         CHECK (jsonb_typeof(input_values) = 'object')
     );
 
-    CREATE TABLE payroll_runs (
+    CREATE TABLE IF NOT EXISTS payroll_runs (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
       application_id uuid NOT NULL,
@@ -229,17 +229,25 @@ export const payrollFoundationMigration: Migration = {
         UNIQUE (tenant_id, application_id, id)
     );
 
-    CREATE UNIQUE INDEX payroll_runs_one_approved_per_period
+    CREATE UNIQUE INDEX IF NOT EXISTS payroll_runs_one_approved_per_period
       ON payroll_runs (tenant_id, application_id, period_id)
       WHERE status = 'approved';
 
-    ALTER TABLE payroll_periods
-      ADD CONSTRAINT payroll_periods_closed_run_fk
-        FOREIGN KEY (tenant_id, application_id, closed_run_id)
-        REFERENCES payroll_runs (tenant_id, application_id, id)
-        ON DELETE RESTRICT;
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'payroll_periods_closed_run_fk'
+      ) THEN
+        ALTER TABLE payroll_periods
+          ADD CONSTRAINT payroll_periods_closed_run_fk
+            FOREIGN KEY (tenant_id, application_id, closed_run_id)
+            REFERENCES payroll_runs (tenant_id, application_id, id)
+            ON DELETE RESTRICT;
+      END IF;
+    END $$;
 
-    CREATE TABLE payroll_lines (
+    CREATE TABLE IF NOT EXISTS payroll_lines (
       tenant_id uuid NOT NULL,
       application_id uuid NOT NULL,
       run_id uuid NOT NULL,
@@ -267,7 +275,7 @@ export const payrollFoundationMigration: Migration = {
       )
     );
 
-    CREATE INDEX payroll_lines_membership_idx
+    CREATE INDEX IF NOT EXISTS payroll_lines_membership_idx
       ON payroll_lines (tenant_id, application_id, membership_id)
       WHERE membership_id IS NOT NULL;
   `,
