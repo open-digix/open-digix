@@ -188,6 +188,13 @@ export default function AssistantView({
   const msgSeqRef = useRef<number>(10);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (actionPreview?.appId === currentAppId && messagesContainerRef.current) {
+      messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+    }
+  }, [actionPreview, currentAppId]);
 
   const refreshHistory = useCallback(
     async (appId: string) => {
@@ -846,6 +853,7 @@ export default function AssistantView({
         {/* Nội dung vùng tin nhắn */}
         <div
           className="assistant-center-messages"
+          ref={messagesContainerRef}
           role="region"
           aria-label="Vùng tin nhắn trò chuyện"
         >
@@ -1272,6 +1280,76 @@ export default function AssistantView({
                 </button>
               </div>
             )}
+            {actionPreview?.appId === currentAppId && (
+              <section
+                className="assistant-action-preview"
+                role="group"
+                aria-label="Xem trước thao tác AI"
+                data-testid="assistant-action-preview"
+              >
+                <div className="assistant-action-preview-header">
+                  <span className="assistant-action-preview-eyebrow">Xem trước thao tác</span>
+                  <h3>AI đề xuất {aiWriteToolLabelVi(actionPreview.tool).toLowerCase()}</h3>
+                  <p>Kiểm tra trước khi xác nhận. Chưa có dữ liệu nào được tạo hoặc thay đổi.</p>
+                </div>
+                <div className="assistant-action-preview-body">
+                  <div className="assistant-action-preview-meta">
+                    <span>Công cụ: {actionPreview.tool}</span>
+                    <span>Miền: {actionPreview.domain}</span>
+                    <span>Thao tác: {actionPreview.operation}</span>
+                  </div>
+                  <h4>Thay đổi</h4>
+                  <ul className="assistant-action-preview-list">
+                    {actionPreview.preview.diff.map((entry) => (
+                      <li key={entry.field}>
+                        <span className="assistant-action-preview-field">{entry.field}</span>
+                        <span className="assistant-action-preview-value">
+                          <span>{formatPreviewValue(entry.before)}</span>
+                          <span aria-hidden="true">→</span>
+                          <strong>{formatPreviewValue(entry.after)}</strong>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <details className="assistant-action-preview-details">
+                    <summary>Sau khi xác nhận</summary>
+                    <ul className="assistant-action-preview-list">
+                      {Object.entries(actionPreview.preview.after).map(([field, value]) => (
+                        <li key={field}>
+                          <span className="assistant-action-preview-field">{field}</span>
+                          <strong className="assistant-action-preview-value">{formatPreviewValue(value)}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                  {aiWriteToolRequiresSecondApprover(actionPreview.tool) && (
+                    <p className="assistant-action-preview-warning">
+                      Cần phê duyệt cấp 2: người phê duyệt phải khác người tạo.
+                    </p>
+                  )}
+                  <p className="assistant-action-preview-expiry">
+                    Hết hạn: {new Date(actionPreview.expiresAt).toLocaleString("vi-VN")}
+                  </p>
+                </div>
+                <div className="assistant-action-preview-footer">
+                  <button
+                    type="button"
+                    className="assistant-btn-primary"
+                    disabled={actionBusy}
+                    onClick={() => void handleActionConfirm()}
+                  >
+                    {confirmButtonLabel(actionPreview.operation)}
+                  </button>
+                  <button
+                    type="button"
+                    className="assistant-btn-secondary"
+                    onClick={() => setActionPreview(null)}
+                  >
+                    Huỷ
+                  </button>
+                </div>
+              </section>
+            )}
             <div ref={messagesEndRef} />
           </div>
         </div>
@@ -1323,47 +1401,6 @@ export default function AssistantView({
               </div>
             )}
 
-            {actionPreview?.appId === currentAppId && (
-              <div
-                role="group"
-                aria-label="Xem trước thao tác AI"
-                data-testid="assistant-action-preview"
-              >
-                <p>
-                  AI đề xuất {aiWriteToolLabelVi(actionPreview.tool).toLowerCase()}.
-                  Kiểm tra trước khi xác nhận — Enter chỉ mở bản xem trước, chưa tạo gì.
-                </p>
-                <p>
-                  Công cụ: {actionPreview.tool} · Miền: {actionPreview.domain} ·
-                  Thao tác: {actionPreview.operation}
-                </p>
-                <p>Thay đổi:</p>
-                <ul>
-                  {actionPreview.preview.diff.map((entry) => (
-                    <li key={entry.field}>
-                      {entry.field}: {formatPreviewValue(entry.before)} →{" "}
-                      {formatPreviewValue(entry.after)}
-                    </li>
-                  ))}
-                </ul>
-                <p>Sau khi xác nhận:</p>
-                <ul>
-                  {Object.entries(actionPreview.preview.after).map(([field, value]) => (
-                    <li key={field}>
-                      {field}: {formatPreviewValue(value)}
-                    </li>
-                  ))}
-                </ul>
-                {aiWriteToolRequiresSecondApprover(actionPreview.tool) && (
-                  <p>Cần phê duyệt cấp 2: người phê duyệt phải khác người tạo.</p>
-                )}
-                <p>Hết hạn: {new Date(actionPreview.expiresAt).toLocaleString("vi-VN")}</p>
-                <button type="button" disabled={actionBusy} onClick={() => void handleActionConfirm()}>
-                  {confirmButtonLabel(actionPreview.operation)}
-                </button>
-                <button type="button" onClick={() => setActionPreview(null)}>Huỷ</button>
-              </div>
-            )}
             {actionNotice && <p role="status">{actionNotice}</p>}
             {/* Khung nhập chính */}
             {isDisabledForApp ? (
