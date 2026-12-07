@@ -2095,11 +2095,7 @@ export default function AssistantView({
             )}
 
             <div className="assistant-input-hint">
-              <button type="button" disabled={!input.trim() || actionBusy || isLoading || isDisabledForApp || !currentAppId} onClick={() => void handleActionPreview("customers.create")}>
-                Xem trước tạo khách hàng
-              </button>{" "}
-              Enter để gửi · Shift + Enter để xuống dòng · Digi có thể sai, hãy mở
-              nguồn để đối chiếu.
+              Digi có thể sai, hãy mở nguồn để đối chiếu.
             </div>
           </div>
         </div>

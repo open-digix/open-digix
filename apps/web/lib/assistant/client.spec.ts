@@ -253,60 +253,33 @@ describe("lib/assistant (client helpers)", () => {
     expect(formatAssistantTimestamp("not-a-date")).toBe("not-a-date");
   });
 
-  it("phân nhóm lịch sử theo hôm nay, hôm qua, 7 ngày qua và trước đó", () => {
+  it("phân nhóm lịch sử theo ngày, gần đây và 1 tuần trước", () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-12-06T12:00:00+07:00"));
+    try {
+      const now = new Date(2026, 11, 8, 12);
+      vi.setSystemTime(now);
 
-    expect(
-      conversationToHistoryItem(
-        {
-          id: "today",
+      for (const [daysAgo, expected] of [
+        [0, "today"],
+        [1, "yesterday"],
+        [2, "recent"],
+        [6, "recent"],
+        [7, "last_week"],
+        [13, "last_week"],
+        [14, "older"],
+      ] as const) {
+        const timestamp = new Date(2026, 11, 8 - daysAgo, 10).toISOString();
+        expect(conversationToHistoryItem({
+          id: `day-${daysAgo}`,
           appId: APP_ID,
-          title: "Hôm nay",
-          createdAt: "2026-12-06T00:00:00Z",
-          updatedAt: "2026-12-06T04:00:00Z",
-        },
-        "Tổng hợp",
-      ).group,
-    ).toBe("today");
-    expect(
-      conversationToHistoryItem(
-        {
-          id: "recent",
-          appId: APP_ID,
-          title: "Hôm qua",
-          createdAt: "2026-12-05T00:00:00Z",
-          updatedAt: "2026-12-05T04:00:00Z",
-        },
-        "Tổng hợp",
-    ).group,
-    ).toBe("yesterday");
-    expect(
-      conversationToHistoryItem(
-        {
-          id: "recent",
-          appId: APP_ID,
-          title: "Gần đây",
-          createdAt: "2026-12-02T00:00:00Z",
-          updatedAt: "2026-12-02T04:00:00Z",
-        },
-        "Tổng hợp",
-      ).group,
-    ).toBe("past_7_days");
-    expect(
-      conversationToHistoryItem(
-        {
-          id: "older",
-          appId: APP_ID,
-          title: "Cũ hơn",
-          createdAt: "2026-11-20T00:00:00Z",
-          updatedAt: "2026-11-20T04:00:00Z",
-        },
-        "Tổng hợp",
-      ).group,
-    ).toBe("older");
-
-    vi.useRealTimers();
+          title: `Ngày ${daysAgo}`,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        }, "Tổng hợp").group).toBe(expected);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("formatAiAnswerText chuẩn hóa role và quyền sang tiếng Việt", () => {

@@ -105,9 +105,11 @@ describe("EmployeeImportReview modal", () => {
   });
 
   it("shows the close button when reopening a completed preview", async () => {
-    const completed = { ...preview, status: "completed" as const, result: { created: 2, skipped: 0, errors: 0 } };
+    const completed = { ...preview, status: "completed" as const, result: { created: 2, skipped: 1, errors: 1 } };
     const onClose = vi.fn();
     render(<EmployeeImportReview appId="app-1" importId="import-1" initialPreview={completed} onClose={onClose} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Đã tạo 2 · Bỏ qua 1");
+    expect(screen.getByRole("status")).not.toHaveTextContent("Lỗi");
     await userEvent.click(screen.getByRole("button", { name: /^\u0110\u00f3ng$/ }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });

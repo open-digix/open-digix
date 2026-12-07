@@ -124,7 +124,7 @@ export interface AiHistoryItem {
   appName: string;
   title: string;
   timestamp: string;
-  group: "today" | "yesterday" | "past_7_days" | "older";
+  group: "today" | "yesterday" | "recent" | "last_week" | "older";
 }
 
 export interface AiChatMessage {

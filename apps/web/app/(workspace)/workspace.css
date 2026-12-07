@@ -4583,11 +4583,11 @@
 }
 
 .ws-root .assistant-input-hint {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 400;
-  line-height: 1.25;
+  line-height: 1.2;
   color: var(--ws-muted);
-  margin-top: 4px;
+  margin-top: 2px;
   text-align: center;
 }
 

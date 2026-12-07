@@ -118,7 +118,7 @@ export default function EmployeeImportReview({ appId, importId, initialPreview, 
     </div>
     {preview && <footer className={styles.footer}>
       <div className={styles.pagination}><button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>← Trước</button><span>Trang {page + 1}/{pages}</span><button type="button" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Sau →</button></div>
-      <div className={styles.actions}>{preview.result && <p role="status">Đã tạo {preview.result.created} · Bỏ qua {preview.result.skipped} · Lỗi {preview.result.errors}</p>}{onClose && preview.status === "completed" && <button type="button" className={styles.secondary} onClick={onClose}>Đóng</button>}{preview.status === "preview" && <button type="button" className={styles.primary} disabled={busy || preview.summary.valid === 0} onClick={() => void confirm()}>{busy ? "Đang tạo..." : `Xác nhận tạo ${preview.summary.valid} nhân viên`}</button>}</div>
+      <div className={styles.actions}>{preview.result && <p role="status">Đã tạo {preview.result.created} · Bỏ qua {preview.result.skipped}</p>}{onClose && preview.status === "completed" && <button type="button" className={styles.secondary} onClick={onClose}>Đóng</button>}{preview.status === "preview" && <button type="button" className={styles.primary} disabled={busy || preview.summary.valid === 0} onClick={() => void confirm()}>{busy ? "Đang tạo..." : `Xác nhận tạo ${preview.summary.valid} nhân viên`}</button>}</div>
     </footer>}
   </section>;
 
