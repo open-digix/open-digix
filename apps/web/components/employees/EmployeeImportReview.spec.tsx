@@ -23,7 +23,9 @@ const { confirmEmployeeImportAction, getEmployeeImportAction } = vi.hoisted(() =
   confirmEmployeeImportAction: vi.fn(),
   getEmployeeImportAction: vi.fn(),
 }));
+const { notifyEmployeeRecordsChanged } = vi.hoisted(() => ({ notifyEmployeeRecordsChanged: vi.fn() }));
 vi.mock("@/lib/employees/import-actions", () => ({ confirmEmployeeImportAction, getEmployeeImportAction }));
+vi.mock("@/lib/employees/records-changed", () => ({ notifyEmployeeRecordsChanged }));
 
 const preview = {
   id: "import-1",
@@ -60,5 +62,15 @@ describe("EmployeeImportReview modal", () => {
     await userEvent.click(screen.getByRole("button", { name: /X\u00e1c nh\u1eadn t\u1ea1o 1/ }));
     expect(confirmEmployeeImportAction).toHaveBeenCalledWith("app-1", "import-1");
     expect(await screen.findByRole("status")).toHaveTextContent(/\u0110\u00e3 t\u1ea1o 1/);
+    expect(notifyEmployeeRecordsChanged).toHaveBeenCalledTimes(1);
+    expect(notifyEmployeeRecordsChanged).toHaveBeenCalledWith({ appId: "app-1", created: 1 });
+  });
+
+  it("does not refresh the employee list when no row was created", async () => {
+    confirmEmployeeImportAction.mockResolvedValueOnce({ ok: true, data: { ...preview, status: "completed", result: { created: 0, skipped: 2, errors: 0 } } });
+    render(<EmployeeImportReview appId="app-1" importId="import-1" initialPreview={preview} onClose={() => undefined} />);
+    await userEvent.click(screen.getByRole("button", { name: /X\u00e1c nh\u1eadn t\u1ea1o 1/ }));
+    expect(await screen.findByRole("status")).toHaveTextContent(/\u0110\u00e3 t\u1ea1o 0/);
+    expect(notifyEmployeeRecordsChanged).not.toHaveBeenCalled();
   });
 });

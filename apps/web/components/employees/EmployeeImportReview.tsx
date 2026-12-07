@@ -20,6 +20,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { confirmEmployeeImportAction, getEmployeeImportAction, type EmployeeImportPreview, type EmployeeImportRow } from "@/lib/employees/import-actions";
+import { notifyEmployeeRecordsChanged } from "@/lib/employees/records-changed";
 import styles from "./EmployeeImportReview.module.css";
 
 const fieldNames: Record<string, string> = {
@@ -71,7 +72,11 @@ export default function EmployeeImportReview({ appId, importId, initialPreview, 
   async function confirm() {
     setBusy(true); setError("");
     const result = await confirmEmployeeImportAction(appId, importId);
-    if (result.ok) setPreview(result.data); else setError(result.error);
+    if (result.ok) {
+      setPreview(result.data);
+      const created = result.data.result?.created ?? 0;
+      if (created > 0) notifyEmployeeRecordsChanged({ appId, created });
+    } else setError(result.error);
     setBusy(false);
   }
 
