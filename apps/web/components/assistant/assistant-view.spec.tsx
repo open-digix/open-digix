@@ -470,9 +470,12 @@ describe("AssistantView Component (F09 B13b)", () => {
     expect(mockAskAction).not.toHaveBeenCalled();
     expect(mockConfirmAiAction).not.toHaveBeenCalled();
     const preview = screen.getByTestId("assistant-action-preview");
+    expect(preview.closest(".assistant-center-messages")).not.toBeNull();
+    expect(preview.closest(".assistant-center-input-wrap")).toBeNull();
     expect(preview.textContent).toContain("tạo nhân viên");
     expect(preview.textContent).toContain("NV001");
     expect(preview.textContent).toContain("Nguyễn Văn A");
+    expect(preview.querySelector("details")?.open).toBe(false);
     expect(screen.getByText("Xác nhận tạo")).toBeTruthy();
   });
 

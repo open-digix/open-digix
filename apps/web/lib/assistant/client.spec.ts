@@ -34,7 +34,11 @@ vi.mock("../app-config/actions", () => ({
   listRuntimeAppsAction: (...args: unknown[]) => mockListRuntimeAppsAction(...args),
 }));
 
-import { askAiServer, suggestWorkflowServer } from "./server";
+import {
+  askAiServer,
+  proposeAiActionServer,
+  suggestWorkflowServer,
+} from "./server";
 import {
   conversationToHistoryItem,
   formatAiAnswerText,
@@ -161,6 +165,50 @@ describe("lib/assistant/server (B13b)", () => {
     if (!res.ok) {
       expect(res.status).toBe(403);
       expect(res.error).toContain("Bạn chưa có quyền sửa bản nháp ứng dụng này");
+    }
+  });
+
+  it("proposeAiActionServer báo đúng lỗi chính sách AI thay vì thiếu quyền vai trò", async () => {
+    mockApiCall.mockRejectedValueOnce(
+      new ApiError(403, "AI_EGRESS_DENIED", "denied"),
+    );
+
+    const egress = await proposeAiActionServer(APP_ID, {
+      question: "thêm vật tư",
+    });
+    expect(egress.ok).toBe(false);
+    if (!egress.ok) {
+      expect(egress.code).toBe("AI_EGRESS_DENIED");
+      expect(egress.error).toContain("chính sách dữ liệu AI");
+      expect(egress.error).not.toContain("Bạn chưa có quyền");
+    }
+
+    mockApiCall.mockRejectedValueOnce(
+      new ApiError(403, "AI_WRITE_DISABLED", "denied"),
+    );
+
+    const disabled = await proposeAiActionServer(APP_ID, {
+      question: "thêm vật tư",
+    });
+    expect(disabled.ok).toBe(false);
+    if (!disabled.ok) {
+      expect(disabled.code).toBe("AI_WRITE_DISABLED");
+      expect(disabled.error).toContain("đang tắt");
+    }
+
+    mockApiCall.mockRejectedValueOnce(
+      new ApiError(403, "APP_PERMISSION_REQUIRED", "denied"),
+    );
+
+    const permission = await proposeAiActionServer(APP_ID, {
+      question: "thêm vật tư",
+    });
+    expect(permission.ok).toBe(false);
+    if (!permission.ok) {
+      expect(permission.code).toBe("APP_PERMISSION_REQUIRED");
+      expect(permission.error).toBe(
+        "Bạn chưa có quyền dùng AI và thực hiện thao tác này trong ứng dụng này.",
+      );
     }
   });
 });
