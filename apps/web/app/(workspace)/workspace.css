@@ -3556,7 +3556,9 @@
   cursor: grab;
   touch-action: none;
   user-select: none;
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease;
 }
 
 .ws-root .assistant-floating-button:not(.is-dragging) {
@@ -5502,10 +5504,17 @@
 }
 
 @keyframes issue-focus-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ws-danger) 0%, transparent); }
-  50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--ws-danger) 25%, transparent); }
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ws-danger) 0%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--ws-danger) 25%, transparent);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .issue-focus { animation: none; }
+  .issue-focus {
+    animation: none;
+  }
 }
