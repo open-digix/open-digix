@@ -4016,6 +4016,43 @@
   cursor: not-allowed;
 }
 
+/* Editable preview fields (only while the proposal is pending). */
+.ws-root .assistant-action-preview-field-input {
+  flex: 1 1 120px;
+  min-width: 0;
+  border: 1px solid var(--ws-border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ws-ink);
+  background: var(--ws-surface);
+}
+
+.ws-root .assistant-action-preview-field-input:focus {
+  outline: 2px solid var(--ws-focus);
+  outline-offset: 1px;
+  border-color: var(--ws-accent);
+}
+
+.ws-root .assistant-action-preview-field-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ws-root .assistant-action-preview .assistant-action-preview-status {
+  margin-top: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ws-root .assistant-action-preview .assistant-action-preview-field-error {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--ws-danger);
+}
+
 @media (max-width: 480px) {
   .ws-root .assistant-action-preview-list li {
     grid-template-columns: minmax(0, 1fr);

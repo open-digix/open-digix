@@ -28,8 +28,8 @@ import {
   listConversationsAction,
   proposeAiAction,
   confirmAiAction,
+  cancelAiAction,
 } from "../../lib/assistant/actions";
-import type { AiActionProposalView } from "../../lib/assistant/server";
 import {
   classifyClientAiIntent,
   aiWriteToolLabelVi,
@@ -51,7 +51,10 @@ import {
   validateQuestionInput,
 } from "../../lib/assistant/client";
 import type {
+  AiActionProposalView,
   AiAppOption,
+  AiChatActionProposal,
+  AiChatActionProposalStatus,
   AiChatMessage,
   AiCitation,
   AiHistoryItem,
@@ -107,6 +110,184 @@ function confirmButtonLabel(operation: string): string {
   }
 }
 
+/** True when the proposal TTL (15 minutes) has passed. */
+function isProposalExpired(expiresAt: string): boolean {
+  return new Date(expiresAt).getTime() <= Date.now();
+}
+
+/** Thông báo dùng chung khi bản xem trước đã hết hạn (TTL 15 phút). */
+const EXPIRED_PROPOSAL_MESSAGE =
+  "Bản xem trước đã hết hạn. Vui lòng gửi lại yêu cầu.";
+
+/** Thông báo dùng chung khi thẻ bị thay thế bởi bản xem trước mới hơn. */
+const SUPERSEDED_PROPOSAL_MESSAGE = "Đã thay bằng bản xem trước mới hơn.";
+
+/** Dòng trạng thái hiển thị trong thẻ đề xuất sau khi nó không còn chờ xác nhận. */
+function proposalStatusText(
+  status: AiChatActionProposalStatus,
+  resultMessage?: string,
+): string | null {
+  switch (status) {
+    case "pending":
+      return null;
+    case "confirmed":
+      return resultMessage ?? "Đã xác nhận và thực hiện xong.";
+    case "pending_approval":
+      return (
+        resultMessage ??
+        "Đã gửi đề xuất chờ phê duyệt cấp 2. Người phê duyệt phải khác người tạo."
+      );
+    case "cancelled":
+      return resultMessage ?? "Đã huỷ bản xem trước này.";
+    case "expired":
+      return EXPIRED_PROPOSAL_MESSAGE;
+    case "failed":
+      return resultMessage ?? "Không thể thực hiện thao tác.";
+    case "superseded":
+      return SUPERSEDED_PROPOSAL_MESSAGE;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Ép giá trị người dùng vừa sửa (chuỗi thô từ ô nhập) về đúng kiểu của
+ * giá trị gốc. Chuỗi rỗng sau khi trim luôn là lỗi: trường bắt buộc
+ * không được để trống.
+ */
+function coerceEditedValue(
+  raw: string,
+  original: unknown,
+): { ok: true; value: unknown } | { ok: false; error: string } {
+  if (typeof original === "number") {
+    if (!raw.trim() || !Number.isFinite(Number(raw))) {
+      return { ok: false, error: "phải là số" };
+    }
+    return { ok: true, value: Number(raw) };
+  }
+  if (typeof original === "boolean") {
+    if (raw !== "true" && raw !== "false") {
+      return { ok: false, error: "phải là đúng hoặc sai" };
+    }
+    return { ok: true, value: raw === "true" };
+  }
+  if (!raw.trim()) {
+    return { ok: false, error: "không được để trống" };
+  }
+  return { ok: true, value: raw.trim() };
+}
+
+/** Giá trị hiển thị của một trường sau khi áp dụng chỉnh sửa (nếu có). */
+function effectiveAfterValue(
+  attachment: AiChatActionProposal,
+  field: string,
+  original: unknown,
+): unknown {
+  const raw = attachment.editedValues?.[field];
+  if (raw === undefined) return original;
+  const coerced = coerceEditedValue(raw, original);
+  return coerced.ok ? coerced.value : raw;
+}
+
+/**
+ * Các trường tạo nên payload của plan gốc (plan model gửi) — đây mới là
+ * những gì server chấp nhận khi re-propose (validateAiWritePlan).
+ * - Mặc định: các trường trong preview.diff mà payload có (create /
+ *   update thường: diff chính là các trường của plan; soft_delete có
+ *   thêm trường giả "deleted" không nằm trong payload nên bị loại).
+ * - employees.update là ngoại lệ: payload server lưu là toàn bộ body đã
+ *   gộp từ bản ghi hiện tại (maybeMergeEmployeePlan), còn plan gốc chỉ
+ *   có workEmail/workPhone (Decision 7: chỉ liên hệ). Gửi lại toàn bộ
+ *   body sẽ bị server từ chối vì field lạ.
+ */
+function planPayloadFields(proposal: AiActionProposalView): string[] {
+  if (proposal.tool === "employees.update") {
+    return ["workEmail", "workPhone"].filter(
+      (field) => field in proposal.payload,
+    );
+  }
+  return proposal.preview.diff
+    .map((entry) => entry.field)
+    .filter((field) => field in proposal.payload);
+}
+
+/** Giá trị gốc của một trường: ưu tiên after trong preview, rồi payload. */
+function originalValue(attachment: AiChatActionProposal, field: string): unknown {
+  return (
+    attachment.proposal.preview.after[field] ?? attachment.proposal.payload[field]
+  );
+}
+
+/**
+ * Một trường sửa được khi nó thuộc plan gốc và có giá trị gốc là scalar
+ * (string/number/boolean) hoặc null (trường chưa có giá trị — sửa bằng
+ * cách nhập chuỗi mới). Giá trị object/array không có ô nhập phù hợp
+ * nên chỉ hiển thị. Các trường trong preview.after mà plan không chạm
+ * tới (giá trị giữ nguyên từ bản ghi) cũng chỉ hiển thị: sửa chúng sẽ
+ * lặng lẽ mở rộng phạm vi của đề xuất.
+ */
+function isEditableField(attachment: AiChatActionProposal, field: string): boolean {
+  if (!planPayloadFields(attachment.proposal).includes(field)) return false;
+  const original = originalValue(attachment, field);
+  return (
+    original === null ||
+    typeof original === "string" ||
+    typeof original === "number" ||
+    typeof original === "boolean"
+  );
+}
+
+/**
+ * Kiểm tra các trường người dùng đã sửa. Trả về thông báo lỗi đầu tiên,
+ * hoặc null khi mọi giá trị sửa đều hợp lệ. Chỉ kiểm tra các trường
+ * thuộc plan gốc — các trường chỉ hiển thị không sửa được.
+ */
+function validateEditedValues(attachment: AiChatActionProposal): string | null {
+  const fields = new Set(planPayloadFields(attachment.proposal));
+  for (const [field, raw] of Object.entries(attachment.editedValues ?? {})) {
+    if (!fields.has(field)) continue;
+    const coerced = coerceEditedValue(raw, originalValue(attachment, field));
+    if (!coerced.ok) {
+      return `Trường ${field} ${coerced.error}.`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Payload mới để tạo lại đề xuất từ các trường đã sửa. Chỉ các trường
+ * thuộc plan gốc mới được gửi, để server không nhận field lạ (đặc biệt
+ * là employees.update: chỉ workEmail/workPhone, không phải toàn bộ
+ * body đã gộp).
+ */
+function buildEditedPayload(
+  attachment: AiChatActionProposal,
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = {};
+  for (const field of planPayloadFields(attachment.proposal)) {
+    const raw = attachment.editedValues?.[field];
+    if (raw === undefined) {
+      payload[field] = attachment.proposal.payload[field];
+      continue;
+    }
+    const coerced = coerceEditedValue(raw, originalValue(attachment, field));
+    if (coerced.ok) payload[field] = coerced.value;
+  }
+  return payload;
+}
+
+/** Có trường nào trong thẻ đã bị sửa so với bản đề xuất gốc không. */
+function hasEditedValues(attachment: AiChatActionProposal): boolean {
+  const fields = new Set(planPayloadFields(attachment.proposal));
+  const edited = attachment.editedValues ?? {};
+  return Object.keys(edited).some((field) => {
+    if (!fields.has(field)) return false;
+    const original = originalValue(attachment, field);
+    const coerced = coerceEditedValue(edited[field], original);
+    return coerced.ok && coerced.value !== original;
+  });
+}
+
 export interface AssistantViewProps {
   initialApps?: AiAppOption[];
   initialSelectedAppId?: string;
@@ -141,9 +322,9 @@ export default function AssistantView({
   const [messages, setMessages] = useState<AiChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
-  const [actionPreview, setActionPreview] = useState<(AiActionProposalView & { appId: string }) | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  // Tin nhắn đề xuất đang bận xác nhận / tạo lại (nếu có).
+  const [busyProposalMessageId, setBusyProposalMessageId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isConversationLoading, setIsConversationLoading] = useState(false);
 
@@ -191,10 +372,11 @@ export default function AssistantView({
   const messagesContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (actionPreview?.appId === currentAppId && messagesContainerRef.current) {
+    const last = messages[messages.length - 1];
+    if (last?.actionProposal && messagesContainerRef.current) {
       messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
     }
-  }, [actionPreview, currentAppId]);
+  }, [messages]);
 
   const refreshHistory = useCallback(
     async (appId: string) => {
@@ -282,7 +464,6 @@ export default function AssistantView({
       setMessages([]);
       setSelectedHistoryId(null);
       setConversationId(null);
-      setActionPreview(null);
       setActiveCitation(null);
       setInputError(null);
       setIsDisabledForApp(false);
@@ -308,7 +489,6 @@ export default function AssistantView({
       setMessages([]);
       setSelectedHistoryId(null);
       setConversationId(null);
-      setActionPreview(null);
       setHistory([]);
       setHistoryError(null);
       setActiveCitation(null);
@@ -353,7 +533,6 @@ export default function AssistantView({
     setMessages([]);
     setSelectedHistoryId(null);
     setConversationId(null);
-    setActionPreview(null);
     setHistoryError(null);
     setActiveCitation(null);
     setInput("");
@@ -381,7 +560,6 @@ export default function AssistantView({
     setMessages([]);
     setSelectedHistoryId(null);
     setConversationId(null);
-    setActionPreview(null);
     setActiveCitation(null);
     setInput("");
     setInputError(null);
@@ -392,7 +570,7 @@ export default function AssistantView({
 
   const handleSend = async (
     questionText?: string,
-    options?: { isRetry?: boolean },
+    options?: { isRetry?: boolean; skipUserMessage?: boolean },
   ) => {
     if (isLoading || isConversationLoading || isDisabledForApp || !currentAppId) return;
 
@@ -417,7 +595,7 @@ export default function AssistantView({
     msgSeqRef.current += 1;
     const assistantMsgId = `asst-${msgSeqRef.current}`;
 
-    if (!options?.isRetry) {
+    if (!options?.isRetry && !options?.skipUserMessage) {
       setMessages((prev) => [
         ...prev,
         {
@@ -539,9 +717,68 @@ export default function AssistantView({
     }
   };
 
+  /** Thêm một tin nhắn trợ lý vào cuối đoạn chat (RAM, theo phiên). */
+  const appendAssistantMessage = (message: Omit<AiChatMessage, "id">) => {
+    msgSeqRef.current += 1;
+    const id = `asst-${msgSeqRef.current}`;
+    setMessages((prev) => [...prev, { ...message, id }]);
+    return id;
+  };
+
+  /**
+   * Cập nhật phần đề xuất gắn trên một tin nhắn chat. `patch` là một
+   * phần của attachment, hoặc một hàm nhận attachment hiện tại và trả
+   * về phần cần cập nhật (dùng khi patch phụ thuộc vào giá trị hiện
+   * tại, ví dụ cộng dồn editedValues).
+   */
+  const patchProposalMessage = (
+    messageId: string,
+    patch:
+      | Partial<AiChatActionProposal>
+      | ((current: AiChatActionProposal) => Partial<AiChatActionProposal>),
+  ) => {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === messageId && m.actionProposal
+          ? {
+              ...m,
+              actionProposal: {
+                ...m.actionProposal,
+                ...(typeof patch === "function"
+                  ? patch(m.actionProposal)
+                  : patch),
+              },
+            }
+          : m,
+      ),
+    );
+  };
+
+  /** Các thẻ đang chờ khác bị thay thế khi có bản xem trước mới. */
+  const supersedePendingProposals = (exceptMessageId?: string) => {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.actionProposal &&
+        m.actionProposal.status === "pending" &&
+        m.id !== exceptMessageId
+          ? {
+              ...m,
+              actionProposal: {
+                ...m.actionProposal,
+                status: "superseded",
+                resultMessage: SUPERSEDED_PROPOSAL_MESSAGE,
+              },
+            }
+          : m,
+      ),
+    );
+  };
+
   /**
    * Generic proposal preview for ANY write tool (not just customers).
    * Enter only ever reaches here — it never executes a write.
+   * The proposal is appended as an assistant chat message (after the
+   * user's own message), so it stays in the conversation.
    * - Server says "not a write" (AI_WRITE_INTENT_UNCLEAR): fall back
    *   to the read-only ask flow for the same text.
    * - Server says a required value is missing (AI_WRITE_MISSING_FIELDS
@@ -551,58 +788,422 @@ export default function AssistantView({
   const handleActionPreview = async (expectedTool: string) => {
     if (!input.trim() || actionBusy || isLoading || !currentAppId) return;
     const appId = currentAppId;
-    setActionPreview(null);
-    setActionNotice(null);
+    const questionText = input.trim();
+    msgSeqRef.current += 1;
+    const userMsgId = `user-${msgSeqRef.current}`;
+    setMessages((prev) => [
+      ...prev,
+      { id: userMsgId, role: "user", question: questionText },
+    ]);
+    setInput("");
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+    }
     setActionBusy(true);
     let fallbackToAsk = false;
     try {
-      const response = await proposeAiAction(appId, { question: input.trim() });
-      if (appId !== currentAppId) return;
+      const response = await proposeAiAction(appId, { question: questionText });
+      if (appId !== currentAppId) {
+        // Đổi app giữa chừng: gỡ câu người dùng vừa thêm để nó không
+        // trơ lại một mình khi không còn câu trả lời nào đi kèm.
+        setMessages((prev) => prev.filter((m) => m.id !== userMsgId));
+        return;
+      }
       if (response.ok) {
-        setActionPreview({ ...response.data, appId });
+        supersedePendingProposals();
+        appendAssistantMessage({
+          role: "assistant",
+          actionProposal: {
+            proposal: { ...response.data, appId },
+            status: "pending",
+          },
+        });
       } else if (response.code === "AI_WRITE_INTENT_UNCLEAR") {
         fallbackToAsk = true;
       } else if (
         response.code === "AI_WRITE_MISSING_FIELDS" ||
         response.code === "INVALID_AI_WRITE_PLAN"
       ) {
-        setActionNotice(
-          `Thiếu thông tin cần thiết để ${aiWriteToolLabelVi(expectedTool).toLowerCase()}. Vui lòng bổ sung ${aiWriteToolMissingFieldsHint(expectedTool)}.`,
-        );
+        appendAssistantMessage({
+          role: "assistant",
+          status: "error",
+          errorMessage: `Thiếu thông tin cần thiết để ${aiWriteToolLabelVi(expectedTool).toLowerCase()}. Vui lòng bổ sung ${aiWriteToolMissingFieldsHint(expectedTool)}.`,
+        });
       } else {
-        setActionNotice(response.error);
+        appendAssistantMessage({
+          role: "assistant",
+          status: "error",
+          errorMessage: response.error,
+        });
       }
     } finally {
       setActionBusy(false);
     }
-    if (fallbackToAsk) void handleSend();
+    if (fallbackToAsk) void handleSend(questionText, { skipUserMessage: true });
   };
 
-  const handleActionConfirm = async () => {
-    if (!actionPreview || actionPreview.appId !== currentAppId || actionBusy) return;
-    const preview = actionPreview;
-    const label = aiWriteToolLabelVi(preview.tool);
-    setActionPreview(null);
+  /**
+   * Confirm the proposal carried by one chat message, by button only
+   * (proposalId + checksum, never chat text). Confirming updates that
+   * same message in place — its buttons disappear — and appends the
+   * outcome as a new chat message. If any field was edited, the edited
+   * payload is re-proposed first so the confirm always carries the
+   * fresh proposalId + checksum matching the displayed values.
+   */
+  const handleActionConfirm = async (messageId: string) => {
+    if (actionBusy || !currentAppId) return;
+    const target = messages.find((m) => m.id === messageId);
+    const attachment = target?.actionProposal;
+    if (!target || !attachment || attachment.status !== "pending") return;
+    const proposal = attachment.proposal;
+    if (proposal.appId !== currentAppId) return;
+
+    // Expired proposals can never be confirmed (TTL 15 minutes).
+    if (isProposalExpired(proposal.expiresAt)) {
+      patchProposalMessage(messageId, {
+        status: "expired",
+        resultMessage: EXPIRED_PROPOSAL_MESSAGE,
+      });
+      appendAssistantMessage({
+        role: "assistant",
+        status: "error",
+        errorMessage: EXPIRED_PROPOSAL_MESSAGE,
+      });
+      return;
+    }
+
+    const fieldError = validateEditedValues(attachment);
+    if (fieldError) {
+      patchProposalMessage(messageId, { fieldError });
+      return;
+    }
+
+    const label = aiWriteToolLabelVi(proposal.tool);
     setActionBusy(true);
+    setBusyProposalMessageId(messageId);
     try {
+      let proposalToConfirm = proposal;
+      if (hasEditedValues(attachment)) {
+        const firstPlan = {
+          tool: proposal.tool,
+          targetId: proposal.targetId,
+          expectedVersion: proposal.expectedVersion,
+          payload: buildEditedPayload(attachment),
+        };
+        // Đề xuất gộp (batch) phải re-propose dạng batch, nếu không
+        // các mục còn lại trong batchItems sẽ bị mất.
+        const reProposed = await proposeAiAction(
+          proposal.appId,
+          proposal.batchItems?.length
+            ? { batch: [firstPlan, ...proposal.batchItems] }
+            : { plan: firstPlan },
+        );
+        if (!reProposed.ok) {
+          appendAssistantMessage({
+            role: "assistant",
+            status: "error",
+            errorMessage: reProposed.error,
+          });
+          return;
+        }
+        proposalToConfirm = { ...reProposed.data, appId: proposal.appId };
+        patchProposalMessage(messageId, {
+          proposal: proposalToConfirm,
+          editedValues: {},
+          fieldError: null,
+        });
+      }
+
       const response = await confirmAiAction(
-        preview.appId,
-        preview.id,
-        preview.proposalChecksum,
-        preview.idempotencyKey,
+        proposalToConfirm.appId,
+        proposalToConfirm.id,
+        proposalToConfirm.proposalChecksum,
+        proposalToConfirm.idempotencyKey,
       );
       if (!response.ok) {
-        setActionNotice(response.error);
-      } else if (response.data.status === "pending_approval") {
-        setActionNotice(
-          `Đã gửi đề xuất ${label.toLowerCase()} chờ phê duyệt cấp 2. Người phê duyệt phải khác người tạo.`,
-        );
+        if (response.code === "AI_ACTION_EXPIRED") {
+          patchProposalMessage(messageId, {
+            status: "expired",
+            resultMessage: EXPIRED_PROPOSAL_MESSAGE,
+          });
+        } else {
+          patchProposalMessage(messageId, {
+            status: "failed",
+            resultMessage: response.error,
+          });
+        }
+        appendAssistantMessage({
+          role: "assistant",
+          status: "error",
+          errorMessage: response.error,
+        });
+        return;
+      }
+      if (response.data.status === "pending_approval") {
+        const text = `Đã gửi đề xuất ${label.toLowerCase()} chờ phê duyệt cấp 2. Người phê duyệt phải khác người tạo.`;
+        patchProposalMessage(messageId, {
+          proposal: { ...proposalToConfirm, status: response.data.status },
+          status: "pending_approval",
+          resultMessage: text,
+        });
+        appendAssistantMessage({
+          role: "assistant",
+          status: "answered",
+          answer: text,
+        });
       } else {
-        setActionNotice(`${label} đã xong.`);
+        const text = `${label} đã xong.`;
+        patchProposalMessage(messageId, {
+          proposal: { ...proposalToConfirm, status: response.data.status },
+          status: "confirmed",
+          resultMessage: text,
+        });
+        appendAssistantMessage({
+          role: "assistant",
+          status: "answered",
+          answer: text,
+        });
       }
     } finally {
       setActionBusy(false);
+      setBusyProposalMessageId(null);
     }
+  };
+
+  /** Cancel a pending proposal (server-side) and hide its buttons. */
+  const handleActionCancel = async (messageId: string) => {
+    if (actionBusy || !currentAppId) return;
+    const attachment = messages.find((m) => m.id === messageId)?.actionProposal;
+    if (!attachment || attachment.status !== "pending") return;
+    const proposal = attachment.proposal;
+    if (proposal.appId !== currentAppId) return;
+    setActionBusy(true);
+    setBusyProposalMessageId(messageId);
+    try {
+      const response = await cancelAiAction(proposal.appId, proposal.id);
+      if (!response.ok) {
+        appendAssistantMessage({
+          role: "assistant",
+          status: "error",
+          errorMessage: response.error,
+        });
+        // Máy chủ chưa huỷ được, nhưng người dùng vẫn cần một cách để
+        // ẩn thẻ này đi; đề xuất còn sống trên server sẽ tự hết hạn
+        // sau 15 phút, và có thể tạo lại bằng một yêu cầu mới.
+        patchProposalMessage(messageId, {
+          status: "cancelled",
+          resultMessage:
+            "Đã ẩn bản xem trước này. Máy chủ chưa xác nhận huỷ, đề xuất sẽ tự hết hạn.",
+        });
+        return;
+      }
+      patchProposalMessage(messageId, {
+        status: "cancelled",
+        resultMessage: "Đã huỷ bản xem trước này.",
+      });
+    } finally {
+      setActionBusy(false);
+      setBusyProposalMessageId(null);
+    }
+  };
+
+  /** Keep the user's in-progress edits on the proposal chat message. */
+  const handleProposalFieldChange = (
+    messageId: string,
+    field: string,
+    value: string,
+  ) => {
+    patchProposalMessage(messageId, (current) => ({
+      editedValues: {
+        ...current.editedValues,
+        [field]: value,
+      },
+      fieldError: null,
+    }));
+  };
+
+  /**
+   * The proposal preview card, rendered as an assistant chat message.
+   * Chỉ các trường thuộc plan gốc mới sửa được khi đề xuất đang chờ
+   * (xem isEditableField); mọi trạng thái khác ẩn nút xác nhận/huỷ và
+   * hiển thị kết quả thay thế.
+   */
+  const renderActionProposalCard = (message: AiChatMessage) => {
+    const attachment = message.actionProposal;
+    if (!attachment) return null;
+    const proposal = attachment.proposal;
+    const isPending = attachment.status === "pending";
+    // Nút "Đang xử lý…" chỉ hiện trên đúng thẻ đang bận, nhưng mọi nút
+    // trên mọi thẻ đều vô hiệu trong lúc có thao tác đề xuất đang chạy
+    // (kể cả lúc đang tải một bản xem trước mới — bấm lúc đó sẽ bị
+    // handler bỏ qua trong im lặng).
+    const isBusy = actionBusy && busyProposalMessageId === message.id;
+    const isDisabled = actionBusy;
+    const statusText = proposalStatusText(
+      attachment.status,
+      attachment.resultMessage,
+    );
+    return (
+      <div
+        key={message.id}
+        className="assistant-bubble-row"
+        data-testid="assistant-action-proposal-message"
+      >
+        <div className="assistant-avatar teal" aria-hidden="true">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <path d="M12 3l2.2 5.6L20 11l-5.8 2.4L12 19l-2.2-5.6L4 11l5.8-2.4z" />
+          </svg>
+        </div>
+        <section
+          className="assistant-action-preview"
+          role="group"
+          aria-label="Xem trước thao tác AI"
+          data-testid="assistant-action-preview"
+        >
+          <div className="assistant-action-preview-header">
+            <span className="assistant-action-preview-eyebrow">Xem trước thao tác</span>
+            <h3>AI đề xuất {aiWriteToolLabelVi(proposal.tool).toLowerCase()}</h3>
+            <p>Kiểm tra trước khi xác nhận. Chưa có dữ liệu nào được tạo hoặc thay đổi.</p>
+          </div>
+          <div className="assistant-action-preview-body">
+            <div className="assistant-action-preview-meta">
+              <span>Công cụ: {proposal.tool}</span>
+              <span>Miền: {proposal.domain}</span>
+              <span>Thao tác: {proposal.operation}</span>
+            </div>
+            <h4>Thay đổi</h4>
+            <ul className="assistant-action-preview-list">
+              {proposal.preview.diff.map((entry) => {
+                const editable = isPending && isEditableField(attachment, entry.field);
+                const rawValue = attachment.editedValues?.[entry.field];
+                return (
+                  <li key={entry.field}>
+                    <span className="assistant-action-preview-field">{entry.field}</span>
+                    <span className="assistant-action-preview-value">
+                      <span>{formatPreviewValue(entry.before)}</span>
+                      <span aria-hidden="true">→</span>
+                      {editable ? (
+                        typeof entry.after === "boolean" ? (
+                          <input
+                            type="checkbox"
+                            checked={
+                              rawValue === undefined
+                                ? entry.after === true
+                                : rawValue === "true"
+                            }
+                            onChange={(e) =>
+                              handleProposalFieldChange(
+                                message.id,
+                                entry.field,
+                                e.target.checked ? "true" : "false",
+                              )
+                            }
+                            aria-label={`Giá trị mới cho ${entry.field}`}
+                            data-testid={`assistant-action-preview-field-${entry.field}`}
+                            disabled={isDisabled}
+                          />
+                        ) : (
+                          <input
+                            type="text"
+                            className="assistant-action-preview-field-input"
+                            value={
+                              rawValue ??
+                              (entry.after === null
+                                ? ""
+                                : formatPreviewValue(entry.after))
+                            }
+                            onChange={(e) =>
+                              handleProposalFieldChange(
+                                message.id,
+                                entry.field,
+                                e.target.value,
+                              )
+                            }
+                            aria-label={`Giá trị mới cho ${entry.field}`}
+                            data-testid={`assistant-action-preview-field-${entry.field}`}
+                            disabled={isDisabled}
+                          />
+                        )
+                      ) : (
+                        <strong>
+                          {formatPreviewValue(
+                            effectiveAfterValue(attachment, entry.field, entry.after),
+                          )}
+                        </strong>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            {isPending && attachment.fieldError && (
+              <p
+                className="assistant-action-preview-field-error"
+                role="alert"
+                data-testid="assistant-action-preview-field-error"
+              >
+                {attachment.fieldError}
+              </p>
+            )}
+            <details className="assistant-action-preview-details">
+              <summary>Sau khi xác nhận</summary>
+              <ul className="assistant-action-preview-list">
+                {Object.entries(proposal.preview.after).map(([field, value]) => (
+                  <li key={field}>
+                    <span className="assistant-action-preview-field">{field}</span>
+                    <strong className="assistant-action-preview-value">
+                      {formatPreviewValue(
+                        effectiveAfterValue(attachment, field, value),
+                      )}
+                    </strong>
+                  </li>
+                ))}
+              </ul>
+            </details>
+            {aiWriteToolRequiresSecondApprover(proposal.tool) && (
+              <p className="assistant-action-preview-warning">
+                Cần phê duyệt cấp 2: người phê duyệt phải khác người tạo.
+              </p>
+            )}
+            <p className="assistant-action-preview-expiry">
+              Hết hạn: {new Date(proposal.expiresAt).toLocaleString("vi-VN")}
+            </p>
+            {statusText && (
+              <p className="assistant-action-preview-status" role="status">
+                {statusText}
+              </p>
+            )}
+          </div>
+          {isPending && (
+            <div className="assistant-action-preview-footer">
+              <button
+                type="button"
+                className="assistant-btn-primary"
+                disabled={isDisabled}
+                onClick={() => void handleActionConfirm(message.id)}
+              >
+                {isBusy ? "Đang xử lý…" : confirmButtonLabel(proposal.operation)}
+              </button>
+              <button
+                type="button"
+                className="assistant-btn-secondary"
+                disabled={isDisabled}
+                onClick={() => void handleActionCancel(message.id)}
+              >
+                Huỷ
+              </button>
+            </div>
+          )}
+        </section>
+      </div>
+    );
   };
 
   const handleStop = () => {
@@ -631,8 +1232,6 @@ export default function AssistantView({
   };
 
   const handleTextareaInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setActionPreview(null);
-    setActionNotice(null);
     const val = e.target.value;
     setInput(val);
     if (val.trim().length > ASSISTANT_MAX_QUESTION_LENGTH) {
@@ -939,6 +1538,10 @@ export default function AssistantView({
                       {m.question}
                     </div>
                   );
+                }
+
+                if (m.actionProposal) {
+                  return renderActionProposalCard(m);
                 }
 
                 if (m.status === "error") {
@@ -1280,76 +1883,6 @@ export default function AssistantView({
                 </button>
               </div>
             )}
-            {actionPreview?.appId === currentAppId && (
-              <section
-                className="assistant-action-preview"
-                role="group"
-                aria-label="Xem trước thao tác AI"
-                data-testid="assistant-action-preview"
-              >
-                <div className="assistant-action-preview-header">
-                  <span className="assistant-action-preview-eyebrow">Xem trước thao tác</span>
-                  <h3>AI đề xuất {aiWriteToolLabelVi(actionPreview.tool).toLowerCase()}</h3>
-                  <p>Kiểm tra trước khi xác nhận. Chưa có dữ liệu nào được tạo hoặc thay đổi.</p>
-                </div>
-                <div className="assistant-action-preview-body">
-                  <div className="assistant-action-preview-meta">
-                    <span>Công cụ: {actionPreview.tool}</span>
-                    <span>Miền: {actionPreview.domain}</span>
-                    <span>Thao tác: {actionPreview.operation}</span>
-                  </div>
-                  <h4>Thay đổi</h4>
-                  <ul className="assistant-action-preview-list">
-                    {actionPreview.preview.diff.map((entry) => (
-                      <li key={entry.field}>
-                        <span className="assistant-action-preview-field">{entry.field}</span>
-                        <span className="assistant-action-preview-value">
-                          <span>{formatPreviewValue(entry.before)}</span>
-                          <span aria-hidden="true">→</span>
-                          <strong>{formatPreviewValue(entry.after)}</strong>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  <details className="assistant-action-preview-details">
-                    <summary>Sau khi xác nhận</summary>
-                    <ul className="assistant-action-preview-list">
-                      {Object.entries(actionPreview.preview.after).map(([field, value]) => (
-                        <li key={field}>
-                          <span className="assistant-action-preview-field">{field}</span>
-                          <strong className="assistant-action-preview-value">{formatPreviewValue(value)}</strong>
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                  {aiWriteToolRequiresSecondApprover(actionPreview.tool) && (
-                    <p className="assistant-action-preview-warning">
-                      Cần phê duyệt cấp 2: người phê duyệt phải khác người tạo.
-                    </p>
-                  )}
-                  <p className="assistant-action-preview-expiry">
-                    Hết hạn: {new Date(actionPreview.expiresAt).toLocaleString("vi-VN")}
-                  </p>
-                </div>
-                <div className="assistant-action-preview-footer">
-                  <button
-                    type="button"
-                    className="assistant-btn-primary"
-                    disabled={actionBusy}
-                    onClick={() => void handleActionConfirm()}
-                  >
-                    {confirmButtonLabel(actionPreview.operation)}
-                  </button>
-                  <button
-                    type="button"
-                    className="assistant-btn-secondary"
-                    onClick={() => setActionPreview(null)}
-                  >
-                    Huỷ
-                  </button>
-                </div>
-              </section>
-            )}
             <div ref={messagesEndRef} />
           </div>
         </div>
@@ -1401,7 +1934,6 @@ export default function AssistantView({
               </div>
             )}
 
-            {actionNotice && <p role="status">{actionNotice}</p>}
             {/* Khung nhập chính */}
             {isDisabledForApp ? (
               <div
