@@ -115,12 +115,11 @@ describe("Builder AI suggestions (F09 / B13b)", () => {
   });
 
   it("thông báo bản nháp hợp lệ mà không gọi AI", async () => {
-    mockValidateDraftAction.mockResolvedValue({
+    mockSaveDraftV25Action.mockResolvedValue({
       ok: true,
-      valid: true,
-      issues: [],
       newLockVersion: 3,
       snapshotChecksum: "a".repeat(64),
+      issues: [],
     });
 
     render(
@@ -133,9 +132,11 @@ describe("Builder AI suggestions (F09 / B13b)", () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId("btn-validate-draft"));
+    fireEvent.click(screen.getByTestId("btn-save-draft"));
     await waitFor(() => {
-      expect(screen.getByText("Bản nháp hợp lệ.")).toBeTruthy();
+      expect(
+        screen.getByText("Đã lưu và kiểm tra bản nháp hợp lệ."),
+      ).toBeTruthy();
     });
 
     fireEvent.click(screen.getByTestId("btn-ai-suggest"));
