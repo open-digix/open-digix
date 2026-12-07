@@ -39,6 +39,7 @@ import { attendanceEmployeeShareMigration } from '../app-shares/hr-employee-read
 import { employeeAssignmentsAndMembershipLinksMigration } from './migrations/0020-employee-assignments-and-membership-links';
 import { payrollFoundationMigration } from './migrations/0021-payroll-foundation';
 import { payrollRuleSetRejectMigration } from './migrations/0022-payroll-rule-set-reject';
+import { employeeImportsMigration } from './migrations/0022-employee-imports';
 
 export interface Migration {
   id: string;
@@ -72,4 +73,5 @@ export const migrations: readonly Migration[] = [
   employeeAssignmentsAndMembershipLinksMigration,
   payrollFoundationMigration,
   payrollRuleSetRejectMigration,
+  employeeImportsMigration,
 ];

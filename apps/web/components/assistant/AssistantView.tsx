@@ -72,6 +72,8 @@ import type {
 } from "../../lib/ai-sources/types";
 import { ASSISTANT_MAX_QUESTION_LENGTH } from "../../lib/assistant/types";
 import { getAssistantPromptSuggestions } from "../../lib/assistant/prompt-suggestions";
+import { uploadEmployeeImportAction } from "../../lib/employees/import-actions";
+import EmployeeImportReview from "../employees/EmployeeImportReview";
 
 function sourceIndexStatusVi(
   sourceStatus: AiSourceListItem["status"] | undefined,
@@ -325,6 +327,13 @@ export default function AssistantView({
   const [actionBusy, setActionBusy] = useState(false);
   // Tin nhắn đề xuất đang bận xác nhận / tạo lại (nếu có).
   const [busyProposalMessageId, setBusyProposalMessageId] = useState<string | null>(null);
+  const [importBusy, setImportBusy] = useState(false);
+  const importBusyRef = useRef(false);
+  const [attachedImport, setAttachedImport] = useState<{ appId: string; file: File } | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importDialog, setImportDialog] = useState<{ appId: string; id: string } | null>(null);
+  const closeImportDialog = useCallback(() => setImportDialog(null), []);
+  const currentImport = attachedImport?.appId === currentAppId ? attachedImport : null;
   const [isLoading, setIsLoading] = useState(false);
   const [isConversationLoading, setIsConversationLoading] = useState(false);
 
@@ -371,6 +380,7 @@ export default function AssistantView({
   const abortRef = useRef<boolean>(false);
   const msgSeqRef = useRef<number>(10);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const importFileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
 
@@ -518,6 +528,7 @@ export default function AssistantView({
   }, []);
 
   const handleSelectHistory = (item: AiHistoryItem) => {
+    if (importBusyRef.current) return;
     setSelectedHistoryId(item.id);
     setMessages([]);
     setHistoryError(null);
@@ -546,6 +557,7 @@ export default function AssistantView({
   };
 
   const handleNewChat = () => {
+    if (importBusyRef.current) return;
     setMessages([]);
     setSelectedHistoryId(null);
     setConversationId(null);
@@ -560,6 +572,7 @@ export default function AssistantView({
   };
 
   const handleAppChangeRequest = (newAppId: string) => {
+    if (importBusyRef.current) return;
     if (isAppLocked || newAppId === currentAppId) return;
 
     if (messages.length > 0) {
@@ -571,6 +584,7 @@ export default function AssistantView({
   };
 
   const executeAppSwitch = (newAppId: string) => {
+    if (importBusyRef.current) return;
     clearAssistantSessionForApp(currentAppId);
     setSelectedAppId(newAppId);
     setMessages([]);
@@ -1249,7 +1263,47 @@ export default function AssistantView({
    * Shift+Enter is still a newline. The send button uses this too,
    * so keyboard and mouse behave the same.
    */
+  const handleImportSend = async () => {
+    if (!currentImport || !currentAppId || importBusyRef.current || isLoading || isConversationLoading) return;
+    importBusyRef.current = true;
+    setImportBusy(true);
+    setImportError(null);
+    const appId = currentAppId;
+    const file = currentImport.file;
+    try {
+      let activeConversationId = conversationId;
+      if (!activeConversationId) {
+        const created = await createConversationAction(appId, `Tệp nhân sự: ${file.name}`);
+        if (!created.ok) { setImportError(created.error); return; }
+        activeConversationId = created.data.id;
+        setConversationId(activeConversationId);
+      }
+      const form = new FormData();
+      form.append("file", file);
+      const result = await uploadEmployeeImportAction(appId, form, activeConversationId);
+      if (!result.ok) { setImportError(result.error); return; }
+      msgSeqRef.current += 1;
+      const userId = `user-${msgSeqRef.current}`;
+      msgSeqRef.current += 1;
+      const assistantId = `asst-${msgSeqRef.current}`;
+      setMessages((previous) => [...previous,
+        { id: userId, role: "user", question: `Tệp nhân sự: ${file.name}` },
+        { id: assistantId, role: "assistant", status: "employee_import", employeeImport: {
+          status: "employee_import", importId: result.data.id, fileName: file.name, summary: result.data.summary,
+        } },
+      ]);
+      setAttachedImport(null);
+      void refreshHistory(appId);
+    } catch {
+      setImportError("Không thể xử lý tệp nhân sự. Vui lòng thử lại.");
+    } finally {
+      importBusyRef.current = false;
+      setImportBusy(false);
+    }
+  };
+
   const handleSubmit = () => {
+    if (currentImport) { void handleImportSend(); return; }
     const intent = classifyClientAiIntent(input);
     if (intent.kind === "write") void handleActionPreview(intent.tool);
     else void handleSend();
@@ -1583,6 +1637,17 @@ export default function AssistantView({
 
                 if (m.actionProposal) {
                   return renderActionProposalCard(m);
+                }
+                if (m.status === "employee_import" && m.employeeImport) {
+                  const employeeImport = m.employeeImport;
+                  return <div key={m.id} className="assistant-bubble-row" data-testid="assistant-import-response">
+                    <div className="assistant-avatar teal" aria-hidden="true">D</div>
+                    <div className="assistant-card-response assistant-import-response">
+                      <strong>Đã đối soát tệp {employeeImport.fileName}</strong>
+                      <p>{employeeImport.summary.valid} hợp lệ · {employeeImport.summary.duplicate} trùng · {employeeImport.summary.error} lỗi</p>
+                      <button type="button" className="assistant-btn-primary" onClick={() => setImportDialog({ appId: currentAppId, id: employeeImport.importId })}>Xem trước</button>
+                    </div>
+                  </div>;
                 }
 
                 if (m.status === "error") {
@@ -1948,6 +2013,14 @@ export default function AssistantView({
               </div>
             )}
 
+            {importError && <p className="assistant-import-error" role="alert">{importError}</p>}
+            <input ref={importFileInputRef} type="file" accept=".csv,.xlsx" className="sr-only" tabIndex={-1} aria-label="Chọn tệp nhân viên" onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (!file || !currentAppId) return;
+              setAttachedImport({ appId: currentAppId, file });
+              setImportError(null);
+              event.target.value = "";
+            }} />
             {/* Khung nhập chính */}
             {isDisabledForApp ? (
               <div
@@ -1959,7 +2032,19 @@ export default function AssistantView({
                 </span>
               </div>
             ) : (
-              <div className="assistant-input-box">
+              <div className="assistant-input-box assistant-input-box-with-files">
+                {currentImport && <div className="assistant-import-attachment" data-testid="assistant-import-attachment">
+                  <span className="assistant-import-file-type" aria-hidden="true">{currentImport.file.name.toLowerCase().endsWith(".xlsx") ? "XLSX" : "CSV"}</span>
+                  <button type="button" className="assistant-import-remove" aria-label="Xóa tệp khỏi thanh chat" disabled={importBusy} onClick={() => {
+                    setAttachedImport(null);
+                    setImportError(null);
+                    setImportDialog(null);
+                  }}>×</button>
+                  <span className="assistant-import-file-name" title={currentImport.file.name}>{currentImport.file.name}</span>
+                  <span className="assistant-import-ready">{importBusy ? "Đang đối soát..." : "Sẵn sàng gửi"}</span>
+                </div>}
+                <div className="assistant-input-controls">
+                  {currentAppId && <button type="button" className="assistant-import-add" aria-label="Thêm tệp nhân viên CSV hoặc Excel" title="Thêm tệp nhân viên CSV hoặc Excel" disabled={importBusy} onClick={() => importFileInputRef.current?.click()}>+</button>}
                 <label
                   htmlFor="assistant-query-input"
                   className="sr-only"
@@ -1979,18 +2064,18 @@ export default function AssistantView({
                   onChange={handleTextareaInput}
                   onKeyDown={handleKeyDown}
                   disabled={
-                    isLoading || apps.length === 0
+                    isLoading || importBusy || apps.length === 0
                   }
                   data-testid="assistant-query-input"
                 />
                 <button
                   type="button"
-                  className={`assistant-btn-send ${input.trim() ? "has-text" : ""}`}
+                  className={`assistant-btn-send ${input.trim() || currentImport ? "has-text" : ""}`}
                   onClick={() => handleSubmit()}
                   disabled={
-                    isLoading || apps.length === 0
+                    isLoading || importBusy || apps.length === 0
                   }
-                  aria-label="Gửi câu hỏi hoặc xem trước thao tác"
+                  aria-label={currentImport ? "Gửi tệp nhân viên để đối soát" : "Gửi câu hỏi hoặc xem trước thao tác"}
                   data-testid="assistant-send-btn"
                 >
                   <svg
@@ -2005,6 +2090,7 @@ export default function AssistantView({
                     <path d="M5 12h14M13 6l6 6-6 6" />
                   </svg>
                 </button>
+                </div>
               </div>
             )}
 
@@ -2018,6 +2104,8 @@ export default function AssistantView({
           </div>
         </div>
       </main>
+
+      {importDialog && <EmployeeImportReview key={`${importDialog.appId}:${importDialog.id}`} appId={importDialog.appId} importId={importDialog.id} onClose={closeImportDialog} />}
 
       {isSourcesDrawerOpen && (
         <div

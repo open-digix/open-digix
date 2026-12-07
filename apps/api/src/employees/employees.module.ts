@@ -24,6 +24,9 @@ import { OptimisticVersionModule } from '../versioning/optimistic-version.module
 import { EmployeesController } from './employees.controller';
 import { EmployeesRepository } from './employees.repository';
 import { EmployeesService } from './employees.service';
+import { StorageModule } from '../storage/storage.module';
+import { EmployeeImportController } from './employee-import.controller';
+import { EmployeeImportService } from './employee-import.service';
 
 @Module({
   imports: [
@@ -32,9 +35,10 @@ import { EmployeesService } from './employees.service';
     IdempotencyModule,
     OptimisticVersionModule,
     FeatureModuleModule,
+    StorageModule,
   ],
-  controllers: [EmployeesController],
-  providers: [EmployeesRepository, EmployeesService],
+  controllers: [EmployeeImportController, EmployeesController],
+  providers: [EmployeesRepository, EmployeesService, EmployeeImportService],
   exports: [EmployeesService],
 })
 export class EmployeesModule implements OnModuleInit {

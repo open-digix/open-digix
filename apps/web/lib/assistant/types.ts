@@ -131,7 +131,8 @@ export interface AiChatMessage {
   id: string;
   role: "user" | "assistant";
   question?: string;
-  status?: "answered" | "no_evidence" | "unavailable" | "error";
+  status?: "answered" | "no_evidence" | "unavailable" | "error" | "employee_import";
+  employeeImport?: EmployeeImportChatResponse;
   answer?: string;
   segments?: readonly AiAnswerSegment[];
   citations?: readonly AiCitation[];
@@ -214,6 +215,13 @@ export interface AiChatActionProposal {
   fieldError?: string | null;
 }
 
+export interface EmployeeImportChatResponse {
+  readonly status: "employee_import";
+  readonly importId: string;
+  readonly fileName: string;
+  readonly summary: { readonly valid: number; readonly duplicate: number; readonly error: number };
+}
+
 export interface AiConversationSummary {
   readonly id: string;
   readonly appId: string;
@@ -228,7 +236,7 @@ export interface AiConversationMessage {
   readonly role: "user" | "assistant";
   readonly status: "answered" | "no_evidence" | "unavailable";
   readonly content: string;
-  readonly response?: AskAiResponse;
+  readonly response?: AskAiResponse | EmployeeImportChatResponse;
   readonly createdAt: string;
 }
 

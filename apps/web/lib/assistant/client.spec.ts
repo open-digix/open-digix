@@ -40,6 +40,7 @@ import {
   suggestWorkflowServer,
 } from "./server";
 import {
+  conversationToChatMessages,
   conversationToHistoryItem,
   formatAiAnswerText,
   formatAssistantTimestamp,
@@ -52,6 +53,16 @@ const APP_ID = "5e843f69-13b6-4905-a36c-58361a4d8c63";
 const TENANT_ID = "11111111-1111-4111-8111-111111111110";
 
 describe("lib/assistant/server (B13b)", () => {
+  it("restores an employee import preview from conversation history", () => {
+    const messages = conversationToChatMessages({
+      id: "conversation-1", appId: APP_ID, title: "Employee file", createdAt: "2026-12-08T00:00:00.000Z", updatedAt: "2026-12-08T00:00:00.000Z",
+      messages: [{ id: "message-1", role: "assistant", status: "answered", content: "Imported preview", createdAt: "2026-12-08T00:00:00.000Z", response: {
+        status: "employee_import", importId: "import-1", fileName: "staff.csv", summary: { valid: 2, duplicate: 1, error: 0 },
+      } }],
+    });
+    expect(messages[0].employeeImport?.importId).toBe("import-1");
+    expect(messages[0].status).toBe("employee_import");
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetTenantContext.mockResolvedValue({

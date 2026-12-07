@@ -246,6 +246,14 @@ export function conversationToChatMessages(
     }
 
     const response = message.response;
+    if (response?.status === "employee_import") {
+      return {
+        id: message.id,
+        role: "assistant",
+        status: "employee_import",
+        employeeImport: response,
+      };
+    }
     if (message.status === "answered" && response?.status === "answered") {
       return {
         id: message.id,
