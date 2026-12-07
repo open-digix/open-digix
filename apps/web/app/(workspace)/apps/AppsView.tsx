@@ -23,6 +23,7 @@ import type { RuntimeAppSummary } from "@/lib/app-config/types";
 import { getAppInitials } from "@/lib/app-runtime/initials";
 import { useSurface } from "@/components/workspace/SurfaceProvider";
 import { buildSurfaceUrl } from "@/lib/surface";
+import WorkspaceLoadingSkeleton from "@/components/workspace/WorkspaceLoadingSkeleton";
 
 export default function AppsView() {
   const router = useRouter();
@@ -99,9 +100,7 @@ export default function AppsView() {
       </div>
 
       {loading ? (
-        <div className="panel empty-state">
-          <p>Đang tải danh sách ứng dụng...</p>
-        </div>
+        <WorkspaceLoadingSkeleton fullPage={false} label="Danh sách ứng dụng" />
       ) : filteredApps.length === 0 ? (
         <div className="panel empty-state" style={{ padding: 36, textAlign: "center" }}>
           <p style={{ margin: 0, color: "var(--ws-text-muted)" }}>

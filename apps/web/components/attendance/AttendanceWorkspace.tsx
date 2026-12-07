@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import {
   listAttendance,
   listAttendanceApprovalInbox,
@@ -16,6 +15,7 @@ import type {
   Shift,
 } from "@/lib/attendance/types";
 import styles from "./AttendanceWorkspace.module.css";
+import AttendanceLoadingSkeleton from "./AttendanceLoadingSkeleton";
 import type { AttendanceView } from "@/lib/app-runtime/attendance-pages";
 import AttendancePeriods from "./AttendancePeriods";
 import AttendanceShifts from "./AttendanceShifts";
@@ -145,36 +145,30 @@ export default function AttendanceWorkspace({
   }, [refresh]);
 
   if (dataScope !== appId) {
-    return (
-      <section
-        aria-label="Chấm công"
-        role="status"
-        className={styles.workspace}
-      >
-        Đang tải dữ liệu ứng dụng…
-      </section>
-    );
+    return <AttendanceLoadingSkeleton />;
   }
 
   return (
     <section aria-label="Chấm công" className={styles.workspace}>
-      <header className={styles.header}>
-        <Link href={`/app/${appId}/nhan-su/tong-quan`}>← Tổng quan nhân sự</Link>
-        <h1>
-          {(
-            {
-              shifts: "Ca làm việc",
-              assignments: "Phân ca",
-              events: "Bảng chấm công",
-              requests: "Đơn chấm công",
-              approvals: "Việc cần duyệt",
-              periods: "Kỳ công",
-            } as Record<AttendanceView, string>
-          )[view!] ?? "Chấm công"}
-        </h1>
-        <p>
-          Ca → sự kiện/đơn → đối soát → xác nhận công. Chưa tính lương tại đây.
-        </p>
+      <header className="page-header">
+        <div>
+          <div className="eyebrow">NHÂN SỰ · CHẤM CÔNG</div>
+          <h1>
+            {(
+              {
+                shifts: "Ca làm việc",
+                assignments: "Phân ca",
+                events: "Bảng chấm công",
+                requests: "Đơn chấm công",
+                approvals: "Việc cần duyệt",
+                periods: "Kỳ công",
+              } as Record<AttendanceView, string>
+            )[view!] ?? "Chấm công"}
+          </h1>
+          <p>
+            Ca → sự kiện/đơn → đối soát → xác nhận công. Chưa tính lương tại đây.
+          </p>
+        </div>
       </header>
       {policy && (
         <p className={styles.policy}>

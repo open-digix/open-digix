@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import AttendanceRoute from "../AttendanceRoute";
+import AttendanceLoadingSkeleton from "../../../../../../components/attendance/AttendanceLoadingSkeleton";
 
 export default function AttendanceViewPage({
   params,
@@ -23,5 +24,9 @@ async function AttendanceView({
   searchParams: Promise<{ period?: string }>;
 }) {
   const [{ appId, view }, { period }] = await Promise.all([params, searchParams]);
-  return <AttendanceRoute appId={appId} requestedView={view} initialPeriodId={period} />;
+  return (
+    <Suspense fallback={<AttendanceLoadingSkeleton fullPage />}>
+      <AttendanceRoute appId={appId} requestedView={view} initialPeriodId={period} />
+    </Suspense>
+  );
 }

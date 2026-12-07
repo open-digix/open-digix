@@ -17,6 +17,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import PayrollRuleSetDetail from "../../../../../../../components/payroll/PayrollRuleSetDetail";
+import WorkspaceLoadingSkeleton from "@/components/workspace/WorkspaceLoadingSkeleton";
 
 export const metadata: Metadata = {
   title: "Chi tiết bộ quy tắc · Tiền lương · DigiX",
@@ -40,13 +41,7 @@ export default function RuleSetDetailPage({ params }: RuleSetDetailPageProps) {
   return (
     <Suspense
       fallback={
-        <div className="page" style={{ padding: 24 }}>
-          <div className="panel" style={{ padding: 32, textAlign: "center" }}>
-            <p style={{ margin: 0, color: "var(--ws-muted)" }}>
-              Đang tải chi tiết bộ quy tắc...
-            </p>
-          </div>
-        </div>
+        <WorkspaceLoadingSkeleton label="Chi tiết bộ quy tắc" />
       }
     >
       <RuleSetDetailPageContent params={params} />

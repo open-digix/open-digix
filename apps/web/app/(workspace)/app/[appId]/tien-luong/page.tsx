@@ -18,6 +18,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { getRuntimeDetailed } from "../../../../../lib/app-config/client";
 import PayrollWorkspace from "../../../../../components/payroll/PayrollWorkspace";
+import AttendanceLoadingSkeleton from "../../../../../components/attendance/AttendanceLoadingSkeleton";
 
 export const metadata: Metadata = {
   title: "Tiền lương · DigiX",
@@ -73,13 +74,7 @@ export default function AppPayrollPage({ params, searchParams }: AppPayrollPageP
   return (
     <Suspense
       fallback={
-        <div className="page" style={{ padding: 24 }}>
-          <div className="panel" style={{ padding: 32, textAlign: "center" }}>
-            <p style={{ color: "var(--ws-muted)" }}>
-              Đang tải phân hệ Tiền lương...
-            </p>
-          </div>
-        </div>
+        <AttendanceLoadingSkeleton fullPage label="Tiền lương" />
       }
     >
       <AppPayrollPageContent params={params} searchParams={searchParams} />

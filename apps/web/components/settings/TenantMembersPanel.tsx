@@ -32,6 +32,7 @@ import {
 } from "../../lib/tenant-members/types";
 import { getRoleLabel } from "../../lib/tenant/types";
 import ConfirmDialog from "../common/ConfirmDialog";
+import WorkspaceLoadingSkeleton from "../workspace/WorkspaceLoadingSkeleton";
 
 export interface TenantMembersPanelProps {
   currentMembershipId?: string | null;
@@ -412,9 +413,7 @@ export default function TenantMembersPanel({
         </div>
 
         {loading ? (
-          <p style={{ margin: 0, fontSize: 13, color: "var(--ws-muted)" }}>
-            Đang tải danh sách thành viên...
-          </p>
+          <WorkspaceLoadingSkeleton fullPage={false} label="Danh sách thành viên" />
         ) : filtered.length === 0 ? (
           <p
             style={{

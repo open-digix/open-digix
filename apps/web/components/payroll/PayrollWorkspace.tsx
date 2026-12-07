@@ -17,7 +17,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { canPayroll, type PayrollPermission } from "../../lib/payroll/access";
 import { payrollHref, type PayrollTabKey } from "../../lib/payroll/navigation";
@@ -368,9 +367,6 @@ export default function PayrollWorkspace({
           <p style={{ margin: "4px 0 0", color: "var(--ws-muted)", fontSize: 13 }}>
             {PAYROLL_DEMO_NOTICE}
           </p>
-          <Link href={`/app/${appId}/nhan-su/tong-quan`}>
-            ← Tổng quan nhân sự
-          </Link>
         </div>
       </header>
 

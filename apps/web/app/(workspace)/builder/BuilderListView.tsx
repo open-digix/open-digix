@@ -32,6 +32,7 @@ import { useToast } from "@/components/workspace/Toast";
 import { getAppInitials } from "@/lib/app-runtime/initials";
 import { useSurface } from "@/components/workspace/SurfaceProvider";
 import { buildSurfaceUrl } from "@/lib/surface";
+import WorkspaceLoadingSkeleton from "@/components/workspace/WorkspaceLoadingSkeleton";
 
 export function resolveBuilderAppStatus(statusRaw?: string): {
   code: "draft" | "published" | "failed" | "reconciliation_required";
@@ -338,9 +339,7 @@ export default function BuilderListView() {
       </div>
 
       {loading ? (
-        <div className="panel empty-state">
-          <p>Đang tải danh sách ứng dụng...</p>
-        </div>
+        <WorkspaceLoadingSkeleton fullPage={false} label="Danh sách ứng dụng" />
       ) : filteredApps.length === 0 ? (
         <div className="panel empty-state" style={{ padding: 36, textAlign: "center" }}>
           <p style={{ margin: "0 0 16px", color: "var(--ws-text-muted)" }}>

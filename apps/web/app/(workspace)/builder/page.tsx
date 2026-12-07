@@ -20,6 +20,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { getTenantContext } from "../../../lib/api/server";
 import BuilderListView from "./BuilderListView";
+import WorkspaceLoadingSkeleton from "../../../components/workspace/WorkspaceLoadingSkeleton";
 
 export const metadata: Metadata = {
   title: "Thiết kế ứng dụng · DigiX",
@@ -38,11 +39,7 @@ export default function BuilderPage() {
   return (
     <Suspense
       fallback={
-        <div className="page apps-page">
-          <div className="panel empty-state">
-            <p>Đang tải danh sách bản nháp...</p>
-          </div>
-        </div>
+        <WorkspaceLoadingSkeleton label="Danh sách bản nháp" />
       }
     >
       <BuilderPageContent />
