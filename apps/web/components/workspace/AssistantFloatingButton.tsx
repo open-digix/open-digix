@@ -266,7 +266,7 @@ export default function AssistantFloatingButton() {
           className="assistant-floating-panel"
           data-testid="assistant-floating-panel"
           role="dialog"
-          aria-label={`Trợ lý AI của ${runtimeApp.name}`}
+          aria-label={`Digi của ${runtimeApp.name}`}
         >
           <div className="assistant-floating-panel-toolbar">
             <div className="assistant-floating-panel-title">
@@ -277,12 +277,12 @@ export default function AssistantFloatingButton() {
                 alt=""
                 aria-hidden="true"
               />
-              <span>Trợ lý AI</span>
+              <span>Digi</span>
             </div>
             <button
               type="button"
               className="assistant-floating-panel-close"
-              aria-label="Đóng trợ lý AI"
+              aria-label="Đóng Digi"
               onClick={() => setIsOpen(false)}
             >
               <span aria-hidden="true">×</span>
@@ -299,10 +299,10 @@ export default function AssistantFloatingButton() {
         type="button"
         className={`assistant-floating-button ${isOpen ? "is-open" : ""} ${isDragging ? "is-dragging" : ""}`}
         data-testid="assistant-floating-button"
-        aria-label={`Mở trợ lý AI${runtimeApp?.name ? ` của ${runtimeApp.name}` : ""}`}
+        aria-label={`Mở Digi${runtimeApp?.name ? ` của ${runtimeApp.name}` : ""}`}
         aria-expanded={isOpen}
         aria-grabbed={isDragging}
-        title="Mở trợ lý AI"
+        title="Mở Digi"
         style={{ right: position.right, bottom: position.bottom }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}

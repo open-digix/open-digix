@@ -389,7 +389,7 @@ describe("AssistantView Component (F09 B13b)", () => {
       expect(screen.getByTestId("assistant-disabled-card")).toBeTruthy();
     });
     expect(screen.getByTestId("assistant-disabled-card").textContent).toContain(
-      "Trợ lý chưa bật cho ứng dụng này",
+      "Digi chưa bật cho ứng dụng này",
     );
     expect(screen.queryByTestId("btn-retry-ask")).toBeNull();
     expect(screen.getByTestId("assistant-input-locked")).toBeTruthy();
@@ -1331,5 +1331,28 @@ describe("AssistantView Component (F09 B13b)", () => {
     await waitFor(() => {
       expect(screen.getAllByTestId("assistant-action-preview")).toHaveLength(2);
     });
+  });
+  it("không hiển gợi ý mua hàng/kho cho app không phải HR và cho phép thu gọn lịch sử", async () => {
+    render(<AssistantView initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]} />);
+
+    expect(screen.queryByText("Nhập kho khi nào?")).toBeNull();
+    expect(screen.getByTestId("assistant-history-sidebar")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("assistant-history-collapse"));
+    expect(screen.getByTestId("assistant-history-sidebar").className).toContain(
+      "is-collapsed",
+    );
+  });
+
+  it("giữ nguyên trạng thái thu gọn của lịch sử sau khi đóng nguồn", () => {
+    render(<AssistantView initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]} />);
+
+    fireEvent.click(screen.getByTestId("assistant-history-collapse"));
+    fireEvent.click(screen.getByTestId("assistant-sources-trigger"));
+    fireEvent.click(screen.getByTestId("assistant-sources-trigger"));
+
+    expect(screen.getByTestId("assistant-history-sidebar").className).toContain(
+      "is-collapsed",
+    );
   });
 });
