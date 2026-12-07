@@ -119,6 +119,8 @@ function handleApiError<T = unknown>(err: unknown): ActionResult<T> {
         viMessage = "Trạng thái yêu cầu mua không hợp lệ cho thao tác này.";
       } else if (err.code === "PURCHASE_REQUEST_NOT_RECEIVABLE") {
         viMessage = "Yêu cầu mua phải ở trạng thái Đã duyệt và khớp phiên bản hiện tại trước khi nhập kho.";
+      } else if (err.code === "RECEIPT_ALREADY_EXISTS") {
+        viMessage = "Yêu cầu này đã được nhập kho.";
       }
     } else if (err.status === 404) {
       if (err.code === "PURCHASE_REQUEST_NOT_FOUND") {

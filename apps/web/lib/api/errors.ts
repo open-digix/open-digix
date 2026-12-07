@@ -80,6 +80,7 @@ export const ERROR_CODE_MESSAGES: Record<string, string> = {
   CANNOT_EDIT_NON_DRAFT: "Chỉ có thể chỉnh sửa bản nháp quy trình.",
   VERSION_CONFLICT:
     "Bản nháp đã được cập nhật bởi phiên làm việc khác. Vui lòng tải lại trang.",
+  RECEIPT_ALREADY_EXISTS: "Yêu cầu này đã được nhập kho.",
   UNAUTHENTICATED: "Yêu cầu đăng nhập.",
   AUTHENTICATION_REQUIRED: "Yêu cầu đăng nhập.",
   FORBIDDEN: "Bạn không có quyền thực hiện thao tác này.",

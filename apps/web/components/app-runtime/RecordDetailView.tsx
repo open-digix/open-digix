@@ -49,6 +49,7 @@ export interface RecordDetailViewProps {
   currentMembershipId?: string;
   userRoles?: string[];
   aiEnabled?: boolean;
+  receiptsPagePath?: string;
 }
 
 type EmployeeEditForm = {
@@ -96,6 +97,7 @@ export default function RecordDetailView({
   currentMembershipId,
   userRoles,
   aiEnabled = true,
+  receiptsPagePath,
 }: RecordDetailViewProps) {
   const [record, setRecord] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -142,6 +144,11 @@ export default function RecordDetailView({
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [rejectError, setRejectError] = useState<string | null>(null);
+  const [linkedReceipt, setLinkedReceipt] = useState<{
+    id: string;
+    createdAt?: unknown;
+    receivedByMembershipId?: unknown;
+  } | null>(null);
 
   // ERP: Material edit note state
   const [showEditNote, setShowEditNote] = useState(false);
@@ -373,6 +380,62 @@ export default function RecordDetailView({
     };
   }, [dataSource, isRequestResource, record, recordId]);
 
+  const loadLinkedReceipt = useCallback(async () => {
+    try {
+      const res = await dataSource.list("receipts", { limit: 100 });
+      const matched = (res.items || []).find(
+        (item) =>
+          String(item.requestId ?? item.purchaseRequestId ?? "") === recordId,
+      );
+      if (matched && matched.id) {
+        setLinkedReceipt({
+          id: String(matched.id),
+          createdAt: matched.createdAt ?? matched.receivedAt,
+          receivedByMembershipId:
+            matched.receivedByMembershipId ?? matched.createdByMembershipId,
+        });
+      } else {
+        setLinkedReceipt(null);
+      }
+    } catch {
+      // Ignore if current role lacks receipts.read permission
+    }
+  }, [dataSource, recordId]);
+
+  useEffect(() => {
+    let isMounted = true;
+    const status = String(record?.status || "").toLowerCase();
+    if (isRequestResource && record && status === "approved") {
+      dataSource
+        .list("receipts", { limit: 100 })
+        .then((res) => {
+          if (!isMounted) return;
+          const matched = (res.items || []).find(
+            (item) =>
+              String(item.requestId ?? item.purchaseRequestId ?? "") ===
+              recordId,
+          );
+          if (matched && matched.id) {
+            setLinkedReceipt({
+              id: String(matched.id),
+              createdAt: matched.createdAt ?? matched.receivedAt,
+              receivedByMembershipId:
+                matched.receivedByMembershipId ??
+                matched.createdByMembershipId,
+            });
+          } else {
+            setLinkedReceipt(null);
+          }
+        })
+        .catch(() => {
+          // Ignore if current role lacks receipts.read permission
+        });
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [dataSource, isRequestResource, record, recordId]);
+
   useEffect(() => {
     let isMounted = true;
     if (isEmployeeResource && record) {
@@ -548,9 +611,28 @@ export default function RecordDetailView({
 
         if (res.success) {
           setActionSuccess("Đã tạo phiếu nhập kho và cập nhật số lượng tồn kho thành công.");
+          const createdReceipt = res.data as Record<string, unknown> | undefined;
+          if (createdReceipt && createdReceipt.id) {
+            setLinkedReceipt({
+              id: String(createdReceipt.id),
+              createdAt:
+                createdReceipt.createdAt ??
+                createdReceipt.receivedAt ??
+                new Date().toISOString(),
+              receivedByMembershipId:
+                createdReceipt.receivedByMembershipId ?? currentMembershipId,
+            });
+          } else {
+            await loadLinkedReceipt();
+          }
           await fetchRecord();
         } else {
-          if (res.status === 409 || res.code === "VERSION_CONFLICT") {
+          if (res.code === "RECEIPT_ALREADY_EXISTS") {
+            setAdvanceConflict(
+              res.message || "Yêu cầu này đã được nhập kho.",
+            );
+            await loadLinkedReceipt();
+          } else if (res.status === 409 || res.code === "VERSION_CONFLICT") {
             setAdvanceConflict(
               res.message ||
                 "Dữ liệu đã thay đổi trên hệ thống (xung đột phiên bản). Vui lòng tải lại dữ liệu mới nhất."
@@ -1135,7 +1217,60 @@ export default function RecordDetailView({
                 </>
               )}
 
-              {requestStatus === "approved" && hasReceivePerm && (
+              {requestStatus === "approved" && linkedReceipt && (
+                <div
+                  data-testid="purchase-request-received-status"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: 8,
+                    padding: "6px 12px",
+                    borderRadius: 8,
+                    border: "1px solid var(--ws-border)",
+                    background: "var(--ws-surface)",
+                    fontSize: 13,
+                  }}
+                >
+                  <span
+                    className="badge"
+                    style={{
+                      background: "var(--ws-success)",
+                      color: "#ffffff",
+                      fontWeight: 600,
+                    }}
+                  >
+                    Đã nhập kho
+                  </span>
+                  {Boolean(linkedReceipt.createdAt) && (
+                    <span style={{ color: "var(--ws-muted)" }}>
+                      Ngày nhập: {formatDateVi(linkedReceipt.createdAt)}
+                    </span>
+                  )}
+                  {Boolean(linkedReceipt.receivedByMembershipId) && (
+                    <span style={{ color: "var(--ws-muted)" }}>
+                      · Người nhập:{" "}
+                      {renderMembershipText(
+                        linkedReceipt.receivedByMembershipId,
+                        currentMembershipId,
+                      )}
+                    </span>
+                  )}
+                  <a
+                    href={`/app/${appId}/${receiptsPagePath || "receipts"}/${linkedReceipt.id}?resource=receipts`}
+                    style={{
+                      color: "var(--ws-accent)",
+                      fontWeight: 600,
+                      textDecoration: "underline",
+                    }}
+                    data-testid="link-view-receipt"
+                  >
+                    Xem phiếu nhập kho
+                  </a>
+                </div>
+              )}
+
+              {requestStatus === "approved" && hasReceivePerm && !linkedReceipt && (
                 <button
                   type="button"
                   disabled={isProcessingAction}
