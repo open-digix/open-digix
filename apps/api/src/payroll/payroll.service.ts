@@ -114,6 +114,27 @@ export class PayrollService {
     );
   }
 
+  rejectRuleSet(scope: PayrollScope, id: string, key: string, reason: string) {
+    return this.repository.write(
+      scope,
+      'hr.payroll.rules.reject',
+      key,
+      { id, reason },
+      200,
+      async (client) => {
+        const current = await this.repository.ruleSet(scope, id, client, true);
+        if (current.status !== 'draft')
+          payrollConflict('PAYROLL_RULE_SET_NOT_DRAFT');
+        if (current.createdByMembershipId === scope.membershipId)
+          payrollForbidden(
+            'PAYROLL_SELF_APPROVAL',
+            'The author cannot reject their own rule set.',
+          );
+        return this.repository.rejectRuleSet(client, scope, id, reason);
+      },
+    );
+  }
+
   // ---------- periods ----------
 
   async listPeriods(scope: PayrollScope) {

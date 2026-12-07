@@ -259,7 +259,7 @@ describe("Payroll UI components (MVP)", () => {
     fireEvent.change(second.getByLabelText("Cách tính khoản 2"), {
       target: { value: "cap" },
     });
-    fireEvent.change(second.getByLabelText("Tính từ khoản 2"), {
+    fireEvent.change(second.getByLabelText("Căn cứ tính khoản 2"), {
       target: { value: "Lương theo công" },
     });
     fireEvent.change(second.getByLabelText("Mức tối đa khoản 2"), {

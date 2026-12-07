@@ -40,6 +40,7 @@ describe('database migrations', () => {
       '0019_draft_role_acl_backfill',
       '0020_employee_assignments_and_membership_links',
       '0021_payroll_foundation',
+      '0022_payroll_rule_set_reject',
     ]);
   });
 

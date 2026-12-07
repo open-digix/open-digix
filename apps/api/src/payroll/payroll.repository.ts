@@ -75,11 +75,12 @@ function dbError(error: unknown): never {
     payrollConflict('PAYROLL_PERIOD_CLOSED', 'The period is already closed.');
   if (
     constraint === 'payroll_runs_no_self_decision' ||
-    constraint === 'payroll_rule_sets_no_self_approval'
+    constraint === 'payroll_rule_sets_no_self_approval' ||
+    constraint === 'payroll_rule_sets_no_self_rejection'
   )
     payrollForbidden(
       'PAYROLL_SELF_APPROVAL',
-      'The author or submitter cannot approve their own work.',
+      'The author or submitter cannot approve or reject their own work.',
     );
   if (constraint === 'payroll_input_lines_membership_fk')
     throw new UnprocessableEntityException({
@@ -100,10 +101,13 @@ export function mapRuleSet(row: Row) {
     name: row.name as string,
     inputs: row.inputs as string[],
     components: row.components as PayrollComponent[],
-    status: row.status as 'draft' | 'approved',
+    status: row.status as 'draft' | 'approved' | 'rejected',
     createdByMembershipId: row.created_by_membership_id as string,
     approvedByMembershipId: (row.approved_by_membership_id as string) ?? null,
     approvedAt: (row.approved_at as string) ?? null,
+    rejectedByMembershipId: (row.rejected_by_membership_id as string) ?? null,
+    rejectedAt: (row.rejected_at as string) ?? null,
+    rejectionReason: (row.rejection_reason as string) ?? null,
     createdAt: row.created_at as string,
   };
 }
@@ -182,7 +186,8 @@ export function mapLine(row: Row) {
 
 const RULE_SET_COLUMNS = `id, code, revision, name, inputs, components, status,
   created_by_membership_id, approved_by_membership_id,
-  ${TS('approved_at')}, ${TS('created_at')}`;
+  ${TS('approved_at')}, rejected_by_membership_id,
+  ${TS('rejected_at')}, rejection_reason, ${TS('created_at')}`;
 const PERIOD_COLUMNS = `id, code, name, start_date::text AS start_date,
   end_date::text AS end_date, status, closed_run_id, lock_version, ${TS('created_at')}`;
 const BATCH_COLUMNS = `id, period_id, source_type, source_ref, source_revision,
@@ -291,6 +296,25 @@ export class PayrollRepository {
        WHERE tenant_id = $1 AND application_id = $2 AND id = $3 AND status = 'draft'
        RETURNING ${RULE_SET_COLUMNS}`,
       [scope.tenantId, scope.appId, id, scope.membershipId],
+    );
+    return result.rows[0]
+      ? mapRuleSet(result.rows[0])
+      : payrollConflict('PAYROLL_RULE_SET_NOT_DRAFT');
+  }
+
+  async rejectRuleSet(
+    client: PoolClient,
+    scope: PayrollScope,
+    id: string,
+    reason: string,
+  ) {
+    const result = await client.query<Row>(
+      `UPDATE payroll_rule_sets SET status = 'rejected',
+         rejected_by_membership_id = $4, rejected_at = now(),
+         rejection_reason = $5
+       WHERE tenant_id = $1 AND application_id = $2 AND id = $3 AND status = 'draft'
+       RETURNING ${RULE_SET_COLUMNS}`,
+      [scope.tenantId, scope.appId, id, scope.membershipId, reason],
     );
     return result.rows[0]
       ? mapRuleSet(result.rows[0])

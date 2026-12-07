@@ -90,7 +90,7 @@ export function formatRunStatusVi(status: PayrollRunStatus): string {
     case "rejected":
       return "Đã từ chối";
     case "superseded":
-      return "Đã bị thay thế";
+      return "Bản cũ (đã tính lại)";
     default:
       return status;
   }

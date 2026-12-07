@@ -18,7 +18,7 @@
 
 import { canPayroll } from "../../lib/payroll/access";
 import { ruleSetLabel } from "../../lib/payroll/labels";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   computePayrollRunAction,
   createPeriodAction,
@@ -110,6 +110,41 @@ export default function PayrollPeriodsTab({
   } | null>(null);
 
   const isClosed = periodDetail?.status === "closed";
+  const autoSyncedPeriodIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (
+      !periodDetail ||
+      periodDetail.status !== "open" ||
+      !canImport ||
+      periodDetail.inputBatches.length > 0 ||
+      autoSyncedPeriodIdsRef.current.has(periodDetail.id)
+    ) {
+      return;
+    }
+    autoSyncedPeriodIdsRef.current.add(periodDetail.id);
+    let active = true;
+    void (async () => {
+      try {
+        const res = await syncPeriodInputsAction(
+          appId,
+          periodDetail.id,
+          generateUuid(),
+        );
+        if (!active || !res?.ok) return;
+        setNotice({
+          kind: "success",
+          text: `Đã tự động phát hiện và đồng bộ dữ liệu từ Chấm công/Nhân sự (${res.data.lineCount} dòng).`,
+        });
+        await onRefreshDetail();
+      } catch {
+        // Không báo lỗi nếu nguồn bên ngoài (Chấm công/Nhân sự) chưa được kết nối hoặc chưa chốt.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [appId, canImport, onRefreshDetail, periodDetail]);
 
   const handleCreatePeriod = async (e: React.FormEvent) => {
     e.preventDefault();
