@@ -81,12 +81,12 @@ function setup() {
     requireAiWrite: jest.fn().mockResolvedValue(undefined),
   };
   const proposals = {
-    get: jest.fn(async () => current.value),
-    getById: jest.fn(async () => current.value),
+    get: jest.fn(() => Promise.resolve(current.value)),
+    getById: jest.fn(() => Promise.resolve(current.value)),
     list: jest.fn(),
     create: jest.fn(),
     transition: jest.fn(
-      async (
+      (
         _tenant: string,
         _app: string,
         _id: string,
@@ -95,20 +95,28 @@ function setup() {
         patch: Record<string, unknown> = {},
       ) => {
         current.value = { ...current.value, status: to as never, ...patch };
-        return current.value;
+        return Promise.resolve(current.value);
       },
     ),
-    countExecutedToday: jest.fn(async () => 0),
+    countExecutedToday: jest.fn(() => Promise.resolve(0)),
   };
   const materials = {
-    get: jest.fn(async () => ({ lockVersion: 3 })),
-    create: jest.fn(async () => ({
-      id: '70000000-0000-4000-8000-000000000007',
-      lockVersion: 1,
-    })),
-    updateNote: jest.fn(async () => ({ id: MATERIAL_ID, lockVersion: 4 })),
-    softDelete: jest.fn(async () => ({ id: MATERIAL_ID, lockVersion: 4 })),
-    restore: jest.fn(async () => ({ id: MATERIAL_ID, lockVersion: 5 })),
+    get: jest.fn(() => Promise.resolve({ lockVersion: 3 })),
+    create: jest.fn(() =>
+      Promise.resolve({
+        id: '70000000-0000-4000-8000-000000000007',
+        lockVersion: 1,
+      }),
+    ),
+    updateNote: jest.fn(() =>
+      Promise.resolve({ id: MATERIAL_ID, lockVersion: 4 }),
+    ),
+    softDelete: jest.fn(() =>
+      Promise.resolve({ id: MATERIAL_ID, lockVersion: 4 }),
+    ),
+    restore: jest.fn(() =>
+      Promise.resolve({ id: MATERIAL_ID, lockVersion: 5 }),
+    ),
   };
   const crm = {
     createCustomer: jest.fn(),
@@ -167,15 +175,15 @@ describe('AiActionExecutorService', () => {
         body: { sku: 'SKU-1', name: 'Vật tư A', unit: 'cái' },
       }),
     );
-    expect(
-      proposals.transition,
-    ).toHaveBeenCalledWith(
+    expect(proposals.transition).toHaveBeenCalledWith(
       TENANT,
       APP,
       current.value.id,
       ['proposed', 'pending_approval'],
       'executed',
-      expect.objectContaining({ resultRecordId: '70000000-0000-4000-8000-000000000007' }),
+      expect.objectContaining({
+        resultRecordId: '70000000-0000-4000-8000-000000000007',
+      }),
     );
     expect(audit.record).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'ai.write.execute' }),
@@ -237,13 +245,16 @@ describe('AiActionExecutorService', () => {
     // write and mark the proposal failed.
     let calls = 0;
     authorization.requirePermission.mockImplementation(
-      async (_scope: unknown, permission: string) => {
+      (_scope: unknown, permission: string) => {
         calls += 1;
         if (calls > 2 && permission === 'erp.materials.materials.create') {
-          throw new ForbiddenException({
-            error: { code: 'FORBIDDEN', message: 'revoked' },
-          });
+          return Promise.reject(
+            new ForbiddenException({
+              error: { code: 'FORBIDDEN', message: 'revoked' },
+            }),
+          );
         }
+        return Promise.resolve(undefined);
       },
     );
     await expect(
@@ -363,7 +374,12 @@ describe('AiActionExecutorService', () => {
       response: { error: { code: 'AI_ACTION_SELF_APPROVAL' } },
     });
     expect(materials.softDelete).not.toHaveBeenCalled();
-    const view = await executor.approve(TENANT, APP, APPROVER, current.value.id);
+    const view = await executor.approve(
+      TENANT,
+      APP,
+      APPROVER,
+      current.value.id,
+    );
     expect(view.status).toBe('executed');
     expect(materials.softDelete).toHaveBeenCalledTimes(1);
   });
@@ -400,7 +416,7 @@ describe('AiActionExecutorService', () => {
     expect(materials.create).toHaveBeenCalledTimes(2);
     expect(materials.create).toHaveBeenNthCalledWith(
       1,
-      expect.objectContaining({ idempotencyKey: 'key-1' }),
+      expect.objectContaining({ idempotencyKey: 'key-1:0' }),
     );
     expect(materials.create).toHaveBeenNthCalledWith(
       2,

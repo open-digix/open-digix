@@ -58,7 +58,9 @@ describe('AI write migrations', () => {
 
   it('adds soft-delete columns and indexes to materials and customers', () => {
     expect(aiWriteSoftDeleteMigration.sql).toContain('deleted_at');
-    expect(aiWriteSoftDeleteMigration.sql).toContain('deleted_by_membership_id');
+    expect(aiWriteSoftDeleteMigration.sql).toContain(
+      'deleted_by_membership_id',
+    );
     expect(aiWriteSoftDeleteMigration.sql).toContain('ALTER TABLE materials');
     expect(aiWriteSoftDeleteMigration.sql).toContain('ALTER TABLE customers');
     expect(aiWriteSoftDeleteMigration.sql).not.toContain('DROP TABLE');

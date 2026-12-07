@@ -79,9 +79,16 @@ export function aiWriteDisabled(): ForbiddenException {
   });
 }
 
+function toText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean')
+    return String(value);
+  return '';
+}
+
 function toIsoDate(value: unknown): string {
   if (value instanceof Date) return value.toISOString().slice(0, 10);
-  const text = String(value ?? '');
+  const text = toText(value);
   return text.length >= 10 ? text.slice(0, 10) : text;
 }
 
@@ -178,7 +185,7 @@ export class AiActionPlannerService {
       membershipId,
       first,
     );
-    const merged = await this.maybeMergeEmployeePlan(
+    const merged = this.maybeMergeEmployeePlan(
       tenantId,
       applicationId,
       first,
@@ -294,7 +301,8 @@ export class AiActionPlannerService {
   }): Promise<AiWritePlan[]> {
     if (input.batch !== undefined) return validateAiWriteBatch(input.batch);
     if (input.plan !== undefined) return [validateAiWritePlan(input.plan)];
-    const question = typeof input.question === 'string' ? input.question.trim() : '';
+    const question =
+      typeof input.question === 'string' ? input.question.trim() : '';
     if (!question || question.length > 4000) {
       throw new BadRequestException({
         error: {
@@ -364,16 +372,16 @@ export class AiActionPlannerService {
    * domain service requires. Salary, linked account and status are never
    * taken from the model — they are copied from the live record.
    */
-  private async maybeMergeEmployeePlan(
+  private maybeMergeEmployeePlan(
     tenantId: string,
     applicationId: string,
     plan: AiWritePlan,
     before: Record<string, unknown> | null,
-  ): Promise<AiWritePlan | null> {
+  ): AiWritePlan | null {
     if (plan.tool !== 'employees.update' || !before) return null;
     const body: UpdateEmployeeBody = {
-      employeeCode: String(before.employeeCode ?? ''),
-      fullName: String(before.fullName ?? ''),
+      employeeCode: toText(before.employeeCode),
+      fullName: toText(before.fullName),
       workEmail:
         plan.payload.workEmail !== undefined
           ? (plan.payload.workEmail as string | null)
@@ -384,10 +392,12 @@ export class AiActionPlannerService {
           : (before.workPhone as string | null),
       departmentRef: (before.departmentRef as string | null) ?? null,
       positionRef: (before.positionRef as string | null) ?? null,
-      accountMembershipId: (before.accountMembershipId as string | null) ?? null,
+      accountMembershipId:
+        (before.accountMembershipId as string | null) ?? null,
       approverMembershipId:
         (before.approverMembershipId as string | null) ?? null,
-      employmentStatus: before.employmentStatus as UpdateEmployeeBody['employmentStatus'],
+      employmentStatus:
+        before.employmentStatus as UpdateEmployeeBody['employmentStatus'],
       // EmployeeRecord stores dates as Date; the domain body takes ISO
       // date strings (YYYY-MM-DD).
       effectiveFrom: toIsoDate(before.effectiveFrom),
@@ -445,7 +455,7 @@ export class AiActionPlannerService {
             scope,
             plan.targetId as string,
           )) as unknown as Record<string, unknown>;
-          const stage = String(row.stage ?? '');
+          const stage = toText(row.stage);
           const expectedStage = String(
             (plan.payload as { expectedStage: string }).expectedStage,
           );
@@ -453,7 +463,8 @@ export class AiActionPlannerService {
             throw new BadRequestException({
               error: {
                 code: 'AI_WRITE_STALE_PLAN',
-                message: 'The opportunity stage changed since the plan was made.',
+                message:
+                  'The opportunity stage changed since the plan was made.',
               },
             });
           }

@@ -59,71 +59,82 @@ function setup(writeEnabled = true) {
   const config = baseConfig(writeEnabled);
   const model = { generate: jest.fn() };
   const intent = new AiWriteIntentService();
-  const authorization = { requirePermission: jest.fn().mockResolvedValue(undefined) };
-  const egressPolicy = { requireAiWrite: jest.fn().mockResolvedValue(undefined) };
+  const authorization = {
+    requirePermission: jest.fn().mockResolvedValue(undefined),
+  };
+  const egressPolicy = {
+    requireAiWrite: jest.fn().mockResolvedValue(undefined),
+  };
   const proposals = {
-    create: jest.fn(async (input: Record<string, unknown>) => ({
-      id: '60000000-0000-4000-8000-000000000006',
-      tenantId: TENANT,
-      applicationId: APP,
-      membershipId: MEMBER,
-      conversationId: null,
-      tool: (input.plan as { tool: string }).tool,
-      domain: (input.plan as { domain: string }).domain,
-      operation: (input.plan as { operation: string }).operation,
-      targetId: (input.plan as { targetId: string | null }).targetId,
-      payload: (input.plan as { payload: unknown }).payload,
-      batchItems: input.batchItems ?? null,
-      beforeSnapshot: input.beforeSnapshot ?? null,
-      expectedVersion: (input.plan as { expectedVersion: number | null }).expectedVersion,
-      proposalChecksum: input.proposalChecksum,
-      idempotencyKey: input.idempotencyKey,
-      status: 'proposed',
-      approverMembershipId: null,
-      approvedAt: null,
-      rejectionReason: null,
-      resultRecordId: null,
-      resultVersion: null,
-      errorCode: null,
-      errorMessage: null,
-      expiresAt: (input.expiresAt as Date).toISOString(),
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      executedAt: null,
-    })),
+    create: jest.fn((input: Record<string, unknown>) =>
+      Promise.resolve({
+        id: '60000000-0000-4000-8000-000000000006',
+        tenantId: TENANT,
+        applicationId: APP,
+        membershipId: MEMBER,
+        conversationId: null,
+        tool: (input.plan as { tool: string }).tool,
+        domain: (input.plan as { domain: string }).domain,
+        operation: (input.plan as { operation: string }).operation,
+        targetId: (input.plan as { targetId: string | null }).targetId,
+        payload: (input.plan as { payload: unknown }).payload,
+        batchItems: input.batchItems ?? null,
+        beforeSnapshot: input.beforeSnapshot ?? null,
+        expectedVersion: (input.plan as { expectedVersion: number | null })
+          .expectedVersion,
+        proposalChecksum: input.proposalChecksum,
+        idempotencyKey: input.idempotencyKey,
+        status: 'proposed',
+        approverMembershipId: null,
+        approvedAt: null,
+        rejectionReason: null,
+        resultRecordId: null,
+        resultVersion: null,
+        errorCode: null,
+        errorMessage: null,
+        expiresAt: (input.expiresAt as Date).toISOString(),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        executedAt: null,
+      }),
+    ),
     get: jest.fn(),
     getById: jest.fn(),
     list: jest.fn(),
   };
   const materials = {
-    get: jest.fn(async () => ({
-      id: MATERIAL_ID,
-      sku: 'SKU-1',
-      name: 'Vật tư A',
-      unit: 'cái',
-      note: 'cũ',
-      lockVersion: 3,
-    })),
+    get: jest.fn(() =>
+      Promise.resolve({
+        id: MATERIAL_ID,
+        sku: 'SKU-1',
+        name: 'Vật tư A',
+        unit: 'cái',
+        note: 'cũ',
+        lockVersion: 3,
+      }),
+    ),
     create: jest.fn(),
     updateNote: jest.fn(),
   };
   const crm = { customer: jest.fn(), opportunity: jest.fn() };
   const employees = {
-    get: jest.fn(async () => ({
-      id: EMPLOYEE_ID,
-      employeeCode: 'NV-1',
-      fullName: 'Nguyễn Văn A',
-      workEmail: 'old@example.com',
-      workPhone: '0900000000',
-      departmentRef: null,
-      positionRef: null,
-      accountMembershipId: null,
-      approverMembershipId: null,
-      employmentStatus: 'active',
-      effectiveFrom: '2026-01-01',
-      effectiveTo: null,
-      lockVersion: 5,
-    })),
+    get: jest.fn(() =>
+      Promise.resolve({
+        id: EMPLOYEE_ID,
+        employeeCode: 'NV-1',
+        fullName: 'Nguyễn Văn A',
+        workEmail: 'old@example.com',
+        workPhone: '0900000000',
+        departmentRef: null,
+        positionRef: null,
+        accountMembershipId: null,
+        approverMembershipId: null,
+        employmentStatus: 'active',
+        effectiveFrom: '2026-01-01',
+        effectiveTo: null,
+        lockVersion: 5,
+      }),
+    ),
     update: jest.fn(),
   };
   const purchaseRequests = { get: jest.fn() };

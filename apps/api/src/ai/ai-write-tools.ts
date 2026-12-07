@@ -262,11 +262,7 @@ function asRecord(value: unknown, path: string): Record<string, unknown> {
 }
 
 function requirePositiveVersion(value: unknown): number {
-  if (
-    typeof value !== 'number' ||
-    !Number.isSafeInteger(value) ||
-    value < 1
-  )
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1)
     throw invalidPlan('expectedVersion');
   return value;
 }
@@ -328,7 +324,10 @@ export function buildAiWritePreview(
 ): AiWritePreview {
   const payload = { ...plan.payload };
   delete payload.expectedVersion;
-  if (plan.tool === 'materials.soft_delete' || plan.tool === 'customers.soft_delete') {
+  if (
+    plan.tool === 'materials.soft_delete' ||
+    plan.tool === 'customers.soft_delete'
+  ) {
     return {
       before: before ?? {},
       after: { ...(before ?? {}), deleted: true },
@@ -470,7 +469,7 @@ export function validateAiWritePlan(raw: unknown): AiWritePlan {
         domain: definition.domain,
         operation: definition.operation,
         targetId: null,
-        payload: customerInput(payload) as unknown as Record<string, unknown>,
+        payload: customerInput(payload),
         expectedVersion: null,
       };
     }
@@ -483,7 +482,7 @@ export function validateAiWritePlan(raw: unknown): AiWritePlan {
         domain: definition.domain,
         operation: definition.operation,
         targetId,
-        payload: contactInput(payload) as unknown as Record<string, unknown>,
+        payload: contactInput(payload),
         expectedVersion: null,
       };
     }
@@ -497,10 +496,7 @@ export function validateAiWritePlan(raw: unknown): AiWritePlan {
         domain: definition.domain,
         operation: definition.operation,
         targetId: null,
-        payload: opportunityInput(payload) as unknown as Record<
-          string,
-          unknown
-        >,
+        payload: opportunityInput(payload),
         expectedVersion: null,
       };
     }
@@ -515,7 +511,7 @@ export function validateAiWritePlan(raw: unknown): AiWritePlan {
         domain: definition.domain,
         operation: definition.operation,
         targetId,
-        payload: body as unknown as Record<string, unknown>,
+        payload: body,
         expectedVersion: body.expectedVersion,
       };
     }
@@ -610,7 +606,7 @@ export function validateAiWritePlan(raw: unknown): AiWritePlan {
       for (const key of ['startsAt', 'endsAt'] as const) {
         if (
           typeof payload[key] !== 'string' ||
-          !Number.isFinite(Date.parse(payload[key] as string))
+          !Number.isFinite(Date.parse(payload[key]))
         )
           throw invalidPlan(key);
       }
@@ -629,7 +625,7 @@ export function validateAiWritePlan(raw: unknown): AiWritePlan {
           type: payload.type,
           startsAt: new Date(payload.startsAt as string).toISOString(),
           endsAt: new Date(payload.endsAt as string).toISOString(),
-          reason: (payload.reason as string).trim(),
+          reason: payload.reason.trim(),
         },
         expectedVersion: null,
       };
@@ -658,7 +654,7 @@ export function validateAiWritePlan(raw: unknown): AiWritePlan {
         domain: definition.domain,
         operation: definition.operation,
         targetId,
-        payload: computeInput(payload) as unknown as Record<string, unknown>,
+        payload: computeInput(payload),
         expectedVersion: null,
       };
     }

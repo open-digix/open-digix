@@ -186,13 +186,7 @@ export function loadAiConfig(env: NodeJS.ProcessEnv = process.env): AiConfig {
       1,
       1000,
     ),
-    writeDailyQuotaUser: integer(
-      env,
-      'AI_WRITE_DAILY_QUOTA_USER',
-      10,
-      1,
-      100,
-    ),
+    writeDailyQuotaUser: integer(env, 'AI_WRITE_DAILY_QUOTA_USER', 10, 1, 100),
     writeUndoMinutes: integer(env, 'AI_WRITE_UNDO_MINUTES', 15, 1, 1440),
     writeRestoreDays: integer(env, 'AI_WRITE_RESTORE_DAYS', 30, 1, 90),
   };

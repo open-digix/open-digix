@@ -27,15 +27,15 @@ describe('AiWriteIntentService', () => {
   });
 
   it('routes a materials.update_note question to the planner', () => {
-    expect(
-      intent.classify('Sửa ghi chú vật tư VT-1 thành "hàng mới"'),
-    ).toEqual({ kind: 'write', tool: 'materials.update_note' });
+    expect(intent.classify('Sửa ghi chú vật tư VT-1 thành "hàng mới"')).toEqual(
+      { kind: 'write', tool: 'materials.update_note' },
+    );
   });
 
   it('routes CRM and employee write questions', () => {
-    expect(intent.classify('Thêm khách hàng mới mã KH-1 tên Công ty A')).toEqual(
-      { kind: 'write', tool: 'customers.create' },
-    );
+    expect(
+      intent.classify('Thêm khách hàng mới mã KH-1 tên Công ty A'),
+    ).toEqual({ kind: 'write', tool: 'customers.create' });
     expect(
       intent.classify('Cập nhật thông tin liên hệ của nhân viên NV-1'),
     ).toEqual({ kind: 'write', tool: 'employees.update' });

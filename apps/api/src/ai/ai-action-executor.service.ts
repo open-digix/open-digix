@@ -206,13 +206,7 @@ export class AiActionExecutorService {
       );
       return view;
     }
-    return this.execute(
-      tenantId,
-      applicationId,
-      membershipId,
-      proposal,
-      input,
-    );
+    return this.execute(tenantId, applicationId, membershipId, proposal, input);
   }
 
   /**
@@ -330,7 +324,10 @@ export class AiActionExecutorService {
       membershipId,
       proposalId,
     );
-    if (proposal.status !== 'proposed' && proposal.status !== 'pending_approval') {
+    if (
+      proposal.status !== 'proposed' &&
+      proposal.status !== 'pending_approval'
+    ) {
       throw new ConflictException({
         error: {
           code: 'AI_ACTION_NOT_PROPOSED',
@@ -384,7 +381,9 @@ export class AiActionExecutorService {
         },
       });
     }
-    const executedAt = new Date(proposal.executedAt ?? proposal.updatedAt).getTime();
+    const executedAt = new Date(
+      proposal.executedAt ?? proposal.updatedAt,
+    ).getTime();
     const ageMs = Date.now() - executedAt;
     const isDelete = proposal.operation === 'delete';
     const windowMs = isDelete
@@ -447,7 +446,7 @@ export class AiActionExecutorService {
           actorMembershipId: membershipId,
           materialId: proposal.targetId as string,
           idempotencyKey,
-          body: { note: before.note as string, expectedVersion: version },
+          body: { note: before.note, expectedVersion: version },
         });
         break;
       }
@@ -529,7 +528,10 @@ export class AiActionExecutorService {
     input: { proposalChecksum: string; idempotencyKey?: string },
     approverMembershipId?: string,
   ): Promise<AiActionProposalView> {
-    if (proposal.status !== 'proposed' && proposal.status !== 'pending_approval') {
+    if (
+      proposal.status !== 'proposed' &&
+      proposal.status !== 'pending_approval'
+    ) {
       throw new ConflictException({
         error: {
           code: 'AI_ACTION_NOT_PROPOSED',
@@ -594,9 +596,7 @@ export class AiActionExecutorService {
           resultRecordId: resultId(first),
           resultVersion: resultVersion(first),
           executedAt: new Date(),
-          ...(approverMembershipId
-            ? { approverMembershipId }
-            : {}),
+          ...(approverMembershipId ? { approverMembershipId } : {}),
         },
       );
       const view = toAiActionProposalView(
@@ -627,7 +627,11 @@ export class AiActionExecutorService {
         'failed',
         { errorCode: code, errorMessage: code },
       );
-      const failed = { ...proposal, status: 'failed' as const, errorCode: code };
+      const failed = {
+        ...proposal,
+        status: 'failed' as const,
+        errorCode: code,
+      };
       await this.recordAudit(
         tenantId,
         approverMembershipId ?? membershipId,
@@ -762,7 +766,7 @@ export class AiActionExecutorService {
           ...actor,
           employeeId: plan.targetId as string,
           idempotencyKey,
-          body: plan.payload as UpdateEmployeeBody,
+          body: plan.payload as unknown as UpdateEmployeeBody,
         });
       case 'purchase_requests.create_draft':
         // PurchaseRequestsService.create creates the request in `draft`;
@@ -822,7 +826,10 @@ export class AiActionExecutorService {
           scope,
           plan.targetId as string,
           idempotencyKey,
-          plan.payload as unknown as { ruleSetId: string; inputBatchId: string },
+          plan.payload as unknown as {
+            ruleSetId: string;
+            inputBatchId: string;
+          },
         );
     }
   }

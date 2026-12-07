@@ -388,13 +388,7 @@ export class CrmRepository {
        WHERE tenant_id = $1 AND application_id = $2 AND id = $3
          AND lock_version = $5 AND deleted_at IS NULL
        RETURNING *`,
-      [
-        scope.tenantId,
-        scope.appId,
-        id,
-        deletedByMembershipId,
-        expectedVersion,
-      ],
+      [scope.tenantId, scope.appId, id, deletedByMembershipId, expectedVersion],
     );
     const row = result.rows[0];
     if (!row) {
@@ -403,7 +397,10 @@ export class CrmRepository {
         [scope.tenantId, scope.appId, id],
       );
       if (!existing.rowCount) missing();
-      conflict('VERSION_CONFLICT', 'The customer changed since the proposal was previewed.');
+      conflict(
+        'VERSION_CONFLICT',
+        'The customer changed since the proposal was previewed.',
+      );
     }
     return row;
   }

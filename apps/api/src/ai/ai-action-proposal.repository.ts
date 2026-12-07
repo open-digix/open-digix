@@ -152,7 +152,7 @@ export function toAiActionProposalView(
   };
   const before =
     proposal.beforeSnapshot && proposal.tool !== 'materials.create'
-      ? (proposal.beforeSnapshot as Record<string, unknown>)
+      ? proposal.beforeSnapshot
       : null;
   return { ...proposal, preview: buildAiWritePreview(plan, before) };
 }

@@ -253,9 +253,7 @@ function parseProposeBody(body: unknown): {
   )
     throw invalidBody();
   return {
-    ...(typeof value.question === 'string'
-      ? { question: value.question }
-      : {}),
+    ...(typeof value.question === 'string' ? { question: value.question } : {}),
     ...(value.plan !== undefined ? { plan: value.plan } : {}),
     ...(value.batch !== undefined ? { batch: value.batch } : {}),
     ...(typeof value.conversationId === 'string'

@@ -190,7 +190,9 @@ describe('AI write tool registry', () => {
         validateAiWritePlan({
           tool: 'employees.update',
           targetId: '44444444-4444-4444-8444-444444444444',
-          payload: { accountMembershipId: '55555555-5555-5555-8555-555555555555' },
+          payload: {
+            accountMembershipId: '55555555-5555-5555-8555-555555555555',
+          },
           expectedVersion: 5,
         }),
       ),
@@ -234,7 +236,7 @@ describe('AI write tool registry', () => {
       targetId: '77777777-7777-7777-8777-777777777777',
       payload: {
         ruleSetId: '88888888-8888-8888-8888-888888888888',
-        inputBatchId: '99999999-9999-9999-8999-999999999999',
+        inputBatchId: '99999999-9999-4999-8999-999999999999',
       },
     });
     expect(run.targetId).toBe('77777777-7777-7777-8777-777777777777');
@@ -264,15 +266,27 @@ describe('AI write tool registry', () => {
 
   it('validates a Phase 3 batch of at most 5, same domain and operation', () => {
     const batch = validateAiWriteBatch([
-      { tool: 'materials.create', payload: { sku: 'A', name: 'A', unit: 'cái' } },
-      { tool: 'materials.create', payload: { sku: 'B', name: 'B', unit: 'cái' } },
+      {
+        tool: 'materials.create',
+        payload: { sku: 'A', name: 'A', unit: 'cái' },
+      },
+      {
+        tool: 'materials.create',
+        payload: { sku: 'B', name: 'B', unit: 'cái' },
+      },
     ]);
     expect(batch).toHaveLength(2);
     expect(
       planErrorCode(() =>
         validateAiWriteBatch([
-          { tool: 'materials.create', payload: { sku: 'A', name: 'A', unit: 'cái' } },
-          { tool: 'customers.create', payload: { customerCode: 'C', name: 'C' } },
+          {
+            tool: 'materials.create',
+            payload: { sku: 'A', name: 'A', unit: 'cái' },
+          },
+          {
+            tool: 'customers.create',
+            payload: { customerCode: 'C', name: 'C' },
+          },
         ]),
       ),
     ).toBe('INVALID_AI_WRITE_PLAN');
