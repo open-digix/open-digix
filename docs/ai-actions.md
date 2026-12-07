@@ -48,6 +48,7 @@ records the reason.
 | `materials.create`, `materials.update_note` | 1 | no |
 | `customers.create`, `contacts.create`, `opportunities.create`, `opportunities.advance` | 2 | no |
 | `employees.update` (contact info only) | 2 | no |
+| `employees.create` (code/name/contact only; account, approver, status forced; Enter mở xem trước) | 2 | no |
 | `purchase_requests.create_draft` (draft only) | 2 | no |
 | `materials.soft_delete`, `customers.soft_delete` | 2 | yes |
 | batch of ≤ 5, same domain + operation (create tools only) | 3 | per tool |

@@ -76,10 +76,18 @@ const ADVANCE_OPPORTUNITY: readonly RegExp[] = [
   /advance\s+(the\s+)?opportunity/i,
 ];
 
+const CREATE_EMPLOYEE: readonly RegExp[] = [
+  /thêm\s+nhân\s+viên/i,
+  /tạo\s+(mới\s+)?nhân\s+viên/i,
+  /add\s+(an?\s+)?employee/i,
+  /create\s+(an?\s+)?employee/i,
+];
+
 const UPDATE_EMPLOYEE: readonly RegExp[] = [
   /sửa\s+(thông\s+tin\s+)?(liên\s+hệ\s+)?(của\s+)?nhân\s+viên/i,
   /cập\s+nhật\s+(thông\s+tin\s+)?(liên\s+hệ\s+)?(của\s+)?nhân\s+viên/i,
   /đổi\s+(email|số\s+điện\s+thoại|liên\s+hệ)\s+(của\s+)?nhân\s+viên/i,
+  /cập\s+nhật\s+(email|số\s+điện\s+thoại|liên\s+hệ)\s+(của\s+)?nhân\s+viên/i,
   /update\s+(the\s+)?employee\s+(contact|email|phone)/i,
 ];
 
@@ -132,6 +140,8 @@ export class AiWriteIntentService {
       return { kind: 'write', tool: 'opportunities.create' };
     if (UPDATE_EMPLOYEE.some((p) => p.test(text)))
       return { kind: 'write', tool: 'employees.update' };
+    if (CREATE_EMPLOYEE.some((p) => p.test(text)))
+      return { kind: 'write', tool: 'employees.create' };
     if (CREATE_PURCHASE_REQUEST.some((p) => p.test(text)))
       return { kind: 'write', tool: 'purchase_requests.create_draft' };
     if (RECEIVE.some((p) => p.test(text)))

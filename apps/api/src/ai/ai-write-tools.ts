@@ -28,7 +28,10 @@ import {
   opportunityInput,
   uuid as crmUuid,
 } from '../crm/crm.input';
-import { parseEmployeeId } from '../employees/employees.input';
+import {
+  parseCreateEmployeeBody,
+  parseEmployeeId,
+} from '../employees/employees.input';
 import {
   parseCreatePurchaseRequestBody,
   parsePurchaseRequestId,
@@ -49,6 +52,9 @@ import { periodInput, computeInput } from '../payroll/payroll.input';
  *    opportunities.advance, employees.update (contact info only),
  *    purchase_requests.create_draft (draft only, never submit/approve),
  *    materials.soft_delete, customers.soft_delete (second approver)
+ *  - Enter-as-unified-button (2026-12-07): employees.create (new
+ *    employee only, allowlisted contact/identity fields; account
+ *    linking, approver and status are forced server-side — Decision 7).
  *  - Phase 3: batch proposals (max 5, same domain + operation, create
  *    tools only) — handled at proposal level, not as a separate tool.
  *  - Phase 4: receipts.receive, attendance.create_request,
@@ -65,6 +71,7 @@ export type AiWriteToolId =
   | 'contacts.create'
   | 'opportunities.create'
   | 'opportunities.advance'
+  | 'employees.create'
   | 'employees.update'
   | 'purchase_requests.create_draft'
   | 'receipts.receive'
@@ -178,6 +185,14 @@ export const AI_WRITE_TOOLS: readonly AiWriteToolDefinition[] = [
     operation: 'update',
     aiPermission: 'ai.write.update',
     domainPermission: 'crm.opportunities.opportunities.advance',
+    requiresSecondApprover: false,
+  },
+  {
+    tool: 'employees.create',
+    domain: 'employees',
+    operation: 'create',
+    aiPermission: 'ai.write.create',
+    domainPermission: 'hr.employees.employees.create',
     requiresSecondApprover: false,
   },
   {
@@ -391,7 +406,10 @@ export function validateAiWriteBatch(raw: unknown): AiWritePlan[] {
  * The planner merges those onto the live record to build the full
  * UpdateEmployeeBody (Decision 7: contact info only — never salary,
  * linked account or status). The merged body is stored in the proposal
- * payload at planner time, not here.
+ * payload at planner time, not here. employees.create is similar: the
+ * plan only carries allowlisted identity/contact fields; account,
+ * approver, status and effective dates are forced here, never from
+ * the model.
  */
 export function validateAiWritePlan(raw: unknown): AiWritePlan {
   const value = asRecord(raw, 'plan');
@@ -513,6 +531,52 @@ export function validateAiWritePlan(raw: unknown): AiWritePlan {
         targetId,
         payload: body,
         expectedVersion: body.expectedVersion,
+      };
+    }
+    case 'employees.create': {
+      if (value.targetId !== undefined && value.targetId !== null)
+        throw invalidPlan('targetId');
+      if (value.expectedVersion !== undefined && value.expectedVersion !== null)
+        throw invalidPlan('expectedVersion');
+      // Only identity/contact fields may come from the plan. Account
+      // linking, approver and status are never AI-supplied (Decision 7):
+      // they are forced here, and effectiveFrom is today. Create input
+      // rejects accountMembershipId entirely; account linking is a
+      // separate flow.
+      if (
+        Object.keys(payload).some(
+          (key) =>
+            ![
+              'employeeCode',
+              'fullName',
+              'workEmail',
+              'workPhone',
+              'departmentRef',
+              'positionRef',
+            ].includes(key),
+        )
+      )
+        throw invalidPlan('payload');
+      if (
+        typeof payload.employeeCode !== 'string' ||
+        !payload.employeeCode.trim() ||
+        typeof payload.fullName !== 'string' ||
+        !payload.fullName.trim()
+      )
+        throw invalidPlan('payload');
+      return {
+        tool,
+        domain: definition.domain,
+        operation: definition.operation,
+        targetId: null,
+        payload: parseCreateEmployeeBody({
+          ...payload,
+          approverMembershipId: null,
+          employmentStatus: 'active',
+          effectiveFrom: new Date().toISOString(),
+          effectiveTo: null,
+        }) as unknown as Record<string, unknown>,
+        expectedVersion: null,
       };
     }
     case 'employees.update': {

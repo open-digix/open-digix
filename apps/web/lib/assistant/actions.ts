@@ -24,8 +24,6 @@ import {
   updateAiPolicyServer,
   listAiConversationsServer,
   suggestWorkflowServer,
-  previewCustomerActionServer,
-  confirmCustomerActionServer,
   proposeAiActionServer,
   listAiActionsServer,
   getAiActionServer,
@@ -37,23 +35,8 @@ import {
 } from "./server";
 import type {
   AiActionProposalView,
-  CustomerActionPreview,
   CustomerActionResult,
 } from "./server";
-
-export async function previewCustomerAction(
-  appId: string,
-  instruction: string,
-): Promise<CustomerActionResult<CustomerActionPreview>> {
-  return previewCustomerActionServer(appId, instruction);
-}
-
-export async function confirmCustomerAction(
-  appId: string,
-  token: string,
-): Promise<CustomerActionResult<unknown>> {
-  return confirmCustomerActionServer(appId, token);
-}
 
 export async function proposeAiAction(
   appId: string,

@@ -31,7 +31,10 @@ import {
 import { AttendanceService } from '../attendance/attendance.service';
 import { CrmService } from '../crm/crm.service';
 import { EmployeesService } from '../employees/employees.service';
-import type { UpdateEmployeeBody } from '../employees/employees.input';
+import type {
+  CreateEmployeeBody,
+  UpdateEmployeeBody,
+} from '../employees/employees.input';
 import type {
   CreateMaterialBody,
   UpdateMaterialNoteBody,
@@ -110,10 +113,20 @@ export class AiActionExecutorService {
     private readonly employees: EmployeesService,
     private readonly purchaseRequests: PurchaseRequestsService,
     private readonly inventory: InventoryService,
-    // Phase 4 modules are optional (see planner): attendance/payroll
-    // tools fail with AI_WRITE_UNAVAILABLE when their module is disabled.
-    @Optional() private readonly attendance: AttendanceService | null,
-    @Optional() private readonly payroll: PayrollService | null,
+    // Attendance is optional (see planner): the attendance tool fails
+    // with AI_WRITE_UNAVAILABLE when its module is disabled. Payroll
+    // resolves via AiModule's PayrollModule import (PR #235).
+    // NOTE: the explicit @Inject() is required — the `| null` union makes
+    // TypeScript emit `Object` for design:paramtypes, so without it Nest
+    // can never resolve these tokens and they stay null even when the
+    // module is imported (verified live: payroll returned
+    // AI_WRITE_UNAVAILABLE despite the PayrollModule import).
+    @Optional()
+    @Inject(AttendanceService)
+    private readonly attendance: AttendanceService | null,
+    @Optional()
+    @Inject(PayrollService)
+    private readonly payroll: PayrollService | null,
     private readonly audit: AuditService,
   ) {}
 
@@ -761,6 +774,12 @@ export class AiActionExecutorService {
           idempotencyKey,
           plan.payload as unknown as ReturnType<typeof advanceInput>,
         );
+      case 'employees.create':
+        return this.employees.create({
+          ...actor,
+          idempotencyKey,
+          body: plan.payload as unknown as CreateEmployeeBody,
+        });
       case 'employees.update':
         return this.employees.update({
           ...actor,

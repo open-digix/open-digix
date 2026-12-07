@@ -26,10 +26,16 @@ import {
   getConversationAction,
   getAiPolicyAction,
   listConversationsAction,
-  previewCustomerAction,
-  confirmCustomerAction,
+  proposeAiAction,
+  confirmAiAction,
 } from "../../lib/assistant/actions";
-import type { CustomerActionPreview } from "../../lib/assistant/server";
+import type { AiActionProposalView } from "../../lib/assistant/server";
+import {
+  classifyClientAiIntent,
+  aiWriteToolLabelVi,
+  aiWriteToolMissingFieldsHint,
+  aiWriteToolRequiresSecondApprover,
+} from "../../lib/assistant/intent";
 import {
   getAiSourceDetailAction,
   listAiSourcesAction,
@@ -79,6 +85,28 @@ function sourceIndexStatusVi(
   }
 }
 
+function formatPreviewValue(value: unknown): string {
+  if (value === null || value === undefined) return "—";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
+    return String(value);
+  return JSON.stringify(value);
+}
+
+function confirmButtonLabel(operation: string): string {
+  switch (operation) {
+    case "create":
+      return "Xác nhận tạo";
+    case "update":
+      return "Xác nhận sửa";
+    case "delete":
+      return "Xác nhận xóa";
+    case "receive":
+      return "Xác nhận nhập kho";
+    default:
+      return "Xác nhận";
+  }
+}
+
 export interface AssistantViewProps {
   initialApps?: AiAppOption[];
   initialSelectedAppId?: string;
@@ -113,7 +141,7 @@ export default function AssistantView({
   const [messages, setMessages] = useState<AiChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
-  const [actionPreview, setActionPreview] = useState<(CustomerActionPreview & { appId: string }) | null>(null);
+  const [actionPreview, setActionPreview] = useState<(AiActionProposalView & { appId: string }) | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -504,30 +532,67 @@ export default function AssistantView({
     }
   };
 
-  const handleActionPreview = async () => {
+  /**
+   * Generic proposal preview for ANY write tool (not just customers).
+   * Enter only ever reaches here — it never executes a write.
+   * - Server says "not a write" (AI_WRITE_INTENT_UNCLEAR): fall back
+   *   to the read-only ask flow for the same text.
+   * - Server says a required value is missing (AI_WRITE_MISSING_FIELDS
+   *   / INVALID_AI_WRITE_PLAN): show a tool-specific notice asking
+   *   for the missing fields, and do NOT fall back to ask.
+   */
+  const handleActionPreview = async (expectedTool: string) => {
     if (!input.trim() || actionBusy || isLoading || !currentAppId) return;
     const appId = currentAppId;
     setActionPreview(null);
     setActionNotice(null);
     setActionBusy(true);
+    let fallbackToAsk = false;
     try {
-      const response = await previewCustomerAction(appId, input.trim());
+      const response = await proposeAiAction(appId, { question: input.trim() });
       if (appId !== currentAppId) return;
-      if (response.ok) setActionPreview({ ...response.data, appId });
-      else setActionNotice(response.error);
+      if (response.ok) {
+        setActionPreview({ ...response.data, appId });
+      } else if (response.code === "AI_WRITE_INTENT_UNCLEAR") {
+        fallbackToAsk = true;
+      } else if (
+        response.code === "AI_WRITE_MISSING_FIELDS" ||
+        response.code === "INVALID_AI_WRITE_PLAN"
+      ) {
+        setActionNotice(
+          `Thiếu thông tin cần thiết để ${aiWriteToolLabelVi(expectedTool).toLowerCase()}. Vui lòng bổ sung ${aiWriteToolMissingFieldsHint(expectedTool)}.`,
+        );
+      } else {
+        setActionNotice(response.error);
+      }
     } finally {
       setActionBusy(false);
     }
+    if (fallbackToAsk) void handleSend();
   };
 
   const handleActionConfirm = async () => {
     if (!actionPreview || actionPreview.appId !== currentAppId || actionBusy) return;
     const preview = actionPreview;
+    const label = aiWriteToolLabelVi(preview.tool);
     setActionPreview(null);
     setActionBusy(true);
     try {
-      const response = await confirmCustomerAction(preview.appId, preview.token);
-      setActionNotice(response.ok ? "Đã tạo khách hàng." : response.error);
+      const response = await confirmAiAction(
+        preview.appId,
+        preview.id,
+        preview.proposalChecksum,
+        preview.idempotencyKey,
+      );
+      if (!response.ok) {
+        setActionNotice(response.error);
+      } else if (response.data.status === "pending_approval") {
+        setActionNotice(
+          `Đã gửi đề xuất ${label.toLowerCase()} chờ phê duyệt cấp 2. Người phê duyệt phải khác người tạo.`,
+        );
+      } else {
+        setActionNotice(`${label} đã xong.`);
+      }
     } finally {
       setActionBusy(false);
     }
@@ -538,10 +603,23 @@ export default function AssistantView({
     setIsLoading(false);
   };
 
+  /**
+   * Enter is the single common button for asking AND adding: the
+   * client intent detector routes a write request to the proposal
+   * preview and everything else to the existing read-only ask flow.
+   * Shift+Enter is still a newline. The send button uses this too,
+   * so keyboard and mouse behave the same.
+   */
+  const handleSubmit = () => {
+    const intent = classifyClientAiIntent(input);
+    if (intent.kind === "write") void handleActionPreview(intent.tool);
+    else void handleSend();
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      void handleSend();
+      handleSubmit();
     }
   };
 
@@ -1246,9 +1324,43 @@ export default function AssistantView({
             )}
 
             {actionPreview?.appId === currentAppId && (
-              <div role="group" aria-label="Xem trước thao tác AI">
-                <p>AI đề xuất tạo khách hàng: <strong>{actionPreview.input.name}</strong> (mã: {actionPreview.input.customerCode}). Kiểm tra trước khi xác nhận.</p>
-                <button type="button" disabled={actionBusy} onClick={() => void handleActionConfirm()}>Xác nhận tạo</button>
+              <div
+                role="group"
+                aria-label="Xem trước thao tác AI"
+                data-testid="assistant-action-preview"
+              >
+                <p>
+                  AI đề xuất {aiWriteToolLabelVi(actionPreview.tool).toLowerCase()}.
+                  Kiểm tra trước khi xác nhận — Enter chỉ mở bản xem trước, chưa tạo gì.
+                </p>
+                <p>
+                  Công cụ: {actionPreview.tool} · Miền: {actionPreview.domain} ·
+                  Thao tác: {actionPreview.operation}
+                </p>
+                <p>Thay đổi:</p>
+                <ul>
+                  {actionPreview.preview.diff.map((entry) => (
+                    <li key={entry.field}>
+                      {entry.field}: {formatPreviewValue(entry.before)} →{" "}
+                      {formatPreviewValue(entry.after)}
+                    </li>
+                  ))}
+                </ul>
+                <p>Sau khi xác nhận:</p>
+                <ul>
+                  {Object.entries(actionPreview.preview.after).map(([field, value]) => (
+                    <li key={field}>
+                      {field}: {formatPreviewValue(value)}
+                    </li>
+                  ))}
+                </ul>
+                {aiWriteToolRequiresSecondApprover(actionPreview.tool) && (
+                  <p>Cần phê duyệt cấp 2: người phê duyệt phải khác người tạo.</p>
+                )}
+                <p>Hết hạn: {new Date(actionPreview.expiresAt).toLocaleString("vi-VN")}</p>
+                <button type="button" disabled={actionBusy} onClick={() => void handleActionConfirm()}>
+                  {confirmButtonLabel(actionPreview.operation)}
+                </button>
                 <button type="button" onClick={() => setActionPreview(null)}>Huỷ</button>
               </div>
             )}
@@ -1277,8 +1389,8 @@ export default function AssistantView({
                   rows={2}
                   placeholder={
                     currentApp
-                      ? `Hỏi về quy chế, cách dùng ứng dụng ${currentApp.name}…`
-                      : "Chọn ứng dụng để đặt câu hỏi…"
+                      ? `Hỏi về ứng dụng ${currentApp.name} hoặc yêu cầu tạo mới, ví dụ: thêm nhân viên…`
+                      : "Chọn ứng dụng để đặt câu hỏi hoặc yêu cầu tạo mới…"
                   }
                   value={input}
                   onChange={handleTextareaInput}
@@ -1291,11 +1403,11 @@ export default function AssistantView({
                 <button
                   type="button"
                   className={`assistant-btn-send ${input.trim() ? "has-text" : ""}`}
-                  onClick={() => void handleSend()}
+                  onClick={() => handleSubmit()}
                   disabled={
                     isLoading || apps.length === 0
                   }
-                  aria-label="Gửi câu hỏi"
+                  aria-label="Gửi câu hỏi hoặc xem trước thao tác"
                   data-testid="assistant-send-btn"
                 >
                   <svg
@@ -1314,10 +1426,7 @@ export default function AssistantView({
             )}
 
             <div className="assistant-input-hint">
-              <button type="button" disabled={!input.trim() || actionBusy || isLoading || isDisabledForApp || !currentAppId} onClick={() => void handleActionPreview()}>
-                Xem trước tạo khách hàng
-              </button>{" "}
-              Enter để gửi · Shift + Enter để xuống dòng · Trợ lý có thể sai, hãy mở
+              Enter để gửi hoặc xem trước thao tác · Shift + Enter để xuống dòng · Trợ lý có thể sai, hãy mở
               nguồn để đối chiếu.
             </div>
           </div>
