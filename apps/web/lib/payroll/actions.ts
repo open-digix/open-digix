@@ -20,6 +20,7 @@ import { ApiError } from "../api/server";
 import {
   approvePayrollRun,
   approveRuleSet,
+  rejectRuleSet,
   computePayrollRun,
   createPeriod,
   createRuleSet,
@@ -149,6 +150,23 @@ export async function approveRuleSetAction(
       ok: true,
       status: 200,
       data: await approveRuleSet(appId, ruleSetId, idempotencyKey),
+    };
+  } catch (err) {
+    return handleError(err);
+  }
+}
+
+export async function rejectRuleSetAction(
+  appId: string,
+  ruleSetId: string,
+  reason: string,
+  idempotencyKey?: string,
+): Promise<PayrollActionResult<PayrollRuleSet>> {
+  try {
+    return {
+      ok: true,
+      status: 200,
+      data: await rejectRuleSet(appId, ruleSetId, reason, idempotencyKey),
     };
   } catch (err) {
     return handleError(err);

@@ -110,6 +110,22 @@ export async function approveRuleSet(
   );
 }
 
+export async function rejectRuleSet(
+  appId: string,
+  ruleSetId: string,
+  reason: string,
+  idempotencyKey?: string,
+): Promise<PayrollRuleSet> {
+  return apiCall<PayrollRuleSet>(
+    `${basePath(appId)}/rule-sets/${assertPayrollUuid(ruleSetId, "ruleSetId")}/actions/reject`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": resolveKey(idempotencyKey) },
+      body: { reason },
+    },
+  );
+}
+
 export async function listPeriods(appId: string): Promise<PayrollPeriod[]> {
   const res = await apiCall<{ items?: PayrollPeriod[] }>(
     `${basePath(appId)}/periods`,

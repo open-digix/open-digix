@@ -31,10 +31,13 @@ export interface PayrollRuleSet {
   name: string;
   inputs: string[];
   components: PayrollRuleComponent[];
-  status: "draft" | "approved";
+  status: "draft" | "approved" | "rejected";
   createdByMembershipId: string;
   approvedByMembershipId: string | null;
   approvedAt: string | null;
+  rejectedByMembershipId?: string | null;
+  rejectedAt?: string | null;
+  rejectionReason?: string | null;
   createdAt: string;
 }
 

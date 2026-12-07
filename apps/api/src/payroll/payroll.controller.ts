@@ -148,6 +148,24 @@ export class PayrollController {
     );
   }
 
+  @Post('rule-sets/:id/actions/reject')
+  @HttpCode(200)
+  @RequireAppPermission('hr.payroll.rules.approve')
+  rejectRuleSet(
+    @Param('appId') app: string,
+    @Param('id') id: string,
+    @CurrentTenantContext() ctx: TenantContext,
+    @Headers('idempotency-key') key: unknown,
+    @Body() body: unknown,
+  ) {
+    return this.payroll.rejectRuleSet(
+      scope(app, ctx),
+      uuid(id, 'id'),
+      writeKey(key),
+      rejectInput(body).reason,
+    );
+  }
+
   // ---------- periods and inputs ----------
 
   @Get('periods')

@@ -22,8 +22,10 @@ import Link from "next/link";
 import {
   approveRuleSetAction,
   createRuleSetAction,
+  rejectRuleSetAction,
   validateRuleSetAction,
 } from "../../lib/payroll/actions";
+import ConfirmDialog from "../common/ConfirmDialog";
 import { formatRoundingVi, generateUuid } from "../../lib/payroll/format";
 import {
   codeFromName,
@@ -124,6 +126,9 @@ export default function PayrollRuleSetsTab({
   const [isValidating, setIsValidating] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<PayrollRuleSet | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     kind: "success" | "error";
     text: string;
@@ -292,6 +297,35 @@ export default function PayrollRuleSetsTab({
     }
   };
 
+  const handleRejectConfirm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rejectTarget || rejectingId) return;
+    const reason = rejectReason.trim() || "Không đạt yêu cầu";
+    setFeedback(null);
+    setRejectingId(rejectTarget.id);
+    try {
+      const res = await rejectRuleSetAction(
+        appId,
+        rejectTarget.id,
+        reason,
+        generateUuid(),
+      );
+      if (!res.ok) {
+        setFeedback({ kind: "error", text: res.message });
+        return;
+      }
+      setFeedback({
+        kind: "success",
+        text: `Đã từ chối bộ quy tắc ${ruleSetLabel(rejectTarget)}.`,
+      });
+      setRejectTarget(null);
+      setRejectReason("");
+      await onRefresh();
+    } finally {
+      setRejectingId(null);
+    }
+  };
+
   const updateComponent = (idx: number, patch: Partial<EditorComponent>) => {
     setComponents((prev) =>
       prev.map((c, i) => (i === idx ? { ...c, ...patch } : c)),
@@ -361,10 +395,20 @@ export default function PayrollRuleSetsTab({
                     </td>
                     <td style={{ whiteSpace: "nowrap", textAlign: "center", verticalAlign: "middle" }}>
                       <span
-                        className={`app-badge ${rs.status === "approved" ? "published" : "draft"}`}
+                        className={`app-badge ${
+                          rs.status === "approved"
+                            ? "published"
+                            : rs.status === "rejected"
+                              ? "failed"
+                              : "draft"
+                        }`}
                         style={{ whiteSpace: "nowrap", display: "inline-flex", alignItems: "center" }}
                       >
-                        {rs.status === "approved" ? "Đã duyệt" : "Bản nháp"}
+                        {rs.status === "approved"
+                          ? "Đã duyệt"
+                          : rs.status === "rejected"
+                            ? "Đã từ chối"
+                            : "Bản nháp"}
                       </span>
                     </td>
                     <td style={{ whiteSpace: "nowrap", textAlign: "center", verticalAlign: "middle" }}>
@@ -380,15 +424,30 @@ export default function PayrollRuleSetsTab({
                     <td style={{ verticalAlign: "middle" }}>
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                         {rs.status === "draft" && canApprove(rs) ? (
-                          <button
-                            type="button"
-                            className="button primary"
-                            disabled={approvingId === rs.id}
-                            onClick={() => void handleApprove(rs)}
-                            data-testid={`btn-approve-ruleset-${rs.code}`}
-                          >
-                            {approvingId === rs.id ? "Đang duyệt..." : "Duyệt"}
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className="button primary"
+                              disabled={approvingId === rs.id || rejectingId === rs.id}
+                              onClick={() => void handleApprove(rs)}
+                              data-testid={`btn-approve-ruleset-${rs.code}`}
+                            >
+                              {approvingId === rs.id ? "Đang duyệt..." : "Duyệt"}
+                            </button>
+                            <button
+                              type="button"
+                              className="button secondary"
+                              style={{ color: "var(--ws-danger)" }}
+                              disabled={approvingId === rs.id || rejectingId === rs.id}
+                              onClick={() => {
+                                setRejectTarget(rs);
+                                setRejectReason("");
+                              }}
+                              data-testid={`btn-reject-ruleset-${rs.code}`}
+                            >
+                              Từ chối
+                            </button>
+                          </>
                         ) : rs.status === "draft" ? (
                           <span style={{ fontSize: 12, color: "var(--ws-muted)" }}>
                             Chờ người khác duyệt
@@ -575,12 +634,12 @@ export default function PayrollRuleSetsTab({
                       </select>
                     </label>
                     <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
-                      <span>Tính từ</span>
+                      <span>Căn cứ tính</span>
                       <select
                         className="input"
                         value={sources.includes(comp.source) ? comp.source : ""}
                         disabled={!template.needsSource}
-                        aria-label={`Tính từ khoản ${idx + 1}`}
+                        aria-label={`Căn cứ tính khoản ${idx + 1}`}
                         onChange={(e) => updateComponent(idx, { source: e.target.value })}
                       >
                         <option value="">{template.needsSource ? "Chọn…" : "Không cần"}</option>
@@ -688,6 +747,48 @@ export default function PayrollRuleSetsTab({
         </form>
       </section>
       )}
+      <ConfirmDialog
+        isOpen={Boolean(rejectTarget)}
+        onClose={() => {
+          if (!rejectingId) setRejectTarget(null);
+        }}
+        title="Từ chối bộ quy tắc"
+        description={
+          rejectTarget
+            ? `Nhập lý do từ chối bộ quy tắc ${ruleSetLabel(rejectTarget)}.`
+            : undefined
+        }
+      >
+        <form onSubmit={(e) => void handleRejectConfirm(e)} style={{ display: "grid", gap: 12, marginTop: 12 }}>
+          <input
+            className="input"
+            type="text"
+            placeholder="Lý do từ chối (ví dụ: Sai tỷ lệ phụ cấp)"
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            data-testid="input-reject-ruleset-reason"
+          />
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => setRejectTarget(null)}
+              disabled={Boolean(rejectingId)}
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="button primary"
+              style={{ backgroundColor: "var(--ws-danger)", borderColor: "var(--ws-danger)" }}
+              disabled={Boolean(rejectingId)}
+              data-testid="btn-confirm-reject-ruleset"
+            >
+              {rejectingId ? "Đang từ chối..." : "Xác nhận từ chối"}
+            </button>
+          </div>
+        </form>
+      </ConfirmDialog>
     </div>
   );
 }

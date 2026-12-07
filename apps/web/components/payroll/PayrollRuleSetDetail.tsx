@@ -23,7 +23,9 @@ import {
   approveRuleSetAction,
   getPayrollAccessAction,
   getRuleSetAction,
+  rejectRuleSetAction,
 } from "../../lib/payroll/actions";
+import ConfirmDialog from "../common/ConfirmDialog";
 import {
   formatComponentKindVi,
   formatRoundingVi,
@@ -65,6 +67,9 @@ export default function PayrollRuleSetDetail({
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [approving, setApproving] = useState(false);
+  const [showRejectDialog, setShowRejectDialog] = useState(false);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejecting, setRejecting] = useState(false);
   const [feedback, setFeedback] = useState<{
     kind: "success" | "error";
     text: string;
@@ -121,6 +126,35 @@ export default function PayrollRuleSetDetail({
       });
     } finally {
       setApproving(false);
+    }
+  };
+
+  const handleRejectConfirm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ruleSet || rejecting) return;
+    const reason = rejectReason.trim() || "Không đạt yêu cầu";
+    setFeedback(null);
+    setRejecting(true);
+    try {
+      const res = await rejectRuleSetAction(
+        appId,
+        ruleSet.id,
+        reason,
+        generateUuid(),
+      );
+      if (!res.ok) {
+        setFeedback({ kind: "error", text: res.message });
+        return;
+      }
+      setRuleSet(res.data);
+      setShowRejectDialog(false);
+      setRejectReason("");
+      setFeedback({
+        kind: "success",
+        text: `Đã từ chối bộ quy tắc ${ruleSetLabel(res.data)}.`,
+      });
+    } finally {
+      setRejecting(false);
     }
   };
 
@@ -213,23 +247,48 @@ export default function PayrollRuleSetDetail({
                 Phiên bản {ruleSet.revision}
               </span>
               <span
-                className={`app-badge ${ruleSet.status === "approved" ? "published" : "draft"}`}
+                className={`app-badge ${
+                  ruleSet.status === "approved"
+                    ? "published"
+                    : ruleSet.status === "rejected"
+                      ? "failed"
+                      : "draft"
+                }`}
               >
-                {ruleSet.status === "approved" ? "Đã duyệt" : "Bản nháp"}
+                {ruleSet.status === "approved"
+                  ? "Đã duyệt"
+                  : ruleSet.status === "rejected"
+                    ? "Đã từ chối"
+                    : "Bản nháp"}
               </span>
             </div>
           </div>
 
           {canApprove && (
-            <button
-              type="button"
-              className="button primary"
-              disabled={approving}
-              onClick={() => void handleApprove()}
-              data-testid="btn-approve-ruleset-detail"
-            >
-              {approving ? "Đang duyệt..." : "Duyệt bộ quy tắc"}
-            </button>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="button primary"
+                disabled={approving || rejecting}
+                onClick={() => void handleApprove()}
+                data-testid="btn-approve-ruleset-detail"
+              >
+                {approving ? "Đang duyệt..." : "Duyệt bộ quy tắc"}
+              </button>
+              <button
+                type="button"
+                className="button secondary"
+                style={{ color: "var(--ws-danger)" }}
+                disabled={approving || rejecting}
+                onClick={() => {
+                  setRejectReason("");
+                  setShowRejectDialog(true);
+                }}
+                data-testid="btn-reject-ruleset-detail"
+              >
+                Từ chối
+              </button>
+            </div>
           )}
         </div>
 
@@ -312,6 +371,45 @@ export default function PayrollRuleSetDetail({
           </table>
         </div>
       </section>
+
+      <ConfirmDialog
+        isOpen={showRejectDialog}
+        onClose={() => {
+          if (!rejecting) setShowRejectDialog(false);
+        }}
+        title="Từ chối bộ quy tắc"
+        description={`Nhập lý do từ chối bộ quy tắc ${ruleSetLabel(ruleSet)}.`}
+      >
+        <form onSubmit={(e) => void handleRejectConfirm(e)} style={{ display: "grid", gap: 12, marginTop: 12 }}>
+          <input
+            className="input"
+            type="text"
+            placeholder="Lý do từ chối (ví dụ: Sai tỷ lệ phụ cấp)"
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            data-testid="input-reject-ruleset-reason"
+          />
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => setShowRejectDialog(false)}
+              disabled={rejecting}
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="button primary"
+              style={{ backgroundColor: "var(--ws-danger)", borderColor: "var(--ws-danger)" }}
+              disabled={rejecting}
+              data-testid="btn-confirm-reject-ruleset"
+            >
+              {rejecting ? "Đang từ chối..." : "Xác nhận từ chối"}
+            </button>
+          </div>
+        </form>
+      </ConfirmDialog>
     </div>
   );
 }
