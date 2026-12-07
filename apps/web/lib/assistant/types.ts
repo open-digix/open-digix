@@ -141,6 +141,77 @@ export interface AiChatMessage {
   errorCode?: string;
   errorMessage?: string;
   feedback?: "helpful" | "incorrect" | null;
+  actionProposal?: AiChatActionProposal;
+}
+
+/**
+ * Trạng thái proposal phía server (CHECK trong migration
+ * ai_action_proposals: proposed, confirmed, pending_approval, executed,
+ * rejected, cancelled, expired, failed, revoked, restored).
+ */
+export type AiActionProposalServerStatus =
+  | "proposed"
+  | "confirmed"
+  | "pending_approval"
+  | "executed"
+  | "rejected"
+  | "cancelled"
+  | "expired"
+  | "failed"
+  | "revoked"
+  | "restored";
+
+/**
+ * AI write proposal view (subset of the API response). The confirm step
+ * is a button press carrying proposalId + proposalChecksum — never chat
+ * text (Decision 4).
+ */
+export interface AiActionProposalView {
+  id: string;
+  tool: string;
+  domain: string;
+  operation: string;
+  targetId: string | null;
+  payload: Record<string, unknown>;
+  batchItems: unknown[] | null;
+  beforeSnapshot: Record<string, unknown> | null;
+  expectedVersion: number | null;
+  proposalChecksum: string;
+  idempotencyKey: string;
+  status: AiActionProposalServerStatus;
+  expiresAt: string;
+  preview: {
+    before: Record<string, unknown> | null;
+    after: Record<string, unknown>;
+    diff: readonly { field: string; before: unknown; after: unknown }[];
+  };
+}
+
+/**
+ * Lifecycle of a proposal shown as a chat message. Only `pending` still
+ * shows the confirm/cancel buttons; every other state hides them.
+ */
+export type AiChatActionProposalStatus =
+  | "pending"
+  | "confirmed"
+  | "pending_approval"
+  | "cancelled"
+  | "expired"
+  | "failed"
+  | "superseded";
+
+/**
+ * A proposal attached to an assistant chat message. `editedValues` holds
+ * the user's raw in-progress edits per field; they are never confirmed
+ * against the original proposalId + checksum — confirming with edits
+ * first re-proposes to obtain a fresh proposal.
+ */
+export interface AiChatActionProposal {
+  proposal: AiActionProposalView & { appId: string };
+  status: AiChatActionProposalStatus;
+  resultMessage?: string;
+  editedValues?: Record<string, string>;
+  fieldError?: string | null;
 }
 
 export interface AiConversationSummary {
