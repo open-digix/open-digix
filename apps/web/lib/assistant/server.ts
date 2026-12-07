@@ -34,10 +34,46 @@ import {
   ASSISTANT_UUID_REGEX,
 } from "./types";
 
+/**
+ * AI write proposal view (subset of the API response). The confirm step
+ * is a button press carrying proposalId + proposalChecksum — never chat
+ * text (Decision 4).
+ */
+export interface AiActionProposalView {
+  id: string;
+  tool: string;
+  domain: string;
+  operation: string;
+  targetId: string | null;
+  payload: Record<string, unknown>;
+  batchItems: unknown[] | null;
+  beforeSnapshot: Record<string, unknown> | null;
+  expectedVersion: number | null;
+  proposalChecksum: string;
+  idempotencyKey: string;
+  status: string;
+  expiresAt: string;
+  preview: {
+    before: Record<string, unknown> | null;
+    after: Record<string, unknown>;
+    diff: readonly { field: string; before: unknown; after: unknown }[];
+  };
+}
+
 export interface CustomerActionPreview {
   kind: "crm.customer.create";
   input: { customerCode: string; name: string };
   expiresAt: string;
+  /** proposalId + proposalChecksum for the API confirm step. */
+  proposalId: string;
+  proposalChecksum: string;
+  idempotencyKey: string;
+  /**
+   * Kept for the existing AssistantView confirm button: it carries
+   * `${proposalId}.${proposalChecksum}` to the server action, which
+   * splits it and calls the API with proposalId + proposalChecksum.
+   * The token itself is never sent to the API.
+   */
   token: string;
 }
 
@@ -45,36 +81,145 @@ export type CustomerActionResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string };
 
-async function customerAction<T>(
+async function aiActionCall<T>(
   appId: string,
-  endpoint: "preview" | "confirm",
-  body: Record<string, string>,
+  path: string,
+  method: "GET" | "POST",
+  body?: Record<string, unknown>,
 ): Promise<CustomerActionResult<T>> {
   if (!isValidUuid(appId)) return { ok: false, error: "Ứng dụng không hợp lệ." };
   if (!(await getTenantContext())?.currentTenant?.id)
     return { ok: false, error: "Vui lòng đăng nhập lại." };
   try {
     const data = await apiCall<T>(
-      `/v1/apps/${encodeURIComponent(appId)}/ai/actions/${endpoint}`,
-      { method: "POST", body },
+      `/v1/apps/${encodeURIComponent(appId)}/ai/actions${path}`,
+      { method, ...(body ? { body } : {}) },
     );
     return { ok: true, data };
   } catch (error) {
     return {
       ok: false,
       error: error instanceof ApiError && error.status === 403
-        ? "Bạn chưa có quyền dùng AI và tạo khách hàng trong ứng dụng này."
+        ? "Bạn chưa có quyền dùng AI và thực hiện thao tác này trong ứng dụng này."
         : "Không thể thực hiện thao tác. Kiểm tra dữ liệu hoặc thử lại.",
     };
   }
 }
 
-export function previewCustomerActionServer(appId: string, instruction: string) {
-  return customerAction<CustomerActionPreview>(appId, "preview", { instruction });
+/** Propose an AI write action from a question (model plan) or a plan. */
+export function proposeAiActionServer(
+  appId: string,
+  body: { question?: string; plan?: unknown; batch?: unknown },
+) {
+  return aiActionCall<AiActionProposalView>(appId, "", "POST", body);
+}
+
+export function listAiActionsServer(appId: string) {
+  return aiActionCall<AiActionProposalView[]>(appId, "", "GET");
+}
+
+export function getAiActionServer(appId: string, proposalId: string) {
+  return aiActionCall<AiActionProposalView>(
+    appId,
+    `/${encodeURIComponent(proposalId)}`,
+    "GET",
+  );
+}
+
+export function confirmAiActionServer(
+  appId: string,
+  proposalId: string,
+  proposalChecksum: string,
+  idempotencyKey?: string,
+) {
+  return aiActionCall<AiActionProposalView>(
+    appId,
+    `/${encodeURIComponent(proposalId)}/confirm`,
+    "POST",
+    {
+      proposalChecksum,
+      ...(idempotencyKey ? { idempotencyKey } : {}),
+    },
+  );
+}
+
+export function cancelAiActionServer(appId: string, proposalId: string) {
+  return aiActionCall<AiActionProposalView>(
+    appId,
+    `/${encodeURIComponent(proposalId)}/cancel`,
+    "POST",
+    {},
+  );
+}
+
+export function approveAiActionServer(appId: string, proposalId: string) {
+  return aiActionCall<AiActionProposalView>(
+    appId,
+    `/${encodeURIComponent(proposalId)}/approve`,
+    "POST",
+    {},
+  );
+}
+
+export function rejectAiActionServer(
+  appId: string,
+  proposalId: string,
+  reason: string,
+) {
+  return aiActionCall<AiActionProposalView>(
+    appId,
+    `/${encodeURIComponent(proposalId)}/reject`,
+    "POST",
+    { reason },
+  );
+}
+
+export function restoreAiActionServer(appId: string, proposalId: string) {
+  return aiActionCall<AiActionProposalView>(
+    appId,
+    `/${encodeURIComponent(proposalId)}/restore`,
+    "POST",
+    {},
+  );
+}
+
+export async function previewCustomerActionServer(
+  appId: string,
+  instruction: string,
+): Promise<CustomerActionResult<CustomerActionPreview>> {
+  const result = await proposeAiActionServer(appId, { question: instruction });
+  if (!result.ok) return { ok: false, error: result.error };
+  const view = result.data;
+  if (view.tool !== "customers.create") {
+    return {
+      ok: false,
+      error: "Yêu cầu này không phải là tạo khách hàng.",
+    };
+  }
+  const input = view.payload as { customerCode: string; name: string };
+  return {
+    ok: true,
+    data: {
+      kind: "crm.customer.create",
+      input,
+      expiresAt: view.expiresAt,
+      proposalId: view.id,
+      proposalChecksum: view.proposalChecksum,
+      idempotencyKey: view.idempotencyKey,
+      token: `${view.id}.${view.proposalChecksum}`,
+    },
+  };
 }
 
 export function confirmCustomerActionServer(appId: string, token: string) {
-  return customerAction<unknown>(appId, "confirm", { token });
+  const [proposalId, proposalChecksum] = (token || "").split(".");
+  if (!proposalId || !proposalChecksum) {
+    return Promise.resolve({
+      ok: false as const,
+      error: "Đề xuất không hợp lệ. Vui lòng xem trước lại.",
+    });
+  }
+  return confirmAiActionServer(appId, proposalId, proposalChecksum);
 }
 
 function isValidUuid(value: string): boolean {

@@ -49,6 +49,9 @@ export const CATALOG_FEATURES = Object.freeze([
       action('erp.materials', 'materials', 'create'),
       action('erp.materials', 'materials', 'read'),
       action('erp.materials', 'materials', 'update_note'),
+      // Soft-delete only; there is no hard-delete (Decision 2).
+      action('erp.materials', 'materials', 'delete'),
+      action('erp.materials', 'materials', 'restore'),
     ],
     dependencies: [],
     components: [
@@ -108,6 +111,9 @@ export const CATALOG_FEATURES = Object.freeze([
     actions: [
       action('crm.customers', 'customers', 'create'),
       action('crm.customers', 'customers', 'read'),
+      // Soft-delete only; there is no hard-delete (Decision 2).
+      action('crm.customers', 'customers', 'delete'),
+      action('crm.customers', 'customers', 'restore'),
       action('crm.customers', 'contacts', 'create_contact'),
       action('crm.customers', 'contacts', 'read'),
     ],

@@ -33,6 +33,8 @@ import {
       useExisting: C2EmployeeProjectionSource,
     },
   ],
+  // Exported for AiModule (AI write executor, Phase 4 self-request only).
+  exports: [AttendanceService],
 })
 export class AttendanceModule implements OnModuleInit {
   constructor(private readonly registry: FeatureModuleRegistry) {}

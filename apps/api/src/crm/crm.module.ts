@@ -38,6 +38,8 @@ export class CrmModule implements OnModuleInit {
       permissions: [
         'crm.customers.customers.create',
         'crm.customers.customers.read',
+        'crm.customers.customers.delete',
+        'crm.customers.customers.restore',
         'crm.customers.contacts.create_contact',
         'crm.customers.contacts.read',
       ],

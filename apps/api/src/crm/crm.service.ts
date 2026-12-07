@@ -72,6 +72,53 @@ export class CrmService {
     );
   }
 
+  async softDeleteCustomer(
+    scope: CrmScope,
+    id: string,
+    key: string,
+    input: { reason: string; expectedVersion: number },
+  ) {
+    return this.repository.write(
+      scope,
+      'crm.customers.delete',
+      key,
+      { id, ...input },
+      async (client) => {
+        const version = await this.repository.version(
+          scope,
+          'crm.customers',
+          client,
+        );
+        void version;
+        return this.repository.softDeleteCustomer(
+          client,
+          scope,
+          id,
+          input.expectedVersion,
+          scope.membershipId,
+        );
+      },
+    );
+  }
+
+  async restoreCustomer(scope: CrmScope, id: string, key: string) {
+    return this.repository.write(
+      scope,
+      'crm.customers.restore',
+      key,
+      { id },
+      async (client) => {
+        const version = await this.repository.version(
+          scope,
+          'crm.customers',
+          client,
+        );
+        void version;
+        return this.repository.restoreCustomer(client, scope, id);
+      },
+    );
+  }
+
   async listContacts(
     scope: CrmScope,
     id: string,

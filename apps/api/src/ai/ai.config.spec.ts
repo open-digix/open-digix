@@ -115,6 +115,27 @@ describe('third-party AI config', () => {
     expect(loadAiConfig({ AI_EMBEDDING_DIMENSIONS: '' }).enabled).toBe(false);
   });
 
+  it('keeps AI write off by default with the settled limits', () => {
+    const config = loadAiConfig({});
+    expect(config.writeEnabled).toBe(false);
+    expect(config.writeProposalTtlMinutes).toBe(15);
+    expect(config.writeDailyQuotaTenant).toBe(50);
+    expect(config.writeDailyQuotaUser).toBe(10);
+    expect(config.writeUndoMinutes).toBe(15);
+    expect(config.writeRestoreDays).toBe(30);
+    expect(loadAiConfig({ AI_WRITE_ENABLED: 'true' }).writeEnabled).toBe(true);
+    expect(
+      loadAiConfig({ AI_WRITE_PROPOSAL_TTL_MINUTES: '30' })
+        .writeProposalTtlMinutes,
+    ).toBe(30);
+    expect(() => loadAiConfig({ AI_WRITE_ENABLED: 'yes' })).toThrow(
+      'AI_WRITE_ENABLED',
+    );
+    expect(() => loadAiConfig({ AI_WRITE_DAILY_QUOTA_USER: '0' })).toThrow(
+      'AI_WRITE_DAILY_QUOTA_USER',
+    );
+  });
+
   it('reads a Docker secret without requiring AI_API_KEY in environment', () => {
     const directory = mkdtempSync(join(tmpdir(), 'digix-ai-secret-'));
     try {

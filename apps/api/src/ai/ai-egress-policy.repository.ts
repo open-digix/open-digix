@@ -23,6 +23,9 @@ export interface AiTenantPolicy {
   readonly allowRuntimeData: boolean;
   readonly allowFiles: boolean;
   readonly allowPublishedConfig: boolean;
+  readonly allowAiWrite: boolean;
+  readonly allowAiWriteDomains: readonly string[];
+  readonly allowAiWriteOperations: readonly string[];
   readonly updatedByMembershipId: string | null;
   readonly updatedAt: string;
 }
@@ -33,6 +36,9 @@ export interface AiTenantPolicyInput {
   readonly allowRuntimeData: boolean;
   readonly allowFiles: boolean;
   readonly allowPublishedConfig: boolean;
+  readonly allowAiWrite?: boolean;
+  readonly allowAiWriteDomains?: readonly string[];
+  readonly allowAiWriteOperations?: readonly string[];
 }
 
 interface PolicyRow {
@@ -42,6 +48,9 @@ interface PolicyRow {
   allow_runtime_data: boolean;
   allow_files: boolean;
   allow_published_config: boolean;
+  allow_ai_write: boolean;
+  allow_ai_write_domains: string[];
+  allow_ai_write_operations: string[];
   updated_by_membership_id: string | null;
   updated_at: Date | string;
 }
@@ -54,6 +63,9 @@ function mapPolicy(row: PolicyRow): AiTenantPolicy {
     allowRuntimeData: row.allow_runtime_data,
     allowFiles: row.allow_files,
     allowPublishedConfig: row.allow_published_config,
+    allowAiWrite: row.allow_ai_write,
+    allowAiWriteDomains: row.allow_ai_write_domains ?? [],
+    allowAiWriteOperations: row.allow_ai_write_operations ?? [],
     updatedByMembershipId: row.updated_by_membership_id,
     updatedAt: new Date(row.updated_at).toISOString(),
   };
@@ -65,8 +77,9 @@ export class AiEgressPolicyRepository {
   async get(tenantId: string): Promise<AiTenantPolicy | null> {
     const result = await this.pool.query<PolicyRow>(
       `SELECT tenant_id, enabled, provider, allow_runtime_data,
-              allow_files, allow_published_config, updated_by_membership_id,
-              updated_at
+              allow_files, allow_published_config, allow_ai_write,
+              allow_ai_write_domains, allow_ai_write_operations,
+              updated_by_membership_id, updated_at
        FROM ai_tenant_policies
        WHERE tenant_id = $1`,
       [tenantId],
@@ -82,18 +95,23 @@ export class AiEgressPolicyRepository {
     const result = await this.pool.query<PolicyRow>(
       `INSERT INTO ai_tenant_policies (
          tenant_id, enabled, provider, allow_runtime_data, allow_files,
-         allow_published_config, updated_by_membership_id
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+         allow_published_config, allow_ai_write, allow_ai_write_domains,
+         allow_ai_write_operations, updated_by_membership_id
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        ON CONFLICT (tenant_id) DO UPDATE SET
          enabled = EXCLUDED.enabled,
          provider = EXCLUDED.provider,
          allow_runtime_data = EXCLUDED.allow_runtime_data,
          allow_files = EXCLUDED.allow_files,
          allow_published_config = EXCLUDED.allow_published_config,
+         allow_ai_write = EXCLUDED.allow_ai_write,
+         allow_ai_write_domains = EXCLUDED.allow_ai_write_domains,
+         allow_ai_write_operations = EXCLUDED.allow_ai_write_operations,
          updated_by_membership_id = EXCLUDED.updated_by_membership_id,
          updated_at = now()
        RETURNING tenant_id, enabled, provider, allow_runtime_data,
-                 allow_files, allow_published_config,
+                 allow_files, allow_published_config, allow_ai_write,
+                 allow_ai_write_domains, allow_ai_write_operations,
                  updated_by_membership_id, updated_at`,
       [
         tenantId,
@@ -102,6 +120,9 @@ export class AiEgressPolicyRepository {
         input.allowRuntimeData,
         input.allowFiles,
         input.allowPublishedConfig,
+        input.allowAiWrite ?? false,
+        input.allowAiWriteDomains ?? [],
+        input.allowAiWriteOperations ?? [],
         membershipId,
       ],
     );

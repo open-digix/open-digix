@@ -57,11 +57,23 @@ describe('CatalogService', () => {
           action: 'update_note',
           permission: 'erp.materials.materials.update_note',
         },
+        {
+          resource: 'materials',
+          action: 'delete',
+          permission: 'erp.materials.materials.delete',
+        },
+        {
+          resource: 'materials',
+          action: 'restore',
+          permission: 'erp.materials.materials.restore',
+        },
       ],
       permissions: [
         'erp.materials.materials.create',
         'erp.materials.materials.read',
         'erp.materials.materials.update_note',
+        'erp.materials.materials.delete',
+        'erp.materials.materials.restore',
       ],
       components: [
         'form',

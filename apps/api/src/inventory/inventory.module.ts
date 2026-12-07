@@ -26,5 +26,7 @@ import { StockController } from './stock.controller';
   imports: [IdentityModule, IdempotencyModule],
   controllers: [InventoryController, StockController],
   providers: [InventoryRepository, InventoryService],
+  // Exported for AiModule (AI write executor, Phase 4 receive only).
+  exports: [InventoryService],
 })
 export class InventoryModule {}
