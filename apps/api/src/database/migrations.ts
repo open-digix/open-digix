@@ -37,6 +37,7 @@ import { attendanceRuntimeEnabled } from '../attendance/attendance.integration-g
 import { attendanceMigration } from '../attendance/attendance.migration';
 import { attendanceEmployeeShareMigration } from '../app-shares/hr-employee-read.migration';
 import { employeeAssignmentsAndMembershipLinksMigration } from './migrations/0020-employee-assignments-and-membership-links';
+import { payrollFoundationMigration } from './migrations/0021-payroll-foundation';
 
 export interface Migration {
   id: string;
@@ -68,4 +69,5 @@ export const migrations: readonly Migration[] = [
     ? [attendanceMigration, attendanceEmployeeShareMigration]
     : []),
   employeeAssignmentsAndMembershipLinksMigration,
+  payrollFoundationMigration,
 ];

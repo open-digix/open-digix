@@ -36,6 +36,7 @@ describe('CatalogService', () => {
       ...(CATALOG_FEATURES.some(({ id }) => id === 'hr.attendance')
         ? ['hr.attendance']
         : []),
+      'hr.payroll',
     ]);
   });
 
@@ -125,6 +126,14 @@ describe('CatalogService', () => {
       action: 'link_account',
       permission: 'hr.employees.employees.link_account',
     });
+    const payrollFeature = features.find(({ id }) => id === 'hr.payroll');
+    expect(payrollFeature).toMatchObject({
+      id: 'hr.payroll',
+      domain: 'hr',
+      status: 'supported',
+    });
+    expect(payrollFeature?.permissions).toContain('hr.payroll.payslips.read');
+    expect(payrollFeature?.permissions).toHaveLength(13);
   });
 
   it('publishes the required feature dependencies', () => {
@@ -159,6 +168,7 @@ describe('CatalogService', () => {
         ...(CATALOG_FEATURES.some(({ id }) => id === 'hr.attendance')
           ? ['hr.attendance']
           : []),
+        'hr.payroll',
       ],
     });
   });

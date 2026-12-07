@@ -21,7 +21,8 @@ import { IdentityModule } from '../identity/identity.module';
 import { PayrollController } from './payroll.controller';
 import { PayrollRepository } from './payroll.repository';
 import { PayrollService } from './payroll.service';
-import { PAYROLL_SOURCE, UnconnectedPayrollSource } from './payroll-sources';
+import { PAYROLL_SOURCE } from './payroll-sources';
+import { ConnectedPayrollSource } from './connected-payroll-source';
 
 export const PAYROLL_PERMISSIONS = [
   'hr.payroll.rules.read',
@@ -45,8 +46,8 @@ export const PAYROLL_PERMISSIONS = [
   providers: [
     PayrollRepository,
     PayrollService,
-    // Replaced by the Employee/Attendance adapter in the integration PR.
-    { provide: PAYROLL_SOURCE, useClass: UnconnectedPayrollSource },
+    ConnectedPayrollSource,
+    { provide: PAYROLL_SOURCE, useExisting: ConnectedPayrollSource },
   ],
   // Exported for AiModule (AI write executor, Phase 4 period/compute only).
   exports: [PayrollService],
