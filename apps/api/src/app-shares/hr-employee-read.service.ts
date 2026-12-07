@@ -33,6 +33,10 @@ const fieldsRequired = [
   'positionRef',
 ] as const;
 
+// Local attendance uses the app ID as its stable source marker, rather than
+// creating a cross-application grant for data owned by the same app.
+const localGrantExpiry = '9999-12-31T23:59:59.000Z';
+
 type ReadInput = {
   targetAppId: string;
   actorMembershipId: string;
@@ -73,7 +77,7 @@ function grantFrom(row: GrantRow, actorAuthorized: boolean): EmployeeReadGrant {
 }
 
 /**
- * Standalone C2 implementation, not registered in production. It uses the
+ * C2 implementation used by Attendance when enabled. It uses the
  * source-owned EmployeesService, never a cross-app Attendance SQL join.
  */
 @Injectable()
@@ -106,7 +110,7 @@ export class HrEmployeeReadService implements C2EmployeeReadPort {
       `SELECT DISTINCT e.application_id AS source_application_id,
               e.id AS employee_id
        FROM employee_records e
-       JOIN hr_employee_read_grants g
+        LEFT JOIN hr_employee_read_grants g
          ON g.tenant_id=e.tenant_id
         AND g.source_application_id=e.application_id
         AND g.target_application_id=$2
@@ -116,13 +120,15 @@ export class HrEmployeeReadService implements C2EmployeeReadPort {
          AND e.employment_status='active'
          AND e.effective_from <= now()
          AND (e.effective_to IS NULL OR e.effective_to > now())
-         AND g.status='active'
-         AND g.effective_from <= now()
-         AND g.expires_at > now()
-         AND g.fields @> $4::text[]
-         AND g.target_roles && $5::text[]
-       ORDER BY e.application_id, e.id
-       LIMIT 2`,
+          AND (e.application_id=$2 OR (
+            g.status='active'
+            AND g.effective_from <= now()
+            AND g.expires_at > now()
+            AND g.fields @> $4::text[]
+            AND g.target_roles && $5::text[]
+          ))
+        ORDER BY (e.application_id=$2) DESC, e.application_id, e.id
+        LIMIT 3`,
       [
         input.tenantId,
         input.targetAppId,
@@ -131,12 +137,29 @@ export class HrEmployeeReadService implements C2EmployeeReadPort {
         access.roleCodes,
       ],
     );
-    // Ambiguous account links are not safe to infer; fail closed.
-    if (result.rows.length !== 1) return null;
+    // A local HR record wins over shared records. Multiple local (or multiple
+    // shared without a local) account links are ambiguous and fail closed.
+    const local = result.rows.filter(
+      (row) => row.source_application_id === input.targetAppId,
+    );
+    const selected =
+      local.length === 1
+        ? local[0]
+        : local.length > 1 || result.rows.length !== 1
+          ? null
+          : result.rows[0];
+    if (!selected) return null;
+    if (selected.source_application_id === input.targetAppId) {
+      await this.employees.get({
+        tenantId: input.tenantId,
+        applicationId: input.targetAppId,
+        employeeId: selected.employee_id,
+      });
+    }
     return {
       tenantId: input.tenantId,
-      sourceAppId: result.rows[0].source_application_id,
-      employeeId: result.rows[0].employee_id,
+      sourceAppId: selected.source_application_id,
+      employeeId: selected.employee_id,
     };
   }
 
@@ -148,6 +171,29 @@ export class HrEmployeeReadService implements C2EmployeeReadPort {
       applicationId: input.targetAppId,
       membershipId: input.actorMembershipId,
     });
+    if (input.employee.sourceAppId === input.targetAppId) {
+      await this.employees.get({
+        tenantId: input.employee.tenantId,
+        applicationId: input.targetAppId,
+        employeeId: input.employee.employeeId,
+      });
+      return {
+        id: input.targetAppId,
+        revision: 1,
+        tenantId: input.employee.tenantId,
+        sourceAppId: input.targetAppId,
+        targetAppId: input.targetAppId,
+        status: 'active',
+        resourceType: 'employees',
+        allowedActions: ['read'],
+        actorAuthorized: access.permissions.some((permission) =>
+          permission.startsWith('hr.attendance.'),
+        ),
+        recordIds: [input.employee.employeeId],
+        fields: [...fieldsRequired],
+        expiresAt: localGrantExpiry,
+      };
+    }
     const result = await this.pool.query<GrantRow>(
       `SELECT * FROM hr_employee_read_grants
        WHERE tenant_id=$1 AND source_application_id=$2
@@ -178,6 +224,41 @@ export class HrEmployeeReadService implements C2EmployeeReadPort {
       applicationId: input.targetAppId,
       membershipId: input.actorMembershipId,
     });
+    if (input.employee.sourceAppId === input.targetAppId) {
+      if (
+        input.grantId !== input.targetAppId ||
+        input.grantRevision !== 1 ||
+        !access.permissions.some((permission) =>
+          permission.startsWith('hr.attendance.'),
+        )
+      )
+        return null;
+      const employee = await this.employees.get({
+        tenantId: input.employee.tenantId,
+        applicationId: input.targetAppId,
+        employeeId: input.employee.employeeId,
+      });
+      await this.audit.record({
+        tenantId: input.employee.tenantId,
+        actorMembershipId: input.actorMembershipId,
+        action: AuditAction.SHARE_ACCESSED,
+        resourceType: 'local_employee_attendance',
+        resourceId: input.employee.employeeId,
+        result: AuditResult.SUCCESS,
+        metadata: { applicationId: input.targetAppId },
+      });
+      return {
+        ref: input.employee,
+        accountMembershipId: employee.accountMembershipId,
+        approverMembershipId: employee.approverMembershipId,
+        employmentStatus: employee.employmentStatus,
+        effectiveFrom: employee.effectiveFrom.toISOString(),
+        effectiveTo: employee.effectiveTo?.toISOString() ?? null,
+        lockVersion: employee.lockVersion,
+        departmentRef: employee.departmentRef,
+        positionRef: employee.positionRef,
+      };
+    }
     const result = await this.pool.query<GrantRow>(
       `SELECT * FROM hr_employee_read_grants
        WHERE id=$1 AND revision=$2 AND tenant_id=$3

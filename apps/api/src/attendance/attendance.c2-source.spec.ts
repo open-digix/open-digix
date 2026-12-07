@@ -81,6 +81,25 @@ function setup() {
 }
 
 describe('C2 Employee → Attendance source adapter (synthetic port)', () => {
+  it('accepts same-app employee records only with the local app marker', async () => {
+    const { source, changeGrant, c2 } = setup();
+    const localInput = {
+      ...input,
+      targetAppId: employee.sourceAppId,
+    };
+    changeGrant({
+      ...grant,
+      id: employee.sourceAppId,
+      targetAppId: employee.sourceAppId,
+    });
+    await expect(source.resolve(localInput)).resolves.toMatchObject({
+      grantId: employee.sourceAppId,
+      ref: employee,
+    });
+    expect(c2.readProjection).toHaveBeenCalledTimes(1);
+    changeGrant({ ...grant, targetAppId: employee.sourceAppId });
+    await expect(source.resolve(localInput)).rejects.toThrow(NotFoundException);
+  });
   it('projects only the approved fields and pins grant/source version', async () => {
     const { source, c2 } = setup();
     await expect(source.resolve(input)).resolves.toEqual({

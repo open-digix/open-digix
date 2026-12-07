@@ -100,6 +100,7 @@ function setup() {
     transitionRequest: jest.fn(),
     findEventKey: jest.fn().mockResolvedValue(null),
     createEvent: jest.fn().mockResolvedValue(events[0]),
+    createAssignment: jest.fn().mockResolvedValue(assignment),
     createRequest: jest.fn().mockResolvedValue({ id: 'request-a' }),
   };
   const service = new AttendanceService(
@@ -147,6 +148,25 @@ describe('AttendanceService source and state guards', () => {
       service.assign(actor, 'shift-a', { ...employee, tenantId: 'tenant-b' }),
     ).rejects.toThrow();
     expect(source.resolve).not.toHaveBeenCalled();
+  });
+
+  it('resolves an employee from the same app for attendance', async () => {
+    const { service, source } = setup();
+    const local = { ...employee, sourceAppId: actor.applicationId };
+    source.resolve.mockResolvedValue({
+      ...projection,
+      ref: local,
+      grantId: actor.applicationId,
+    });
+    await expect(
+      service.assign(actor, 'shift-a', local),
+    ).resolves.toBeDefined();
+    expect(source.resolve).toHaveBeenCalledWith(
+      expect.objectContaining({
+        targetAppId: actor.applicationId,
+        employee: local,
+      }),
+    );
   });
 
   it('only records events for the linked membership', async () => {

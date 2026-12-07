@@ -59,10 +59,7 @@ export class AttendanceService {
     ref: EmployeeRef,
     at: string,
   ): Promise<EmployeeProjection> {
-    if (
-      ref.tenantId !== scope.tenantId ||
-      ref.sourceAppId === scope.applicationId
-    ) {
+    if (ref.tenantId !== scope.tenantId) {
       throw new NotFoundException({
         error: { code: 'EMPLOYEE_NOT_FOUND', message: 'Employee not found.' },
       });

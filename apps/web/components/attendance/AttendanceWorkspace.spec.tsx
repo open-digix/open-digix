@@ -3,12 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AttendanceWorkspace from "./AttendanceWorkspace";
 import {
+  assignAttendanceShift,
   decideAttendanceRequest,
   listAttendance,
   listAttendanceApprovalInbox,
+  listAttendanceEmployees,
 } from "@/lib/attendance/actions";
 
 vi.mock("@/lib/attendance/actions", () => ({
+  listAttendanceEmployees: vi.fn().mockResolvedValue({ ok: true, data: [] }),
   listAttendance: vi.fn(),
   listAttendanceApprovalInbox: vi.fn(),
   createAttendanceShift: vi.fn(),
@@ -24,12 +27,55 @@ vi.mock("@/lib/attendance/actions", () => ({
 const list = vi.mocked(listAttendance);
 const inbox = vi.mocked(listAttendanceApprovalInbox);
 const decide = vi.mocked(decideAttendanceRequest);
+const employees = vi.mocked(listAttendanceEmployees);
+const assign = vi.mocked(assignAttendanceShift);
 
 describe("AttendanceWorkspace", () => {
   beforeEach(() => {
     list.mockReset();
     inbox.mockReset();
     decide.mockReset();
+    employees.mockReset();
+    employees.mockResolvedValue({ ok: true, data: [] });
+    assign.mockReset();
+  });
+
+  it("selects an HR employee and assigns without asking for app or employee UUIDs", async () => {
+    list.mockResolvedValue({
+      ok: true,
+      data: {
+        shifts: [{
+          id: "shift-a",
+          name: "Ca sáng",
+          startsAt: "2026-12-05T09:00:00Z",
+          endsAt: "2026-12-05T17:00:00Z",
+          timeZone: "Asia/Ho_Chi_Minh",
+        }],
+        assignments: [],
+        events: [],
+        requests: [],
+        periods: [],
+      },
+    });
+    employees.mockResolvedValue({
+      ok: true,
+      data: [{ id: "employee-a", employeeCode: "NV001", fullName: "Nguyễn Văn A" }],
+    });
+    assign.mockResolvedValue({ ok: true, data: {} as never });
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="assignments" canManage />);
+    await user.click(await screen.findByText("Tạo ca và phân ca"));
+    await screen.findByRole("option", { name: "NV001 · Nguyễn Văn A" });
+    expect(screen.queryByLabelText(/App nhân viên/)).toBeNull();
+    await user.selectOptions(screen.getByLabelText("Ca"), "shift-a");
+    await user.selectOptions(screen.getByLabelText("Nhân viên"), "employee-a");
+    await user.click(screen.getByRole("button", { name: "Phân ca" }));
+    await waitFor(() =>
+      expect(assign).toHaveBeenCalledWith("app-a", "shift-a", {
+        sourceAppId: "app-a",
+        employeeId: "employee-a",
+      }),
+    );
   });
 
   it("shows only the authorized inbox and sends the current lock version", async () => {

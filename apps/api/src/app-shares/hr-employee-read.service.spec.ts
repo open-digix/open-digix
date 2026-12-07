@@ -42,6 +42,7 @@ function setup() {
   const query = jest.fn().mockResolvedValue({ rows: [grantRow], rowCount: 1 });
   const requireAppAccess = jest.fn().mockResolvedValue({
     roleCodes: ['employee'],
+    permissions: ['hr.attendance.events.record_self'],
   });
   const requirePermission = jest.fn().mockResolvedValue({
     roleCodes: ['publisher'],
@@ -88,6 +89,64 @@ function setup() {
 }
 
 describe('PostgreSQL C2 Employee read service (isolated port)', () => {
+  it('uses the current app Employee record without a cross-app grant', async () => {
+    const { service, query, get, record } = setup();
+    const local = {
+      ...input,
+      targetAppId: input.employee.sourceAppId,
+    };
+    query.mockResolvedValueOnce({
+      rows: [
+        {
+          source_application_id: 'another-app',
+          employee_id: 'shared-employee',
+        },
+        {
+          source_application_id: local.targetAppId,
+          employee_id: input.employee.employeeId,
+        },
+      ],
+    });
+    await expect(
+      service.selfEmployeeRef({
+        tenantId: input.employee.tenantId,
+        targetAppId: local.targetAppId,
+        actorMembershipId: input.actorMembershipId,
+      }),
+    ).resolves.toEqual(input.employee);
+    const grant = await service.currentGrant(local);
+    expect(grant).toMatchObject({
+      id: local.targetAppId,
+      actorAuthorized: true,
+    });
+    expect(query).toHaveBeenCalledTimes(1);
+    await expect(
+      service.readProjection({
+        ...local,
+        grantId: local.targetAppId,
+        grantRevision: 1,
+      }),
+    ).resolves.toMatchObject({ accountMembershipId: 'member-a' });
+    expect(get).toHaveBeenCalledWith({
+      tenantId: input.employee.tenantId,
+      applicationId: local.targetAppId,
+      employeeId: input.employee.employeeId,
+    });
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({ resourceType: 'local_employee_attendance' }),
+    );
+  });
+
+  it('does not resolve local employees when the HR feature is unavailable', async () => {
+    const { service, get } = setup();
+    get.mockRejectedValue(new Error('FEATURE_NOT_ENABLED'));
+    await expect(
+      service.currentGrant({
+        ...input,
+        targetAppId: input.employee.sourceAppId,
+      }),
+    ).rejects.toThrow('FEATURE_NOT_ENABLED');
+  });
   it('derives the self Employee ref only from an active linked record and C2 grant', async () => {
     const { service, query, requireAppAccess } = setup();
     query.mockResolvedValueOnce({
