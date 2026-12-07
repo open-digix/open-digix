@@ -116,8 +116,17 @@ export class AiActionExecutorService {
     // Attendance is optional (see planner): the attendance tool fails
     // with AI_WRITE_UNAVAILABLE when its module is disabled. Payroll
     // resolves via AiModule's PayrollModule import (PR #235).
-    @Optional() private readonly attendance: AttendanceService | null,
-    @Optional() private readonly payroll: PayrollService | null,
+    // NOTE: the explicit @Inject() is required — the `| null` union makes
+    // TypeScript emit `Object` for design:paramtypes, so without it Nest
+    // can never resolve these tokens and they stay null even when the
+    // module is imported (verified live: payroll returned
+    // AI_WRITE_UNAVAILABLE despite the PayrollModule import).
+    @Optional()
+    @Inject(AttendanceService)
+    private readonly attendance: AttendanceService | null,
+    @Optional()
+    @Inject(PayrollService)
+    private readonly payroll: PayrollService | null,
     private readonly audit: AuditService,
   ) {}
 

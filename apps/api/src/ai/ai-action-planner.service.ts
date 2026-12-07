@@ -121,8 +121,17 @@ export class AiActionPlannerService {
     // AppModule (PR #235) and by AiModule, so payroll tools resolve; the
     // attendance tool still fails with AI_WRITE_UNAVAILABLE when its
     // module is disabled instead of breaking app startup.
-    @Optional() private readonly attendance: AttendanceService | null,
-    @Optional() private readonly payroll: PayrollService | null,
+    // NOTE: the explicit @Inject() is required — the `| null` union makes
+    // TypeScript emit `Object` for design:paramtypes, so without it Nest
+    // can never resolve these tokens and they stay null even when the
+    // module is imported (verified live: payroll returned
+    // AI_WRITE_UNAVAILABLE despite the PayrollModule import).
+    @Optional()
+    @Inject(AttendanceService)
+    private readonly attendance: AttendanceService | null,
+    @Optional()
+    @Inject(PayrollService)
+    private readonly payroll: PayrollService | null,
     private readonly audit: AuditService,
   ) {}
 
