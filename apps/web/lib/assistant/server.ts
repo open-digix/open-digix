@@ -64,6 +64,31 @@ export type CustomerActionResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string; code?: string };
 
+const AI_ACTION_GENERIC_ERROR =
+  "Không thể thực hiện thao tác. Kiểm tra dữ liệu hoặc thử lại.";
+const AI_ACTION_PERMISSION_ERROR =
+  "Bạn chưa có quyền dùng AI và thực hiện thao tác này trong ứng dụng này.";
+
+/**
+ * A 403 from /ai/actions is not always a missing app role permission:
+ * the tenant AI egress policy (and the deployment AI_WRITE_ENABLED flag)
+ * can also deny the request. Map those codes to their real cause so the
+ * user does not go looking for a role permission that is already granted.
+ */
+function aiActionErrorMessage(error: unknown): string {
+  if (!(error instanceof ApiError)) return AI_ACTION_GENERIC_ERROR;
+  switch (error.code) {
+    case "AI_EGRESS_DENIED":
+      return "Doanh nghiệp chưa cho phép trợ lý AI thực hiện loại thao tác này. Quản trị viên cần bật quyền ghi AI cho nhóm thao tác tương ứng trong chính sách dữ liệu AI.";
+    case "AI_WRITE_DISABLED":
+      return "Tính năng trợ lý AI thực hiện thao tác đang tắt cho doanh nghiệp này.";
+    default:
+      return error.status === 403
+        ? AI_ACTION_PERMISSION_ERROR
+        : AI_ACTION_GENERIC_ERROR;
+  }
+}
+
 async function aiActionCall<T>(
   appId: string,
   path: string,
@@ -88,9 +113,7 @@ async function aiActionCall<T>(
     const code = error instanceof ApiError ? error.code : undefined;
     return {
       ok: false,
-      error: error instanceof ApiError && error.status === 403
-        ? "Bạn chưa có quyền dùng AI và thực hiện thao tác này trong ứng dụng này."
-        : "Không thể thực hiện thao tác. Kiểm tra dữ liệu hoặc thử lại.",
+      error: aiActionErrorMessage(error),
       ...(code ? { code } : {}),
     };
   }
