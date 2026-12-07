@@ -10,7 +10,7 @@
 
 ## Overview
 
-DigiX Lab is an open-source implementation of the **DX-OS Lab** model from *Hệ điều hành doanh nghiệp số (DX-OS)*. DX-OS is not a computer operating system; it is a lean enterprise architecture that connects four control spaces — **H · P · D · I** — so that each business can assemble **just-enough ERP/CRM applications** on one shared core instead of buying a monolithic ERP.
+DigiX Lab is an open-source implementation of the **DX-OS Lab** model from _Hệ điều hành doanh nghiệp số (DX-OS)_. DX-OS is not a computer operating system; it is a lean enterprise architecture that connects four control spaces — **H · P · D · I** — so that each business can assemble **just-enough ERP/CRM applications** on one shared core instead of buying a monolithic ERP.
 
 The project follows the DX-OS **assembly architecture**: a stable, connected data core; business capabilities plugged in through published contracts; and an interface layer a tenant can reconfigure without forking the core. Its intended direction is the DX-OS **uncoupling** path, where control moves from human instinct (H) to process (P), data (D) and intelligence (I) while **H stays in the loop** — intelligence advises within permissions, and people keep the final decision.
 
@@ -18,30 +18,22 @@ The project follows the DX-OS **assembly architecture**: a stable, connected dat
 
 ### The DX-OS Lab three-tier architecture
 
-| Tier | DX-OS role | In this repository | Boundary |
-| --- | --- | --- | --- |
-| **1 — Headless service core** | Shared services for every tenant and application | Keycloak/OIDC identity, APISIX gateway, tenant-aware NestJS API, versioned PostgreSQL migrations, Flowable workflows, SeaweedFS files, ClamAV scanning, audit | No end-user business UI; the gateway never replaces authorization checks inside the API |
-| **2 — H-P-D-I design and workspace** | Where a tenant assembles the interface and operates published applications | Next.js web application, builder for pages/layouts/components, permission-aware runtime, H-P-D-I workspace | Data is reached only through the gateway and APIs that re-check permissions |
-| **3 — Feature catalog and connectors** | Selectable ERP/CRM capabilities | Feature modules such as employees, attendance, payroll, CRM, inventory, materials, and purchase requests | No rebuilding SSO or the gateway; no module reads another tenant's data |
+| Tier                                   | DX-OS role                                                                 | In this repository                                                                                                                                            | Boundary                                                                                |
+| -------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| **1 — Headless service core**          | Shared services for every tenant and application                           | Keycloak/OIDC identity, APISIX gateway, tenant-aware NestJS API, versioned PostgreSQL migrations, Flowable workflows, SeaweedFS files, ClamAV scanning, audit | No end-user business UI; the gateway never replaces authorization checks inside the API |
+| **2 — H-P-D-I design and workspace**   | Where a tenant assembles the interface and operates published applications | Next.js web application, builder for pages/layouts/components, permission-aware runtime, H-P-D-I workspace                                                    | Data is reached only through the gateway and APIs that re-check permissions             |
+| **3 — Feature catalog and connectors** | Selectable ERP/CRM capabilities                                            | Feature modules such as employees, attendance, payroll, CRM, inventory, materials, and purchase requests                                                      | No rebuilding SSO or the gateway; no module reads another tenant's data                 |
 
-```text
-Tier 2  Browser → Next.js / Auth.js ─┐
-                                     ▼
-Tier 1  APISIX Gateway → NestJS API → PostgreSQL
-              ↘ Keycloak (OIDC)  ↘ Flowable (workflow)
-                                 ↘ SeaweedFS (S3-compatible files)
-                                 ↘ ClamAV (file scanning)
-Tier 3  Feature modules and connectors ── through Tier 1 APIs only
-```
+![architecture](./docs/product/design/digix-architecture.svg)
 
 ### H-P-D-I in the running system
 
-| Control space | Question in the product | How DigiX represents it |
-| --- | --- | --- |
-| **H · Human** | Who is responsible, what may I do, and what is waiting for me? | Tenant membership and roles, assignment, approval steps, and the audited actor on every change |
-| **P · Process** | Which step is this record in, and what are its conditions and outputs? | Versioned application configuration, Flowable definitions, draft-to-publish lifecycle, and idempotent transitions |
-| **D · Data** | Where does this evidence come from, and when was it updated? | Tenant-scoped PostgreSQL records, versioned migrations, S3-compatible object storage, provenance, and audit |
-| **I · Intelligence** | Is there a suggestion with a source, inside my permissions? | Optional assistant over permitted sources; disabled by default; never approves, grants access, or sends data out |
+| Control space        | Question in the product                                                | How DigiX represents it                                                                                           |
+| -------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **H · Human**        | Who is responsible, what may I do, and what is waiting for me?         | Tenant membership and roles, assignment, approval steps, and the audited actor on every change                    |
+| **P · Process**      | Which step is this record in, and what are its conditions and outputs? | Versioned application configuration, Flowable definitions, draft-to-publish lifecycle, and idempotent transitions |
+| **D · Data**         | Where does this evidence come from, and when was it updated?           | Tenant-scoped PostgreSQL records, versioned migrations, S3-compatible object storage, provenance, and audit       |
+| **I · Intelligence** | Is there a suggestion with a source, inside my permissions?            | Optional assistant over permitted sources; disabled by default; never approves, grants access, or sends data out  |
 
 ### DTI and HPDI: what this README does not claim
 
@@ -59,13 +51,13 @@ cp .env.example .env
 docker compose up --build --wait
 ```
 
-| Service | Local URL | Purpose |
-| --- | --- | --- |
-| Web | <http://localhost:3000> | UI and sign-in |
-| Gateway health | <http://localhost:3001/health> | API and database health |
-| Keycloak | <http://localhost:8080> | Development OIDC realm `digix` |
-| Flowable REST | <http://localhost:8082/flowable-rest> | Local workflow integration |
-| SeaweedFS S3 | <http://localhost:8333> | Object storage; unauthenticated root access may return `AccessDenied` |
+| Service        | Local URL                             | Purpose                                                               |
+| -------------- | ------------------------------------- | --------------------------------------------------------------------- |
+| Web            | <http://localhost:3000>               | UI and sign-in                                                        |
+| Gateway health | <http://localhost:3001/health>        | API and database health                                               |
+| Keycloak       | <http://localhost:8080>               | Development OIDC realm `digix`                                        |
+| Flowable REST  | <http://localhost:8082/flowable-rest> | Local workflow integration                                            |
+| SeaweedFS S3   | <http://localhost:8333>               | Object storage; unauthenticated root access may return `AccessDenied` |
 
 The API and PostgreSQL do **not** publish host ports. Database migrations run before the API starts. Check the stack with `curl --fail http://localhost:3001/health` (API and database through the gateway; expected `{"status":"ok","database":"ok"}`) and open the web app at <http://localhost:3000/>. The `/status` smoke page exists only in development mode (`compose.dev.yaml`); production images return 404 for it.
 
@@ -139,14 +131,14 @@ If startup fails, check Docker Engine, `.env` secrets, container health, and ser
 
 ## Repository guide
 
-| Path | Contents |
-| --- | --- |
-| [`apps/web/`](apps/web/README.md) | Web application and frontend setup |
-| [`apps/api/`](apps/api/README.md) | API, authentication, database, and integrations |
-| [`infra/`](infra/) | Gateway, identity, AI integration, and smoke tooling |
-| [`docs/`](docs/README.md) | Product, engineering, and delivery documentation |
-| [`docs/assets/branding/`](docs/assets/branding/README.md) | Logo concepts and usage notes |
-| [`compose.yaml`](compose.yaml), [`compose.dev.yaml`](compose.dev.yaml), [`Makefile`](Makefile) | Local stack and development commands |
+| Path                                                                                           | Contents                                             |
+| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| [`apps/web/`](apps/web/README.md)                                                              | Web application and frontend setup                   |
+| [`apps/api/`](apps/api/README.md)                                                              | API, authentication, database, and integrations      |
+| [`infra/`](infra/)                                                                             | Gateway, identity, AI integration, and smoke tooling |
+| [`docs/`](docs/README.md)                                                                      | Product, engineering, and delivery documentation     |
+| [`docs/assets/branding/`](docs/assets/branding/README.md)                                      | Logo concepts and usage notes                        |
+| [`compose.yaml`](compose.yaml), [`compose.dev.yaml`](compose.dev.yaml), [`Makefile`](Makefile) | Local stack and development commands                 |
 
 The wordmark shown above uses branding concept A, which is a **proposal**, not a formally approved identity.
 
