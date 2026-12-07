@@ -369,8 +369,8 @@ export class AiActionPlannerService {
   /**
    * employees.update: the model only supplies contact fields. Merge them
    * onto the live record to build the full UpdateEmployeeBody the
-   * domain service requires. Salary, linked account and status are never
-   * taken from the model — they are copied from the live record.
+   * domain service requires. Linked accounts are managed by the separate
+   * account flow and are never part of an employee update payload.
    */
   private maybeMergeEmployeePlan(
     tenantId: string,
@@ -392,8 +392,6 @@ export class AiActionPlannerService {
           : (before.workPhone as string | null),
       departmentRef: (before.departmentRef as string | null) ?? null,
       positionRef: (before.positionRef as string | null) ?? null,
-      accountMembershipId:
-        (before.accountMembershipId as string | null) ?? null,
       approverMembershipId:
         (before.approverMembershipId as string | null) ?? null,
       employmentStatus:
