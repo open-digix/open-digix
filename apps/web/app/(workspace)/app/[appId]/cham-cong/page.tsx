@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import AttendanceRoute from "./AttendanceRoute";
 import { ATTENDANCE_VIEWS } from "@/lib/app-runtime/attendance-pages";
+import AttendanceLoadingSkeleton from "../../../../../components/attendance/AttendanceLoadingSkeleton";
 
 export default function AttendancePage({
   params,
@@ -29,5 +30,9 @@ async function AttendanceContent({
     redirect(`/app/${appId}/cham-cong/${view}${view === "periods" && period
       ? `?period=${encodeURIComponent(period)}` : ""}`);
   }
-  return <AttendanceRoute appId={appId} />;
+  return (
+    <Suspense fallback={<AttendanceLoadingSkeleton fullPage />}>
+      <AttendanceRoute appId={appId} />
+    </Suspense>
+  );
 }

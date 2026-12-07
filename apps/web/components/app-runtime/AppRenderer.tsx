@@ -374,122 +374,100 @@ export default function AppRenderer({
       )}
 
       {/* Header ứng dụng & Tabs chuyển trang */}
-      <div className="panel" style={{ padding: "16px 20px", marginBottom: 20 }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginBottom: 14,
-            flexWrap: "wrap",
-            gap: 10,
-          }}
-        >
-          <div
+      <header className="page-header app-runtime-header">
+        <div>
+          <div className="eyebrow">
+            {normalizedApp.features.some((feature) => feature.id.startsWith("hr."))
+              ? "NHÂN SỰ"
+              : "ỨNG DỤNG"}
+          </div>
+          <h1>{normalizedApp.name}</h1>
+          <p>Các trang và dữ liệu được cấp quyền trong ứng dụng này.</p>
+        </div>
+        <div className="page-header-actions" aria-label="Thông tin ứng dụng">
+          {roleId && roleId !== RUNTIME_ACCESS_ROLE_ID && roleId !== "runtime-effective-access" && (
+            <span
+              className="badge"
+              style={{
+                fontSize: 11,
+                background: "var(--ws-bg-soft)",
+                color: "var(--ws-accent)",
+                border: "1px solid var(--ws-border)",
+              }}
+            >
+              Vai trò: {getRoleLabel(roleId)}
+            </span>
+          )}
+          <span
+            className="badge"
             style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 12,
-              flexWrap: "wrap",
+              fontSize: 11,
+              background: "var(--ws-bg-surface-2)",
+              color: "var(--ws-text-muted)",
+              border: "1px solid var(--ws-border)",
             }}
           >
-            <h2
-              style={{
-                margin: 0,
-                fontSize: 18,
-                fontWeight: 700,
-                color: "var(--ws-text)",
-              }}
-            >
-              {normalizedApp.name}
-            </h2>
-            <div
-              style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-            >
-              {roleId && roleId !== RUNTIME_ACCESS_ROLE_ID && roleId !== "runtime-effective-access" && (
-                <span
-                  className="badge"
-                  style={{
-                    fontSize: 11,
-                    background: "var(--ws-bg-soft)",
-                    color: "var(--ws-accent)",
-                    border: "1px solid var(--ws-border)",
-                  }}
-                >
-                  Vai trò: {getRoleLabel(roleId)}
-                </span>
-              )}
-              <span
-                className="badge"
-                style={{
-                  fontSize: 11,
-                  background: "var(--ws-bg-surface-2)",
-                  color: "var(--ws-text-muted)",
-                  border: "1px solid var(--ws-border)",
-                }}
-              >
-                v{normalizedApp.version}
-              </span>
-            </div>
-          </div>
+            v{normalizedApp.version}
+          </span>
         </div>
 
-        {/* Thanh tab trang của hệ thống */}
-        {(visiblePages.length > 0 || showSharedDataTab) && (
-          <div
-            ref={tabsNavRef}
-            role="tablist"
-            aria-label="Menu các trang trong ứng dụng"
-            className="tabs"
-            style={{ borderBottom: "none", margin: 0, position: "relative" }}
-          >
-            {visiblePages.map((page) => {
-              const isActive = !isSharedDataTab && activePage?.id === page.id;
-              return (
-                <button
-                  key={page.id}
-                  type="button"
-                  role="tab"
-                  id={`tab-${page.id}`}
-                  aria-selected={isActive}
-                  aria-current={isActive ? "page" : undefined}
-                  aria-controls={`panel-${page.id}`}
-                  tabIndex={isActive ? 0 : -1}
-                  onClick={() => handleSelectPage(page.id)}
-                  className={`tab ${isActive ? "active" : ""}`}
-                >
-                  {page.label}
-                </button>
-              );
-            })}
-            {showSharedDataTab && (
+      </header>
+
+      {/* Thanh tab trang của hệ thống */}
+      {(visiblePages.length > 0 || showSharedDataTab) && (
+        <div
+          ref={tabsNavRef}
+          role="tablist"
+          aria-label="Menu các trang trong ứng dụng"
+          className="tabs app-runtime-tabs"
+          style={{ borderBottom: "none", margin: 0, position: "relative" }}
+        >
+          {visiblePages.map((page) => {
+            const isActive = !isSharedDataTab && activePage?.id === page.id;
+            return (
               <button
+                key={page.id}
                 type="button"
                 role="tab"
-                id="tab-shared-data"
-                aria-selected={isSharedDataTab}
-                aria-current={isSharedDataTab ? "page" : undefined}
-                aria-controls="panel-shared-data"
-                tabIndex={isSharedDataTab ? 0 : -1}
-                onClick={() => handleSelectPage(SHARED_DATA_TAB_ID)}
-                className={`tab ${isSharedDataTab ? "active" : ""}`}
-                data-testid="tab-shared-data"
+                id={`tab-${page.id}`}
+                aria-selected={isActive}
+                aria-current={isActive ? "page" : undefined}
+                aria-controls={`panel-${page.id}`}
+                tabIndex={isActive ? 0 : -1}
+                onClick={() => handleSelectPage(page.id)}
+                className={`tab ${isActive ? "active" : ""}`}
               >
-                Dữ liệu được chia sẻ
+                {page.label}
               </button>
-            )}
-            <span
-              className="tab-sliding-indicator"
-              style={{
-                left: indicatorStyle.left,
-                width: indicatorStyle.width,
-                opacity: indicatorStyle.width > 0 ? 1 : 0,
-              }}
-              aria-hidden="true"
-            />
-          </div>
-        )}
-      </div>
+            );
+          })}
+          {showSharedDataTab && (
+            <button
+              type="button"
+              role="tab"
+              id="tab-shared-data"
+              aria-selected={isSharedDataTab}
+              aria-current={isSharedDataTab ? "page" : undefined}
+              aria-controls="panel-shared-data"
+              tabIndex={isSharedDataTab ? 0 : -1}
+              onClick={() => handleSelectPage(SHARED_DATA_TAB_ID)}
+              className={`tab ${isSharedDataTab ? "active" : ""}`}
+              data-testid="tab-shared-data"
+            >
+              Dữ liệu được chia sẻ
+            </button>
+          )}
+          <span
+            className="tab-sliding-indicator"
+            style={{
+              left: indicatorStyle.left,
+              width: indicatorStyle.width,
+              opacity: indicatorStyle.width > 0 ? 1 : 0,
+            }}
+            aria-hidden="true"
+          />
+        </div>
+      )}
 
       {/* Vùng nội dung trang */}
       <main

@@ -44,6 +44,22 @@ describe("AppRenderer", () => {
     expect(screen.queryByText("Tồn kho")).toBeNull();
   });
 
+  it("dùng header trang chuẩn cho runtime application", () => {
+    render(
+      <AppRenderer
+        app={FIXTURE_ERP_A}
+        roleId="buyer"
+        dataSource={dataSource}
+      />,
+    );
+
+    const header = screen.getByRole("banner");
+    expect(header.className).toContain("page-header");
+    expect(header.className).toContain("app-runtime-header");
+    expect(screen.getByRole("heading", { level: 1, name: FIXTURE_ERP_A.name })).toBeDefined();
+    expect(screen.getByText("ỨNG DỤNG")).toBeDefined();
+  });
+
   it("chuyển trang khi bấm vào tab khác", () => {
     render(
       <AppRenderer

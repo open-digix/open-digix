@@ -20,6 +20,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { getTenantContext } from "../../../lib/api/server";
 import SettingsView from "./SettingsView";
+import WorkspaceLoadingSkeleton from "../../../components/workspace/WorkspaceLoadingSkeleton";
 
 export const metadata: Metadata = {
   title: "Cài đặt · DigiX",
@@ -44,11 +45,7 @@ export default function SettingsPage() {
   return (
     <Suspense
       fallback={
-        <div className="page">
-          <div className="panel empty-state">
-            <p>Đang tải cài đặt...</p>
-          </div>
-        </div>
+        <WorkspaceLoadingSkeleton label="Cài đặt" />
       }
     >
       <SettingsPageContent />

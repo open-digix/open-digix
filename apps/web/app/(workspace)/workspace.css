@@ -5485,6 +5485,21 @@
   flex: 1;
 }
 
+.ws-root .app-runtime-container {
+  box-sizing: border-box;
+  max-width: 1520px;
+  padding: 33px 40px 68px;
+  margin: 0 auto;
+}
+
+.ws-root .app-runtime-header {
+  margin-bottom: 8px;
+}
+
+.ws-root .app-runtime-tabs {
+  margin-bottom: 18px !important;
+}
+
 .ws-root .tenant-crumb {
   font-size: 12px;
   font-weight: 600;

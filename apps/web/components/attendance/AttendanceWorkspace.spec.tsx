@@ -50,6 +50,18 @@ describe("AttendanceWorkspace", () => {
     vi.mocked(reconcileAttendancePeriod).mockReset();
   });
 
+  it("hiển thị skeleton khi đang tải dữ liệu ứng dụng", () => {
+    list.mockReturnValue(new Promise(() => {}) as ReturnType<typeof listAttendance>);
+
+    render(<AttendanceWorkspace appId="app-a" view="shifts" />);
+
+    expect(screen.getByTestId("workspace-loading-skeleton")).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    expect(screen.queryByText("Đang tải dữ liệu ứng dụng…")).toBeNull();
+  });
+
   it("lets a period reader open a linked period without management controls", async () => {
     list.mockResolvedValue({
       ok: true,
