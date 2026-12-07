@@ -1,0 +1,73 @@
+"use client";
+
+import { useState } from "react";
+import { decideAttendanceRequest } from "@/lib/attendance/actions";
+import type { Request } from "@/lib/attendance/types";
+import styles from "./AttendanceWorkspace.module.css";
+
+interface Props {
+  appId: string;
+  inbox: Request[];
+  canApprove: boolean;
+  loading: boolean;
+  error?: string;
+  refresh: () => Promise<void>;
+}
+
+export default function AttendanceApprovals({
+  appId, inbox, canApprove, loading, error, refresh,
+}: Props) {
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  async function decide(request: Request, action: "approve" | "reject") {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = action === "reject"
+        ? await decideAttendanceRequest(appId, request.id, action, request.lockVersion, reasons[request.id])
+        : await decideAttendanceRequest(appId, request.id, action, request.lockVersion);
+      if (result.ok) {
+        await refresh();
+        setMessage(action === "approve" ? "Đã duyệt đơn trong hộp việc." : "Đã từ chối đơn trong hộp việc.");
+      } else {
+        setMessage(result.message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className={styles.card}>
+      <h2>Hộp việc duyệt</h2>
+      {canApprove ? (
+        inbox.length === 0 ? <p>Không có đơn đang chờ bạn duyệt.</p> : (
+          <ul>
+            {inbox.map((request) => (
+              <li key={request.id}>
+                {request.type} · {request.startsAt} → {request.endsAt} · {request.employee.employeeId}
+                <button disabled={busy} onClick={() => void decide(request, "approve")}>Duyệt đơn</button>
+                <label>Lý do từ chối
+                  <input value={reasons[request.id] ?? ""} onChange={(event) => setReasons((current) => ({
+                    ...current, [request.id]: event.target.value,
+                  }))} />
+                </label>
+                <button
+                  disabled={busy || (reasons[request.id] ?? "").trim().length < 3}
+                  onClick={() => void decide(request, "reject")}
+                >
+                  Từ chối đơn
+                </button>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : !loading && (
+        <p role={error ? "alert" : undefined}>{error ?? "Không có quyền xem hộp việc duyệt trong ứng dụng này."}</p>
+      )}
+      {message && <p role="status" className={styles.notice}>{message}</p>}
+    </section>
+  );
+}

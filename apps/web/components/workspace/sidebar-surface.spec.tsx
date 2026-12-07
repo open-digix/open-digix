@@ -173,6 +173,7 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
       app: {
         ...BASE_APP,
         features: [{ id: "hr.attendance", version: 1 }],
+        effectivePermissions: ["hr.attendance.requests.approve"],
         pages: [
           ...BASE_APP.pages,
           {
@@ -227,16 +228,56 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
     expect(attendanceLink).toHaveAttribute("href", `/app/${APP_ID}/cham-cong`);
     expect(screen.getByRole("link", { name: "Ca làm việc" })).toHaveAttribute(
       "href",
-      `/app/${APP_ID}/cham-cong?view=shifts`,
+       `/app/${APP_ID}/cham-cong/shifts`,
     );
     expect(screen.getByRole("link", { name: "Đơn chấm công" })).toHaveAttribute(
       "href",
-      `/app/${APP_ID}/cham-cong?view=requests`,
+       `/app/${APP_ID}/cham-cong/requests`,
     );
     expect(
       screen
         .getByLabelText("Các trang Chấm công")
-        .querySelector('a[href$="view=shifts"]'),
+        .querySelector('a[href$="/shifts"]'),
     ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Việc cần duyệt" }))
+      .toHaveAttribute("href", `/app/${APP_ID}/cham-cong/approvals`);
+  });
+
+  it("groups HR pages and removes duplicate generic payroll links", async () => {
+    mockUsePathname.mockReturnValue(`/app/${APP_ID}/tien-luong`);
+    mockGetRuntimeMetaAction.mockResolvedValue({
+      app: {
+        ...BASE_APP,
+        features: [
+          { id: "hr.employees", version: 1 },
+          { id: "hr.payroll", version: 1 },
+        ],
+        pages: [
+          { ...BASE_APP.pages[0], id: "employees", label: "Hồ sơ nhân viên",
+            path: "nhan-su", components: [
+              { id: "employees-table", type: "table", featureId: "hr.employees", resource: "employees" },
+            ] },
+          { ...BASE_APP.pages[0], id: "periods", label: "Kỳ lương",
+            path: "ky-luong", components: [
+              { id: "periods-table", type: "table", featureId: "hr.payroll", resource: "periods" },
+            ] },
+        ],
+      },
+    });
+    render(
+      <SurfaceProvider config={{
+        surface: "app", controlUrl: "http://localhost:3000", appUrl: "http://localhost:3002",
+      }}>
+        <Sidebar roles={["employee"]} isOpen={true} onClose={() => {}} />
+      </SurfaceProvider>,
+    );
+
+    expect(await screen.findByRole("link", { name: "Tổng quan nhân sự" }))
+      .toHaveAttribute("href", `/app/${APP_ID}/nhan-su/tong-quan`);
+    expect(screen.getByRole("link", { name: "Hồ sơ nhân viên" }))
+      .toHaveAttribute("href", `/app/${APP_ID}/nhan-su`);
+    expect(screen.getByRole("link", { name: "Tiền lương" }))
+      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong`);
+    expect(screen.queryByRole("link", { name: "Kỳ lương" })).toBeNull();
   });
 });

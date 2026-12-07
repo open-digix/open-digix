@@ -19,7 +19,7 @@
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { getRuntimeMetaAction } from "../../lib/app-config/actions";
 import type { PublishedAppV25 } from "../../lib/app-runtime/types";
 import { normalizeApp } from "../../lib/app-runtime/normalize";
@@ -28,6 +28,7 @@ import { useSurface } from "./SurfaceProvider";
 import { getPageIcon } from "../../lib/app-runtime/page-icon";
 import PageIcon from "../common/PageIcon";
 import { attendancePageView } from "../../lib/app-runtime/attendance-pages";
+import { isDedicatedHrPage, isEmployeePage } from "../../lib/app-runtime/hr-navigation";
 
 interface SidebarProps {
   roles: string[];
@@ -59,7 +60,6 @@ export default function Sidebar({
   onHideTip,
 }: SidebarProps) {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const { surface, controlUrl } = useSurface();
 
   // App routing detection
@@ -78,6 +78,7 @@ export default function Sidebar({
   const [runtimeState, setRuntimeState] = useState<{
     appId: string | null;
     app: PublishedAppV25 | null;
+    attendanceEnabled?: boolean;
   }>({ appId: null, app: null });
 
   useEffect(() => {
@@ -89,6 +90,7 @@ export default function Sidebar({
           setRuntimeState({
             appId: currentAppId,
             app: res.app,
+            attendanceEnabled: res.attendanceEnabled,
           });
         }
       })
@@ -111,9 +113,9 @@ export default function Sidebar({
     currentApp?.features?.some((f) => f.id === "hr.payroll"),
   );
   const hasAttendanceFeature = Boolean(
+    runtimeState.attendanceEnabled !== false &&
     currentApp?.features?.some((f) => f.id === "hr.attendance"),
   );
-  const isAppAttendanceActive = pathname === `/app/${currentAppId}/cham-cong`;
   const isAppPayrollActive = Boolean(
     currentAppId &&
     (pathname === `/app/${currentAppId}/tien-luong` ||
@@ -265,9 +267,18 @@ export default function Sidebar({
               const normalized = normalizeApp(currentApp);
               // Server B11 đã lọc sẵn trang theo vai trò nên không lọc lại ở client
               const menuPages = normalized.pages.filter(
-                (page) => !attendancePageView(page),
+                (page) => !isDedicatedHrPage(page),
               );
-              return menuPages.map((page, index) => {
+              const hasHr = currentApp.features?.some((feature) =>
+                ["hr.employees", "hr.attendance", "hr.payroll"].includes(feature.id),
+              );
+              const employeePages = hasHr
+                ? menuPages.filter(isEmployeePage)
+                : [];
+              const otherPages = menuPages.filter(
+                (page) => !employeePages.includes(page),
+              );
+              return otherPages.map((page, index) => {
                 const pageSlug = page.path || page.id;
                 const pageHref = `/app/${currentAppId}/${pageSlug}`;
                 const pageTitle = page.label || page.id;
@@ -295,13 +306,46 @@ export default function Sidebar({
                 );
               });
             })()}
+            {(hasAttendanceFeature || hasPayrollFeature ||
+              currentApp.features?.some((feature) => feature.id === "hr.employees")) && (
+              <>
+                <div className="nav-group-label">NHÂN SỰ</div>
+                <Link
+                  href={`/app/${currentAppId}/nhan-su/tong-quan`}
+                  className={`nav-link ${pathname === `/app/${currentAppId}/nhan-su/tong-quan` ? "active" : ""}`}
+                  aria-current={pathname === `/app/${currentAppId}/nhan-su/tong-quan` ? "page" : undefined}
+                  onClick={onClose}
+                >
+                  <PageIcon name="users" />
+                  <span className="lbl">Tổng quan nhân sự</span>
+                </Link>
+              </>
+            )}
+            {normalizeApp(currentApp).pages
+              .filter((page) => isEmployeePage(page) && !isDedicatedHrPage(page))
+              .map((page) => {
+                const href = `/app/${currentAppId}/${page.path || page.id}`;
+                const active = pathname === href;
+                return (
+                  <Link
+                    key={page.id}
+                    href={href}
+                    className={`nav-link ${active ? "active" : ""}`}
+                    aria-current={active ? "page" : undefined}
+                    onClick={onClose}
+                  >
+                    <PageIcon name={getPageIcon(page)} />
+                    <span className="lbl">{page.label || page.id}</span>
+                  </Link>
+                );
+              })}
             {hasAttendanceFeature && (
               <>
                 <Link
                   href={`/app/${currentAppId}/cham-cong`}
-                  className={`nav-link ${isAppAttendanceActive && !searchParams?.get("view") ? "active" : ""}`}
-                  aria-current={
-                    isAppAttendanceActive && !searchParams?.get("view")
+                   className={`nav-link ${pathname === `/app/${currentAppId}/cham-cong` ? "active" : ""}`}
+                   aria-current={
+                     pathname === `/app/${currentAppId}/cham-cong`
                       ? "page"
                       : undefined
                   }
@@ -323,9 +367,8 @@ export default function Sidebar({
                     const view = attendancePageView(page);
                     if (!view) return [];
                     const active =
-                      isAppAttendanceActive &&
-                      searchParams?.get("view") === view;
-                    const href = `/app/${currentAppId}/cham-cong?view=${view}`;
+                       pathname === `/app/${currentAppId}/cham-cong/${view}`;
+                     const href = `/app/${currentAppId}/cham-cong/${view}`;
                     const title = page.label || page.id;
                     return [
                       <Link
@@ -346,6 +389,17 @@ export default function Sidebar({
                     ];
                   })}
                 </div>
+                {currentApp.effectivePermissions?.includes("hr.attendance.requests.approve") && (
+                  <Link
+                    href={`/app/${currentAppId}/cham-cong/approvals`}
+                    className={`nav-link ${pathname === `/app/${currentAppId}/cham-cong/approvals` ? "active" : ""}`}
+                    aria-current={pathname === `/app/${currentAppId}/cham-cong/approvals` ? "page" : undefined}
+                    onClick={onClose}
+                  >
+                    <PageIcon name="check" />
+                    <span className="lbl">Việc cần duyệt</span>
+                  </Link>
+                )}
               </>
             )}
             {hasPayrollFeature && (

@@ -1,0 +1,138 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import PayrollWorkspace from "./PayrollWorkspace";
+
+const mocks = vi.hoisted(() => ({
+  push: vi.fn(),
+  access: vi.fn(),
+  periods: vi.fn(),
+  detail: vi.fn(),
+  run: vi.fn(),
+  rules: vi.fn(),
+  payslips: vi.fn(),
+  members: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock("../../lib/payroll/actions", () => ({
+  getPayrollAccessAction: mocks.access,
+  listPeriodsAction: mocks.periods,
+  getPeriodDetailAction: mocks.detail,
+  getPayrollRunAction: mocks.run,
+  listRuleSetsAction: mocks.rules,
+  listMyPayslipsAction: mocks.payslips,
+  listPayrollTenantMembersAction: mocks.members,
+}));
+vi.mock("./PayrollPeriodsTab", () => ({ default: () => <p>Kỳ lương đã mở</p> }));
+vi.mock("./PayrollManualInputTab", () => ({ default: () => <p>Nhập liệu đã mở</p> }));
+vi.mock("./PayrollRunDetailTab", () => ({
+  default: ({ runDetail }: { runDetail?: { id: string } | null }) =>
+    <p>Lần tính đã mở {runDetail?.id}</p>,
+}));
+vi.mock("./PayrollRuleSetsTab", () => ({ default: () => <p>Quy tắc đã mở</p> }));
+vi.mock("./PayrollMyPayslipsTab", () => ({ default: () => <p>Phiếu đã mở</p> }));
+
+describe("Payroll workspace navigation and permissions", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.rules.mockResolvedValue({ ok: true, data: [] });
+    mocks.payslips.mockResolvedValue({ ok: true, data: [] });
+    mocks.members.mockResolvedValue([]);
+    mocks.periods.mockResolvedValue({ ok: true, data: [
+      { id: "period-a", name: "Tháng 12", status: "open" },
+    ] });
+    mocks.detail.mockResolvedValue({ ok: true, data: {
+      id: "period-a", inputBatches: [], runs: [],
+    } });
+    mocks.access.mockResolvedValue({ ok: true, data: {
+      membershipId: "member-a",
+      permissions: ["hr.payroll.periods.read", "hr.payroll.runs.read",
+        "hr.payroll.payslips.read", "hr.payroll.rules.read"],
+    } });
+  });
+
+  it("opens the deep-linked run and preserves the selected period in tab URLs", async () => {
+    mocks.run.mockResolvedValue({ ok: true, data: {
+      id: "run-a", periodId: "period-a", runNo: 1,
+    } });
+    const user = userEvent.setup();
+    render(<PayrollWorkspace
+      appId="app-a" appName="Nhân sự" hasPayrollFeature
+      initialTab="run_detail" initialPeriodId="period-a" initialRunId="run-a"
+    />);
+
+    expect(await screen.findByText("Lần tính đã mở run-a")).toBeTruthy();
+    await waitFor(() => expect(mocks.run).toHaveBeenCalledWith("app-a", "run-a"));
+    await user.click(screen.getByRole("tab", { name: "Phiếu của tôi" }));
+    expect(mocks.push).toHaveBeenCalledWith(
+      "/app/app-a/tien-luong?tab=my_payslips&period=period-a",
+    );
+  });
+
+  it("shows a forbidden state rather than an endless spinner", async () => {
+    mocks.access.mockResolvedValue({ ok: false, status: 403, message: "Bị từ chối" });
+    mocks.periods.mockResolvedValue({ ok: false, status: 403 });
+    render(<PayrollWorkspace appId="app-a" appName="Nhân sự" hasPayrollFeature />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Bạn chưa được cấp quyền truy cập Tiền lương",
+    );
+  });
+
+  it("does not display a run from a different period under a forged link", async () => {
+    mocks.run.mockResolvedValue({ ok: true, data: {
+      id: "run-b", periodId: "period-b", runNo: 2,
+    } });
+    render(<PayrollWorkspace
+      appId="app-a" appName="Nhân sự" hasPayrollFeature
+      initialTab="run_detail" initialPeriodId="period-a" initialRunId="run-b"
+    />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Lần tính không thuộc kỳ lương đã chọn.",
+    );
+  });
+
+  it("loads a linked run without period read access and rejects a mismatched period", async () => {
+    mocks.access.mockResolvedValue({ ok: true, data: {
+      membershipId: "member-a",
+      permissions: ["hr.payroll.runs.read", "hr.payroll.runs.approve"],
+    } });
+    mocks.periods.mockResolvedValue({ ok: false, status: 403 });
+    mocks.run.mockResolvedValue({ ok: true, data: {
+      id: "run-a", periodId: "period-a", runNo: 1,
+    } });
+    const reviewer = render(<PayrollWorkspace appId="app-a" appName="Nhân sự"
+      hasPayrollFeature initialTab="run_detail" initialPeriodId="period-a" initialRunId="run-a" />);
+    expect(await screen.findByText("Lần tính đã mở run-a")).toBeTruthy();
+    expect(mocks.detail).not.toHaveBeenCalled();
+    expect(screen.queryByRole("tab", { name: "Kỳ lương" })).toBeNull();
+    reviewer.unmount();
+
+    render(<PayrollWorkspace appId="app-a" appName="Nhân sự"
+      hasPayrollFeature initialTab="run_detail" initialPeriodId="period-b" initialRunId="run-a" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Lần tính không thuộc kỳ lương đã chọn.",
+    );
+    expect(screen.queryByText("Lần tính đã mở run-a")).toBeNull();
+  });
+
+  it("accepts a run ID from the run-only entry without exposing period lists", async () => {
+    mocks.access.mockResolvedValue({ ok: true, data: {
+      membershipId: "member-a", permissions: ["hr.payroll.runs.read"],
+    } });
+    mocks.periods.mockResolvedValue({ ok: false, status: 403 });
+    mocks.run.mockResolvedValue({ ok: true, data: {
+      id: "run-a", periodId: "period-a", runNo: 1,
+    } });
+    const user = userEvent.setup();
+    render(<PayrollWorkspace appId="app-a" appName="Nhân sự"
+      hasPayrollFeature initialTab="run_detail" />);
+    expect(await screen.findByLabelText("Mã lần tính được chia sẻ")).toBeTruthy();
+    await user.type(screen.getByLabelText("Mã lần tính được chia sẻ"), "run-a");
+    await user.click(screen.getByRole("button", { name: "Mở lần tính" }));
+    expect(await screen.findByText("Lần tính đã mở run-a")).toBeTruthy();
+    expect(mocks.push).toHaveBeenCalledWith("/app/app-a/tien-luong?tab=run_detail&run=run-a");
+    expect(mocks.detail).not.toHaveBeenCalled();
+  });
+});

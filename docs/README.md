@@ -14,6 +14,7 @@ trạng thái từ vị trí của tài liệu trong cây thư mục.
 - [Kiểm kê AMIS Chấm công](product/design/kiem-ke-chuc-nang-misa-cham-cong.md) và [thiết kế Chấm công theo H-P-D-I](product/design/misa-cham-cong-hpdi-thiet-ke-giao-dien.md) — hiện trạng giao diện tham chiếu và đề xuất chuyển hóa, chưa triển khai.
 - [Kiểm kê AMIS Tiền lương](product/design/kiem-ke-chuc-nang-misa-tien-luong.md) và [thiết kế Tiền lương theo H-P-D-I](product/design/misa-tien-luong-hpdi-thiet-ke-giao-dien.md) — hiện trạng giao diện tham chiếu và đề xuất chuyển hóa, chưa triển khai.
 - [Luồng và dữ liệu liên kết Employee → Chấm công → Tiền lương](product/design/luong-du-lieu-employee-cham-cong-tien-luong-hpdi.md) — thiết kế xuyên ba ứng dụng, kèm sơ đồ trực quan; chưa triển khai.
+- [Không gian Nhân sự — luồng vận hành và kiểm chứng](product/design/hr-workspace-implementation.md) — điều hướng UI hiện có, ma trận vai trò/màn hình và giới hạn giữa công–lương; không xác nhận kết nối xuyên app.
 - [Kế hoạch code Employee → Chấm công → Tiền lương](delivery/ke-hoach-code-employee-cham-cong-tien-luong.md) — thứ tự PR, hợp đồng dữ liệu/quyền, mốc nghiệm thu và các quyết định cần chốt; đề xuất.
 - [Phân công ba người: Employee · Chấm công · Tiền lương](delivery/phan-cong-3-nguoi-employee-cham-cong-tien-luong.md) — ba lát cắt code song song, contract và cổng tích hợp; phân công đề xuất.
 

@@ -41,6 +41,13 @@ export interface Period {
   ruleVersion: string;
   latestRevision: number;
 }
+export interface AttendanceReadable {
+  shifts: boolean;
+  assignments: boolean;
+  events: boolean;
+  requests: boolean;
+  periods: boolean;
+}
 export interface AttendancePolicy {
   version: string;
   timeZone: string;

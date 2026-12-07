@@ -17,7 +17,10 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { canPayroll, type PayrollPermission } from "../../lib/payroll/access";
+import { payrollHref, type PayrollTabKey } from "../../lib/payroll/navigation";
 import {
   getPayrollAccessAction,
   getPayrollRunAction,
@@ -43,13 +46,6 @@ import PayrollPeriodsTab from "./PayrollPeriodsTab";
 import PayrollRuleSetsTab from "./PayrollRuleSetsTab";
 import PayrollRunDetailTab from "./PayrollRunDetailTab";
 
-type PayrollTabKey =
-  | "periods"
-  | "manual_input"
-  | "run_detail"
-  | "rule_sets"
-  | "my_payslips";
-
 /** Mỗi tab chỉ hiện với người có quyền đọc tương ứng. */
 const TABS: ReadonlyArray<{
   key: PayrollTabKey;
@@ -67,6 +63,8 @@ export interface PayrollWorkspaceProps {
   appName: string;
   hasPayrollFeature: boolean;
   initialTab?: string;
+  initialPeriodId?: string;
+  initialRunId?: string;
 }
 
 const VALID_TABS = new Set<PayrollTabKey>([
@@ -82,7 +80,10 @@ export default function PayrollWorkspace({
   appName,
   hasPayrollFeature,
   initialTab,
+  initialPeriodId,
+  initialRunId,
 }: PayrollWorkspaceProps) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<PayrollTabKey>(
     initialTab && VALID_TABS.has(initialTab as PayrollTabKey)
       ? (initialTab as PayrollTabKey)
@@ -102,6 +103,7 @@ export default function PayrollWorkspace({
   const [loadingRuleSets, setLoadingRuleSets] = useState(true);
 
   const [runDetail, setRunDetail] = useState<PayrollRunDetail | null>(null);
+  const [runIdInput, setRunIdInput] = useState(initialRunId ?? "");
   const [loadingRunDetail, setLoadingRunDetail] = useState(false);
 
   const [payslips, setPayslips] = useState<PayrollPayslip[]>([]);
@@ -116,10 +118,19 @@ export default function PayrollWorkspace({
     status: number;
     message: string;
   } | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
 
   const approvedRuleSets = useMemo(
     () => ruleSets.filter((r) => r.status === "approved"),
     [ruleSets],
+  );
+
+  const navigate = useCallback(
+    (tab: PayrollTabKey, periodId?: string | null, runId?: string | null) => {
+      router.push(payrollHref(appId, tab, periodId, runId));
+      setActiveTab(tab);
+    },
+    [appId, router],
   );
 
   const loadPeriodDetail = useCallback(
@@ -206,10 +217,15 @@ export default function PayrollWorkspace({
   const loadRunDetail = useCallback(
     async (runId: string) => {
       setLoadingRunDetail(true);
+      setRunDetail(null);
+      setRunError(null);
       try {
         const res = await getPayrollRunAction(appId, runId);
         if (res.ok) {
           setRunDetail(res.data);
+        } else {
+          setRunDetail(null);
+          setRunError(res.message);
         }
       } finally {
         setLoadingRunDetail(false);
@@ -234,13 +250,19 @@ export default function PayrollWorkspace({
       if (accessRes.ok) {
         setAccess(accessRes.data);
         const firstTab = TABS.find((t) => canPayroll(accessRes.data, t.permission));
-        setActiveTab((prev) =>
-          canPayroll(accessRes.data, TABS.find((t) => t.key === prev)!.permission)
-            ? prev
-            : (firstTab?.key ?? prev),
-        );
-      } else if (accessRes.status === 404) {
-        setGlobalError({ status: 404, message: accessRes.message });
+         setActiveTab((prev) => {
+           const permission = prev === "run_detail"
+             ? "runs.read"
+             : TABS.find((t) => t.key === prev)?.permission;
+            return permission && canPayroll(accessRes.data, permission)
+              ? prev
+              : (firstTab?.key ??
+                (canPayroll(accessRes.data, "runs.read") ? "run_detail" : prev));
+         });
+       } else if (accessRes.status === 404) {
+         setGlobalError({ status: 404, message: accessRes.message });
+       } else if (accessRes.status === 403) {
+         setGlobalError({ status: 403, message: accessRes.message });
       }
 
       setTenantMembers(members);
@@ -261,9 +283,12 @@ export default function PayrollWorkspace({
       }
       setLoadingPayslips(false);
 
+      let firstId: string | null = null;
       if (periodsRes.ok) {
         setPeriods(periodsRes.data);
-        const firstId = periodsRes.data[0]?.id ?? null;
+        firstId = periodsRes.data.some((p) => p.id === initialPeriodId)
+            ? initialPeriodId!
+            : periodsRes.data[0]?.id ?? null;
         setSelectedPeriodId(firstId);
         if (firstId) {
           const detailRes = await getPeriodDetailAction(appId, firstId);
@@ -273,17 +298,42 @@ export default function PayrollWorkspace({
         }
       } else if (periodsRes.status === 404) {
         setGlobalError({ status: 404, message: periodsRes.message });
-      } else if (periodsRes.status === 403) {
-        setPeriods([]);
-        setActiveTab("my_payslips");
-      }
-      setLoadingPeriods(false);
+       } else if (periodsRes.status === 403) {
+         setPeriods([]);
+          setActiveTab((prev) => prev === "periods"
+            ? (accessRes.ok && canPayroll(accessRes.data, "payslips.read")
+                ? "my_payslips" : accessRes.ok && canPayroll(accessRes.data, "rules.read")
+                  ? "rule_sets" : accessRes.ok && canPayroll(accessRes.data, "runs.read")
+                    ? "run_detail" : prev)
+            : prev);
+       }
+       setLoadingPeriods(false);
+       if (initialTab === "run_detail" && initialRunId &&
+           accessRes.ok && canPayroll(accessRes.data, "runs.read")) {
+         const runRes = await getPayrollRunAction(appId, initialRunId);
+         if (!active) return;
+         if (runRes.ok) {
+           if (initialPeriodId && runRes.data.periodId !== initialPeriodId) {
+             setRunError("Lần tính không thuộc kỳ lương đã chọn.");
+           } else {
+             setRunDetail(runRes.data);
+              if (periodsRes.ok && runRes.data.periodId !== firstId &&
+                 periodsRes.data.some((p) => p.id === runRes.data.periodId)) {
+               setSelectedPeriodId(runRes.data.periodId);
+               const correctPeriod = await getPeriodDetailAction(appId, runRes.data.periodId);
+               if (active && correctPeriod.ok) setPeriodDetail(correctPeriod.data);
+             }
+           }
+         } else {
+           setRunError(runRes.message);
+         }
+       }
     })();
 
     return () => {
       active = false;
     };
-  }, [appId, hasPayrollFeature]);
+  }, [appId, hasPayrollFeature, initialPeriodId, initialRunId, initialTab]);
 
   if (!hasPayrollFeature || globalError?.status === 404) {
     return (
@@ -301,6 +351,14 @@ export default function PayrollWorkspace({
     );
   }
 
+  if (globalError?.status === 403) {
+    return (
+      <div className="page" role="alert">
+        Bạn chưa được cấp quyền truy cập Tiền lương trong ứng dụng này.
+      </div>
+    );
+  }
+
   return (
     <div className="page" style={{ display: "grid", gap: 16 }}>
       <header className="page-header">
@@ -310,6 +368,9 @@ export default function PayrollWorkspace({
           <p style={{ margin: "4px 0 0", color: "var(--ws-muted)", fontSize: 13 }}>
             {PAYROLL_DEMO_NOTICE}
           </p>
+          <Link href={`/app/${appId}/nhan-su/tong-quan`}>
+            ← Tổng quan nhân sự
+          </Link>
         </div>
       </header>
 
@@ -326,7 +387,7 @@ export default function PayrollWorkspace({
             role="tab"
             aria-selected={activeTab === tab.key}
             className={`button ${activeTab === tab.key ? "primary" : "secondary"}`}
-            onClick={() => setActiveTab(tab.key)}
+             onClick={() => navigate(tab.key, selectedPeriodId)}
             data-testid={`payroll-tab-${tab.key}`}
           >
             {tab.label}
@@ -338,7 +399,8 @@ export default function PayrollWorkspace({
         <p style={{ margin: 0, color: "var(--ws-muted)" }}>Đang tải quyền truy cập...</p>
       )}
 
-      {access !== null && !TABS.some((t) => canPayroll(access, t.permission)) && (
+      {access !== null && !TABS.some((t) => canPayroll(access, t.permission)) &&
+        !canPayroll(access, "runs.read") && (
         <div className="panel" style={{ padding: 20 }} role="status">
           Bạn chưa được cấp quyền nào trong Tiền lương. Hãy liên hệ quản trị ứng dụng.
         </div>
@@ -356,6 +418,7 @@ export default function PayrollWorkspace({
           approvedRuleSets={approvedRuleSets}
           onSelectPeriod={(id) => {
             setSelectedPeriodId(id);
+            navigate("periods", id);
             void loadPeriodDetail(id);
           }}
           onRefreshPeriods={loadPeriods}
@@ -364,10 +427,10 @@ export default function PayrollWorkspace({
           }}
           onOpenManualInput={(periodId) => {
             setSelectedPeriodId(periodId);
-            setActiveTab("manual_input");
+            navigate("manual_input", periodId);
           }}
           onOpenRunDetail={(runId) => {
-            setActiveTab("run_detail");
+            navigate("run_detail", selectedPeriodId, runId);
             void loadRunDetail(runId);
           }}
         />
@@ -383,19 +446,34 @@ export default function PayrollWorkspace({
           onImported={async (periodId) => {
             setSelectedPeriodId(periodId);
             await loadPeriodDetail(periodId);
-            setActiveTab("periods");
+            navigate("periods", periodId);
           }}
         />
       )}
 
       {activeTab === "run_detail" && canPayroll(access, "runs.read") && (
         <div style={{ display: "grid", gap: 12 }}>
+          {runError && <p role="alert">{runError}</p>}
+          {!canPayroll(access, "periods.read") && (
+            <form onSubmit={(event) => {
+              event.preventDefault();
+              const runId = runIdInput.trim();
+              if (!runId) return;
+              navigate("run_detail", null, runId);
+              void loadRunDetail(runId);
+            }}>
+              <label htmlFor="payroll-run-id">Mã lần tính được chia sẻ</label>{" "}
+              <input id="payroll-run-id" required value={runIdInput}
+                onChange={(event) => setRunIdInput(event.target.value)} />{" "}
+              <button type="submit" className="button secondary">Mở lần tính</button>
+            </form>
+          )}
           {canPayroll(access, "periods.read") && (
             <div>
               <button
                 type="button"
                 className="button secondary"
-                onClick={() => setActiveTab("periods")}
+                onClick={() => navigate("periods", selectedPeriodId)}
                 data-testid="btn-back-to-periods"
               >
                 ← Quay lại Kỳ lương

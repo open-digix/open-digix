@@ -47,6 +47,10 @@ type Received = {
 
 const received: Received[] = [];
 let shareActive = true;
+let approvalPending = true;
+let reviewExceptions = true;
+let deniedReadResource: string | null = null;
+let activeRole: "employee" | "manager" | "period_reader" | "shift_reader" | "no_access" = "employee";
 let server: ReturnType<typeof createServer>;
 let previousGatewayUrl: string | undefined;
 
@@ -68,7 +72,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         {
           id: memberId,
           status: "active",
-          roles: ["employee"],
+          roles: [activeRole],
           tenant: { id: tenantId, status: "active", name: "Synthetic", slug: "synthetic" },
         },
       ],
@@ -93,6 +97,18 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return;
   }
   const route = path.replace(`/v1/apps/${appId}/attendance`, "");
+  if (route === "/requests/inbox") {
+    if (activeRole !== "manager") {
+      send(res, 403, { error: { code: "APP_PERMISSION_DENIED" } });
+    } else {
+      send(res, 200, approvalPending ? [{
+        id: requestId, employee, type: "leave", status: "submitted",
+        startsAt: from, endsAt: to, createdByMembershipId: "requester-a",
+        approverMembershipId: memberId, lockVersion: 2,
+      }] : []);
+    }
+    return;
+  }
   const lists: Record<string, unknown[]> = {
     "/shifts": [{ id: shiftId, name: "Ca synthetic", timeZone: "UTC", startsAt: from, endsAt: to }],
     "/assignments": [],
@@ -101,9 +117,16 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     "/periods": [{ id: periodId, startsAt: from, endsAt: to, ruleVersion: "reviewed-v1", latestRevision: 0 }],
   };
   if (req.method === "GET" && route in lists) {
-    send(res, 200, lists[route]);
+    if (activeRole === "no_access" ||
+        (activeRole === "period_reader" && route !== "/periods") ||
+        (activeRole === "shift_reader" && route !== "/shifts") ||
+        route === deniedReadResource) {
+      send(res, 403, { error: { code: "APP_PERMISSION_DENIED" } });
+    } else {
+      send(res, 200, lists[route]);
+    }
   } else if (req.method === "GET" && route === `/periods/${periodId}/review`) {
-    send(res, 200, { lines: [], exceptions: [{ code: "MISSING_OUT", employee }] });
+    send(res, 200, { lines: [], exceptions: reviewExceptions ? [{ code: "MISSING_OUT", employee }] : [] });
   } else if (req.method === "POST" && route === "/shifts") {
     send(res, 201, { id: shiftId, ...data as object });
   } else if (req.method === "POST" && route === `/shifts/${shiftId}/assignments`) {
@@ -113,6 +136,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   } else if (req.method === "POST" && route === "/requests") {
     send(res, 201, { id: requestId, ...data as object, lockVersion: 1 });
   } else if (req.method === "POST" && route.startsWith(`/requests/${requestId}/actions/`)) {
+    if (route.endsWith("/approve") && activeRole === "manager") approvalPending = false;
     send(res, 200, { id: requestId, status: route.split("/").at(-1), lockVersion: 2 });
   } else if (req.method === "POST" && route === "/periods") {
     send(res, 201, { id: periodId, ...data as object });
@@ -144,6 +168,10 @@ describe("Attendance Web → synthetic HTTP API (no production runtime)", () => 
   beforeEach(() => {
     received.length = 0;
     shareActive = true;
+    approvalPending = true;
+    reviewExceptions = true;
+    deniedReadResource = null;
+    activeRole = "employee";
     token.mockResolvedValue({ accessToken: "synthetic-web-token" });
   });
 
@@ -187,6 +215,67 @@ describe("Attendance Web → synthetic HTTP API (no production runtime)", () => 
       .toEqual({ expectedVersion: 2 });
   });
 
+  it("keeps readable periods when other attendance resources return 403", async () => {
+    activeRole = "period_reader";
+    expect(await listAttendance(appId, from, to)).toMatchObject({
+      ok: true,
+      data: {
+        shifts: [], assignments: [], events: [], requests: [],
+        periods: [{ id: periodId }],
+        readable: {
+          shifts: false, assignments: false, events: false,
+          requests: false, periods: true,
+        },
+      },
+    });
+    render(<AttendanceWorkspace appId={appId} view="periods"
+      initialMonth="2026-12" initialPeriodId={periodId} />);
+    expect(await screen.findByRole("link", { name: "Liên kết tới kỳ công này" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tạo kỳ công" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đối soát" })).toBeNull();
+
+    activeRole = "no_access";
+    expect(await listAttendance(appId, from, to)).toMatchObject({
+      ok: false, status: 403,
+    });
+  });
+
+  it("distinguishes denied periods from a valid empty period list", async () => {
+    activeRole = "shift_reader";
+    expect(await listAttendance(appId, from, to)).toMatchObject({
+      ok: true,
+      data: {
+        shifts: [{ id: shiftId }], periods: [],
+        readable: { shifts: true, periods: false },
+      },
+    });
+    render(<AttendanceWorkspace appId={appId} view="periods" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Bạn không có quyền xem kỳ công trong ứng dụng này.",
+    );
+    expect(screen.queryByText(/0 kỳ công được phép xem/)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Kỳ công và đối soát" })).toBeNull();
+  });
+
+  it.each([
+    ["/shifts", "shifts", "Bạn không có quyền xem ca làm việc.", "Chưa có ca"],
+    ["/assignments", "assignments", "Bạn không có quyền xem phân ca.", "0 phân ca"],
+    ["/events", "events", "Bạn không có quyền xem sự kiện chấm công.", "0 sự kiện"],
+    ["/requests", "requests", "Bạn không có quyền xem đơn chấm công.", "0 đơn"],
+  ] as const)("renders an HTTP 403 for %s as denied, not empty", async (
+    resource, view, warning, emptyText,
+  ) => {
+    deniedReadResource = resource;
+    expect(await listAttendance(appId, from, to)).toMatchObject({
+      ok: true, data: { readable: { [resource.slice(1)]: false } },
+    });
+    render(<AttendanceWorkspace appId={appId} view={view} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(warning);
+    expect(screen.queryByText(new RegExp(emptyText))).toBeNull();
+    expect(received.some((entry) => entry.path.split("?")[0]
+      .endsWith(`/attendance${resource}`))).toBe(true);
+  });
+
   it("enables self punch only with the server-provided Employee ref", async () => {
     const user = userEvent.setup();
     render(
@@ -204,6 +293,46 @@ describe("Attendance Web → synthetic HTTP API (no production runtime)", () => 
         body: { employee, kind: "in" },
       });
     });
+  });
+
+  it("lets the assigned manager decide from the inbox without attendance read access", async () => {
+    activeRole = "manager";
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId={appId} view="approvals" canApprove />);
+    await user.click(await screen.findByRole("button", { name: "Duyệt đơn" }));
+    await waitFor(() => {
+      expect(approvalPending).toBe(false);
+      expect(screen.getByText("Không có đơn đang chờ bạn duyệt.")).toBeTruthy();
+    });
+    expect(received.find((entry) => entry.path.endsWith(`/requests/${requestId}/actions/approve`)))
+      .toMatchObject({ body: { expectedVersion: 2 } });
+  });
+
+  it("blocks HR confirmation on exceptions, then confirms after a clean review", async () => {
+    const user = userEvent.setup();
+    render(
+      <AttendanceWorkspace appId={appId} view="periods" canReviewPeriod canConfirmPeriod
+        initialMonth="2026-12"
+        policy={{
+          version: "reviewed-v1", timeZone: "Asia/Ho_Chi_Minh",
+          period: "calendar_month", cutoffWorkingDays: 3, cutoffHour: 17,
+          lateGraceMinutes: 5, selfApprovalAllowed: false, missingPunchIsException: true,
+          correctionRequiresEvidence: false, approvalRequiredFor: [],
+          officeShift: { startsAt: "09:00", endsAt: "17:00", breakStartsAt: "12:00", breakEndsAt: "13:00" },
+        }}
+      />,
+    );
+    await user.selectOptions(await screen.findByLabelText("Kỳ công"), periodId);
+    await user.click(screen.getByRole("button", { name: "Đối soát" }));
+    expect(await screen.findByText(/1 ngoại lệ/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Xác nhận bảng công" })).toBeDisabled();
+    reviewExceptions = false;
+    await user.click(screen.getByRole("button", { name: "Đối soát" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Xác nhận bảng công" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Xác nhận bảng công" }));
+    expect(await screen.findByText("Đã xác nhận bảng công. Chưa phải đã tính lương.")).toBeTruthy();
+    expect(received.some((entry) => entry.method === "POST" &&
+      entry.path.endsWith(`/periods/${periodId}/actions/confirm`))).toBe(true);
   });
 
   it("fails closed on revoke and clears personnel data displayed by the Web component", async () => {
