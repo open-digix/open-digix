@@ -20,8 +20,7 @@ import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { getRuntimeMetaAction } from "../../lib/app-config/actions";
-import type { PublishedAppV25 } from "../../lib/app-runtime/types";
+import { useRuntimeMeta } from "./RuntimeMetaProvider";
 import { normalizeApp } from "../../lib/app-runtime/normalize";
 import { buildSurfaceUrl } from "../../lib/surface";
 import { useSurface } from "./SurfaceProvider";
@@ -79,45 +78,14 @@ export default function Sidebar({
     ["designer", "publisher", "tenant_admin", "admin", "owner"].includes(r),
   );
 
-  const [runtimeState, setRuntimeState] = useState<{
-    appId: string | null;
-    app: PublishedAppV25 | null;
-    attendanceEnabled?: boolean;
-  }>({ appId: null, app: null });
-
-  useEffect(() => {
-    if (!currentAppId) return;
-    let isMounted = true;
-    getRuntimeMetaAction(currentAppId)
-      .then((res) => {
-        if (isMounted) {
-          setRuntimeState({
-            appId: currentAppId,
-            app: res.app,
-            attendanceEnabled: res.attendanceEnabled,
-          });
-        }
-      })
-      .catch(() => {
-        if (isMounted) {
-          setRuntimeState({ appId: currentAppId, app: null });
-        }
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, [currentAppId]);
-
-  const currentApp =
-    currentAppId && runtimeState.appId === currentAppId
-      ? runtimeState.app
-      : null;
+  const runtimeMeta = useRuntimeMeta(currentAppId);
+  const currentApp = runtimeMeta?.app ?? null;
 
   const hasPayrollFeature = Boolean(
     currentApp?.features?.some((f) => f.id === "hr.payroll"),
   );
   const hasAttendanceFeature = Boolean(
-    runtimeState.attendanceEnabled !== false &&
+    runtimeMeta?.attendanceEnabled !== false &&
     currentApp?.features?.some((f) => f.id === "hr.attendance"),
   );
   const isAppPayrollActive = Boolean(

@@ -231,6 +231,35 @@ describe("Attendance Web → synthetic HTTP API (no production runtime)", () => 
       .toEqual({ expectedVersion: 2 });
   });
 
+  it("loads only the shifts resource for the shifts screen", async () => {
+    const listed = await listAttendance(appId, from, to, "shifts");
+    expect(listed).toMatchObject({
+      ok: true,
+      data: {
+        shifts: [{ id: shiftId }],
+        assignments: [], events: [], requests: [], periods: [],
+        readable: { shifts: true },
+      },
+    });
+    expect(received.map((item) => item.path)).toEqual([
+      `/v1/apps/${appId}/attendance/shifts`,
+    ]);
+
+    received.length = 0;
+    activeRole = "no_access";
+    expect(await listAttendance(appId, from, to, "shifts"))
+      .toMatchObject({ ok: true, data: { shifts: [], readable: { shifts: false } } });
+    expect(received).toHaveLength(1);
+
+    received.length = 0;
+    activeRole = "shift_reader";
+    render(<AttendanceWorkspace appId={appId} view="shifts" />);
+    expect(await screen.findByText(/Ca synthetic/)).toBeTruthy();
+    expect(received.map((item) => item.path)).toEqual([
+      `/v1/apps/${appId}/attendance/shifts`,
+    ]);
+  });
+
   it("keeps readable periods when other attendance resources return 403", async () => {
     activeRole = "period_reader";
     expect(await listAttendance(appId, from, to)).toMatchObject({

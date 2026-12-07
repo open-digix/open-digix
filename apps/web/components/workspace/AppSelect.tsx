@@ -16,7 +16,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { listRuntimeAppsAction } from "../../lib/app-config/actions";
 import type { RuntimeAppSummary } from "../../lib/app-config/types";
@@ -58,11 +58,21 @@ export default function AppSelect({ currentTenantId }: AppSelectProps) {
   const pathname = usePathname();
   const [apps, setApps] = useState<RuntimeAppSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const request = useRef<{
+    tenantId: string | null | undefined;
+    promise: Promise<RuntimeAppSummary[]>;
+  } | null>(null);
 
   useEffect(() => {
     let isMounted = true;
     // GET /v1/runtime/apps: chỉ app đã xuất bản mà người dùng chạy được (kể cả người dùng nghiệp vụ)
-    listRuntimeAppsAction()
+    if (!request.current || request.current.tenantId !== currentTenantId) {
+      request.current = {
+        tenantId: currentTenantId,
+        promise: listRuntimeAppsAction(),
+      };
+    }
+    request.current.promise
       .then((data) => {
         if (!isMounted) return;
         setApps(data);

@@ -123,8 +123,9 @@ export default function AttendanceWorkspace({
     const [result, inboxResult] = await Promise.all([
       view === "approvals"
         ? Promise.resolve(null)
-        : listAttendance(appId, range.from, range.to),
-      canApprove ? listAttendanceApprovalInbox(appId) : Promise.resolve(null),
+        : listAttendance(appId, range.from, range.to, view),
+      canApprove && view !== "shifts"
+        ? listAttendanceApprovalInbox(appId) : Promise.resolve(null),
     ]);
     if (activeApp.current !== appId) return;
     if (result?.ok) {

@@ -28,6 +28,7 @@ import type {
   Review,
   Shift,
 } from "./types";
+import type { AttendanceView } from "@/lib/app-runtime/attendance-pages";
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -127,6 +128,7 @@ export async function listAttendance(
   appId: string,
   from: string,
   to: string,
+  view?: AttendanceView,
 ): Promise<
   ActionResult<{
     shifts: Shift[];
@@ -153,14 +155,16 @@ export async function listAttendance(
         throw error;
       }
     }
+    const skipped = { allowed: false, data: [] };
     const [shifts, assignments, events, requests, periods] = await Promise.all([
       readable<Shift>(`${path}/shifts`),
-      readable<Assignment>(`${path}/assignments?${query}`),
-      readable<Event>(`${path}/events?${query}`),
-      readable<Request>(`${path}/requests?${query}`),
-      readable<Period>(`${path}/periods`),
+      view === "shifts" ? skipped : readable<Assignment>(`${path}/assignments?${query}`),
+      view === "shifts" ? skipped : readable<Event>(`${path}/events?${query}`),
+      view === "shifts" ? skipped : readable<Request>(`${path}/requests?${query}`),
+      view === "shifts" ? skipped : readable<Period>(`${path}/periods`),
     ]);
-    if (![shifts, assignments, events, requests, periods].some((item) => item.allowed)) {
+    if (view !== "shifts" &&
+        ![shifts, assignments, events, requests, periods].some((item) => item.allowed)) {
       throw new ApiError(403, "APP_PERMISSION_DENIED", "Không có quyền đọc Chấm công.");
     }
     return {
