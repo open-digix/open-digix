@@ -24,11 +24,14 @@ vi.mock("@/lib/payroll/actions", () => ({
 }));
 
 const APP_ID = "11111111-1111-4111-8111-111111111111";
-const page = (period?: string) =>
-  HrOverview({
+const page = (period?: string) => {
+  const boundary = HrOverview({
     params: Promise.resolve({ appId: APP_ID }),
     searchParams: Promise.resolve({ period }),
   });
+  const content = boundary.props.children;
+  return content.type(content.props);
+};
 
 describe("HR overview", () => {
   beforeEach(() => {

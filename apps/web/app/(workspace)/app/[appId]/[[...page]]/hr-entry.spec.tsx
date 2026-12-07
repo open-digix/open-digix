@@ -38,6 +38,15 @@ vi.mock("../../../../../components/attendance/AttendanceWorkspace", () => ({
 
 const APP_ID = "33333333-3333-4333-8333-333333333333";
 
+async function renderHrOverview() {
+  const page = HrOverview({
+    params: Promise.resolve({ appId: APP_ID }),
+    searchParams: Promise.resolve({}),
+  });
+  const content = page.props.children;
+  render(await content.type(content.props));
+}
+
 describe("entry for members with no generic HR pages", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -106,10 +115,7 @@ describe("entry for members with no generic HR pages", () => {
     mocks.attendancePeriods.mockResolvedValue({ ok: true, data: [] });
     await expect(AppPageContent({ params: Promise.resolve({ appId: APP_ID }) }))
       .rejects.toThrow(`REDIRECT:/app/${APP_ID}/nhan-su/tong-quan`);
-    render(await HrOverview({
-      params: Promise.resolve({ appId: APP_ID }),
-      searchParams: Promise.resolve({}),
-    }));
+    await renderHrOverview();
     expect(screen.getByRole("link", { name: "Mở kỳ công" }))
       .toHaveAttribute("href", `/app/${APP_ID}/cham-cong/periods`);
   });
@@ -143,10 +149,7 @@ describe("entry for members with no generic HR pages", () => {
     });
     await expect(AppPageContent({ params: Promise.resolve({ appId: APP_ID }) }))
       .rejects.toThrow(`REDIRECT:/app/${APP_ID}/nhan-su/tong-quan`);
-    render(await HrOverview({
-      params: Promise.resolve({ appId: APP_ID }),
-      searchParams: Promise.resolve({}),
-    }));
+    await renderHrOverview();
     expect(screen.getByRole("link", { name: "Mở kỳ công" }))
       .toHaveAttribute("href", `/app/${APP_ID}/cham-cong/periods`);
     render(await AttendanceRoute({
