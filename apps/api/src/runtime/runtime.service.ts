@@ -163,7 +163,35 @@ export class RuntimeService {
         });
         // Use the same snapshot and permission checks as the runtime route.
         const runtime = this.buildPublishedRuntime(record, access);
-        if (runtime.pages.length === 0) {
+        const domainEntry = [
+          [
+            'hr.attendance',
+            ['hr.attendance.periods.read', 'hr.attendance.requests.approve'],
+          ],
+          [
+            'hr.payroll',
+            [
+              'hr.payroll.periods.read',
+              'hr.payroll.rules.read',
+              'hr.payroll.runs.read',
+              'hr.payroll.payslips.read',
+            ],
+          ],
+        ] as const;
+        const publishedFeatures = (record.definition as RuntimeDefinition)
+          .features;
+        const hasDomainEntry = domainEntry.some(
+          ([featureId, permissions]) =>
+            Array.isArray(publishedFeatures) &&
+            publishedFeatures.some(
+              (feature: unknown) =>
+                isRecord(feature) && feature.id === featureId,
+            ) &&
+            permissions.some((permission) =>
+              access.permissions.includes(permission),
+            ),
+        );
+        if (runtime.pages.length === 0 && !hasDomainEntry) {
           continue;
         }
         items.push({

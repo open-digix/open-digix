@@ -33,6 +33,7 @@ integration(
   () => {
     let pool: Pool;
     let service: RuntimeService;
+    let authorization: AppAuthorizationService;
     const tenantId = randomUUID();
     const otherTenantId = randomUUID();
     const userId = randomUUID();
@@ -42,6 +43,13 @@ integration(
     const otherRoleId = randomUUID();
     const appId = randomUUID();
     const noPermissionAppId = randomUUID();
+    const attendanceAppId = randomUUID();
+    const readerUserId = randomUUID();
+    const readerMembershipId = randomUUID();
+    const unauthorizedUserId = randomUUID();
+    const unauthorizedMembershipId = randomUUID();
+    const readerRoleId = randomUUID();
+    const unauthorizedRoleId = randomUUID();
     const roleId = randomUUID();
     const noPermissionRoleId = randomUUID();
 
@@ -78,10 +86,13 @@ integration(
         database: process.env.RUNTIME_TEST_DB,
       });
       await migrateDatabase(pool);
+      authorization = new AppAuthorizationService(
+        new AppAuthorizationRepository(pool),
+      );
       service = new RuntimeService(
         new RuntimeRepository(pool),
         new RuntimeDashboardRepository(pool),
-        new AppAuthorizationService(new AppAuthorizationRepository(pool)),
+        authorization,
         new CatalogService(),
       );
       const catalogVersion = new CatalogService().getFeatures().catalogVersion;
@@ -105,9 +116,26 @@ integration(
         'INSERT INTO tenant_memberships (id, tenant_id, user_id) VALUES ($1, $2, $3)',
         [membershipId, tenantId, userId],
       );
+      for (const [id, memberId] of [
+        [readerUserId, readerMembershipId],
+        [unauthorizedUserId, unauthorizedMembershipId],
+      ]) {
+        await pool.query(
+          "INSERT INTO identity_users (id, identity_issuer, identity_subject) VALUES ($1, 'https://verification.invalid', $2)",
+          [id, 'runtime-' + id],
+        );
+        await pool.query(
+          'INSERT INTO tenant_memberships (id, tenant_id, user_id) VALUES ($1, $2, $3)',
+          [memberId, tenantId, id],
+        );
+      }
       await pool.query(
         "INSERT INTO applications (id, tenant_id, app_key, name, status) VALUES ($1, $3, 'runtime_main', 'Runtime main', 'active'), ($2, $3, 'runtime_no_permission', 'No permission', 'active')",
         [appId, noPermissionAppId, tenantId],
+      );
+      await pool.query(
+        "INSERT INTO applications (id, tenant_id, app_key, name, status) VALUES ($1, $2, 'runtime_attendance', 'Attendance', 'active')",
+        [attendanceAppId, tenantId],
       );
       await pool.query(
         'INSERT INTO tenant_memberships (id, tenant_id, user_id) VALUES ($1, $2, $3)',
@@ -134,6 +162,41 @@ integration(
           ],
         );
       }
+      await pool.query(
+        "INSERT INTO application_versions (id, tenant_id, application_id, version, schema_version, status, definition, definition_checksum, pinned_catalog_version, created_by_membership_id) VALUES ($1, $2, $3, 1, '2.5', 'published', $4::jsonb, $5, $6, $7)",
+        [
+          randomUUID(),
+          tenantId,
+          attendanceAppId,
+          JSON.stringify({
+            ...publishedDefinition(attendanceAppId, 'Attendance'),
+            features: [{ id: 'hr.attendance', version: 1 }],
+            pages: [],
+          }),
+          'd'.repeat(64),
+          catalogVersion,
+          membershipId,
+        ],
+      );
+      await pool.query(
+        "INSERT INTO application_roles (id, tenant_id, application_id, code, name) VALUES ($1, $3, $4, 'period_reader', 'Period reader'), ($2, $3, $4, 'no_access', 'No access')",
+        [readerRoleId, unauthorizedRoleId, tenantId, attendanceAppId],
+      );
+      await pool.query(
+        "INSERT INTO application_role_permissions (tenant_id, application_id, role_id, permission) VALUES ($1, $2, $3, 'hr.attendance.periods.read')",
+        [tenantId, attendanceAppId, readerRoleId],
+      );
+      await pool.query(
+        'INSERT INTO app_membership_roles (tenant_id, application_id, membership_id, role_id) VALUES ($1, $2, $3, $4), ($1, $2, $5, $6)',
+        [
+          tenantId,
+          attendanceAppId,
+          readerMembershipId,
+          readerRoleId,
+          unauthorizedMembershipId,
+          unauthorizedRoleId,
+        ],
+      );
       await pool.query(
         "INSERT INTO application_versions (id, tenant_id, application_id, version, schema_version, status, definition, definition_checksum, pinned_catalog_version, created_by_membership_id) VALUES ($1, $2, $3, 1, '2.5', 'published', $4::jsonb, $5, $6, $7)",
         [
@@ -209,6 +272,59 @@ integration(
       await expect(
         service.listRuntimeApplications(otherTenantId, membershipId),
       ).resolves.toEqual([]);
+    });
+
+    it('lists a published attendance app for a period-only reader, not for an unauthorized member', async () => {
+      await expect(
+        service.listRuntimeApplications(tenantId, readerMembershipId),
+      ).resolves.toEqual([
+        expect.objectContaining({
+          appId: attendanceAppId,
+          name: 'Attendance',
+        }),
+      ]);
+      await expect(
+        service.getPublishedRuntime(
+          tenantId,
+          readerMembershipId,
+          attendanceAppId,
+        ),
+      ).resolves.toMatchObject({
+        pages: [],
+        effectivePermissions: ['hr.attendance.periods.read'],
+      });
+      await expect(
+        authorization.requirePermission(
+          {
+            tenantId,
+            applicationId: attendanceAppId,
+            membershipId: readerMembershipId,
+          },
+          'hr.attendance.periods.read',
+        ),
+      ).resolves.toMatchObject({
+        permissions: ['hr.attendance.periods.read'],
+      });
+      await expect(
+        service.listRuntimeApplications(tenantId, unauthorizedMembershipId),
+      ).resolves.toEqual([]);
+      await expect(
+        service.getPublishedRuntime(
+          tenantId,
+          unauthorizedMembershipId,
+          attendanceAppId,
+        ),
+      ).resolves.toMatchObject({ pages: [], effectivePermissions: [] });
+      await expect(
+        authorization.requirePermission(
+          {
+            tenantId,
+            applicationId: attendanceAppId,
+            membershipId: unauthorizedMembershipId,
+          },
+          'hr.attendance.periods.read',
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
     });
 
     it('rechecks role and membership status on each request', async () => {
