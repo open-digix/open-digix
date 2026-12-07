@@ -39,7 +39,7 @@ export function parseEmployeeCursor(
     throw new UnprocessableEntityException({
       error: {
         code: 'INVALID_CURSOR',
-        message: 'cursor must be a valid employee pagination cursor.',
+        message: 'Con trỏ phân trang nhân viên không hợp lệ.',
       },
     });
   }

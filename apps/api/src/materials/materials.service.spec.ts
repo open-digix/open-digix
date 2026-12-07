@@ -93,6 +93,98 @@ describe('MaterialsService', () => {
     );
   });
 
+  it('returns a Vietnamese SKU conflict and finalizes the failed idempotency claim', async () => {
+    repository.create.mockRejectedValueOnce(
+      Object.assign(
+        new Error('duplicate key value violates unique constraint'),
+        {
+          code: '23505',
+          constraint: 'materials_tenant_app_sku_unique',
+        },
+      ),
+    );
+    await expect(
+      service.create({
+        tenantId: material.tenantId,
+        applicationId: material.applicationId,
+        actorMembershipId: material.createdByMembershipId,
+        idempotencyKey: 'duplicate-sku',
+        body: { sku: material.sku, name: material.name, unit: material.unit },
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: {
+        error: {
+          code: 'MATERIAL_SKU_TAKEN',
+          message: 'Mã SKU đã tồn tại trong ứng dụng này.',
+        },
+      },
+    });
+    expect(idempotency.complete).not.toHaveBeenCalled();
+    expect(idempotency.fail).toHaveBeenCalledWith(
+      expect.objectContaining({ applicationId: material.applicationId }),
+      expect.any(Object),
+      409,
+      {
+        error: {
+          code: 'MATERIAL_SKU_TAKEN',
+          message: 'Mã SKU đã tồn tại trong ứng dụng này.',
+        },
+      },
+    );
+  });
+
+  it('allows the same SKU in another application scope', async () => {
+    const otherApplicationId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    repository.create.mockResolvedValueOnce(material).mockResolvedValueOnce({
+      ...material,
+      applicationId: otherApplicationId,
+    });
+    const input = {
+      tenantId: material.tenantId,
+      actorMembershipId: material.createdByMembershipId,
+      body: { sku: material.sku, name: material.name, unit: material.unit },
+    };
+    await expect(
+      service.create({
+        ...input,
+        applicationId: material.applicationId,
+        idempotencyKey: 'same-sku',
+      }),
+    ).resolves.toMatchObject({ applicationId: material.applicationId });
+    await expect(
+      service.create({
+        ...input,
+        applicationId: otherApplicationId,
+        idempotencyKey: 'same-sku',
+      }),
+    ).resolves.toMatchObject({ applicationId: otherApplicationId });
+    expect(idempotency.claim).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ applicationId: material.applicationId }),
+      expect.any(Object),
+    );
+    expect(idempotency.claim).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ applicationId: otherApplicationId }),
+      expect.any(Object),
+    );
+    expect(repository.create).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        applicationId: material.applicationId,
+        sku: material.sku,
+      }),
+    );
+    expect(repository.create).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        applicationId: otherApplicationId,
+        sku: material.sku,
+      }),
+    );
+  });
+
   it('replays an existing idempotent response without inserting again', async () => {
     idempotency.claim.mockResolvedValueOnce({
       kind: 'replay',

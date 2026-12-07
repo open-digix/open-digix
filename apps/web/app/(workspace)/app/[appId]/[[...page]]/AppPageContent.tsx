@@ -258,10 +258,23 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
 
   // B11 không trả roles: dựng vai trò ảo từ các thành phần được phép để màn chi tiết bật đúng nút
   const runtimeApp = runtimeRes.app;
+  // B11 resolves permissions from the current application membership. Use
+  // that server-authorized set as the runtime role; the published role
+  // definitions are intentionally not returned by B11.
   const appWithRoles =
-    (runtimeApp.roles ?? []).length > 0
-      ? runtimeApp
-      : { ...runtimeApp, roles: [deriveRuntimeAccessRole(runtimeApp)] };
+    Array.isArray(runtimeApp.effectivePermissions)
+      ? {
+          ...runtimeApp,
+          roles: [
+            {
+              id: "runtime-effective-access",
+              permissions: runtimeApp.effectivePermissions,
+            },
+          ],
+        }
+      : (runtimeApp.roles ?? []).length > 0
+        ? runtimeApp
+        : { ...runtimeApp, roles: [deriveRuntimeAccessRole(runtimeApp)] };
   const app = {
     ...appWithRoles,
     pages: appWithRoles.pages.filter(

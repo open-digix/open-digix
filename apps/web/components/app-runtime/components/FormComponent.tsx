@@ -18,6 +18,7 @@
 
 import React, { useState, useEffect } from "react";
 import type { NormalizedComponent, DataSource } from "@/lib/app-runtime/types";
+import { employeeErrorVi } from "@/lib/employees/errors";
 
 export interface FormComponentProps {
   component: NormalizedComponent;
@@ -79,7 +80,8 @@ export default function FormComponent({
     resource === "requests" ||
     resource === "purchase-requests" ||
     resource === "purchase_requests";
-  const isEmployeeResource = resource === "employees";
+  const isEmployeeResource =
+    resource === "employees" || featureId === "hr.employees";
 
   const ACTION_TITLES: Record<string, string> = {
     "requests:create": "Tạo yêu cầu mua",
@@ -159,6 +161,7 @@ export default function FormComponent({
   ) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+    setActiveIdempotencyKey("");
   };
 
   // ERP request line handlers
@@ -339,7 +342,6 @@ export default function FormComponent({
           workPhone: formData.workPhone?.trim() || null,
           departmentRef: formData.departmentRef?.trim() || null,
           positionRef: formData.positionRef?.trim() || null,
-          accountMembershipId: formData.accountMembershipId?.trim() || null,
           approverMembershipId: formData.approverMembershipId?.trim() || null,
           employmentStatus: formData.employmentStatus || "active",
           effectiveFrom,
@@ -370,11 +372,14 @@ export default function FormComponent({
             setRequestLines([{ id: "1", materialId: materialOptions[0].id, quantity: 1 }]);
           }
         } else {
-          setFeedback(res.message || "Đã lưu bản ghi thành công.");
+          setFeedback(isEmployeeResource ? "Đã tạo hồ sơ nhân viên." : res.message || "Đã lưu bản ghi thành công.");
         }
 
         onActionCompleted?.();
       } else {
+        if (res.status && res.status >= 400 && res.status < 500) {
+          setActiveIdempotencyKey("");
+        }
         if (
           res.status === 409 ||
           res.code === "CUSTOMER_CODE_EXISTS" ||
@@ -385,12 +390,12 @@ export default function FormComponent({
         } else {
           setFeedbackType("error");
         }
-        setFeedback(res.message || "Lỗi khi lưu bản ghi.");
+        setFeedback(isEmployeeResource ? employeeErrorVi(res.code) : res.code === "MATERIAL_SKU_TAKEN" ? "Mã SKU đã tồn tại trong ứng dụng này." : res.message || "Lỗi khi lưu bản ghi.");
       }
     } catch (err: unknown) {
       setFeedbackType("error");
       const msg = err instanceof Error ? err.message : "Lỗi không xác định khi lưu.";
-      setFeedback(msg);
+      setFeedback(isEmployeeResource ? employeeErrorVi((err as { code?: string }).code) : (err as { code?: string }).code === "MATERIAL_SKU_TAKEN" ? "Mã SKU đã tồn tại trong ứng dụng này." : msg);
     } finally {
       setIsSubmitting(false);
     }

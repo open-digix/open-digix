@@ -57,5 +57,6 @@ import {
     },
     TenantMemberService,
   ],
+  exports: [TenantMemberService],
 })
 export class TenantMemberModule {}

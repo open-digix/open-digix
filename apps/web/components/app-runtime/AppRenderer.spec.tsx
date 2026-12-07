@@ -24,6 +24,11 @@ import { FIXTURE_ERP_A, FIXTURE_CRM_A } from "@/lib/app-runtime/fixtures";
 describe("AppRenderer", () => {
   const dataSource = new MockDataSource();
 
+  it("khong hien ma vai tro runtime noi bo", () => {
+    render(<AppRenderer app={FIXTURE_ERP_A} roleId="runtime-effective-access" dataSource={dataSource} />);
+    expect(screen.queryByText(/runtime-effective-access/)).toBeNull();
+  });
+
   it("render tên ứng dụng, danh sách tab trang và banner MẪU THỬ", () => {
     render(
       <AppRenderer

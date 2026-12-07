@@ -24,6 +24,21 @@ export const STAGE_LABELS: Record<string, string> = {
   won: "Thắng",
 };
 
+export const EMPLOYEE_STATUS_LABELS: Record<string, string> = {
+  active: "Đang làm việc",
+  on_leave: "Nghỉ phép",
+  suspended: "Tạm ngưng",
+  terminated: "Đã nghỉ việc",
+  inactive: "Đã nghỉ",
+};
+
+export const EMPLOYEE_ACCOUNT_LINK_LABELS: Record<string, string> = {
+  pending: "Đang liên kết",
+  linked: "Đã liên kết",
+  failed: "Liên kết thất bại",
+  revoked: "Đã thu hồi",
+};
+
 export const REQUEST_STATUS_CONFIG: Record<string, { label: string; className: string }> = {
   draft: { label: "Nháp", className: "draft" },
   submitted: { label: "Chờ duyệt", className: "draft" },
@@ -36,6 +51,26 @@ export const REQUEST_STATUS_CONFIG: Record<string, { label: string; className: s
 };
 
 export const COLUMN_LABELS: Record<string, string> = {
+  employeeCode: "Mã nhân viên",
+  employee_code: "Mã nhân viên",
+  fullName: "Họ và tên",
+  full_name: "Họ và tên",
+  workEmail: "Email công việc",
+  work_email: "Email công việc",
+  workPhone: "Số điện thoại",
+  work_phone: "Số điện thoại",
+  departmentRef: "Phòng ban",
+  department_ref: "Phòng ban",
+  positionRef: "Chức vụ",
+  position_ref: "Chức vụ",
+  employmentStatus: "Trạng thái làm việc",
+  employment_status: "Trạng thái làm việc",
+  accountLinked: "Tài khoản đăng nhập",
+  account_linked: "Tài khoản đăng nhập",
+  effectiveFrom: "Hiệu lực từ",
+  effective_from: "Hiệu lực từ",
+  effectiveTo: "Hiệu lực đến",
+  effective_to: "Hiệu lực đến",
   startDate: "Từ ngày",
   endDate: "Đến ngày",
   revision: "Phiên bản",

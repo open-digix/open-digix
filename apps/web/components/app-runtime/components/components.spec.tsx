@@ -26,6 +26,99 @@ import { MockDataSource } from "@/lib/app-runtime/data-source";
 import type { NormalizedComponent } from "@/lib/app-runtime/types";
 
 describe("components", () => {
+  it("renders employee business columns without exposing the UUID", async () => {
+    const employeeId = "11111111-1111-4111-8111-111111111111";
+    const dataSource = {
+      isMock: false,
+      list: vi.fn().mockResolvedValue({
+        items: [
+          {
+            id: employeeId,
+            employeeCode: "NV-001",
+            fullName: "Nguyen Van A",
+            workEmail: "a@example.com",
+            workPhone: "0900000000",
+            departmentRef: "HR",
+            employmentStatus: "active",
+          },
+        ],
+        nextCursor: null,
+      }),
+      get: vi.fn(),
+      submit: vi.fn(),
+      runAction: vi.fn(),
+    } as unknown as import("@/lib/app-runtime/types").DataSource;
+    const component: NormalizedComponent = {
+      id: "table_employees",
+      type: "table",
+      componentVersion: 1,
+      featureId: "hr.employees",
+      resource: "employees",
+      zone: "main",
+      order: 0,
+      hidden: false,
+    };
+
+    render(
+      <TableComponent
+        component={component}
+        dataSource={dataSource}
+        appId="app-1"
+        pageId="nhan-su"
+      />,
+    );
+
+    expect((await screen.findAllByText("NV-001")).length).toBeGreaterThan(0);
+    expect(screen.getByText("Mã nhân viên")).toBeInTheDocument();
+    expect(screen.getByText("Họ và tên")).toBeInTheDocument();
+    expect(screen.getByText("Email công việc")).toBeInTheDocument();
+    expect(screen.queryByText(employeeId)).toBeNull();
+  });
+
+  it("recognizes an older employee resource alias from the returned contract", async () => {
+    const employeeId = "22222222-2222-4222-8222-222222222222";
+    const dataSource = {
+      isMock: false,
+      list: vi.fn().mockResolvedValue({
+        items: [
+          {
+            id: employeeId,
+            employeeCode: "NV-002",
+            fullName: "Tran Thi B",
+            workEmail: "b@example.com",
+          },
+        ],
+        nextCursor: null,
+      }),
+      get: vi.fn(),
+      submit: vi.fn(),
+      runAction: vi.fn(),
+    } as unknown as import("@/lib/app-runtime/types").DataSource;
+    const component: NormalizedComponent = {
+      id: "table_employee_alias",
+      type: "table",
+      componentVersion: 1,
+      featureId: "hr.employee_records",
+      resource: "employee-records",
+      zone: "main",
+      order: 0,
+      hidden: false,
+    };
+
+    render(
+      <TableComponent
+        component={component}
+        dataSource={dataSource}
+        appId="app-1"
+        pageId="nhan-su"
+      />,
+    );
+
+    expect((await screen.findAllByText("NV-002")).length).toBeGreaterThan(0);
+    expect(screen.getByText("Mã nhân viên")).toBeInTheDocument();
+    expect(screen.queryByText(employeeId)).toBeNull();
+  });
+
   it("FormComponent submit dữ liệu và hiển thị thông báo thành công", async () => {
     const dataSource = new MockDataSource();
     const comp: NormalizedComponent = {
@@ -103,7 +196,45 @@ describe("components", () => {
       }),
       expect.objectContaining({ featureId: "hr.employees" }),
     );
-    expect(screen.getByRole("alert")).toHaveTextContent("Đã lưu hồ sơ.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Đã tạo hồ sơ nhân viên.");
+  });
+
+  it("hien thi loi trung ma nhan vien bang tieng Viet", async () => {
+    const dataSource = new MockDataSource();
+    const submitSpy = vi.spyOn(dataSource, "submit")
+      .mockResolvedValueOnce({ success: false, status: 409, code: "EMPLOYEE_CODE_TAKEN", message: "duplicate key value violates unique constraint" })
+      .mockResolvedValueOnce({ success: true, message: "Đã lưu" });
+    const comp: NormalizedComponent = { id: "form_employee", type: "form", componentVersion: 1, featureId: "hr.employees", resource: "employees", action: "create", zone: "main", order: 0, hidden: false };
+    render(<FormComponent component={comp} dataSource={dataSource} />);
+    fireEvent.change(screen.getByLabelText("Mã nhân viên *"), { target: { value: "NV-001" } });
+    fireEvent.change(screen.getByLabelText("Họ và tên *"), { target: { value: "Nguyễn Văn A" } });
+    fireEvent.change(screen.getByLabelText("Hiệu lực từ *"), { target: { value: "2026-12-06T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu dữ liệu" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Mã nhân viên đã tồn tại trong ứng dụng này.");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("duplicate key");
+    fireEvent.change(screen.getByLabelText("Mã nhân viên *"), { target: { value: "NV-002" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu dữ liệu" }));
+    await waitFor(() => expect(submitSpy).toHaveBeenCalledTimes(2));
+    expect(submitSpy.mock.calls[0][3]?.idempotencyKey).not.toBe(submitSpy.mock.calls[1][3]?.idempotencyKey);
+  });
+
+  it("hien thi loi trung SKU va dung key moi sau khi sua ma", async () => {
+    const dataSource = new MockDataSource();
+    const submitSpy = vi.spyOn(dataSource, "submit")
+      .mockResolvedValueOnce({ success: false, status: 409, code: "MATERIAL_SKU_TAKEN", message: "duplicate key value violates unique constraint" })
+      .mockResolvedValueOnce({ success: true, message: "Đã lưu" });
+    const comp: NormalizedComponent = { id: "form_material", type: "form", componentVersion: 1, featureId: "erp.materials", resource: "materials", action: "create", zone: "main", order: 0, hidden: false };
+    render(<FormComponent component={comp} dataSource={dataSource} />);
+    fireEvent.change(screen.getByLabelText("Mã SKU vật tư *"), { target: { value: "VT-001" } });
+    fireEvent.change(screen.getByLabelText("Tên vật tư *"), { target: { value: "Vật tư A" } });
+    fireEvent.change(screen.getByLabelText("Đơn vị tính *"), { target: { value: "cái" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu dữ liệu" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Mã SKU đã tồn tại trong ứng dụng này.");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("duplicate key");
+    fireEvent.change(screen.getByLabelText("Mã SKU vật tư *"), { target: { value: "VT-002" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu dữ liệu" }));
+    await waitFor(() => expect(submitSpy).toHaveBeenCalledTimes(2));
+    expect(submitSpy.mock.calls[0][3]?.idempotencyKey).not.toBe(submitSpy.mock.calls[1][3]?.idempotencyKey);
   });
 
   it("TableComponent hỗ trợ nút Tải thêm qua cursor mà không hiển thị tổng số", async () => {

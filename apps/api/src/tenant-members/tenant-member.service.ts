@@ -216,6 +216,49 @@ export class TenantMemberService {
     return { membershipId, temporaryPassword };
   }
 
+  /**
+   * Compensates a membership created by a multi-step workflow. This is only
+   * for a just-created account: it must not be shared with normal admin
+   * removal because it also removes the Keycloak identity.
+   */
+  async compensateCreatedMember(
+    context: TenantContext,
+    membershipId: string,
+  ): Promise<void> {
+    const target = await this.repository.findTarget(
+      context.membership.tenant.id,
+      membershipId,
+    );
+    if (!target || target.status === 'removed') return;
+    if (target.identity_issuer !== this.identityIssuer) {
+      throw new Error('Created membership uses an external identity provider.');
+    }
+    if (target.other_memberships > 0) {
+      throw new Error('Created membership is shared by another tenant.');
+    }
+
+    await this.repository.updateStatus({
+      tenantId: context.membership.tenant.id,
+      membershipId,
+      actorMembershipId: context.membership.id,
+      status: 'removed',
+    });
+    try {
+      await this.keycloak.deleteUser(target.identity_subject);
+    } catch (error) {
+      this.logger.error(
+        JSON.stringify({
+          event: 'tenant_member.compensation.reconciliation_required',
+          tenantId: context.membership.tenant.id,
+          membershipId,
+          keycloakSubject: target.identity_subject,
+          cleanupError: error instanceof Error ? error.name : 'unknown',
+        }),
+      );
+      throw error;
+    }
+  }
+
   private async cleanupKeycloakUser(
     subject: string,
     tenantId: string,

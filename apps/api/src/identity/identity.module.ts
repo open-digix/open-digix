@@ -45,6 +45,7 @@ import { MeController } from './me.controller';
     IdentityContextService,
     AppAuthorizationService,
     ApplicationAclBootstrapService,
+    AppRoleManagementService,
   ],
 })
 export class IdentityModule {}

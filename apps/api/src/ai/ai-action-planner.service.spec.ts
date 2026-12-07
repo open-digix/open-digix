@@ -275,7 +275,6 @@ describe('AiActionPlannerService', () => {
       workPhone: '0900000000',
       departmentRef: null,
       positionRef: null,
-      accountMembershipId: null,
       approverMembershipId: null,
       employmentStatus: 'active',
       effectiveFrom: '2026-01-01',

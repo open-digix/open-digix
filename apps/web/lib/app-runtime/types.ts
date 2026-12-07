@@ -92,6 +92,8 @@ export interface PublishedAppV25 {
   roles: AppRole[];
   pages: PageConfig[];
   workflows?: AppWorkflow[];
+  effectiveRoleCodes?: string[];
+  effectivePermissions?: string[];
 }
 
 export interface NormalizedApp extends Omit<PublishedAppV25, "pages"> {

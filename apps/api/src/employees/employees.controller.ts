@@ -18,6 +18,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Headers,
   HttpCode,
   HttpStatus,
@@ -36,15 +37,30 @@ import {
   parseCreateEmployeeBody,
   parseEmployeeId,
   parseLinkEmployeeAccountBody,
+  parseProvisionEmployeeAccountBody,
   parseListEmployeesQuery,
   parseUpdateEmployeeBody,
   requireEmployeeIdempotencyKey,
 } from './employees.input';
 import { EmployeesService } from './employees.service';
+import { RequireRoles } from '../identity/roles.decorator';
 
 @Controller('v1/apps/:appId/employees')
 export class EmployeesController {
   constructor(private readonly employees: EmployeesService) {}
+
+  @Get('approvers')
+  @TenantScoped()
+  @RequireAppPermission('hr.employees.employees.update')
+  listApprovers(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.employees.listApprovers(
+      context.membership.tenant.id,
+      parseAppId(appId),
+    );
+  }
 
   @Get()
   @TenantScoped()
@@ -152,6 +168,28 @@ export class EmployeesController {
       employeeId: parseEmployeeId(employeeId),
       idempotencyKey: requireEmployeeIdempotencyKey(idempotencyKey),
       body: parseLinkEmployeeAccountBody(body),
+    });
+  }
+
+  @Post(':employeeId/actions/provision-account')
+  @RequireRoles('tenant_admin')
+  @RequireAppPermission('hr.employees.employees.link_account')
+  @HttpCode(HttpStatus.CREATED)
+  @Header('Cache-Control', 'no-store')
+  provisionAccount(
+    @Param('appId') appId: string,
+    @Param('employeeId') employeeId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() body: unknown,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.employees.provisionAccount({
+      context,
+      applicationId: parseAppId(appId),
+      actorMembershipId: context.membership.id,
+      employeeId: parseEmployeeId(employeeId),
+      idempotencyKey: requireEmployeeIdempotencyKey(idempotencyKey),
+      body: parseProvisionEmployeeAccountBody(body),
     });
   }
 }

@@ -19,6 +19,7 @@
 import React, { useState } from "react";
 import type { NormalizedComponent, DataSource } from "@/lib/app-runtime/types";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import { employeeErrorVi } from "@/lib/employees/errors";
 
 export interface ActionComponentProps {
   component: NormalizedComponent;
@@ -95,17 +96,17 @@ export default function ActionComponent({
 
       if (res.success) {
         setIsError(false);
-        setMessage(res.message || `Đã thực hiện "${action}" thành công.`);
+        setMessage(resource === "employees" ? "Đã thực hiện thao tác nhân viên." : res.message || `Đã thực hiện "${action}" thành công.`);
         setIsDialogOpen(false);
         onActionCompleted?.();
       } else {
         setIsError(true);
-        setMessage(res.message || "Không thể thực hiện hành động.");
+        setMessage(resource === "employees" ? employeeErrorVi(res.code) : res.message || "Không thể thực hiện hành động.");
       }
     } catch (err: unknown) {
       setIsError(true);
       const msg = err instanceof Error ? err.message : "Lỗi không xác định khi thực hiện hành động.";
-      setMessage(msg);
+      setMessage(resource === "employees" ? employeeErrorVi((err as { code?: string }).code) : msg);
     } finally {
       setIsProcessing(false);
     }

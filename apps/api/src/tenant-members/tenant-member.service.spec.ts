@@ -238,6 +238,44 @@ describe('TenantMemberService.updateStatus', () => {
   });
 });
 
+describe('TenantMemberService.compensateCreatedMember', () => {
+  it('removes the database membership and Keycloak user for a newly-created member', async () => {
+    const { keycloak, repository, service } = setup();
+    repository.findTarget.mockResolvedValue(target());
+
+    await expect(
+      service.compensateCreatedMember(context, TARGET),
+    ).resolves.toBeUndefined();
+    expect(repository.updateStatus).toHaveBeenCalledWith({
+      tenantId: TENANT_ID,
+      membershipId: TARGET,
+      actorMembershipId: ADMIN_MEMBERSHIP,
+      status: 'removed',
+    });
+    expect(keycloak.deleteUser).toHaveBeenCalledWith('sub-target');
+  });
+
+  it('does not delete an external identity or a shared membership', async () => {
+    const { keycloak, repository, service } = setup();
+    repository.findTarget.mockResolvedValue(
+      target({
+        identity_issuer: 'https://external.example',
+        other_memberships: 0,
+      }),
+    );
+    await expect(
+      service.compensateCreatedMember(context, TARGET),
+    ).rejects.toThrow('external identity');
+    expect(keycloak.deleteUser).not.toHaveBeenCalled();
+
+    repository.findTarget.mockResolvedValue(target({ other_memberships: 1 }));
+    await expect(
+      service.compensateCreatedMember(context, TARGET),
+    ).rejects.toThrow('shared');
+    expect(keycloak.deleteUser).not.toHaveBeenCalled();
+  });
+});
+
 describe('TenantMemberService.resetPassword', () => {
   it('sets a temporary password and records an audit entry', async () => {
     const { keycloak, repository, service } = setup();

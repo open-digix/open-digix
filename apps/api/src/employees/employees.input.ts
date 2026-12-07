@@ -42,7 +42,6 @@ export interface CreateEmployeeBody {
   readonly workPhone: string | null;
   readonly departmentRef: string | null;
   readonly positionRef: string | null;
-  readonly accountMembershipId: string | null;
   readonly approverMembershipId: string | null;
   readonly employmentStatus: EmployeeStatus;
   readonly effectiveFrom: string;
@@ -58,6 +57,15 @@ export interface LinkEmployeeAccountBody {
   readonly expectedVersion: number;
 }
 
+export interface ProvisionEmployeeAccountBody {
+  readonly username: string;
+  readonly roleCode: string;
+  readonly expectedVersion: number;
+  readonly email?: string;
+  readonly firstName?: string;
+  readonly lastName?: string;
+}
+
 export interface ListEmployeesQuery {
   readonly limit: number;
   readonly cursor?: EmployeeListCursor;
@@ -70,7 +78,7 @@ export function parseEmployeeId(value: string): string {
     throw new BadRequestException({
       error: {
         code: 'INVALID_EMPLOYEE_ID',
-        message: 'employeeId must be a valid UUID.',
+        message: 'Mã nhân viên không đúng định dạng.',
       },
     });
   }
@@ -93,7 +101,7 @@ export function parseUpdateEmployeeBody(body: unknown): UpdateEmployeeBody {
   ) {
     issues.push({
       path: '/expectedVersion',
-      message: 'expectedVersion must be a positive integer.',
+      message: 'Phiên bản dữ liệu phải là số nguyên dương.',
     });
   }
   if (issues.length > 0) throw invalidInput(issues);
@@ -107,14 +115,17 @@ export function parseLinkEmployeeAccountBody(
   const issues: InputIssue[] = [];
   for (const key of Object.keys(value)) {
     if (!['membershipId', 'expectedVersion'].includes(key)) {
-      issues.push({ path: `/${key}`, message: 'Property is not allowed.' });
+      issues.push({
+        path: `/${key}`,
+        message: 'Trường dữ liệu không được phép.',
+      });
     }
   }
   const membershipId = optionalUuid(value, 'membershipId', issues);
   if (!membershipId) {
     issues.push({
       path: '/membershipId',
-      message: 'membershipId must be a valid UUID.',
+      message: 'Mã thành viên không đúng định dạng.',
     });
   }
   const expectedVersion = value.expectedVersion;
@@ -125,13 +136,102 @@ export function parseLinkEmployeeAccountBody(
   ) {
     issues.push({
       path: '/expectedVersion',
-      message: 'expectedVersion must be a positive integer.',
+      message: 'Phiên bản dữ liệu phải là số nguyên dương.',
     });
   }
   if (issues.length > 0) throw invalidInput(issues);
   return {
     membershipId: membershipId!,
     expectedVersion: expectedVersion as number,
+  };
+}
+
+export function parseProvisionEmployeeAccountBody(
+  body: unknown,
+): ProvisionEmployeeAccountBody {
+  const value = asRecord(body);
+  const issues: InputIssue[] = [];
+  const allowed = new Set([
+    'username',
+    'roleCode',
+    'expectedVersion',
+    'email',
+    'firstName',
+    'lastName',
+  ]);
+  for (const key of Object.keys(value)) {
+    if (!allowed.has(key)) {
+      issues.push({
+        path: `/${key}`,
+        message: 'Trường dữ liệu không được phép.',
+      });
+    }
+  }
+
+  const username = requiredProvisionString(
+    value,
+    'username',
+    64,
+    issues,
+  )?.toLowerCase();
+  if (username && !/^[a-z][a-z0-9._-]{2,63}$/.test(username)) {
+    issues.push({
+      path: '/username',
+      message:
+        'Tên đăng nhập phải bắt đầu bằng chữ thường, dài 3–64 ký tự và chỉ gồm chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang.',
+    });
+  }
+  const roleCode = requiredProvisionString(
+    value,
+    'roleCode',
+    64,
+    issues,
+  )?.toLowerCase();
+  if (roleCode && !/^[a-z][a-z0-9_-]{1,63}$/.test(roleCode)) {
+    issues.push({
+      path: '/roleCode',
+      message: 'Vai trò ứng dụng không hợp lệ.',
+    });
+  }
+  const expectedVersion = value.expectedVersion;
+  if (
+    typeof expectedVersion !== 'number' ||
+    !Number.isSafeInteger(expectedVersion) ||
+    expectedVersion < 1
+  ) {
+    issues.push({
+      path: '/expectedVersion',
+      message: 'Phiên bản dữ liệu phải là số nguyên dương.',
+    });
+  }
+
+  const email = optionalProvisionString(value, 'email', 320, issues);
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    issues.push({
+      path: '/email',
+      message: 'Email không đúng định dạng.',
+    });
+  }
+  const firstName = optionalProvisionString(value, 'firstName', 80, issues);
+  const lastName = optionalProvisionString(value, 'lastName', 80, issues);
+  if (
+    firstName !== undefined &&
+    lastName !== undefined &&
+    `${lastName} ${firstName}`.length > 160
+  ) {
+    issues.push({
+      path: '/',
+      message: 'Họ và tên không được quá 160 ký tự.',
+    });
+  }
+  if (issues.length > 0) throw invalidInput(issues);
+  return {
+    username: username!.toLowerCase(),
+    roleCode: roleCode!.toLowerCase(),
+    expectedVersion: expectedVersion as number,
+    ...(email !== undefined ? { email: email.toLowerCase() } : {}),
+    ...(firstName !== undefined ? { firstName } : {}),
+    ...(lastName !== undefined ? { lastName } : {}),
   };
 }
 
@@ -148,14 +248,14 @@ export function parseListEmployeesQuery(
     throw new UnprocessableEntityException({
       error: {
         code: 'INVALID_LIMIT',
-        message: 'limit must be an integer between 1 and 100.',
+        message: 'Giới hạn kết quả phải là số nguyên từ 1 đến 100.',
       },
     });
   }
   const status = query.status === undefined ? undefined : query.status;
   if (status !== undefined && !isEmployeeStatus(status)) {
     throw invalidInput([
-      { path: '/status', message: 'status is not supported.' },
+      { path: '/status', message: 'Trạng thái không được hỗ trợ.' },
     ]);
   }
   return {
@@ -177,7 +277,6 @@ function parseEmployeeBody(
     'workPhone',
     'departmentRef',
     'positionRef',
-    'accountMembershipId',
     'approverMembershipId',
     'employmentStatus',
     'effectiveFrom',
@@ -187,7 +286,10 @@ function parseEmployeeBody(
   const issues: InputIssue[] = [];
   for (const key of Object.keys(value)) {
     if (!allowed.has(key))
-      issues.push({ path: `/${key}`, message: 'Property is not allowed.' });
+      issues.push({
+        path: `/${key}`,
+        message: 'Trường dữ liệu không được phép.',
+      });
   }
 
   const employeeCode = requiredString(value, 'employeeCode', 64, issues);
@@ -201,11 +303,6 @@ function parseEmployeeBody(
     issues,
   );
   const positionRef = optionalNullableString(value, 'positionRef', 120, issues);
-  const accountMembershipId = optionalUuid(
-    value,
-    'accountMembershipId',
-    issues,
-  );
   const approverMembershipId = optionalUuid(
     value,
     'approverMembershipId',
@@ -215,7 +312,7 @@ function parseEmployeeBody(
   if (!isEmployeeStatus(employmentStatus)) {
     issues.push({
       path: '/employmentStatus',
-      message: 'employmentStatus is not supported.',
+      message: 'Trạng thái làm việc không được hỗ trợ.',
     });
   }
   const effectiveFrom = requiredTimestamp(value, 'effectiveFrom', issues);
@@ -227,7 +324,7 @@ function parseEmployeeBody(
   ) {
     issues.push({
       path: '/effectiveTo',
-      message: 'effectiveTo cannot be before effectiveFrom.',
+      message: 'Ngày kết thúc hiệu lực không được trước ngày bắt đầu.',
     });
   }
   if (issues.length > 0) throw invalidInput(issues);
@@ -238,7 +335,6 @@ function parseEmployeeBody(
     workPhone,
     departmentRef,
     positionRef,
-    accountMembershipId,
     approverMembershipId,
     employmentStatus: employmentStatus as EmployeeStatus,
     effectiveFrom: effectiveFrom!,
@@ -248,9 +344,43 @@ function parseEmployeeBody(
 
 function asRecord(body: unknown): Record<string, unknown> {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
-    throw invalidInput([{ path: '/', message: 'Body must be a JSON object.' }]);
+    throw invalidInput([
+      { path: '/', message: 'Dữ liệu gửi lên phải là đối tượng JSON.' },
+    ]);
   }
   return body as Record<string, unknown>;
+}
+
+function requiredProvisionString(
+  value: Record<string, unknown>,
+  key: string,
+  max: number,
+  issues: InputIssue[],
+): string | undefined {
+  const raw = value[key];
+  if (typeof raw !== 'string' || raw.trim().length === 0) {
+    issues.push({ path: `/${key}`, message: `Vui lòng nhập ${key}.` });
+    return undefined;
+  }
+  const normalized = raw.trim();
+  if (normalized.length > max) {
+    issues.push({
+      path: `/${key}`,
+      message: `${key} không được quá ${max} ký tự.`,
+    });
+    return undefined;
+  }
+  return normalized;
+}
+
+function optionalProvisionString(
+  value: Record<string, unknown>,
+  key: string,
+  max: number,
+  issues: InputIssue[],
+): string | undefined {
+  if (value[key] === undefined) return undefined;
+  return requiredProvisionString(value, key, max, issues);
 }
 
 function requiredString(
@@ -262,7 +392,7 @@ function requiredString(
   if (typeof value[key] !== 'string' || value[key].trim().length === 0) {
     issues.push({
       path: `/${key}`,
-      message: `${key} must be a non-empty string.`,
+      message: `Vui lòng nhập ${key}.`,
     });
     return undefined;
   }
@@ -270,7 +400,7 @@ function requiredString(
   if (normalized.length > max)
     issues.push({
       path: `/${key}`,
-      message: `${key} must contain at most ${max} characters.`,
+      message: `${key} không được quá ${max} ký tự.`,
     });
   return normalized;
 }
@@ -293,7 +423,7 @@ function optionalUuid(
   if (value[key] === undefined || value[key] === null || value[key] === '')
     return null;
   if (typeof value[key] !== 'string' || !UUID_PATTERN.test(value[key].trim())) {
-    issues.push({ path: `/${key}`, message: `${key} must be a valid UUID.` });
+    issues.push({ path: `/${key}`, message: `${key} không đúng định dạng.` });
     return null;
   }
   return value[key].trim().toLowerCase();
@@ -307,7 +437,7 @@ function requiredTimestamp(
   if (typeof value[key] !== 'string' || !isTimestamp(value[key])) {
     issues.push({
       path: `/${key}`,
-      message: `${key} must be an ISO timestamp.`,
+      message: `${key} không đúng định dạng ngày giờ ISO.`,
     });
     return undefined;
   }
@@ -343,7 +473,7 @@ function invalidInput(issues: readonly InputIssue[]): BadRequestException {
   return new BadRequestException({
     error: {
       code: 'INVALID_EMPLOYEE_INPUT',
-      message: 'Employee input is invalid.',
+      message: 'Thông tin nhân viên không hợp lệ. Vui lòng kiểm tra lại.',
       issues,
     },
   });
@@ -357,7 +487,7 @@ export function requireEmployeeIdempotencyKey(
     throw new UnprocessableEntityException({
       error: {
         code: 'IDEMPOTENCY_KEY_REQUIRED',
-        message: 'Idempotency-Key must contain 1-255 characters.',
+        message: 'Idempotency-Key phải dài từ 1 đến 255 ký tự.',
       },
     });
   }

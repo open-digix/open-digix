@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import type { Pool, PoolClient, QueryResultRow } from 'pg';
 import { DATABASE_POOL } from '../database/database.module';
 import { encodeEmployeeCursor } from './employees.cursor';
@@ -111,6 +111,30 @@ const EMPLOYEE_COLUMNS = `
 export class EmployeesRepository {
   constructor(@Inject(DATABASE_POOL) private readonly pool: Pool) {}
 
+  async listActiveApprovers(
+    tenantId: string,
+  ): Promise<
+    { membershipId: string; name: string | null; email: string | null }[]
+  > {
+    const result = await this.pool.query<{
+      membership_id: string;
+      name: string | null;
+      email: string | null;
+    }>(
+      `SELECT tm.id AS membership_id, iu.display_name AS name, iu.email
+       FROM tenant_memberships tm
+       JOIN identity_users iu ON iu.id = tm.user_id
+       WHERE tm.tenant_id = $1 AND tm.status = 'active'
+       ORDER BY iu.display_name NULLS LAST, iu.email NULLS LAST`,
+      [tenantId],
+    );
+    return result.rows.map((row) => ({
+      membershipId: row.membership_id,
+      name: row.name,
+      email: row.email,
+    }));
+  }
+
   async getPublishedFeatureStatus(
     tenantId: string,
     applicationId: string,
@@ -148,7 +172,6 @@ export class EmployeesRepository {
     try {
       await client.query('BEGIN');
       await this.assertActiveMemberships(client, input.tenantId, [
-        input.body.accountMembershipId,
         input.body.approverMembershipId,
       ]);
       const result = await client.query<{ id: string }>(
@@ -185,7 +208,7 @@ export class EmployeesRepository {
           input.body.workPhone,
           input.body.departmentRef,
           input.body.positionRef,
-          input.body.accountMembershipId,
+          null,
           input.body.approverMembershipId,
           input.body.employmentStatus,
           input.body.effectiveFrom,
@@ -223,29 +246,6 @@ export class EmployeesRepository {
           input.createdByMembershipId,
         ],
       );
-      if (input.body.accountMembershipId) {
-        await client.query(
-          `
-            INSERT INTO employee_membership_links (
-              tenant_id,
-              application_id,
-              employee_id,
-              membership_id,
-              status,
-              linked_at,
-              created_by_membership_id
-            )
-            VALUES ($1, $2, $3, $4, 'linked', now(), $5)
-          `,
-          [
-            input.tenantId,
-            input.applicationId,
-            id,
-            input.body.accountMembershipId,
-            input.createdByMembershipId,
-          ],
-        );
-      }
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
@@ -369,10 +369,19 @@ export class EmployeesRepository {
           (input.body.effectiveTo
             ? new Date(input.body.effectiveTo).getTime()
             : null);
-      const accountLinkChanged =
-        employee.account_membership_id !== input.body.accountMembershipId;
       const approverLinkChanged =
         employee.approver_membership_id !== input.body.approverMembershipId;
+      if (
+        input.body.approverMembershipId &&
+        input.body.approverMembershipId === employee.account_membership_id
+      ) {
+        throw new BadRequestException({
+          error: {
+            code: 'INVALID_EMPLOYEE_APPROVER',
+            message: 'Tài khoản của nhân viên không thể là người duyệt.',
+          },
+        });
+      }
       if (
         assignmentChanged &&
         new Date(input.body.effectiveFrom).getTime() <
@@ -380,9 +389,8 @@ export class EmployeesRepository {
       ) {
         throw new EmployeeAssignmentConflictError();
       }
-      if (accountLinkChanged || approverLinkChanged) {
+      if (approverLinkChanged) {
         await this.assertActiveMemberships(client, input.tenantId, [
-          input.body.accountMembershipId,
           input.body.approverMembershipId,
         ]);
       }
@@ -419,7 +427,7 @@ export class EmployeesRepository {
           input.body.workPhone,
           input.body.departmentRef,
           input.body.positionRef,
-          input.body.accountMembershipId,
+          employee.account_membership_id,
           input.body.approverMembershipId,
           input.body.employmentStatus,
           input.body.effectiveFrom,
@@ -475,42 +483,6 @@ export class EmployeesRepository {
             input.updatedByMembershipId,
           ],
         );
-      }
-      if (accountLinkChanged) {
-        await client.query(
-          `
-            UPDATE employee_membership_links
-            SET status = 'revoked', revoked_at = now(), updated_at = now()
-            WHERE tenant_id = $1
-              AND application_id = $2
-              AND employee_id = $3
-              AND status IN ('pending', 'linked')
-          `,
-          [input.tenantId, input.applicationId, input.employeeId],
-        );
-        if (input.body.accountMembershipId) {
-          await client.query(
-            `
-              INSERT INTO employee_membership_links (
-                tenant_id,
-                application_id,
-                employee_id,
-                membership_id,
-                status,
-                linked_at,
-                created_by_membership_id
-              )
-              VALUES ($1, $2, $3, $4, 'linked', now(), $5)
-            `,
-            [
-              input.tenantId,
-              input.applicationId,
-              input.employeeId,
-              input.body.accountMembershipId,
-              input.updatedByMembershipId,
-            ],
-          );
-        }
       }
       await client.query('COMMIT');
     } catch (error) {
