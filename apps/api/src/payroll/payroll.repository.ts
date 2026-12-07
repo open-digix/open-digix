@@ -121,7 +121,7 @@ export function mapPeriod(row: Row) {
     startDate: row.start_date as string,
     endDate: row.end_date as string,
     status: row.status as 'open' | 'closed',
-    closedRunId: (row.closed_run_id as string) ?? null,
+    closedRunId: row.closed_run_id as string | null,
     version: row.lock_version as number,
     createdAt: row.created_at as string,
   };

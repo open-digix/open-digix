@@ -163,7 +163,7 @@ export class RuntimeService {
         });
         // Use the same snapshot and permission checks as the runtime route.
         const runtime = this.buildPublishedRuntime(record, access);
-        const domainEntry = [
+        const domainEntry: readonly [string, readonly string[]][] = [
           [
             'hr.attendance',
             ['hr.attendance.periods.read', 'hr.attendance.requests.approve'],
@@ -177,7 +177,7 @@ export class RuntimeService {
               'hr.payroll.payslips.read',
             ],
           ],
-        ] as const;
+        ];
         const publishedFeatures = (record.definition as RuntimeDefinition)
           .features;
         const hasDomainEntry = domainEntry.some(
