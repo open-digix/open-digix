@@ -37,6 +37,12 @@ import {
   aiWriteToolRequiresSecondApprover,
 } from "../../lib/assistant/intent";
 import {
+  diffMarker,
+  formatAssistantFieldDisplayValue,
+  formatPreviewValue,
+  getAssistantFieldLabelVi,
+} from "../../lib/assistant/field-labels";
+import {
   getAiSourceDetailAction,
   listAiSourcesAction,
 } from "../../lib/ai-sources/actions";
@@ -87,13 +93,6 @@ function sourceIndexStatusVi(
     default:
       return "Chưa có trạng thái lập chỉ mục";
   }
-}
-
-function formatPreviewValue(value: unknown): string {
-  if (value === null || value === undefined) return "—";
-  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
-    return String(value);
-  return JSON.stringify(value);
 }
 
 function confirmButtonLabel(operation: string): string {
@@ -249,7 +248,7 @@ function validateEditedValues(attachment: AiChatActionProposal): string | null {
     if (!fields.has(field)) continue;
     const coerced = coerceEditedValue(raw, originalValue(attachment, field));
     if (!coerced.ok) {
-      return `Trường ${field} ${coerced.error}.`;
+      return `Trường ${getAssistantFieldLabelVi(field)} ${coerced.error}.`;
     }
   }
   return null;
@@ -1096,15 +1095,26 @@ export default function AssistantView({
               <span>Thao tác: {proposal.operation}</span>
             </div>
             <h4>Thay đổi</h4>
-            <ul className="assistant-action-preview-list">
+            <ul className="assistant-action-preview-list assistant-action-preview-diff">
               {proposal.preview.diff.map((entry) => {
                 const editable = isPending && isEditableField(attachment, entry.field);
                 const rawValue = attachment.editedValues?.[entry.field];
+                const fieldLabel = getAssistantFieldLabelVi(entry.field);
+                // Dấu chỉ có ý nghĩa khi hàng thực sự thêm hoặc bớt giá trị.
+                const diffMarkerText = diffMarker(entry.before, entry.after);
                 return (
                   <li key={entry.field}>
-                    <span className="assistant-action-preview-field">{entry.field}</span>
+                    <span
+                      aria-hidden="true"
+                      className="assistant-action-preview-diff-marker"
+                    >
+                      {diffMarkerText}
+                    </span>
+                    <span className="assistant-action-preview-field">{fieldLabel}</span>
                     <span className="assistant-action-preview-value">
-                      <span>{formatPreviewValue(entry.before)}</span>
+                      <span>
+                        {formatAssistantFieldDisplayValue(entry.field, entry.before)}
+                      </span>
                       <span aria-hidden="true">→</span>
                       {editable ? (
                         typeof entry.after === "boolean" ? (
@@ -1122,7 +1132,7 @@ export default function AssistantView({
                                 e.target.checked ? "true" : "false",
                               )
                             }
-                            aria-label={`Giá trị mới cho ${entry.field}`}
+                            aria-label={`Giá trị mới cho ${fieldLabel}`}
                             data-testid={`assistant-action-preview-field-${entry.field}`}
                             disabled={isDisabled}
                           />
@@ -1143,14 +1153,15 @@ export default function AssistantView({
                                 e.target.value,
                               )
                             }
-                            aria-label={`Giá trị mới cho ${entry.field}`}
+                            aria-label={`Giá trị mới cho ${fieldLabel}`}
                             data-testid={`assistant-action-preview-field-${entry.field}`}
                             disabled={isDisabled}
                           />
                         )
                       ) : (
                         <strong>
-                          {formatPreviewValue(
+                          {formatAssistantFieldDisplayValue(
+                            entry.field,
                             effectiveAfterValue(attachment, entry.field, entry.after),
                           )}
                         </strong>
@@ -1174,9 +1185,12 @@ export default function AssistantView({
               <ul className="assistant-action-preview-list">
                 {Object.entries(proposal.preview.after).map(([field, value]) => (
                   <li key={field}>
-                    <span className="assistant-action-preview-field">{field}</span>
+                    <span className="assistant-action-preview-field">
+                      {getAssistantFieldLabelVi(field)}
+                    </span>
                     <strong className="assistant-action-preview-value">
-                      {formatPreviewValue(
+                      {formatAssistantFieldDisplayValue(
+                        field,
                         effectiveAfterValue(attachment, field, value),
                       )}
                     </strong>

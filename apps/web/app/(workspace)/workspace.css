@@ -4044,6 +4044,19 @@
   border-top: 1px solid var(--ws-line);
 }
 
+/* Danh sách thay đổi có thêm cột marker "+" riêng, để dấu không bao
+   giờ đè lên nhãn trường. */
+.ws-root .assistant-action-preview-diff li {
+  grid-template-columns: 20px minmax(0, 38%) minmax(0, 1fr);
+}
+
+.ws-root .assistant-action-preview-diff-marker {
+  color: var(--ws-muted);
+  font-weight: 700;
+  text-align: center;
+  flex: none;
+}
+
 .ws-root .assistant-action-preview-field {
   color: var(--ws-muted);
   overflow-wrap: anywhere;
@@ -4140,6 +4153,14 @@
   .ws-root .assistant-action-preview-list li {
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;
+  }
+  .ws-root .assistant-action-preview-diff li {
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: 2px;
+  }
+  /* Giá trị xuống hàng 2, thẳng cột với nhãn (không nằm dưới dấu "+"). */
+  .ws-root .assistant-action-preview-diff li .assistant-action-preview-value {
+    grid-column: 2;
   }
 }
 

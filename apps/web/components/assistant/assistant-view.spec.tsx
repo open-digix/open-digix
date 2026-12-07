@@ -120,6 +120,80 @@ async function openEmployeePreview() {
 }
 
 /**
+ * Trường hợp trong ảnh chụp của Pham: employees.create cho NV-TEST-01 /
+ * Nguyễn Văn An, đủ 8 trường như server trả về (kể cả effectiveFrom
+ * dạng ISO do server ép ngày tạo, và effectiveTo null).
+ */
+const SCREENSHOT_EFFECTIVE_FROM = "2026-12-07T10:00:00.000Z";
+
+function fullEmployeeProposal(overrides: Record<string, unknown> = {}) {
+  const payload = {
+    employeeCode: "NV-TEST-01",
+    fullName: "Nguyễn Văn An",
+    workEmail: "an.nguyen@congty.vn",
+    workPhone: "0901234567",
+    departmentRef: "Kinh doanh",
+    positionRef: "Nhân viên kinh doanh",
+    effectiveFrom: SCREENSHOT_EFFECTIVE_FROM,
+    effectiveTo: null,
+  };
+  const diff = [
+    { field: "fullName", before: null, after: "Nguyễn Văn An" },
+    { field: "workEmail", before: null, after: "an.nguyen@congty.vn" },
+    { field: "workPhone", before: null, after: "0901234567" },
+    { field: "effectiveTo", before: null, after: null },
+    { field: "positionRef", before: null, after: "Nhân viên kinh doanh" },
+    { field: "employeeCode", before: null, after: "NV-TEST-01" },
+    { field: "departmentRef", before: null, after: "Kinh doanh" },
+    { field: "effectiveFrom", before: null, after: SCREENSHOT_EFFECTIVE_FROM },
+  ];
+  return {
+    id: PROPOSAL_ID,
+    tool: "employees.create",
+    domain: "employees",
+    operation: "create",
+    targetId: null,
+    payload,
+    batchItems: null,
+    beforeSnapshot: null,
+    expectedVersion: null,
+    proposalChecksum: PROPOSAL_CHECKSUM,
+    idempotencyKey: "key-1",
+    status: "proposed",
+    expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+    preview: {
+      before: null,
+      after: { ...payload },
+      diff,
+    },
+    ...overrides,
+  };
+}
+
+async function openFullEmployeePreview() {
+  mockProposeAiAction.mockResolvedValueOnce({
+    ok: true,
+    data: fullEmployeeProposal(),
+  });
+
+  render(
+    <AssistantView
+      initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
+    />,
+  );
+
+  const textarea = screen.getByTestId("assistant-query-input");
+  fireEvent.change(textarea, {
+    target: { value: "Thêm nhân viên mới mã NV-TEST-01 tên Nguyễn Văn An" },
+  });
+  fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+  await waitFor(() => {
+    expect(screen.getByTestId("assistant-action-preview")).toBeTruthy();
+  });
+}
+
+/**
  * employees.update: payload server lưu là toàn bộ body đã gộp từ bản
  * ghi hiện tại (xem maybeMergeEmployeePlan) — plan gốc của model chỉ
  * có workEmail/workPhone. Diff vì vậy liệt kê cả các trường không đổi.
@@ -1169,6 +1243,92 @@ describe("AssistantView Component (F09 B13b)", () => {
     await waitFor(() => {
       expect(screen.getAllByTestId("assistant-action-preview")).toHaveLength(2);
     });
+  });
+
+  it("tiêu đề trường hiển thị tiếng Việt như form bên ngoài, không phải tên biến", async () => {
+    await openFullEmployeePreview();
+
+    const card = screen.getByTestId("assistant-action-preview");
+    // Mỗi nhãn xuất hiện 2 lần: một ở danh sách thay đổi, một ở "Sau khi xác nhận".
+    for (const label of [
+      "Mã nhân viên",
+      "Họ và tên",
+      "Email công việc",
+      "Số điện thoại",
+      "Phòng ban",
+      "Chức vụ",
+      "Hiệu lực từ",
+      "Hiệu lực đến",
+    ]) {
+      expect(screen.getAllByText(label)).toHaveLength(2);
+    }
+    // Tên biến thô không được xuất hiện dưới dạng chữ hiển thị.
+    for (const raw of [
+      "employeeCode",
+      "fullName",
+      "workEmail",
+      "workPhone",
+      "departmentRef",
+      "positionRef",
+      "effectiveFrom",
+      "effectiveTo",
+    ]) {
+      expect(screen.queryByText(raw)).toBeNull();
+    }
+    expect(card.textContent).toContain("Nguyễn Văn An");
+    expect(card.textContent).toContain("NV-TEST-01");
+  });
+
+  it("ngày hiển thị dạng Việt Nam ở phần chỉ đọc, ô nhập vẫn giữ giá trị thô", async () => {
+    await openFullEmployeePreview();
+
+    // Phần "Sau khi xác nhận" chỉ đọc: ngày hiệu lực thành 07/12/2026.
+    const card = screen.getByTestId("assistant-action-preview");
+    expect(card.textContent).toContain("07/12/2026");
+    expect(card.textContent).not.toContain("2026-12-07T10:00:00.000Z");
+    // Ô nhập sửa vẫn giữ chuỗi ISO thô để payload re-propose không đổi.
+    expect(
+      (
+        screen.getByTestId(
+          "assistant-action-preview-field-effectiveFrom",
+        ) as HTMLInputElement
+      ).value,
+    ).toBe("2026-12-07T10:00:00.000Z");
+  });
+
+  it("dấu + của dòng thay đổi nằm trong cột riêng, không đè lên nhãn", async () => {
+    await openFullEmployeePreview();
+
+    const card = screen.getByTestId("assistant-action-preview");
+    const diffList = card.querySelector(".assistant-action-preview-diff");
+    expect(diffList).toBeTruthy();
+    // Class này là móc nối với lưới 3 cột (cột dấu 20px) trong workspace.css.
+    expect(diffList!.className).toContain("assistant-action-preview-diff");
+    const rows = Array.from(diffList!.children);
+    expect(rows).toHaveLength(8);
+    rows.forEach((row) => {
+      const marker = row.firstElementChild;
+      expect(marker).toBeTruthy();
+      expect(
+        marker!.classList.contains("assistant-action-preview-diff-marker"),
+      ).toBe(true);
+      // Nhãn nằm ở cột sau marker, là phần tử riêng — không bị đè.
+      expect(row.children[1].classList.contains("assistant-action-preview-field")).toBe(
+        true,
+      );
+      expect(window.getComputedStyle(marker!).position).not.toBe("absolute");
+    });
+    // Chỉ hàng thực sự thêm giá trị mới có dấu "+"; hàng không đổi
+    // (effectiveTo null → null) giữ ô dấu trống để không ghi sai thay đổi.
+    const labelOf = (row: Element) => row.children[1].textContent;
+    expect(
+      rows.find((row) => labelOf(row) === "Mã nhân viên")!.firstElementChild!
+        .textContent,
+    ).toBe("+");
+    expect(
+      rows.find((row) => labelOf(row) === "Hiệu lực đến")!.firstElementChild!
+        .textContent,
+    ).toBe("");
   });
 
   it("Enter với câu hỏi thường vẫn đi hỏi đáp, không mở xem trước", async () => {
