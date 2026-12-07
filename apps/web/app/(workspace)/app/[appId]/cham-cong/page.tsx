@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import AttendanceWorkspace from "../../../../../components/attendance/AttendanceWorkspace";
@@ -18,7 +19,7 @@ interface AttendancePageProps {
   searchParams: Promise<{ view?: string }>;
 }
 
-export default async function AttendancePage({
+async function AttendancePageContent({
   params,
   searchParams,
 }: AttendancePageProps) {
@@ -69,5 +70,26 @@ export default async function AttendancePage({
       initialApprovalInbox={inbox.ok ? inbox.data : []}
       policy={policy.ok ? policy.data : undefined}
     />
+  );
+}
+
+export default function AttendancePage({
+  params,
+  searchParams,
+}: AttendancePageProps) {
+  return (
+    <Suspense
+      fallback={
+        <div className="page" style={{ padding: 24 }}>
+          <div className="panel" style={{ padding: 32, textAlign: "center" }}>
+            <p style={{ color: "var(--ws-muted)" }}>
+              Đang tải phân hệ Chấm công...
+            </p>
+          </div>
+        </div>
+      }
+    >
+      <AttendancePageContent params={params} searchParams={searchParams} />
+    </Suspense>
   );
 }
