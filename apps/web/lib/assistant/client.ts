@@ -212,16 +212,20 @@ export function conversationToHistoryItem(
   startOfToday.setHours(0, 0, 0, 0);
   const startOfYesterday = new Date(startOfToday);
   startOfYesterday.setDate(startOfYesterday.getDate() - 1);
-  const sevenDaysAgo = new Date(startOfToday);
-  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+  const sixDaysAgo = new Date(startOfToday);
+  sixDaysAgo.setDate(sixDaysAgo.getDate() - 6);
+  const thirteenDaysAgo = new Date(startOfToday);
+  thirteenDaysAgo.setDate(thirteenDaysAgo.getDate() - 13);
   const group: AiHistoryItem["group"] =
     updatedAt >= startOfToday && updatedAt <= now
       ? "today"
       : updatedAt >= startOfYesterday && updatedAt < startOfToday
         ? "yesterday"
-        : updatedAt >= sevenDaysAgo && updatedAt < startOfYesterday
-        ? "past_7_days"
-        : "older";
+        : updatedAt >= sixDaysAgo && updatedAt < startOfYesterday
+          ? "recent"
+          : updatedAt >= thirteenDaysAgo && updatedAt < sixDaysAgo
+            ? "last_week"
+            : "older";
 
   return {
     id: conversation.id,
@@ -246,6 +250,14 @@ export function conversationToChatMessages(
     }
 
     const response = message.response;
+    if (response?.status === "employee_import") {
+      return {
+        id: message.id,
+        role: "assistant",
+        status: "employee_import",
+        employeeImport: response,
+      };
+    }
     if (message.status === "answered" && response?.status === "answered") {
       return {
         id: message.id,

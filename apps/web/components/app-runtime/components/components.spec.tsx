@@ -16,7 +16,7 @@
 
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import FormComponent from "./FormComponent";
 import TableComponent from "./TableComponent";
 import ActionComponent from "./ActionComponent";
@@ -24,8 +24,29 @@ import MetricComponent from "./MetricComponent";
 import DetailComponent from "./DetailComponent";
 import { MockDataSource } from "@/lib/app-runtime/data-source";
 import type { NormalizedComponent } from "@/lib/app-runtime/types";
+import { notifyEmployeeRecordsChanged } from "@/lib/employees/records-changed";
 
 describe("components", () => {
+  it("refreshes only the matching employee list after a successful import", async () => {
+    const list = vi.fn()
+      .mockResolvedValueOnce({ items: [{ id: "old", employeeCode: "NV-OLD", fullName: "Old" }], nextCursor: null })
+      .mockResolvedValueOnce({ items: [{ id: "new", employeeCode: "NV-NEW", fullName: "New" }], nextCursor: null });
+    const dataSource = { isMock: false, list } as unknown as import("@/lib/app-runtime/types").DataSource;
+    const component: NormalizedComponent = {
+      id: "table_import_refresh", type: "table", componentVersion: 1,
+      featureId: "hr.employees", resource: "employees", zone: "main", order: 0, hidden: false,
+    };
+    render(<TableComponent component={component} dataSource={dataSource} appId="app-1" pageId="nhan-su" />);
+    expect((await screen.findAllByText("NV-OLD")).length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByPlaceholderText("Tìm kiếm..."), { target: { value: "NV-NEW" } });
+    act(() => notifyEmployeeRecordsChanged({ appId: "app-2", created: 1 }));
+    expect(list).toHaveBeenCalledTimes(1);
+    act(() => notifyEmployeeRecordsChanged({ appId: "app-1", created: 1 }));
+    expect((await screen.findAllByText("NV-NEW")).length).toBeGreaterThan(0);
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("status")).toHaveTextContent(/B\u1ed9 l\u1ecdc hi\u1ec7n t\u1ea1i c\u00f3 th\u1ec3 \u1ea9n/);
+  });
+
   it("renders employee business columns without exposing the UUID", async () => {
     const employeeId = "11111111-1111-4111-8111-111111111111";
     const dataSource = {

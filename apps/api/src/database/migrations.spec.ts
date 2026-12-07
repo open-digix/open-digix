@@ -41,6 +41,7 @@ describe('database migrations', () => {
       '0020_employee_assignments_and_membership_links',
       '0021_payroll_foundation',
       '0022_payroll_rule_set_reject',
+      '0022_employee_imports',
     ]);
   });
 

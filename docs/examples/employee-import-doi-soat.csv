@@ -1,0 +1,14 @@
+employeeCode,fullName,workEmail,workPhone,departmentRef,positionRef,employmentStatus,effectiveFrom,effectiveTo
+CSV-2608-001,Nguyễn Minh An,an.nguyen@example.com,0900000001,Nhân sự,Chuyên viên nhân sự,active,2026-01-05,2027-12-31
+CSV-2608-002,"Trần Bình, Anh",binh.tran@example.com,0900000002,Kế toán,Kế toán viên,on_leave,2026-02-01,
+CSV-2608-003,Lê Thu Hà,ha.le@example.com,0900000003,Kinh doanh,Trưởng nhóm,suspended,2026-03-01,2026-12-31
+CSV-2608-004,Phạm Quốc Dũng,dung.pham@example.com,0900000004,Vận hành,Nhân viên,terminated,2026-01-01,2026-06-30
+CSV-2608-005,Võ Bảo Châu,,,,,active,2026-04-01,
+CSV-2608-001,Nguyễn Minh An Trùng,an.trung@example.com,0900000010,Nhân sự,Chuyên viên,active,2026-01-05,
+,Nhân viên Thiếu Mã,thieu.ma@example.com,0900000011,Kế toán,Nhân viên,active,2026-05-01,
+CSV-2608-006,,thieu.ten@example.com,0900000012,Kế toán,Nhân viên,active,2026-05-01,
+CSV-2608-007,Đỗ Sai Trạng Thái,sai.trangthai@example.com,0900000013,Kế toán,Nhân viên,dang_lam,2026-05-01,
+CSV-2608-008,Ngô Sai Ngày,sai.ngay@example.com,0900000014,Kế toán,Nhân viên,active,31/02/2026,
+CSV-2608-009,Bùi Ngược Hiệu Lực,nguoc.ngay@example.com,0900000015,Kế toán,Nhân viên,active,2026-12-31,2026-01-01
+CSV-2608-010,Đặng Số Dài,so.dai@example.com,123456789012345678901234567890123,Kế toán,Nhân viên,active,2026-05-01,
+CSV-2608-011,Hoàng Email Lệch,email-sai-dinh-dang,0900000016,Kinh doah,Nhân viên,active,2026-05-01,

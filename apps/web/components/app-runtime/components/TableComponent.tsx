@@ -18,10 +18,11 @@
 
 import { formatVndAmount } from "../../../lib/payroll/format";
 import { formatResourceLabel } from "../../../lib/app-config/feature-labels";
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import Link from "next/link";
 import type { NormalizedComponent, DataSource } from "@/lib/app-runtime/types";
 import { employeeErrorVi } from "@/lib/employees/errors";
+import { subscribeEmployeeRecordsChanged } from "@/lib/employees/records-changed";
 import {
   COLUMN_LABELS,
   EMPLOYEE_STATUS_LABELS,
@@ -61,6 +62,8 @@ export default function TableComponent({
   const [nextCursor, setNextCursor] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [importRefreshNotice, setImportRefreshNotice] = useState<string | null>(null);
+  const loadRequestRef = useRef(0);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [now] = useState(() => Date.now());
@@ -213,8 +216,8 @@ export default function TableComponent({
     );
   };
 
-  useEffect(() => {
-    let isMounted = true;
+  const loadFirstPage = useCallback(async (): Promise<boolean> => {
+    const requestId = ++loadRequestRef.current;
     const queryParams: Record<string, unknown> = {
       limit: 10,
       featureId,
@@ -222,17 +225,15 @@ export default function TableComponent({
     if (statusFilter) {
       queryParams.status = statusFilter;
     }
-
-    dataSource
-      .list(resource, queryParams)
-      .then((res) => {
-        if (!isMounted) return;
-        setItems(res.items || []);
-        setNextCursor(res.nextCursor || undefined);
-        setLoadError(null);
-      })
-      .catch((err: unknown) => {
-        if (!isMounted) return;
+    try {
+      const res = await dataSource.list(resource, queryParams);
+      if (requestId !== loadRequestRef.current) return false;
+      setItems(res.items || []);
+      setNextCursor(res.nextCursor || undefined);
+      setLoadError(null);
+      return true;
+    } catch (err: unknown) {
+      if (requestId === loadRequestRef.current) {
         const statusErr = (err as { status?: number }).status ?? 500;
         setLoadError(
           statusErr === 403
@@ -243,51 +244,53 @@ export default function TableComponent({
             ? err.message
             : "Lỗi tải dữ liệu từ máy chủ."
         );
-      })
-      .finally(() => {
-        if (isMounted) setLoading(false);
-      });
-
-    return () => {
-      isMounted = false;
-    };
+      }
+      return false;
+    } finally {
+      if (requestId === loadRequestRef.current) setLoading(false);
+    }
   }, [dataSource, resource, featureId, statusFilter]);
 
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return loadFirstPage();
+    });
+    return () => {
+      active = false;
+      loadRequestRef.current += 1;
+    };
+  }, [loadFirstPage]);
+
+  useEffect(() => {
+    const employeeResource = featureId === "hr.employees" ||
+      ["employees", "employee", "employee_records", "employee-records"].includes(resource);
+    if (!appId || readOnlyPreview || !employeeResource) return;
+    return subscribeEmployeeRecordsChanged((detail) => {
+      if (detail.appId !== appId) return;
+      setLoading(true);
+      setLoadError(null);
+      void loadFirstPage().then((updated) => {
+        if (updated) {
+          setImportRefreshNotice(
+            `Đã thêm ${detail.created} nhân viên. Danh sách đã cập nhật.` +
+            (searchTerm || statusFilter ? " Bộ lọc hiện tại có thể ẩn nhân viên mới." : "")
+          );
+        }
+      });
+    });
+  }, [appId, readOnlyPreview, resource, featureId, loadFirstPage, searchTerm, statusFilter]);
+
   const handleReload = () => {
+    setImportRefreshNotice(null);
     setLoading(true);
     setLoadError(null);
-    const queryParams: Record<string, unknown> = {
-      limit: 10,
-      featureId,
-    };
-    if (statusFilter) {
-      queryParams.status = statusFilter;
-    }
-    dataSource
-      .list(resource, queryParams)
-      .then((res) => {
-        setItems(res.items || []);
-        setNextCursor(res.nextCursor || undefined);
-      })
-      .catch((err: unknown) => {
-        const statusErr = (err as { status?: number }).status ?? 500;
-        setLoadError(
-          statusErr === 403
-            ? "Bạn không có quyền truy cập danh sách này."
-            : resource === "employees"
-            ? employeeErrorVi((err as { code?: string }).code, "Không thể tải danh sách nhân viên.")
-            : err instanceof Error
-            ? err.message
-            : "Lỗi tải dữ liệu từ máy chủ."
-        );
-      })
-      .finally(() => {
-        setLoading(false);
-      });
+    void loadFirstPage();
   };
 
   const handleLoadMore = async () => {
     if (!nextCursor || loading) return;
+    const requestId = loadRequestRef.current;
     setLoading(true);
     try {
       const queryParams: Record<string, unknown> = {
@@ -299,12 +302,13 @@ export default function TableComponent({
         queryParams.status = statusFilter;
       }
       const res = await dataSource.list(resource, queryParams);
+      if (requestId !== loadRequestRef.current) return;
       setItems((prev) => [...prev, ...(res.items || [])]);
       setNextCursor(res.nextCursor || undefined);
     } catch (err) {
       console.error("Lỗi tải thêm:", err);
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestRef.current) setLoading(false);
     }
   };
 
@@ -767,6 +771,10 @@ export default function TableComponent({
           })}
         </div>
       )}
+
+      {importRefreshNotice && <div role="status" className="info-banner" style={{ marginBottom: 12 }}>
+        {importRefreshNotice}
+      </div>}
 
       {/* Error state */}
       {loadError && (

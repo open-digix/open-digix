@@ -16,7 +16,7 @@
 
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 
 const mockAskAction = vi.fn();
 const mockCreateConversationAction = vi.fn();
@@ -28,6 +28,14 @@ const mockGetAiPolicyAction = vi.fn();
 const mockProposeAiAction = vi.fn();
 const mockConfirmAiAction = vi.fn();
 const mockCancelAiAction = vi.fn();
+const mockUploadEmployeeImportAction = vi.fn();
+const mockGetEmployeeImportAction = vi.fn();
+
+vi.mock("../../lib/employees/import-actions", () => ({
+  uploadEmployeeImportAction: (...args: unknown[]) => mockUploadEmployeeImportAction(...args),
+  getEmployeeImportAction: (...args: unknown[]) => mockGetEmployeeImportAction(...args),
+  confirmEmployeeImportAction: vi.fn(),
+}));
 
 vi.mock("../../lib/assistant/actions", () => ({
   askAction: (...args: unknown[]) => mockAskAction(...args),
@@ -362,6 +370,75 @@ describe("AssistantView Component (F09 B13b)", () => {
         ],
       },
     });
+  });
+
+  it("sends an attached file and replies with a preview button", async () => {
+    const importResult = {
+      ok: true,
+      data: {
+        id: "import-1",
+        status: "preview",
+        mapping: { employeeCode: "employeeCode", fullName: "fullName" },
+        rows: [{ rowNumber: 2, raw: { employeeCode: "NV-1", fullName: "An" }, normalized: { employeeCode: "NV-1", fullName: "An", workEmail: null, departmentRef: null, positionRef: null }, status: "valid", issues: [] }],
+        summary: { valid: 1, duplicate: 0, error: 0 },
+        result: null,
+      },
+    };
+    mockUploadEmployeeImportAction.mockResolvedValueOnce(importResult);
+    mockGetEmployeeImportAction.mockResolvedValueOnce(importResult);
+    render(<AssistantView initialApps={[{ id: ERP_ID, name: "HR", version: 1 }]} />);
+
+    const addButton = screen.getByRole("button", { name: /Th\u00eam t\u1ec7p nh\u00e2n vi\u00ean/ });
+    expect(addButton.closest(".assistant-input-box")).toBeTruthy();
+    const file = new File(["employeeCode,fullName\nNV-1,An"], "nhan-vien.csv", { type: "text/csv" });
+    fireEvent.change(screen.getByLabelText(/Ch\u1ecdn t\u1ec7p nh\u00e2n vi\u00ean/), { target: { files: [file] } });
+    expect(screen.getByTestId("assistant-import-attachment").textContent).toContain("nhan-vien.csv");
+    expect(screen.getByTestId("assistant-import-attachment").closest(".assistant-input-box")).toBeTruthy();
+    expect(mockUploadEmployeeImportAction).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /G\u1eedi t\u1ec7p nh\u00e2n vi\u00ean/ }));
+    await waitFor(() => expect(screen.getByTestId("assistant-import-response")).toBeTruthy());
+    expect(mockUploadEmployeeImportAction).toHaveBeenCalledOnce();
+    expect(mockUploadEmployeeImportAction).toHaveBeenCalledWith(ERP_ID, expect.any(FormData), "conversation-test");
+    expect(screen.queryByTestId("assistant-import-attachment")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(within(screen.getByTestId("assistant-import-response")).getByRole("button", { name: /Xem tr\u01b0\u1edbc/ }));
+    await waitFor(() => expect(screen.getByRole("dialog", { name: /\u0110\u1ed1i so\u00e1t d\u1eef li\u1ec7u nh\u1eadp/ })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /\u0110\u00f3ng b\u1ea3n \u0111\u1ed1i so\u00e1t/ }));
+  });
+
+  it("keeps the file for retry and prevents duplicate upload", async () => {
+    let finishUpload: (result: { ok: false; error: string }) => void = () => undefined;
+    mockUploadEmployeeImportAction.mockImplementationOnce(() => new Promise((resolve) => { finishUpload = resolve; }));
+    render(<AssistantView initialApps={[{ id: ERP_ID, name: "HR", version: 1 }]} />);
+    fireEvent.change(screen.getByLabelText(/Ch\u1ecdn t\u1ec7p nh\u00e2n vi\u00ean/), {
+      target: { files: [new File(["bad"], "staff.csv", { type: "text/csv" })] },
+    });
+    const send = screen.getByRole("button", { name: /G\u1eedi t\u1ec7p nh\u00e2n vi\u00ean/ });
+    fireEvent.click(send);
+    fireEvent.click(send);
+    await waitFor(() => expect(mockUploadEmployeeImportAction).toHaveBeenCalledTimes(1));
+    finishUpload({ ok: false, error: "Tệp không hợp lệ." });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Tệp không hợp lệ."));
+    expect(screen.getByTestId("assistant-import-attachment")).toBeTruthy();
+  });
+
+  it("shows the preview button again when opening a saved conversation", async () => {
+    mockListConversationsAction.mockResolvedValueOnce({ ok: true, data: [{
+      id: "conversation-import", appId: ERP_ID, title: "staff.csv",
+      createdAt: "2026-12-08T00:00:00.000Z", updatedAt: "2026-12-08T00:00:00.000Z",
+    }] });
+    mockGetConversationAction.mockResolvedValueOnce({ ok: true, data: {
+      id: "conversation-import", appId: ERP_ID, title: "staff.csv",
+      createdAt: "2026-12-08T00:00:00.000Z", updatedAt: "2026-12-08T00:00:00.000Z",
+      messages: [{ id: "message-import", role: "assistant", status: "answered", content: "Preview", createdAt: "2026-12-08T00:00:00.000Z", response: {
+        status: "employee_import", importId: "import-1", fileName: "staff.csv", summary: { valid: 1, duplicate: 0, error: 0 },
+      } }],
+    } });
+    render(<AssistantView initialApps={[{ id: ERP_ID, name: "HR", version: 1 }]} />);
+    fireEvent.click(await screen.findByText("staff.csv"));
+    expect(await screen.findByTestId("assistant-import-response")).toBeTruthy();
+    expect(within(screen.getByTestId("assistant-import-response")).getByRole("button", { name: /Xem tr\u01b0\u1edbc/ })).toBeTruthy();
   });
 
   it("render answered bằng segments + [n] không thực thi HTML, bấm [n] mở thẻ nguồn đúng thông tin", async () => {

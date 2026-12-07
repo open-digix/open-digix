@@ -61,7 +61,8 @@ export default function AssistantHistory({
 
   const todayItems = historyItems.filter((i) => i.group === "today");
   const yesterdayItems = historyItems.filter((i) => i.group === "yesterday");
-  const pastItems = historyItems.filter((i) => i.group === "past_7_days");
+  const recentItems = historyItems.filter((i) => i.group === "recent");
+  const lastWeekItems = historyItems.filter((i) => i.group === "last_week");
   const olderItems = historyItems.filter((i) => i.group === "older");
 
   return (
@@ -240,10 +241,35 @@ export default function AssistantHistory({
                 </div>
               )}
 
-              {pastItems.length > 0 && (
+              {recentItems.length > 0 && (
                 <div className="assistant-history-group">
-                  <div className="assistant-history-group-title">7 NGÀY QUA</div>
-                  {pastItems.map((item) => {
+                  <div className="assistant-history-group-title">GẦN ĐÂY</div>
+                  {recentItems.map((item) => {
+                    const isActive = item.id === selectedId;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`assistant-history-item ${isActive ? "active" : ""}`}
+                        onClick={() => {
+                          onSelectHistory(item);
+                          if (isOpen) onClose();
+                        }}
+                      >
+                        <div className="assistant-history-item-title">{item.title}</div>
+                        <div className="assistant-history-item-sub">
+                          {item.appName} · {formatAssistantTimestamp(item.timestamp)}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {lastWeekItems.length > 0 && (
+                <div className="assistant-history-group">
+                  <div className="assistant-history-group-title">1 TUẦN TRƯỚC</div>
+                  {lastWeekItems.map((item) => {
                     const isActive = item.id === selectedId;
                     return (
                       <button
