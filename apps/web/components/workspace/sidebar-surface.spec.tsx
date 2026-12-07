@@ -24,10 +24,12 @@ const mockGetRuntimeMetaAction = vi.fn();
 
 vi.mock("next/navigation", () => ({
   usePathname: () => mockUsePathname(),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 vi.mock("../../lib/app-config/actions", () => ({
-  getRuntimeMetaAction: (...args: unknown[]) => mockGetRuntimeMetaAction(...args),
+  getRuntimeMetaAction: (...args: unknown[]) =>
+    mockGetRuntimeMetaAction(...args),
 }));
 
 const APP_ID = "7b7b4d22-941a-4f13-a13e-2a5d28c4fa97";
@@ -83,7 +85,12 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
     mockGetRuntimeMetaAction.mockResolvedValue({
       app: {
         ...BASE_APP,
-        roles: [{ id: "buyer", permissions: ["erp.materials.materials.read", "ai.ask"] }],
+        roles: [
+          {
+            id: "buyer",
+            permissions: ["erp.materials.materials.read", "ai.ask"],
+          },
+        ],
       },
     });
 
@@ -158,5 +165,78 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
       expect(screen.getByText("Yêu cầu mua")).toBeInTheDocument();
     });
     expect(screen.queryByText("Trợ lý AI")).not.toBeInTheDocument();
+  });
+
+  it("groups attendance resource pages under the Chấm công entry", async () => {
+    mockUsePathname.mockReturnValue(`/app/${APP_ID}/cham-cong`);
+    mockGetRuntimeMetaAction.mockResolvedValue({
+      app: {
+        ...BASE_APP,
+        features: [{ id: "hr.attendance", version: 1 }],
+        pages: [
+          ...BASE_APP.pages,
+          {
+            id: "shifts",
+            label: "Ca làm việc",
+            path: "shifts",
+            layout: "single" as const,
+            menuOrder: 1,
+            components: [
+              {
+                id: "shifts-table",
+                type: "table",
+                featureId: "hr.attendance",
+                resource: "shifts",
+              },
+            ],
+          },
+          {
+            id: "requests",
+            label: "Đơn chấm công",
+            path: "requests",
+            layout: "single" as const,
+            menuOrder: 2,
+            components: [
+              {
+                id: "requests-table",
+                type: "table",
+                featureId: "hr.attendance",
+                resource: "requests",
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    render(
+      <SurfaceProvider
+        config={{
+          surface: "app",
+          controlUrl: "http://localhost:3000",
+          appUrl: "http://localhost:3002",
+        }}
+      >
+        <Sidebar roles={["admin"]} isOpen={true} onClose={() => {}} />
+      </SurfaceProvider>,
+    );
+
+    const attendanceLink = await screen.findByRole("link", {
+      name: "Chấm công",
+    });
+    expect(attendanceLink).toHaveAttribute("href", `/app/${APP_ID}/cham-cong`);
+    expect(screen.getByRole("link", { name: "Ca làm việc" })).toHaveAttribute(
+      "href",
+      `/app/${APP_ID}/cham-cong?view=shifts`,
+    );
+    expect(screen.getByRole("link", { name: "Đơn chấm công" })).toHaveAttribute(
+      "href",
+      `/app/${APP_ID}/cham-cong?view=requests`,
+    );
+    expect(
+      screen
+        .getByLabelText("Các trang Chấm công")
+        .querySelector('a[href$="view=shifts"]'),
+    ).toBeInTheDocument();
   });
 });

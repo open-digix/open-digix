@@ -67,6 +67,36 @@ describe("AttendanceWorkspace", () => {
     expect(decide).toHaveBeenCalledWith("app-a", "request-a", "approve", 2);
   });
 
+  it.each([
+    ["shifts", "Ca làm việc", "Ca làm việc"],
+    ["assignments", "Phân ca", "Phân ca"],
+    ["events", "Bảng chấm công", "Sự kiện chấm công"],
+    ["requests", "Đơn chấm công", "Đơn chấm công"],
+    ["periods", "Kỳ công", "Kỳ công và đối soát"],
+  ] as const)(
+    "opens the dedicated %s attendance view",
+    async (view, title, heading) => {
+      list.mockResolvedValue({
+        ok: true,
+        data: {
+          shifts: [],
+          assignments: [],
+          events: [],
+          requests: [],
+          periods: [],
+        },
+      });
+      render(<AttendanceWorkspace appId="app-a" view={view} />);
+
+      expect(
+        await screen.findByRole("heading", { level: 1, name: title }),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole("heading", { level: 2, name: heading }),
+      ).toBeTruthy();
+    },
+  );
+
   it("does not expose approval controls without inbox permission", async () => {
     list.mockResolvedValue({
       ok: true,

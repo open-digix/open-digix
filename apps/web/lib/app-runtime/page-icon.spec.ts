@@ -28,17 +28,49 @@ const page: PageConfig = {
 
 describe("getPageIcon", () => {
   it("infers the icon from configured features", () => {
-    expect(getPageIcon({
-      ...page,
-      components: [{
-        id: "summary", type: "table", featureId: "hr.payroll",
-        resource: "payslips", zone: "main",
-      }],
-    })).toBe("coins");
+    expect(
+      getPageIcon({
+        ...page,
+        components: [
+          {
+            id: "summary",
+            type: "table",
+            featureId: "hr.payroll",
+            resource: "payslips",
+            zone: "main",
+          },
+        ],
+      }),
+    ).toBe("coins");
   });
 
   it("uses an explicit icon before inference", () => {
-    expect(getPageIcon({ ...page, label: "Báo cáo", icon: "users" })).toBe("users");
+    expect(getPageIcon({ ...page, label: "Báo cáo", icon: "users" })).toBe(
+      "users",
+    );
+  });
+
+  it.each([
+    ["shifts", "calendar"],
+    ["assignments", "assignment"],
+    ["events", "clock"],
+    ["requests", "clipboard"],
+    ["periods", "calendar-check"],
+  ] as const)("uses a dedicated icon for attendance %s", (resource, icon) => {
+    const attendancePage: PageConfig = {
+      ...page,
+      components: [
+        {
+          id: "attendance-table",
+          type: "table",
+          featureId: "hr.attendance",
+          resource,
+          zone: "main",
+        },
+      ],
+    };
+    expect(getPageIcon(attendancePage)).toBe(icon);
+    expect(getPageIcon({ ...attendancePage, icon: "users" })).toBe("users");
   });
 
   it("maps previously saved emoji and falls back for unknown icons", () => {

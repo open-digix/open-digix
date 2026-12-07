@@ -31,7 +31,6 @@ interface AppPageClientProps {
   recordId?: string;
   roleId?: string;
   initialIncomingShares?: ListIncomingSharesResult;
-  attendanceIntegrationEnabled?: boolean;
 }
 
 export default function AppPageClient({
@@ -43,7 +42,6 @@ export default function AppPageClient({
   recordId,
   roleId,
   initialIncomingShares,
-  attendanceIntegrationEnabled,
 }: AppPageClientProps) {
   useEffect(() => {
     if (app?.name) {
@@ -67,7 +65,6 @@ export default function AppPageClient({
         recordId={recordId}
         roleId={roleId}
         initialIncomingShares={initialIncomingShares}
-        attendanceIntegrationEnabled={attendanceIntegrationEnabled}
         skipClientRoleFilter
       />
     </div>

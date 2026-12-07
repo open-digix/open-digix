@@ -88,7 +88,7 @@ describe("AppRenderer", () => {
     expect(queryByTestId("form-purchase_form")).toBeNull();
   });
 
-  it("hiện tab Chấm công chỉ khi feature, role permission và integration gate đều bật", () => {
+  it("keeps the attendance module out of the peer page tabs", () => {
     const app = {
       ...FIXTURE_ERP_A,
       features: [
@@ -103,24 +103,7 @@ describe("AppRenderer", () => {
         },
       ],
     };
-    const { rerender } = render(
-      <AppRenderer
-        app={app}
-        roleId="employee"
-        dataSource={dataSource}
-        attendanceIntegrationEnabled
-      />,
-    );
-    expect(screen.getByTestId("tab-attendance").textContent).toBe("Chấm công");
-
-    rerender(
-      <AppRenderer
-        app={app}
-        roleId="employee"
-        dataSource={dataSource}
-        attendanceIntegrationEnabled={false}
-      />,
-    );
+    render(<AppRenderer app={app} roleId="employee" dataSource={dataSource} />);
     expect(screen.queryByTestId("tab-attendance")).toBeNull();
   });
 
