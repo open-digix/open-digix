@@ -3,7 +3,21 @@ import { redirect } from "next/navigation";
 import AttendanceRoute from "./AttendanceRoute";
 import { ATTENDANCE_VIEWS } from "@/lib/app-runtime/attendance-pages";
 
-export default async function AttendancePage({
+export default function AttendancePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ appId: string }>;
+  searchParams: Promise<{ view?: string; period?: string }>;
+}) {
+  return (
+    <Suspense fallback={<p role="status">Đang tải phân hệ Chấm công...</p>}>
+      <AttendanceContent params={params} searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function AttendanceContent({
   params,
   searchParams,
 }: {
@@ -15,9 +29,5 @@ export default async function AttendancePage({
     redirect(`/app/${appId}/cham-cong/${view}${view === "periods" && period
       ? `?period=${encodeURIComponent(period)}` : ""}`);
   }
-  return (
-    <Suspense fallback={<p role="status">Đang tải phân hệ Chấm công...</p>}>
-      <AttendanceRoute appId={appId} />
-    </Suspense>
-  );
+  return <AttendanceRoute appId={appId} />;
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { getRuntimeDetailed } from "@/lib/app-config/client";
 import { listAttendanceApprovalInbox, listAttendancePeriods } from "@/lib/attendance/actions";
 import { getPayrollAccessAction, getPeriodDetailAction, listPeriodsAction } from "@/lib/payroll/actions";
@@ -7,7 +8,32 @@ import { canPayroll } from "@/lib/payroll/access";
 import { payrollHref } from "@/lib/payroll/navigation";
 import { attendanceUiEnabled } from "@/lib/attendance/availability";
 
-export default async function HrOverview({
+export default function HrOverview({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ appId: string }>;
+  searchParams: Promise<{ period?: string }>;
+}) {
+  return (
+    <Suspense fallback={
+      <main className="page" style={{ display: "grid", gap: 16 }}>
+        <header className="page-header">
+          <div>
+            <div className="eyebrow">NHÂN SỰ</div>
+            <h1>Nhân sự</h1>
+            <p>Công việc và kỳ đang vận hành trong ứng dụng này.</p>
+          </div>
+        </header>
+        <p role="status">Đang tải tổng quan nhân sự...</p>
+      </main>
+    }>
+      <HrOverviewContent params={params} searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function HrOverviewContent({
   params,
   searchParams,
 }: {
