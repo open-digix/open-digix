@@ -1,6 +1,7 @@
 # Kịch bản demo DigiX/HPDI: Builder, phân quyền, ERP, CRM và AI
 
-Tài liệu này là kịch bản demo hoàn chỉnh cho môi trường local. Người trình bày chỉ cần chuẩn bị Docker, tạo tài khoản demo, chạy seed và đi theo thứ tự các màn hình bên dưới.
+Tài liệu này là kịch bản demo hoàn chỉnh cho môi trường local.
+Người trình bày chỉ cần chuẩn bị Docker, tạo tài khoản demo, chạy seed và đi theo thứ tự các màn hình bên dưới.
 
 Mục tiêu của buổi demo:
 
@@ -66,16 +67,16 @@ Get-Content "D:\open-digix-test\secrets-local\demo-users.json"
 
 Tài khoản được tạo:
 
-| Tenant | Tài khoản | Vai trò demo | Mục đích |
-| --- | --- | --- | --- |
-| `demo_a` | `admin.a` | Quản trị tenant, Builder designer/publisher | Quản trị app và phân quyền |
-| `demo_a` | `buyer.a` | `buyer` | Tạo và gửi yêu cầu mua hàng |
-| `demo_a` | `approver.a` | `approver` | Duyệt hoặc từ chối yêu cầu |
-| `demo_a` | `warehouse.a` | `warehouse` | Nhập kho và xem tồn kho |
-| `demo_a` | `sales.a` | `sales` | Quản lý khách hàng và cơ hội |
-| `demo_a` | `viewer.a` | Không có app role | Kiểm thử âm |
-| `demo_b` | `admin.b` | Quản trị tenant, Builder designer/publisher | Kiểm tra cô lập tenant |
-| `demo_b` | `sales.b` | `sales` trên `crm-b` | Kiểm tra không đọc được dữ liệu tenant A |
+| Tenant   | Tài khoản     | Vai trò demo                                | Mục đích                                 |
+| -------- | ------------- | ------------------------------------------- | ---------------------------------------- |
+| `demo_a` | `admin.a`     | Quản trị tenant, Builder designer/publisher | Quản trị app và phân quyền               |
+| `demo_a` | `buyer.a`     | `buyer`                                     | Tạo và gửi yêu cầu mua hàng              |
+| `demo_a` | `approver.a`  | `approver`                                  | Duyệt hoặc từ chối yêu cầu               |
+| `demo_a` | `warehouse.a` | `warehouse`                                 | Nhập kho và xem tồn kho                  |
+| `demo_a` | `sales.a`     | `sales`                                     | Quản lý khách hàng và cơ hội             |
+| `demo_a` | `viewer.a`    | Không có app role                           | Kiểm thử âm                              |
+| `demo_b` | `admin.b`     | Quản trị tenant, Builder designer/publisher | Kiểm tra cô lập tenant                   |
+| `demo_b` | `sales.b`     | `sales` trên `crm-b`                        | Kiểm tra không đọc được dữ liệu tenant A |
 
 ### 1.3. Tạo app và dữ liệu demo tự động
 
@@ -376,11 +377,11 @@ Giải thích:
 
 Phân biệt quyền:
 
-| Chức năng | Quyền chính | Có phụ thuộc quyền kia không? |
-| --- | --- | --- |
-| Trợ lý AI trong app | `ai.ask` + quyền đọc nguồn | Không phụ thuộc Builder AI |
+| Chức năng                   | Quyền chính                          | Có phụ thuộc quyền kia không?          |
+| --------------------------- | ------------------------------------ | -------------------------------------- |
+| Trợ lý AI trong app         | `ai.ask` + quyền đọc nguồn           | Không phụ thuộc Builder AI             |
 | Gợi ý bằng AI trong Builder | `app.draft.write` + scope app/tenant | Không dùng để cấp quyền Trợ lý runtime |
-| Quản lý nguồn AI | Quyền quản lý nguồn | Không tự cấp quyền hỏi AI |
+| Quản lý nguồn AI            | Quyền quản lý nguồn                  | Không tự cấp quyền hỏi AI              |
 
 Kịch bản kiểm thử conflict:
 
@@ -406,17 +407,17 @@ Kỳ vọng:
 
 ## 7. Kịch bản lỗi nên chuẩn bị
 
-| Tình huống | Kỳ vọng hiển thị |
-| --- | --- |
-| Chưa bật AI provider | AI báo provider/policy chưa sẵn sàng |
-| Chưa có published version | Không cho chọn nguồn cấu hình |
-| Nguồn đang chờ index | Hiển thị trạng thái chờ index, chưa dùng để trả lời |
-| Nguồn bị thu hồi | Ẩn khỏi sidebar và không còn citation |
-| Không có quyền đọc nguồn | Không lộ metadata/chunk, trả `no_evidence` |
-| Không có bằng chứng | Hiển thị “Chưa tìm thấy thông tin phù hợp” |
-| Không có `app.draft.write` | Không cho dùng AI Builder |
-| Draft thay đổi trong lúc xử lý | Trả conflict `409`, không ghi đè draft |
-| User tenant B gọi dữ liệu tenant A | Từ chối hoặc trả kết quả rỗng theo policy |
+| Tình huống                         | Kỳ vọng hiển thị                                    |
+| ---------------------------------- | --------------------------------------------------- |
+| Chưa bật AI provider               | AI báo provider/policy chưa sẵn sàng                |
+| Chưa có published version          | Không cho chọn nguồn cấu hình                       |
+| Nguồn đang chờ index               | Hiển thị trạng thái chờ index, chưa dùng để trả lời |
+| Nguồn bị thu hồi                   | Ẩn khỏi sidebar và không còn citation               |
+| Không có quyền đọc nguồn           | Không lộ metadata/chunk, trả `no_evidence`          |
+| Không có bằng chứng                | Hiển thị “Chưa tìm thấy thông tin phù hợp”          |
+| Không có `app.draft.write`         | Không cho dùng AI Builder                           |
+| Draft thay đổi trong lúc xử lý     | Trả conflict `409`, không ghi đè draft              |
+| User tenant B gọi dữ liệu tenant A | Từ chối hoặc trả kết quả rỗng theo policy           |
 
 ## 8. Phần kết luận khi trình bày
 
@@ -458,4 +459,3 @@ Kiểm tra lần lượt:
 ### Không muốn ghi dữ liệu khi chuẩn bị demo
 
 Luôn chạy `--dry-run` trước. Dry-run mở transaction rồi rollback, không tạo app, role hoặc nghiệp vụ mới.
-
