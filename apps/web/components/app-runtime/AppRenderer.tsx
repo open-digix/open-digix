@@ -51,7 +51,6 @@ export interface AppRendererProps {
   /** Khi chạy API thật, server B11 đã lọc trang & thành phần -> bỏ lọc lại ở client */
   skipClientRoleFilter?: boolean;
   aiEnabled?: boolean;
-  attendanceIntegrationEnabled?: boolean;
 }
 
 export default function AppRenderer({
@@ -69,7 +68,6 @@ export default function AppRenderer({
   initialIncomingShares,
   skipClientRoleFilter = false,
   aiEnabled = true,
-  attendanceIntegrationEnabled = false,
 }: AppRendererProps) {
   const normalizedApp = useMemo(() => normalizeApp(app), [app]);
 
@@ -113,14 +111,6 @@ export default function AppRenderer({
     initialIncomingShares &&
     initialIncomingShares.items.length > 0,
   );
-  const showAttendanceTab = Boolean(
-    attendanceIntegrationEnabled &&
-    normalizedApp.features.some((feature) => feature.id === "hr.attendance") &&
-    currentRole?.permissions.some((permission) =>
-      permission.startsWith("hr.attendance."),
-    ),
-  );
-
   const isSharedDataTab = Boolean(
     showSharedDataTab &&
     (internalPageId === SHARED_DATA_TAB_ID ||
@@ -445,9 +435,7 @@ export default function AppRenderer({
         </div>
 
         {/* Thanh tab trang của hệ thống */}
-        {(visiblePages.length > 0 ||
-          showSharedDataTab ||
-          showAttendanceTab) && (
+        {(visiblePages.length > 0 || showSharedDataTab) && (
           <div
             ref={tabsNavRef}
             role="tablist"
@@ -474,21 +462,6 @@ export default function AppRenderer({
                 </button>
               );
             })}
-            {showAttendanceTab && (
-              <button
-                type="button"
-                role="tab"
-                id="tab-attendance"
-                aria-selected={false}
-                onClick={() =>
-                  router.push(`/app/${normalizedApp.appId}/cham-cong`)
-                }
-                className="tab"
-                data-testid="tab-attendance"
-              >
-                Chấm công
-              </button>
-            )}
             {showSharedDataTab && (
               <button
                 type="button"

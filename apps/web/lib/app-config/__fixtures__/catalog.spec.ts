@@ -64,9 +64,9 @@ describe("catalog fixture v2.5 new permission contract", () => {
     expect(formatted).toBe("Phiếu nhập: nhận, xem · Tồn kho: xem");
   });
 
-  it("provides 3 presets (erp, crm, blank)", () => {
-    expect(CATALOG_FIXTURE_PRESETS).toHaveLength(3);
+  it("provides 4 presets (erp, crm, hr, blank)", () => {
+    expect(CATALOG_FIXTURE_PRESETS).toHaveLength(4);
     const presetKeys = CATALOG_FIXTURE_PRESETS.map((p) => p.id);
-    expect(presetKeys).toEqual(["erp", "crm", "blank"]);
+    expect(presetKeys).toEqual(["erp", "crm", "hr", "blank"]);
   });
 });

@@ -15,6 +15,7 @@
  */
 
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getTenantContext } from "@/lib/api/server";
 import { getRuntimeDetailed, listApps } from "@/lib/app-config/client";
 import { groupAppVersions } from "@/lib/app-config/app-list";
@@ -22,6 +23,10 @@ import { listIncomingShares } from "@/lib/app-sharing/client";
 import type { ListIncomingSharesResult } from "@/lib/app-sharing/types";
 import { normalizeApp } from "@/lib/app-runtime/normalize";
 import { deriveRuntimeAccessRole } from "@/lib/app-runtime/permissions";
+import {
+  attendancePageView,
+  isDedicatedAttendancePage,
+} from "@/lib/app-runtime/attendance-pages";
 import {
   isCrmSeedSlug as checkCrmSeedSlug,
   isErpSeedSlug as checkErpSeedSlug,
@@ -253,10 +258,16 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
 
   // B11 không trả roles: dựng vai trò ảo từ các thành phần được phép để màn chi tiết bật đúng nút
   const runtimeApp = runtimeRes.app;
-  const app =
+  const appWithRoles =
     (runtimeApp.roles ?? []).length > 0
       ? runtimeApp
       : { ...runtimeApp, roles: [deriveRuntimeAccessRole(runtimeApp)] };
+  const app = {
+    ...appWithRoles,
+    pages: appWithRoles.pages.filter(
+      (runtimePage) => !isDedicatedAttendancePage(runtimePage),
+    ),
+  };
   const normalized = normalizeApp(app);
 
   // Chọn vai trò phù hợp nhất với quyền của người dùng trong app (dùng cho chế độ mẫu)
@@ -298,6 +309,19 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
 
   const requestedPageSlug = page?.[0];
   const recordId = page?.[1];
+  const requestedAttendancePage = requestedPageSlug
+    ? runtimeApp.pages.find(
+        (runtimePage) =>
+          (runtimePage.path === requestedPageSlug ||
+            runtimePage.id === requestedPageSlug) &&
+          isDedicatedAttendancePage(runtimePage),
+      )
+    : undefined;
+  if (requestedAttendancePage) {
+    redirect(
+      `/app/${appId}/cham-cong?view=${attendancePageView(requestedAttendancePage)}`,
+    );
+  }
   const isRequestedSharedTab =
     requestedPageSlug === "du-lieu-chia-se" && hasIncomingShares;
   const matchedPage = requestedPageSlug
@@ -380,14 +404,6 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
       recordId={recordId}
       roleId={activeRoleId}
       initialIncomingShares={initialIncomingShares}
-      attendanceIntegrationEnabled={
-        (process.env.APP_ENV === "development" &&
-          process.env.ATTENDANCE_ENABLED === "true") ||
-        (process.env.APP_ENV === "integration" &&
-          process.env.ATTENDANCE_INTEGRATION_ENABLED === "true") ||
-        (process.env.APP_ENV === "production" &&
-          process.env.ATTENDANCE_ENABLED === "true")
-      }
     />
   );
 }

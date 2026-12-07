@@ -7,7 +7,7 @@
   "required": ["schemaVersion", "tenantId", "appId", "version", "name", "features", "roles", "pages"],
   "properties": {
     "schemaVersion": { "const": "2.5" },
-    "startingPoint": { "enum": ["erp", "crm", "blank"], "description": "Optional creation provenance; never determines enabled features, authorization or runtime behavior." },
+    "startingPoint": { "enum": ["erp", "crm", "hr", "blank"], "description": "Optional creation provenance; never determines enabled features, authorization or runtime behavior." },
     "tenantId": { "$ref": "#/$defs/uuid" },
     "appId": { "$ref": "#/$defs/uuid" },
     "version": { "type": "integer", "minimum": 1 },

@@ -30,7 +30,7 @@ export const KNOWN_FEATURE_IDS = [
   "hr.employees",
 ] as const;
 
-export type StartingPoint = "erp" | "crm" | "blank";
+export type StartingPoint = "erp" | "crm" | "hr" | "blank";
 
 export type FeatureDomain = "erp" | "crm" | "hr" | string;
 

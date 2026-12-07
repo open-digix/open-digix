@@ -209,6 +209,14 @@ export const CATALOG_PRESETS = Object.freeze([
     suggestedFeatures: ['crm.customers', 'crm.opportunities'],
   },
   {
+    id: 'hr',
+    version: 1,
+    suggestedFeatures: [
+      'hr.employees',
+      ...(attendanceRuntimeEnabled() ? ['hr.attendance'] : []),
+    ],
+  },
+  {
     id: 'blank',
     version: 1,
     suggestedFeatures: [],

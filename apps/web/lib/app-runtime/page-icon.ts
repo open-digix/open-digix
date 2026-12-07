@@ -28,14 +28,26 @@ export const PAGE_ICONS = [
   ["chart", "Báo cáo"],
   ["check", "Công việc"],
   ["form", "Biểu mẫu"],
+  ["calendar", "Lịch ca"],
+  ["assignment", "Phân ca"],
+  ["clock", "Chấm công"],
+  ["clipboard", "Đơn chấm công"],
+  ["calendar-check", "Kỳ công"],
 ] as const;
 
 export type PageIconName = (typeof PAGE_ICONS)[number][0];
 
 const LEGACY_EMOJI: Record<string, PageIconName> = {
-  "📄": "file", "💰": "coins", "👥": "users", "🤝": "handshake",
-  "🛒": "cart", "📦": "package", "🧰": "toolbox", "📈": "trending",
-  "📊": "chart", "✅": "check",
+  "📄": "file",
+  "💰": "coins",
+  "👥": "users",
+  "🤝": "handshake",
+  "🛒": "cart",
+  "📦": "package",
+  "🧰": "toolbox",
+  "📈": "trending",
+  "📊": "chart",
+  "✅": "check",
 };
 
 const ICON_RULES: Array<[RegExp, PageIconName]> = [
@@ -55,7 +67,22 @@ const ICON_RULES: Array<[RegExp, PageIconName]> = [
 export function getPageIcon(page: PageConfig): PageIconName {
   if (page.icon) {
     const choice = LEGACY_EMOJI[page.icon] ?? page.icon;
-    if (PAGE_ICONS.some(([name]) => name === choice)) return choice as PageIconName;
+    if (PAGE_ICONS.some(([name]) => name === choice))
+      return choice as PageIconName;
+  }
+  const attendanceComponents = page.components.filter(
+    (component) => component.featureId === "hr.attendance",
+  );
+  if (
+    attendanceComponents.length > 0 &&
+    attendanceComponents.length === page.components.length
+  ) {
+    const resource = attendanceComponents[0].resource;
+    if (resource === "shifts") return "calendar";
+    if (resource === "assignments") return "assignment";
+    if (resource === "events") return "clock";
+    if (resource === "requests") return "clipboard";
+    if (resource === "periods") return "calendar-check";
   }
   const context = [
     page.label,

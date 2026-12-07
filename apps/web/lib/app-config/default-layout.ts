@@ -67,6 +67,21 @@ const RESOURCE_PAGE_LABELS: Record<string, string> = {
   periods: "Kỳ lương",
   payslips: "Phiếu lương của tôi",
   employees: "Nhân viên",
+  shifts: "Ca làm việc",
+  assignments: "Phân ca",
+  events: "Sự kiện chấm công",
+};
+
+/** Nhãn tài nguyên phụ thuộc chức năng để HR không bị nhầm với yêu cầu mua/kỳ lương. */
+const FEATURE_RESOURCE_PAGE_LABELS: Record<string, Record<string, string>> = {
+  "hr.employees": { employees: "Hồ sơ nhân viên" },
+  "hr.attendance": {
+    shifts: "Ca làm việc",
+    assignments: "Phân ca",
+    events: "Bảng chấm công",
+    requests: "Đơn chấm công",
+    periods: "Kỳ công",
+  },
 };
 
 /** Tài nguyên con: đã có trong màn chi tiết bản ghi cha (liên hệ nằm trong chi tiết khách hàng). */
@@ -97,6 +112,16 @@ const RESOURCE_PAGE_PATHS: Record<string, string> = {
   periods: "ky-luong",
   payslips: "phieu-luong",
   employees: "nhan-su",
+  shifts: "ca-lam-viec",
+  assignments: "phan-ca",
+  events: "bang-cham-cong",
+};
+
+const FEATURE_RESOURCE_PAGE_PATHS: Record<string, Record<string, string>> = {
+  "hr.attendance": {
+    requests: "don-cham-cong",
+    periods: "ky-cong",
+  },
 };
 
 /**
@@ -429,7 +454,8 @@ export function buildDefaultPages(
         ...new Set(components.flatMap((c) => c.visibleToRoles ?? [])),
       ];
       let pageId = toId(
-        RESOURCE_PAGE_PATHS[resource] ??
+        FEATURE_RESOURCE_PAGE_PATHS[feature.id]?.[resource] ??
+          RESOURCE_PAGE_PATHS[resource] ??
           `${feature.id.split(".").pop()}-${resource}`,
       );
       while (usedPageIds.has(pageId))
@@ -438,7 +464,10 @@ export function buildDefaultPages(
 
       pages.push({
         id: pageId,
-        label: RESOURCE_PAGE_LABELS[resource] ?? resource,
+        label:
+          FEATURE_RESOURCE_PAGE_LABELS[feature.id]?.[resource] ??
+          RESOURCE_PAGE_LABELS[resource] ??
+          resource,
         path: pageId,
         layout: components.some((c) => c.type === "action")
           ? "two_columns"

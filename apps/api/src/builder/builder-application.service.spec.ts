@@ -156,6 +156,42 @@ describe('BuilderApplicationService', () => {
     ]);
   });
 
+  it('seeds the catalog HR features for the HR starter', async () => {
+    const catalog = {
+      getFeatures: () => ({ catalogVersion: '2026-11-demo-1', features: [] }),
+      getPreset: () => ({
+        id: 'hr' as const,
+        version: 1 as const,
+        suggestedFeatures: ['hr.employees', 'hr.attendance'],
+      }),
+    };
+    service = new BuilderApplicationService(
+      { createDraft } as unknown as BuilderApplicationRepository,
+      catalog as never,
+    );
+
+    await service.createBlankDraft({
+      ...command,
+      schemaVersion: '2.5',
+      startingPoint: 'hr',
+      presetVersion: 1,
+    });
+
+    const input = createDraft.mock.calls[0]?.[0];
+    expect(input).toBeDefined();
+    if (!input) return;
+
+    const definition = input.initialDefinition as {
+      startingPoint: string;
+      features: readonly { id: string; version: number }[];
+    };
+    expect(definition.startingPoint).toBe('hr');
+    expect(definition.features).toEqual([
+      { id: 'hr.employees', version: 1 },
+      { id: 'hr.attendance', version: 1 },
+    ]);
+  });
+
   it('maps missing application and base version errors to the public contract', async () => {
     createDraftVersion.mockRejectedValueOnce(
       new BuilderApplicationNotFoundError(),

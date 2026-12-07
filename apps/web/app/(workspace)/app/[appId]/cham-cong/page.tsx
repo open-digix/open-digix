@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import AttendanceWorkspace from "../../../../../components/attendance/AttendanceWorkspace";
 import {
   getSelfAttendanceEmployee,
@@ -7,12 +8,28 @@ import {
 } from "../../../../../lib/attendance/actions";
 import { getRuntimeDetailed } from "../../../../../lib/app-config/client";
 import { deriveRuntimeAccessRole } from "../../../../../lib/app-runtime/permissions";
+import {
+  ATTENDANCE_VIEWS,
+  type AttendanceView,
+} from "../../../../../lib/app-runtime/attendance-pages";
 
 interface AttendancePageProps {
   params: Promise<{ appId: string }>;
+  searchParams: Promise<{ view?: string }>;
 }
 
-export default async function AttendancePage({ params }: AttendancePageProps) {
+export default async function AttendancePage({
+  params,
+  searchParams,
+}: AttendancePageProps) {
+  // This flag is set on the running container, not during the Docker image
+  // build. Defer evaluation until the request so PPR cannot cache a 404 shell.
+  await connection();
+  const { appId } = await params;
+  const requestedView = (await searchParams).view;
+  const view: AttendanceView | undefined = ATTENDANCE_VIEWS.find(
+    (candidate) => candidate === requestedView,
+  );
   const attendanceEnabled =
     (process.env.APP_ENV === "development" &&
       process.env.ATTENDANCE_ENABLED === "true") ||
@@ -22,7 +39,6 @@ export default async function AttendancePage({ params }: AttendancePageProps) {
       process.env.ATTENDANCE_ENABLED === "true");
   if (!attendanceEnabled) notFound();
 
-  const { appId } = await params;
   const [myEmployee, runtime, inbox, policy] = await Promise.all([
     getSelfAttendanceEmployee(appId),
     getRuntimeDetailed(appId),
@@ -41,6 +57,7 @@ export default async function AttendancePage({ params }: AttendancePageProps) {
   return (
     <AttendanceWorkspace
       appId={appId}
+      view={view}
       myEmployee={myEmployee ?? undefined}
       // These only expose controls; every operation is still authorized by
       // the API's app-action guards. No Employee identity is accepted from UI.

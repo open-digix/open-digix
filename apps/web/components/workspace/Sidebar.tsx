@@ -19,7 +19,7 @@
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { getRuntimeMetaAction } from "../../lib/app-config/actions";
 import type { PublishedAppV25 } from "../../lib/app-runtime/types";
 import { normalizeApp } from "../../lib/app-runtime/normalize";
@@ -27,6 +27,7 @@ import { buildSurfaceUrl } from "../../lib/surface";
 import { useSurface } from "./SurfaceProvider";
 import { getPageIcon } from "../../lib/app-runtime/page-icon";
 import PageIcon from "../common/PageIcon";
+import { attendancePageView } from "../../lib/app-runtime/attendance-pages";
 
 interface SidebarProps {
   roles: string[];
@@ -58,6 +59,7 @@ export default function Sidebar({
   onHideTip,
 }: SidebarProps) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { surface, controlUrl } = useSurface();
 
   // App routing detection
@@ -108,10 +110,14 @@ export default function Sidebar({
   const hasPayrollFeature = Boolean(
     currentApp?.features?.some((f) => f.id === "hr.payroll"),
   );
+  const hasAttendanceFeature = Boolean(
+    currentApp?.features?.some((f) => f.id === "hr.attendance"),
+  );
+  const isAppAttendanceActive = pathname === `/app/${currentAppId}/cham-cong`;
   const isAppPayrollActive = Boolean(
     currentAppId &&
-      (pathname === `/app/${currentAppId}/tien-luong` ||
-        pathname.startsWith(`/app/${currentAppId}/tien-luong/`)),
+    (pathname === `/app/${currentAppId}/tien-luong` ||
+      pathname.startsWith(`/app/${currentAppId}/tien-luong/`)),
   );
 
   const controlAppsHref = buildSurfaceUrl(controlUrl, "/apps");
@@ -258,7 +264,9 @@ export default function Sidebar({
             {(() => {
               const normalized = normalizeApp(currentApp);
               // Server B11 đã lọc sẵn trang theo vai trò nên không lọc lại ở client
-              const menuPages = normalized.pages;
+              const menuPages = normalized.pages.filter(
+                (page) => !attendancePageView(page),
+              );
               return menuPages.map((page, index) => {
                 const pageSlug = page.path || page.id;
                 const pageHref = `/app/${currentAppId}/${pageSlug}`;
@@ -287,6 +295,59 @@ export default function Sidebar({
                 );
               });
             })()}
+            {hasAttendanceFeature && (
+              <>
+                <Link
+                  href={`/app/${currentAppId}/cham-cong`}
+                  className={`nav-link ${isAppAttendanceActive && !searchParams?.get("view") ? "active" : ""}`}
+                  aria-current={
+                    isAppAttendanceActive && !searchParams?.get("view")
+                      ? "page"
+                      : undefined
+                  }
+                  data-tip="Chấm công"
+                  onClick={onClose}
+                  onMouseEnter={handleTipEnter("Chấm công")}
+                  onMouseLeave={onHideTip}
+                  onFocus={handleTipEnter("Chấm công")}
+                  onBlur={onHideTip}
+                >
+                  <PageIcon name="clock" />
+                  <span className="lbl">Chấm công</span>
+                </Link>
+                <div
+                  className="nav-attendance-pages"
+                  aria-label="Các trang Chấm công"
+                >
+                  {normalizeApp(currentApp).pages.flatMap((page) => {
+                    const view = attendancePageView(page);
+                    if (!view) return [];
+                    const active =
+                      isAppAttendanceActive &&
+                      searchParams?.get("view") === view;
+                    const href = `/app/${currentAppId}/cham-cong?view=${view}`;
+                    const title = page.label || page.id;
+                    return [
+                      <Link
+                        key={page.id}
+                        href={href}
+                        className={`nav-link ${active ? "active" : ""}`}
+                        aria-current={active ? "page" : undefined}
+                        data-tip={title}
+                        onClick={onClose}
+                        onMouseEnter={handleTipEnter(title)}
+                        onMouseLeave={onHideTip}
+                        onFocus={handleTipEnter(title)}
+                        onBlur={onHideTip}
+                      >
+                        <PageIcon name={getPageIcon(page)} />
+                        <span className="lbl">{title}</span>
+                      </Link>,
+                    ];
+                  })}
+                </div>
+              </>
+            )}
             {hasPayrollFeature && (
               <Link
                 href={`/app/${currentAppId}/tien-luong`}

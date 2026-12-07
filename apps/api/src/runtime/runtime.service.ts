@@ -125,7 +125,14 @@ function visibleToRoles(
   value: readonly string[] | undefined,
   roleCodes: readonly string[],
 ): boolean {
-  return !value || value.some((role) => roleCodes.includes(role));
+  // The application admin role may inspect the app's configured pages even
+  // when it was added after those pages' visibleToRoles lists were authored.
+  // Data/actions remain protected by the per-component permission check below.
+  return (
+    !value ||
+    roleCodes.includes('admin') ||
+    value.some((role) => roleCodes.includes(role))
+  );
 }
 
 @Injectable()

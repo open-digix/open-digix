@@ -21,11 +21,11 @@ import { CatalogService } from './catalog.service';
 describe('CatalogService', () => {
   const service = new CatalogService();
 
-  it('returns the six supported features with a stable catalog version', () => {
+  it('returns the supported features with a stable catalog version', () => {
     const response = service.getFeatures();
 
     expect(response.catalogVersion).toBe(CATALOG_VERSION);
-    expect(response.features).toHaveLength(6);
+    expect(response.features).toHaveLength(CATALOG_FEATURES.length);
     expect(response.features.map(({ id }) => id)).toEqual([
       'erp.materials',
       'erp.purchase_requests',
@@ -33,6 +33,9 @@ describe('CatalogService', () => {
       'crm.customers',
       'crm.opportunities',
       'hr.employees',
+      ...(CATALOG_FEATURES.some(({ id }) => id === 'hr.attendance')
+        ? ['hr.attendance']
+        : []),
     ]);
   });
 
@@ -126,28 +129,26 @@ describe('CatalogService', () => {
     );
   });
 
-  it('returns the ERP, CRM and blank presets', () => {
+  it('returns the ERP, CRM, HR and blank presets', () => {
     const response = service.getPresets();
 
     expect(response.catalogVersion).toBe(CATALOG_VERSION);
     expect(response.presets).toEqual(CATALOG_PRESETS);
-    expect(response.presets).toEqual([
-      {
-        id: 'erp',
-        version: 1,
-        suggestedFeatures: [
-          'erp.materials',
-          'erp.purchase_requests',
-          'erp.inventory',
-        ],
-      },
-      {
-        id: 'crm',
-        version: 1,
-        suggestedFeatures: ['crm.customers', 'crm.opportunities'],
-      },
-      { id: 'blank', version: 1, suggestedFeatures: [] },
+    expect(response.presets.map(({ id }) => id)).toEqual([
+      'erp',
+      'crm',
+      'hr',
+      'blank',
     ]);
+    expect(response.presets.find(({ id }) => id === 'hr')).toMatchObject({
+      version: 1,
+      suggestedFeatures: [
+        'hr.employees',
+        ...(CATALOG_FEATURES.some(({ id }) => id === 'hr.attendance')
+          ? ['hr.attendance']
+          : []),
+      ],
+    });
   });
 
   it('returns copies instead of exposing the registry arrays', () => {
