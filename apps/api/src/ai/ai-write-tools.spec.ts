@@ -199,6 +199,79 @@ describe('AI write tool registry', () => {
     ).toBe('INVALID_AI_WRITE_PLAN');
   });
 
+  it('validates an employees.create plan with forced safe defaults', () => {
+    const plan = validateAiWritePlan({
+      tool: 'employees.create',
+      payload: {
+        employeeCode: 'NV001',
+        fullName: 'Nguyễn Văn A',
+        workEmail: 'a@example.com',
+        departmentRef: 'HR',
+      },
+    });
+    expect(plan.tool).toBe('employees.create');
+    expect(plan.domain).toBe('employees');
+    expect(plan.operation).toBe('create');
+    expect(plan.targetId).toBeNull();
+    expect(plan.expectedVersion).toBeNull();
+    // AI must never link accounts or set approver/status (Decision 7).
+    expect(plan.payload.accountMembershipId).toBeNull();
+    expect(plan.payload.approverMembershipId).toBeNull();
+    expect(plan.payload.employmentStatus).toBe('active');
+    expect(plan.payload.effectiveTo).toBeNull();
+    expect(typeof plan.payload.effectiveFrom).toBe('string');
+    expect(plan.payload.employeeCode).toBe('NV001');
+    expect(plan.payload.fullName).toBe('Nguyễn Văn A');
+    expect(aiWriteToolDefinition('employees.create').domainPermission).toBe(
+      'hr.employees.employees.create',
+    );
+    expect(
+      aiWriteToolDefinition('employees.create').requiresSecondApprover,
+    ).toBe(false);
+    // Missing code or name is invalid.
+    expect(
+      planErrorCode(() =>
+        validateAiWritePlan({
+          tool: 'employees.create',
+          payload: { fullName: 'Nguyễn Văn A' },
+        }),
+      ),
+    ).toBe('INVALID_AI_WRITE_PLAN');
+    expect(
+      planErrorCode(() =>
+        validateAiWritePlan({
+          tool: 'employees.create',
+          payload: { employeeCode: 'NV001' },
+        }),
+      ),
+    ).toBe('INVALID_AI_WRITE_PLAN');
+    // Account linking / status are never valid AI fields for create.
+    expect(
+      planErrorCode(() =>
+        validateAiWritePlan({
+          tool: 'employees.create',
+          payload: {
+            employeeCode: 'NV001',
+            fullName: 'Nguyễn Văn A',
+            employmentStatus: 'terminated',
+          },
+        }),
+      ),
+    ).toBe('INVALID_AI_WRITE_PLAN');
+    expect(
+      planErrorCode(() =>
+        validateAiWritePlan({
+          tool: 'employees.create',
+          payload: {
+            employeeCode: 'NV001',
+            fullName: 'Nguyễn Văn A',
+            accountMembershipId: '55555555-5555-5555-8555-555555555555',
+          },
+        }),
+      ),
+    ).toBe('INVALID_AI_WRITE_PLAN');
+  });
+
   it('validates purchase-request draft, receipt and payroll plans', () => {
     const draft = validateAiWritePlan({
       tool: 'purchase_requests.create_draft',

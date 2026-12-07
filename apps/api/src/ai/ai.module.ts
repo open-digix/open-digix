@@ -59,6 +59,7 @@ import { EmployeesModule } from '../employees/employees.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { MaterialsModule } from '../materials/materials.module';
 import { PurchaseRequestsModule } from '../purchase-requests/purchase-requests.module';
+import { PayrollModule } from '../payroll/payroll.module';
 import { AiActionController } from './ai-action.controller';
 import { AiActionExecutorService } from './ai-action-executor.service';
 import { AiActionPlannerService } from './ai-action-planner.service';
@@ -85,10 +86,13 @@ export { AI_CONFIG } from './ai.config';
     EmployeesModule,
     PurchaseRequestsModule,
     InventoryModule,
-    // AttendanceModule and PayrollModule are intentionally NOT imported:
-    // AppModule only imports AttendanceModule when the integration gate
-    // is on, and PayrollModule is not imported there at all. The planner
-    // and executor inject those two services with @Optional() instead.
+    PayrollModule,
+    // AttendanceModule is intentionally NOT imported: AppModule only
+    // imports it when the integration gate is on. The planner and
+    // executor inject AttendanceService with @Optional() instead.
+    // PayrollModule IS imported here (it exports PayrollService for
+    // AiModule, PR #235): without it the @Optional() payroll injection
+    // stays null and payroll tools fail with AI_WRITE_UNAVAILABLE.
   ],
   controllers: [AiController, AiSourceController, AiActionController],
   providers: [

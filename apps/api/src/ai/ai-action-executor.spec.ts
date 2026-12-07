@@ -126,7 +126,15 @@ function setup() {
     createOpportunity: jest.fn(),
     advance: jest.fn(),
   };
-  const employees = { update: jest.fn() };
+  const employees = {
+    create: jest.fn(() =>
+      Promise.resolve({
+        id: '70000000-0000-4000-8000-000000000007',
+        lockVersion: 1,
+      }),
+    ),
+    update: jest.fn(),
+  };
   const purchaseRequests = { create: jest.fn() };
   const inventory = { receive: jest.fn() };
   const attendance = { selfEmployeeRef: jest.fn(), createRequest: jest.fn() };
@@ -154,6 +162,7 @@ function setup() {
     proposals,
     materials,
     crm,
+    employees,
     audit,
     executor,
   };
@@ -187,6 +196,44 @@ describe('AiActionExecutorService', () => {
     );
     expect(audit.record).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'ai.write.execute' }),
+    );
+  });
+
+  it('confirms and executes an employees.create proposal via EmployeesService.create', async () => {
+    const { executor, employees, current } = setup();
+    const payload = {
+      employeeCode: 'NV001',
+      fullName: 'Nguyễn Văn A',
+      workEmail: null,
+      workPhone: null,
+      departmentRef: null,
+      positionRef: null,
+      accountMembershipId: null,
+      approverMembershipId: null,
+      employmentStatus: 'active',
+      effectiveFrom: '2026-12-07T00:00:00.000Z',
+      effectiveTo: null,
+    };
+    current.value = proposal({
+      tool: 'employees.create',
+      domain: 'employees',
+      operation: 'create',
+      payload,
+      proposalChecksum: computeAiWriteProposalChecksum({
+        tool: 'employees.create',
+        targetId: null,
+        payload,
+        expectedVersion: null,
+      }),
+    });
+    const view = await executor.confirm(TENANT, APP, MEMBER, current.value.id, {
+      proposalChecksum: current.value.proposalChecksum,
+      idempotencyKey: 'key-1',
+    });
+    expect(view.status).toBe('executed');
+    expect(employees.create).toHaveBeenCalledTimes(1);
+    expect(employees.create).toHaveBeenCalledWith(
+      expect.objectContaining({ idempotencyKey: 'key-1', body: payload }),
     );
   });
 

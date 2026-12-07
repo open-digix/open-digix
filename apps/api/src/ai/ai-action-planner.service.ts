@@ -62,6 +62,7 @@ Allowed tools and payloads:
 - "contacts.create" with "targetId" = customer UUID, payload {"name","email?"}
 - "opportunities.create" payload {"customerId","name","assigneeId?"}
 - "opportunities.advance" with "targetId" = opportunity UUID, payload {"expectedStage","reason?"}, "expectedVersion"
+- "employees.create" payload {"employeeCode","fullName","workEmail?","workPhone?","departmentRef?","positionRef?"} (never account, approver, status or dates)
 - "employees.update" with "targetId" = employee UUID, payload {"workEmail?","workPhone?"}, "expectedVersion"
 - "purchase_requests.create_draft" payload {"businessRecordId?","lines":[{"materialId","quantity"}]}
 - "receipts.receive" with "targetId" = purchase request UUID, payload {}, "expectedVersion"
@@ -116,10 +117,10 @@ export class AiActionPlannerService {
     private readonly purchaseRequests: PurchaseRequestsService,
     private readonly inventory: InventoryService,
     // Phase 4 modules are optional: AppModule only imports AttendanceModule
-    // when the integration gate is on, and PayrollModule is not imported
-    // at all yet. With @Optional, proposing a Phase 4 attendance/payroll
-    // tool when the module is disabled fails with AI_WRITE_UNAVAILABLE
-    // instead of breaking app startup.
+    // when the integration gate is on. PayrollModule is imported by
+    // AppModule (PR #235) and by AiModule, so payroll tools resolve; the
+    // attendance tool still fails with AI_WRITE_UNAVAILABLE when its
+    // module is disabled instead of breaking app startup.
     @Optional() private readonly attendance: AttendanceService | null,
     @Optional() private readonly payroll: PayrollService | null,
     private readonly audit: AuditService,
@@ -355,9 +356,14 @@ export class AiActionPlannerService {
       typeof parsed !== 'object' ||
       (parsed as { tool?: unknown }).tool === null
     ) {
+      // Distinct from AI_WRITE_INTENT_UNCLEAR (not a write at all): the
+      // request IS a write, but a required value is missing. The web
+      // Enter flow shows a "fill in the missing fields" notice for
+      // this code and falls back to read-only ask only for
+      // AI_WRITE_INTENT_UNCLEAR.
       throw new BadRequestException({
         error: {
-          code: 'AI_WRITE_INTENT_UNCLEAR',
+          code: 'AI_WRITE_MISSING_FIELDS',
           message:
             'The request is missing a value the write action needs (for example an id or version).',
         },
