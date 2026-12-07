@@ -21,8 +21,10 @@ import { formatResourceLabel } from "../../../lib/app-config/feature-labels";
 import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import type { NormalizedComponent, DataSource } from "@/lib/app-runtime/types";
+import { employeeErrorVi } from "@/lib/employees/errors";
 import {
   COLUMN_LABELS,
+  EMPLOYEE_STATUS_LABELS,
   formatDateVi,
   renderMembershipText,
   getMaterialsSummary,
@@ -235,6 +237,8 @@ export default function TableComponent({
         setLoadError(
           statusErr === 403
             ? "Bạn không có quyền truy cập danh sách này."
+            : resource === "employees"
+            ? employeeErrorVi((err as { code?: string }).code, "Không thể tải danh sách nhân viên.")
             : err instanceof Error
             ? err.message
             : "Lỗi tải dữ liệu từ máy chủ."
@@ -270,6 +274,8 @@ export default function TableComponent({
         setLoadError(
           statusErr === 403
             ? "Bạn không có quyền truy cập danh sách này."
+            : resource === "employees"
+            ? employeeErrorVi((err as { code?: string }).code, "Không thể tải danh sách nhân viên.")
             : err instanceof Error
             ? err.message
             : "Lỗi tải dữ liệu từ máy chủ."
@@ -492,7 +498,7 @@ export default function TableComponent({
         const status = String(val).toLowerCase();
         return (
           <span className={`app-badge ${status === "active" ? "published" : "draft"}`}>
-            {status === "active" ? "Đang làm việc" : status === "inactive" ? "Đã nghỉ" : String(val)}
+            {EMPLOYEE_STATUS_LABELS[status] || "—"}
           </span>
         );
       }

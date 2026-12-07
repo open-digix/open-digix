@@ -49,6 +49,19 @@ import { RequireRoles } from '../identity/roles.decorator';
 export class EmployeesController {
   constructor(private readonly employees: EmployeesService) {}
 
+  @Get('approvers')
+  @TenantScoped()
+  @RequireAppPermission('hr.employees.employees.update')
+  listApprovers(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.employees.listApprovers(
+      context.membership.tenant.id,
+      parseAppId(appId),
+    );
+  }
+
   @Get()
   @TenantScoped()
   @RequireAppPermission('hr.employees.employees.read')

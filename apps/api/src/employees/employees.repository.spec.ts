@@ -42,6 +42,135 @@ const row = {
 };
 
 describe('EmployeesRepository', () => {
+  it('rolls back and releases the connection after a duplicate code insert', async () => {
+    const release = jest.fn();
+    const query = jest.fn((sql: string) => {
+      if (sql.includes('INSERT INTO employee_records')) {
+        return Promise.reject(
+          Object.assign(new Error('duplicate code'), {
+            code: '23505',
+            constraint: 'employee_records_tenant_app_code_unique',
+          }),
+        );
+      }
+      return Promise.resolve({ rows: [] });
+    });
+    const repository = new EmployeesRepository({
+      connect: jest.fn().mockResolvedValue({ query, release }),
+    } as unknown as Pool);
+    await expect(
+      repository.create({
+        tenantId: row.tenant_id,
+        applicationId: row.application_id,
+        createdByMembershipId: row.created_by_membership_id,
+        body: {
+          employeeCode: row.employee_code,
+          fullName: row.full_name,
+          workEmail: null,
+          workPhone: null,
+          departmentRef: null,
+          positionRef: null,
+          approverMembershipId: null,
+          employmentStatus: 'active',
+          effectiveFrom: '2026-12-01T00:00:00.000Z',
+          effectiveTo: null,
+        },
+      }),
+    ).rejects.toMatchObject({ code: '23505' });
+    expect(query.mock.calls.map((call) => call[0])).toEqual(
+      expect.arrayContaining(['BEGIN', 'ROLLBACK']),
+    );
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects an approver membership outside the active tenant', async () => {
+    const release = jest.fn();
+    const query = jest.fn().mockResolvedValue({ rows: [] });
+    const repository = new EmployeesRepository({
+      connect: jest.fn().mockResolvedValue({ query, release }),
+    } as unknown as Pool);
+    await expect(
+      repository.create({
+        tenantId: row.tenant_id,
+        applicationId: row.application_id,
+        createdByMembershipId: row.created_by_membership_id,
+        body: {
+          employeeCode: row.employee_code,
+          fullName: row.full_name,
+          workEmail: null,
+          workPhone: null,
+          departmentRef: null,
+          positionRef: null,
+          approverMembershipId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+          employmentStatus: 'active',
+          effectiveFrom: '2026-12-01T00:00:00.000Z',
+          effectiveTo: null,
+        },
+      }),
+    ).rejects.toMatchObject({ name: 'EmployeeMembershipNotFoundError' });
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('tenant_id = $1'),
+      [row.tenant_id, ['eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee']],
+    );
+    expect(query).toHaveBeenCalledWith('ROLLBACK');
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves an existing account link during an ordinary profile update', async () => {
+    const accountId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const query = jest.fn((sql: string, _params?: unknown[]) => {
+      void _params;
+      if (sql.includes('SELECT id, account_membership_id'))
+        return Promise.resolve({
+          rows: [
+            {
+              id: row.id,
+              account_membership_id: accountId,
+              approver_membership_id: null,
+              department_ref: null,
+              position_ref: null,
+              effective_from: row.effective_from,
+              effective_to: null,
+              lock_version: 1,
+            },
+          ],
+        });
+      if (sql.includes('UPDATE employee_records'))
+        return Promise.resolve({ rows: [{ id: row.id }] });
+      return Promise.resolve({ rows: [] });
+    });
+    const poolQuery = jest.fn().mockResolvedValue({
+      rows: [{ ...row, account_membership_id: accountId }],
+    });
+    const repository = new EmployeesRepository({
+      connect: jest.fn().mockResolvedValue({ query, release: jest.fn() }),
+      query: poolQuery,
+    } as unknown as Pool);
+    const result = await repository.updateIfVersionMatches({
+      tenantId: row.tenant_id,
+      applicationId: row.application_id,
+      employeeId: row.id,
+      updatedByMembershipId: row.created_by_membership_id,
+      body: {
+        employeeCode: row.employee_code,
+        fullName: 'Tên mới',
+        workEmail: null,
+        workPhone: null,
+        departmentRef: null,
+        positionRef: null,
+        approverMembershipId: null,
+        employmentStatus: 'active',
+        effectiveFrom: row.effective_from.toISOString(),
+        effectiveTo: null,
+        expectedVersion: 1,
+      },
+    });
+    const update = query.mock.calls.find((call) =>
+      call[0].includes('UPDATE employee_records'),
+    );
+    expect(update?.[1]?.[9]).toBe(accountId);
+    expect(result?.accountMembershipId).toBe(accountId);
+  });
   it('lists records by tenant and application without pinning reads to a version', async () => {
     const query = jest.fn().mockResolvedValue({ rows: [row] });
     const repository = new EmployeesRepository({ query } as unknown as Pool);

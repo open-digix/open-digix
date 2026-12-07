@@ -17,6 +17,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   InternalServerErrorException,
   Injectable,
   Logger,
@@ -83,6 +84,11 @@ export class EmployeesService {
     private readonly appRoles?: AppRoleManagementService,
   ) {}
 
+  async listApprovers(tenantId: string, applicationId: string) {
+    await this.requireFeature(tenantId, applicationId);
+    return { memberships: await this.repository.listActiveApprovers(tenantId) };
+  }
+
   async create(input: {
     tenantId: string;
     applicationId: string;
@@ -113,7 +119,7 @@ export class EmployeesService {
         throw new ConflictException({
           error: {
             code: 'APP_VERSION_NOT_PUBLISHED',
-            message: 'A published application version is required.',
+            message: 'Ứng dụng chưa có phiên bản được publish.',
           },
         });
       }
@@ -194,7 +200,7 @@ export class EmployeesService {
       throw new NotFoundException({
         error: {
           code: 'EMPLOYEE_NOT_FOUND',
-          message: 'The employee was not found in the selected application.',
+          message: 'Không tìm thấy nhân viên trong ứng dụng này.',
         },
       });
     }
@@ -217,7 +223,7 @@ export class EmployeesService {
       throw new NotFoundException({
         error: {
           code: 'EMPLOYEE_NOT_FOUND',
-          message: 'The employee was not found in the selected application.',
+          message: 'Không tìm thấy nhân viên trong ứng dụng này.',
         },
       });
     }
@@ -287,7 +293,7 @@ export class EmployeesService {
       throw new NotFoundException({
         error: {
           code: 'EMPLOYEE_NOT_FOUND',
-          message: 'The employee was not found in the selected application.',
+          message: 'Không tìm thấy nhân viên trong ứng dụng này.',
         },
       });
     }
@@ -395,7 +401,7 @@ export class EmployeesService {
         throw new NotFoundException({
           error: {
             code: 'EMPLOYEE_NOT_FOUND',
-            message: 'The employee was not found in the selected application.',
+            message: 'Không tìm thấy nhân viên trong ứng dụng này.',
           },
         });
       }
@@ -440,7 +446,7 @@ export class EmployeesService {
       throw new InternalServerErrorException({
         error: {
           code: 'EMPLOYEE_ACCOUNT_PROVISIONING_UNAVAILABLE',
-          message: 'Employee account provisioning is not configured.',
+          message: 'Chức năng cấp tài khoản nhân viên chưa được cấu hình.',
         },
       });
     }
@@ -476,7 +482,7 @@ export class EmployeesService {
         throw new NotFoundException({
           error: {
             code: 'EMPLOYEE_NOT_FOUND',
-            message: 'The employee was not found in the selected application.',
+            message: 'Không tìm thấy nhân viên trong ứng dụng này.',
           },
         });
       }
@@ -484,7 +490,7 @@ export class EmployeesService {
         throw new ConflictException({
           error: {
             code: 'ALREADY_LINKED',
-            message: 'The employee is already linked to an account.',
+            message: 'Nhân viên đã có tài khoản liên kết.',
           },
         });
       }
@@ -494,7 +500,7 @@ export class EmployeesService {
         throw new BadRequestException({
           error: {
             code: 'EMPLOYEE_WORK_EMAIL_REQUIRED',
-            message: 'A work email is required before creating the account.',
+            message: 'Cần có email công việc trước khi tạo tài khoản.',
           },
         });
       }
@@ -503,6 +509,23 @@ export class EmployeesService {
         input.body.firstName,
         input.body.lastName,
       );
+      if (!input.context.membership.roles.includes('tenant_admin')) {
+        throw new ForbiddenException({
+          error: {
+            code: 'FORBIDDEN',
+            message: 'Bạn không có quyền gán vai trò ứng dụng.',
+          },
+        });
+      }
+      const roles = await appRoles.listRoles(tenantId, input.applicationId);
+      if (!roles.some((role) => role.code === input.body.roleCode)) {
+        throw new BadRequestException({
+          error: {
+            code: 'APP_ROLE_NOT_FOUND',
+            message: 'Vai trò không hợp lệ trong ứng dụng này.',
+          },
+        });
+      }
       createdMember = await tenantMembers.create(input.context, {
         firstName: names.firstName,
         lastName: names.lastName,
@@ -582,7 +605,7 @@ export class EmployeesService {
             error: {
               code: 'EMPLOYEE_ACCOUNT_PROVISIONING_RECONCILIATION_REQUIRED',
               message:
-                'Account provisioning failed and requires administrator reconciliation.',
+                'Cấp tài khoản thất bại; quản trị viên cần kiểm tra lại trạng thái tài khoản.',
             },
           })
         : normalizeEmployeeError(error);
@@ -604,7 +627,7 @@ export class EmployeesService {
       throw new ConflictException({
         error: {
           code: 'APP_VERSION_NOT_PUBLISHED',
-          message: 'A published application version is required.',
+          message: 'Ứng dụng chưa có phiên bản được publish.',
         },
       });
     }
@@ -612,8 +635,7 @@ export class EmployeesService {
       throw new ConflictException({
         error: {
           code: 'FEATURE_NOT_ENABLED',
-          message:
-            'The hr.employees feature is not enabled in the published application version.',
+          message: 'Tính năng nhân sự chưa được bật trong ứng dụng.',
         },
       });
     }
@@ -651,7 +673,7 @@ export class EmployeesService {
       payload,
       exception.getStatus?.() ?? 500,
       exception.getResponse?.() ?? {
-        error: { code: 'INTERNAL_ERROR', message: 'Request failed.' },
+        error: { code: 'INTERNAL_ERROR', message: 'Yêu cầu xử lý thất bại.' },
       },
     );
   }
@@ -704,12 +726,40 @@ function employeeNameParts(
 }
 
 function normalizeEmployeeError(error: unknown): unknown {
+  if (error instanceof ConflictException) {
+    const response = error.getResponse() as {
+      error?: {
+        code?: string;
+        expectedVersion?: number;
+        currentVersion?: number;
+      };
+    };
+    if (response.error?.code === 'VERSION_CONFLICT') {
+      return new ConflictException({
+        error: {
+          ...response.error,
+          code: 'VERSION_CONFLICT',
+          message: 'Dữ liệu nhân viên đã thay đổi. Vui lòng tải lại.',
+        },
+      });
+    }
+  }
+  if (error instanceof NotFoundException) {
+    const response = error.getResponse() as { error?: { code?: string } };
+    if (response.error?.code === 'VERSIONED_RESOURCE_NOT_FOUND') {
+      return new NotFoundException({
+        error: {
+          code: 'EMPLOYEE_NOT_FOUND',
+          message: 'Không tìm thấy nhân viên trong ứng dụng này.',
+        },
+      });
+    }
+  }
   if (error instanceof EmployeeAssignmentConflictError) {
     return new ConflictException({
       error: {
         code: 'ASSIGNMENT_EFFECTIVE_DATE_CONFLICT',
-        message:
-          'The new assignment effective date cannot be earlier than the current assignment.',
+        message: 'Ngày hiệu lực phân công mới không hợp lệ.',
       },
     });
   }
@@ -717,16 +767,16 @@ function normalizeEmployeeError(error: unknown): unknown {
     return new NotFoundException({
       error: {
         code: 'MEMBERSHIP_NOT_FOUND',
-        message: 'The active tenant membership was not found.',
+        message: 'Không tìm thấy thành viên đang hoạt động trong doanh nghiệp.',
       },
     });
   }
   if (error instanceof EmployeeAccountLinkConflictError) {
     const messages: Record<typeof error.reason, string> = {
-      VERSION_CONFLICT: 'The employee was changed by another request.',
-      ALREADY_LINKED: 'The employee is already linked to an account.',
+      VERSION_CONFLICT: 'Dữ liệu nhân viên đã thay đổi. Vui lòng tải lại.',
+      ALREADY_LINKED: 'Nhân viên đã có tài khoản liên kết.',
       MEMBERSHIP_ALREADY_LINKED:
-        'The selected membership is already linked to an employee.',
+        'Thành viên này đã liên kết với nhân viên khác.',
     };
     return new ConflictException({
       error: { code: error.reason, message: messages[error.reason] },
@@ -740,8 +790,7 @@ function normalizeEmployeeError(error: unknown): unknown {
     return new ConflictException({
       error: {
         code: 'EMPLOYEE_CODE_TAKEN',
-        message:
-          'The employee code is already used in the selected application.',
+        message: 'Mã nhân viên đã tồn tại trong ứng dụng này.',
       },
     });
   }

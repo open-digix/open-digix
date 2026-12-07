@@ -24,6 +24,21 @@ export const STAGE_LABELS: Record<string, string> = {
   won: "Thắng",
 };
 
+export const EMPLOYEE_STATUS_LABELS: Record<string, string> = {
+  active: "Đang làm việc",
+  on_leave: "Nghỉ phép",
+  suspended: "Tạm ngưng",
+  terminated: "Đã nghỉ việc",
+  inactive: "Đã nghỉ",
+};
+
+export const EMPLOYEE_ACCOUNT_LINK_LABELS: Record<string, string> = {
+  pending: "Đang liên kết",
+  linked: "Đã liên kết",
+  failed: "Liên kết thất bại",
+  revoked: "Đã thu hồi",
+};
+
 export const REQUEST_STATUS_CONFIG: Record<string, { label: string; className: string }> = {
   draft: { label: "Nháp", className: "draft" },
   submitted: { label: "Chờ duyệt", className: "draft" },

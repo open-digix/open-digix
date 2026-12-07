@@ -54,6 +54,22 @@ describe('employees input', () => {
     ).toThrow(BadRequestException);
   });
 
+  it('does not accept account membership in create or update input', () => {
+    expect(() =>
+      parseCreateEmployeeBody({
+        ...validBody,
+        accountMembershipId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      }),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      parseUpdateEmployeeBody({
+        ...validBody,
+        expectedVersion: 1,
+        accountMembershipId: null,
+      }),
+    ).toThrow(BadRequestException);
+  });
+
   it('validates the effective range and update version', () => {
     expect(() =>
       parseCreateEmployeeBody({

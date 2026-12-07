@@ -406,7 +406,7 @@ export default function AppRenderer({
             <div
               style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
             >
-              {roleId && roleId !== RUNTIME_ACCESS_ROLE_ID && (
+              {roleId && roleId !== RUNTIME_ACCESS_ROLE_ID && roleId !== "runtime-effective-access" && (
                 <span
                   className="badge"
                   style={{

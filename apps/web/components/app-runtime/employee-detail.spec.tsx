@@ -19,12 +19,85 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { AppRole, DataSource } from "@/lib/app-runtime/types";
 import RecordDetailView from "./RecordDetailView";
+import { listEmployeeApproversAction, listEmployeeRolesAction } from "@/lib/employees/actions";
+import { resetTenantMemberPasswordAction } from "@/lib/tenant-members/actions";
+
+vi.mock("@/lib/tenant-members/actions", () => ({
+  resetTenantMemberPasswordAction: vi.fn(),
+}));
+
+vi.mock("@/lib/employees/actions", () => ({
+  listEmployeeRolesAction: vi.fn().mockResolvedValue({ ok: true, roles: [{ code: "hr_employee", name: "Nhân viên" }] }),
+  listEmployeeApproversAction: vi.fn().mockResolvedValue({ ok: true, memberships: [] }),
+}));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
 describe("Employee detail", () => {
+  it("giu muc mat khau tam sau khi tai lai va cap lai mat khau theo luong quan tri", async () => {
+    const membershipId = "44444444-4444-4444-8444-444444444444";
+    const employee = { id: "11111111-1111-4111-8111-111111111111", employeeCode: "EMP-001", fullName: "Nguyễn A", accountMembershipId: membershipId, employmentStatus: "active", lockVersion: 1 };
+    const dataSource = { get: vi.fn().mockResolvedValue(employee), runAction: vi.fn().mockResolvedValue({ success: true, data: {} }), list: vi.fn() } as unknown as DataSource;
+    vi.mocked(resetTenantMemberPasswordAction).mockResolvedValueOnce({ ok: true, data: { membershipId, temporaryPassword: "New-Temp-123!" } });
+    const props = { appId: "22222222-2222-4222-8222-222222222222", pageId: "employees", recordId: employee.id, resource: "employees", featureId: "hr.employees", dataSource, userRoles: ["tenant_admin"] };
+    const first = render(<RecordDetailView {...props} />);
+    const panel = await screen.findByTestId("employee-account-password-panel");
+    expect(panel).toHaveTextContent("Không thể xem lại mật khẩu tạm đã cấp trước đó.");
+    expect(screen.getByTestId("record-hpdi-d")).toHaveTextContent("Đang làm việc");
+    expect(screen.getByTestId("record-hpdi-d")).not.toHaveTextContent("active");
+    first.unmount();
+    render(<RecordDetailView {...props} />);
+    await screen.findByTestId("employee-account-password-panel");
+    fireEvent.click(screen.getByRole("button", { name: "Cấp lại mật khẩu tạm" }));
+    expect(resetTenantMemberPasswordAction).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận" }));
+    expect(await screen.findByText("New-Temp-123!")).toBeInTheDocument();
+    expect(resetTenantMemberPasswordAction).toHaveBeenCalledWith(membershipId);
+  });
+  it("chon nguoi duyet bang ten va email, giu nguyen lien ket tai khoan", async () => {
+    vi.mocked(listEmployeeApproversAction).mockResolvedValueOnce({ ok: true, memberships: [{ membershipId: "33333333-3333-4333-8333-333333333333", name: "Trần Quản Lý", email: "manager@example.com" }] });
+    const employee = { id: "11111111-1111-4111-8111-111111111111", employeeCode: "EMP-001", fullName: "Nguyễn A", accountMembershipId: "44444444-4444-4444-8444-444444444444", approverMembershipId: null, effectiveFrom: "2026-12-01T00:00:00.000Z", lockVersion: 1 };
+    const runAction = vi.fn().mockResolvedValue({ success: true, data: employee });
+    render(<RecordDetailView appId="22222222-2222-4222-8222-222222222222" pageId="employees" recordId={employee.id} resource="employees" featureId="hr.employees" dataSource={{ get: vi.fn().mockResolvedValue(employee), runAction, list: vi.fn() } as unknown as DataSource} currentRole={{ id: "hr_manager", permissions: ["hr.employees.employees.update"] }} />);
+    const panel = await screen.findByTestId("employee-edit-panel");
+    fireEvent.click(panel.querySelector("button") as HTMLButtonElement);
+    const select = await screen.findByLabelText("Người duyệt");
+    expect(select).toContainHTML("Trần Quản Lý · manager@example.com");
+    expect(panel.querySelector('input[name="accountMembershipId"]')).toBeNull();
+    expect(panel.querySelector('input[value="44444444-4444-4444-8444-444444444444"]')).toBeNull();
+    expect(panel).not.toHaveTextContent("Membership tài khoản");
+    fireEvent.change(select, { target: { value: "33333333-3333-4333-8333-333333333333" } });
+    fireEvent.submit(panel.querySelector("form") as HTMLFormElement);
+    await waitFor(() => expect(runAction).toHaveBeenCalledWith("employees", "update", expect.objectContaining({ approverMembershipId: "33333333-3333-4333-8333-333333333333" }), expect.anything()));
+    expect(runAction.mock.calls.find((call) => call[1] === "update")?.[2]).not.toHaveProperty("accountMembershipId");
+  });
+
+  it("hien thi loi tieng Viet khi khong tai duoc role", async () => {
+    vi.mocked(listEmployeeRolesAction).mockResolvedValueOnce({ ok: false, roles: [], error: "Không thể tải danh sách vai trò của ứng dụng." });
+    const employee = { id: "11111111-1111-4111-8111-111111111111", employeeCode: "EMP-001", fullName: "Nguyễn A", accountMembershipId: null, workEmail: "a@example.com", lockVersion: 1 };
+    render(<RecordDetailView appId="22222222-2222-4222-8222-222222222222" pageId="employees" recordId={employee.id} resource="employees" featureId="hr.employees" dataSource={{ get: vi.fn().mockResolvedValue(employee), runAction: vi.fn().mockResolvedValue({ success: true, data: {} }), list: vi.fn() } as unknown as DataSource} userRoles={["tenant_admin"]} />);
+    await screen.findByTestId("employee-provision-panel");
+    fireEvent.click(screen.getByRole("button", { name: "Tạo tài khoản" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Không thể tải danh sách vai trò của ứng dụng.");
+    expect(screen.getByRole("button", { name: "Tạo và liên kết" })).toBeDisabled();
+  });
+
+  it.each([
+    ["APP_ROLE_NOT_FOUND", "Vai trò không hợp lệ trong ứng dụng này."],
+    ["FORBIDDEN", "Bạn không có quyền thực hiện thao tác này."],
+  ])("hien thi loi %s khi cap tai khoan", async (code, message) => {
+    const employee = { id: "11111111-1111-4111-8111-111111111111", employeeCode: "EMP-001", fullName: "Nguyễn A", accountMembershipId: null, workEmail: "a@example.com", lockVersion: 1 };
+    const runAction = vi.fn((_: string, action: string) => Promise.resolve(action === "history" ? { success: true, data: {} } : { success: false, status: code === "FORBIDDEN" ? 403 : 400, code, message: "English server error" }));
+    render(<RecordDetailView appId="22222222-2222-4222-8222-222222222222" pageId="employees" recordId={employee.id} resource="employees" featureId="hr.employees" dataSource={{ get: vi.fn().mockResolvedValue(employee), runAction, list: vi.fn() } as unknown as DataSource} userRoles={["tenant_admin"]} />);
+    await screen.findByTestId("employee-provision-panel");
+    fireEvent.click(screen.getByRole("button", { name: "Tạo tài khoản" }));
+    fireEvent.change(await screen.findByLabelText("Vai trò ứng dụng *"), { target: { value: "hr_employee" } });
+    fireEvent.submit(screen.getByTestId("employee-provision-panel").querySelector("form") as HTMLFormElement);
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByText("English server error")).not.toBeInTheDocument();
+  });
   it("hien thi thong tin nghiep vu va an UUID vao chi tiet ky thuat", async () => {
     const employee = {
       id: "11111111-1111-4111-8111-111111111111",
@@ -124,12 +197,12 @@ describe("Employee detail", () => {
     const panel = await screen.findByTestId("employee-edit-panel");
     runAction.mockClear();
     fireEvent.click(panel.querySelector("button") as HTMLButtonElement);
-    fireEvent.change(screen.getByDisplayValue("Nguyen Van A"), {
+    fireEvent.change(await screen.findByDisplayValue("Nguyen Van A"), {
       target: { value: "Nguyen Van B" },
     });
     fireEvent.submit(panel.querySelector("form") as HTMLFormElement);
 
-    await waitFor(() => expect(runAction).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(runAction.mock.calls.filter((call) => call[1] === "update")).toHaveLength(1));
     expect(runAction).toHaveBeenCalledWith(
       "employees",
       "update",
@@ -146,6 +219,17 @@ describe("Employee detail", () => {
   });
 
   it("cho phep quan tri vien tao tai khoan va nhan mat khau tam mot lan", async () => {
+    vi.mocked(listEmployeeRolesAction).mockResolvedValueOnce({ ok: true, roles: [
+      { code: "designer", name: "Designer", isSystem: true },
+      { code: "publisher", name: "Publisher", isSystem: true },
+      { code: "approver", name: "approver", isSystem: false },
+      { code: "buyer", name: "buyer", isSystem: false },
+      { code: "hr_manager", name: "hr_manager", isSystem: false },
+      { code: "payroll_maker", name: "payroll_maker", isSystem: false },
+      { code: "sales", name: "sales", isSystem: false },
+      { code: "warehouse", name: "warehouse", isSystem: false },
+      { code: "hr_employee", name: "hr_employee", isSystem: false },
+    ] });
     const employee = {
       id: "11111111-1111-4111-8111-111111111111",
       employeeCode: "EMP-001",
@@ -193,12 +277,17 @@ describe("Employee detail", () => {
         featureId="hr.employees"
         dataSource={dataSource}
         currentRole={role}
+        userRoles={["tenant_admin"]}
       />,
     );
 
     const panel = await screen.findByTestId("employee-provision-panel");
     fireEvent.click(screen.getByRole("button", { name: "Tạo tài khoản" }));
-    fireEvent.change(screen.getByLabelText("Mã vai trò ứng dụng *"), {
+    expect(await screen.findByRole("option", { name: "Nhân viên" })).toHaveValue("hr_employee");
+    for (const [name, code] of [["Thiết kế", "designer"], ["Xuất bản", "publisher"], ["Người duyệt", "approver"], ["Người mua hàng", "buyer"], ["Quản lý nhân sự", "hr_manager"], ["Người lập lương", "payroll_maker"], ["Nhân viên kinh doanh", "sales"], ["Thủ kho", "warehouse"]]) {
+      expect(screen.getByRole("option", { name })).toHaveValue(code);
+    }
+    fireEvent.change(await screen.findByLabelText("Vai trò ứng dụng *"), {
       target: { value: "hr_employee" },
     });
     fireEvent.submit(panel.querySelector("form") as HTMLFormElement);

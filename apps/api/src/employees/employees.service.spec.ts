@@ -62,7 +62,7 @@ describe('EmployeesService', () => {
   let optimisticVersion: { update: jest.Mock };
   let audit: { record: jest.Mock };
   let tenantMembers: { create: jest.Mock; compensateCreatedMember: jest.Mock };
-  let appRoles: { assign: jest.Mock; revoke: jest.Mock };
+  let appRoles: { assign: jest.Mock; revoke: jest.Mock; listRoles: jest.Mock };
 
   beforeEach(() => {
     repository = {
@@ -95,6 +95,7 @@ describe('EmployeesService', () => {
     appRoles = {
       assign: jest.fn(),
       revoke: jest.fn(),
+      listRoles: jest.fn().mockResolvedValue([{ code: 'hr_manager' }]),
     };
     service = new EmployeesService(
       repository as unknown as EmployeesRepository,
@@ -149,6 +150,145 @@ describe('EmployeesService', () => {
       }),
       expect.any(Object),
     );
+  });
+
+  it('normalizes duplicate employee code and marks the idempotency claim failed', async () => {
+    repository.create.mockRejectedValueOnce({
+      code: '23505',
+      constraint: 'employee_records_tenant_app_code_unique',
+    });
+    await expect(
+      service.create({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+        actorMembershipId: employee.createdByMembershipId,
+        idempotencyKey: 'duplicate-code',
+        body: {
+          employeeCode: employee.employeeCode,
+          fullName: employee.fullName,
+          workEmail: null,
+          workPhone: null,
+          departmentRef: null,
+          positionRef: null,
+          approverMembershipId: null,
+          employmentStatus: 'active',
+          effectiveFrom: '2026-12-01T00:00:00.000Z',
+          effectiveTo: null,
+        },
+      }),
+    ).rejects.toMatchObject({
+      response: {
+        error: {
+          code: 'EMPLOYEE_CODE_TAKEN',
+          message: 'Mã nhân viên đã tồn tại trong ứng dụng này.',
+        },
+      },
+    });
+    expect(idempotency.fail).toHaveBeenCalledTimes(1);
+    const failure = idempotency.fail.mock.calls[0] as unknown[];
+    expect(failure[2]).toBe(409);
+    expect(failure[3]).toMatchObject({
+      error: { code: 'EMPLOYEE_CODE_TAKEN' },
+    });
+  });
+
+  it('creates the same employee code in two different application scopes', async () => {
+    const otherApplicationId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    repository.create.mockResolvedValueOnce(employee).mockResolvedValueOnce({
+      ...employee,
+      applicationId: otherApplicationId,
+    });
+    const body = {
+      employeeCode: employee.employeeCode,
+      fullName: employee.fullName,
+      workEmail: null,
+      workPhone: null,
+      departmentRef: null,
+      positionRef: null,
+      approverMembershipId: null,
+      employmentStatus: 'active' as const,
+      effectiveFrom: employee.effectiveFrom.toISOString(),
+      effectiveTo: null,
+    };
+    const common = {
+      tenantId: employee.tenantId,
+      actorMembershipId: employee.createdByMembershipId,
+      body,
+      idempotencyKey: 'same-code',
+    };
+    await expect(
+      service.create({ ...common, applicationId: employee.applicationId }),
+    ).resolves.toMatchObject({ applicationId: employee.applicationId });
+    await expect(
+      service.create({ ...common, applicationId: otherApplicationId }),
+    ).resolves.toMatchObject({ applicationId: otherApplicationId });
+    expect(idempotency.claim).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ applicationId: employee.applicationId }),
+      expect.any(Object),
+    );
+    expect(idempotency.claim).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ applicationId: otherApplicationId }),
+      expect.any(Object),
+    );
+    expect(repository.create).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ applicationId: employee.applicationId }),
+    );
+    expect(repository.create).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ applicationId: otherApplicationId }),
+    );
+  });
+
+  it('normalizes one duplicate from two concurrent creates and finalizes both claims', async () => {
+    let inserted = false;
+    repository.create.mockImplementation(async () => {
+      await Promise.resolve();
+      if (inserted)
+        throw Object.assign(new Error('duplicate code'), {
+          code: '23505',
+          constraint: 'employee_records_tenant_app_code_unique',
+        });
+      inserted = true;
+      return employee;
+    });
+    const body = {
+      employeeCode: employee.employeeCode,
+      fullName: employee.fullName,
+      workEmail: null,
+      workPhone: null,
+      departmentRef: null,
+      positionRef: null,
+      approverMembershipId: null,
+      employmentStatus: 'active' as const,
+      effectiveFrom: employee.effectiveFrom.toISOString(),
+      effectiveTo: null,
+    };
+    const common = {
+      tenantId: employee.tenantId,
+      applicationId: employee.applicationId,
+      actorMembershipId: employee.createdByMembershipId,
+      body,
+    };
+    const results = await Promise.allSettled([
+      service.create({ ...common, idempotencyKey: 'concurrent-1' }),
+      service.create({ ...common, idempotencyKey: 'concurrent-2' }),
+    ]);
+    expect(
+      results.filter((result) => result.status === 'fulfilled'),
+    ).toHaveLength(1);
+    expect(
+      results.filter((result) => result.status === 'rejected'),
+    ).toHaveLength(1);
+    expect(
+      results.find((result) => result.status === 'rejected'),
+    ).toMatchObject({
+      reason: { response: { error: { code: 'EMPLOYEE_CODE_TAKEN' } } },
+    });
+    expect(idempotency.complete).toHaveBeenCalledTimes(1);
+    expect(idempotency.fail).toHaveBeenCalledTimes(1);
   });
 
   it('uses optimistic locking for updates and preserves tenant scope', async () => {
@@ -385,6 +525,84 @@ describe('EmployeesService', () => {
         temporaryPassword: null,
       }),
     );
+  });
+
+  it('rejects unknown app roles before creating a Keycloak account', async () => {
+    appRoles.listRoles.mockResolvedValueOnce([]);
+    await expect(
+      service.provisionAccount({
+        context: {
+          user: {
+            id: 'admin',
+            subject: 'admin',
+            email: null,
+            displayName: null,
+            status: 'active',
+          },
+          membership: {
+            id: employee.createdByMembershipId,
+            status: 'active',
+            roles: ['tenant_admin'],
+            tenant: {
+              id: employee.tenantId,
+              slug: 'demo',
+              name: 'Demo',
+              status: 'active',
+            },
+          },
+        },
+        applicationId: employee.applicationId,
+        actorMembershipId: employee.createdByMembershipId,
+        employeeId: employee.id,
+        idempotencyKey: 'invalid-role',
+        body: {
+          username: 'employee.a',
+          roleCode: 'unknown',
+          expectedVersion: 1,
+        },
+      }),
+    ).rejects.toMatchObject({
+      response: { error: { code: 'APP_ROLE_NOT_FOUND' } },
+    });
+    expect(tenantMembers.create).not.toHaveBeenCalled();
+    expect(idempotency.fail).toHaveBeenCalled();
+  });
+
+  it('rejects role assignment by a non-admin actor before creating an account', async () => {
+    await expect(
+      service.provisionAccount({
+        context: {
+          user: {
+            id: 'user',
+            subject: 'user',
+            email: null,
+            displayName: null,
+            status: 'active',
+          },
+          membership: {
+            id: employee.createdByMembershipId,
+            status: 'active',
+            roles: ['member'],
+            tenant: {
+              id: employee.tenantId,
+              slug: 'demo',
+              name: 'Demo',
+              status: 'active',
+            },
+          },
+        },
+        applicationId: employee.applicationId,
+        actorMembershipId: employee.createdByMembershipId,
+        employeeId: employee.id,
+        idempotencyKey: 'role-forbidden',
+        body: {
+          username: 'employee.a',
+          roleCode: 'hr_manager',
+          expectedVersion: 1,
+        },
+      }),
+    ).rejects.toMatchObject({ response: { error: { code: 'FORBIDDEN' } } });
+    expect(tenantMembers.create).not.toHaveBeenCalled();
   });
 
   it('compensates the created account when linking the employee fails', async () => {

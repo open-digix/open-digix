@@ -452,7 +452,7 @@ function normalizeMaterialError(error: unknown): unknown {
     return new ConflictException({
       error: {
         code: 'MATERIAL_SKU_TAKEN',
-        message: 'The SKU is already used in the selected application.',
+        message: 'Mã SKU đã tồn tại trong ứng dụng này.',
       },
     });
   }

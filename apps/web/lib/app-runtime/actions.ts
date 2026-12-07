@@ -114,7 +114,7 @@ function handleApiError<T = unknown>(err: unknown): ActionResult<T> {
       } else if (err.code === "CUSTOMER_CODE_EXISTS") {
         viMessage = "Mã khách hàng này đã tồn tại trong hệ thống.";
       } else if (err.code === "MATERIAL_SKU_TAKEN") {
-        viMessage = "Mã SKU đã tồn tại trong hệ thống.";
+        viMessage = "Mã SKU đã tồn tại trong ứng dụng này.";
       } else if (err.code === "INVALID_PURCHASE_REQUEST_STATUS") {
         viMessage = "Trạng thái yêu cầu mua không hợp lệ cho thao tác này.";
       } else if (err.code === "PURCHASE_REQUEST_NOT_RECEIVABLE") {

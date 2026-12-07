@@ -22,6 +22,8 @@ import type { AppRole, DataSource } from "@/lib/app-runtime/types";
 import { hasPermission } from "@/lib/app-runtime/permissions";
 import {
   STAGE_LABELS,
+  EMPLOYEE_STATUS_LABELS,
+  EMPLOYEE_ACCOUNT_LINK_LABELS,
   REQUEST_STATUS_CONFIG,
   formatDateVi,
   renderMembershipText,
@@ -30,6 +32,10 @@ import {
   formatHistoryActionVi,
 } from "@/lib/app-runtime/display";
 import ContextAssistantCard from "./components/ContextAssistantCard";
+import { listEmployeeApproversAction, listEmployeeRolesAction } from "@/lib/employees/actions";
+import { employeeErrorVi } from "@/lib/employees/errors";
+import { ROLE_LABELS } from "@/lib/tenant/types";
+import { resetTenantMemberPasswordAction } from "@/lib/tenant-members/actions";
 
 export interface RecordDetailViewProps {
   appId: string;
@@ -52,7 +58,6 @@ type EmployeeEditForm = {
   workPhone: string;
   departmentRef: string;
   positionRef: string;
-  accountMembershipId: string;
   approverMembershipId: string;
   employmentStatus: string;
   effectiveFrom: string;
@@ -150,10 +155,15 @@ export default function RecordDetailView({
   const [showProvisionEmployee, setShowProvisionEmployee] = useState(false);
   const [employeeProvisionForm, setEmployeeProvisionForm] = useState<EmployeeProvisionForm | null>(null);
   const [provisioningEmployee, setProvisioningEmployee] = useState(false);
+  const [employeeRoles, setEmployeeRoles] = useState<{ code: string; name: string }[]>([]);
+  const [employeeApprovers, setEmployeeApprovers] = useState<{ membershipId: string; name: string | null; email: string | null }[]>([]);
+  const [employeeLookupError, setEmployeeLookupError] = useState<string | null>(null);
   const [provisionedCredentials, setProvisionedCredentials] = useState<{
     username: string;
     temporaryPassword: string;
   } | null>(null);
+  const [resettingEmployeePassword, setResettingEmployeePassword] = useState(false);
+  const [confirmEmployeePasswordReset, setConfirmEmployeePasswordReset] = useState(false);
 
   // ERP: History timeline state
   const [auditHistory, setAuditHistory] = useState<Record<string, unknown>[]>([]);
@@ -197,6 +207,8 @@ export default function RecordDetailView({
       setErrorMessage(
         status === 403
           ? "Bạn không có quyền xem bản ghi này."
+          : isEmployeeResource
+          ? employeeErrorVi((err as { code?: string }).code, "Không thể tải chi tiết nhân viên.")
           : err instanceof Error
           ? err.message
           : "Lỗi tải chi tiết bản ghi."
@@ -204,7 +216,7 @@ export default function RecordDetailView({
     } finally {
       setLoading(false);
     }
-  }, [dataSource, resource, recordId, featureId]);
+  }, [dataSource, resource, recordId, featureId, isEmployeeResource]);
 
   const fetchContacts = useCallback(async () => {
     if (resource !== "customers") return;
@@ -267,6 +279,8 @@ export default function RecordDetailView({
         setErrorMessage(
           status === 403
             ? "Bạn không có quyền xem bản ghi này."
+            : isEmployeeResource
+            ? employeeErrorVi((err as { code?: string }).code, "Không thể tải chi tiết nhân viên.")
             : err instanceof Error
             ? err.message
             : "Lỗi tải chi tiết bản ghi."
@@ -279,7 +293,7 @@ export default function RecordDetailView({
     return () => {
       isMounted = false;
     };
-  }, [dataSource, resource, recordId, featureId]);
+  }, [dataSource, resource, recordId, featureId, isEmployeeResource]);
 
   useEffect(() => {
     let isMounted = true;
@@ -650,8 +664,12 @@ export default function RecordDetailView({
     }
   };
 
-  const openEmployeeEditor = () => {
+  const openEmployeeEditor = async () => {
     if (!record) return;
+    setEmployeeLookupError(null);
+    const approvers = await listEmployeeApproversAction(appId);
+    if (approvers.ok) setEmployeeApprovers(approvers.memberships);
+    else setEmployeeLookupError(approvers.error);
     setEmployeeForm({
       employeeCode: String(record.employeeCode || record.employee_code || ""),
       fullName: String(record.fullName || record.full_name || ""),
@@ -659,7 +677,6 @@ export default function RecordDetailView({
       workPhone: String(record.workPhone || record.work_phone || ""),
       departmentRef: String(record.departmentRef || record.department_ref || ""),
       positionRef: String(record.positionRef || record.position_ref || ""),
-      accountMembershipId: String(record.accountMembershipId || record.account_membership_id || ""),
       approverMembershipId: String(record.approverMembershipId || record.approver_membership_id || ""),
       employmentStatus: String(record.employmentStatus || record.employment_status || "active"),
       effectiveFrom: toDateTimeLocal(record.effectiveFrom || record.effective_from),
@@ -697,7 +714,6 @@ export default function RecordDetailView({
           workPhone: employeeForm.workPhone.trim() || null,
           departmentRef: employeeForm.departmentRef.trim() || null,
           positionRef: employeeForm.positionRef.trim() || null,
-          accountMembershipId: employeeForm.accountMembershipId.trim() || null,
           approverMembershipId: employeeForm.approverMembershipId.trim() || null,
           employmentStatus: employeeForm.employmentStatus,
           effectiveFrom: new Date(employeeForm.effectiveFrom).toISOString(),
@@ -714,21 +730,25 @@ export default function RecordDetailView({
         await fetchRecord();
       } else if (res.status === 409 || res.code === "VERSION_CONFLICT") {
         setAdvanceConflict(
-          res.message ||
-            "Dữ liệu nhân viên đã thay đổi. Vui lòng tải lại bản ghi trước khi cập nhật."
+          employeeErrorVi(res.code, "Dữ liệu nhân viên đã thay đổi. Vui lòng tải lại bản ghi trước khi cập nhật.")
         );
       } else {
-        setErrorMessage(res.message || "Không thể cập nhật thông tin nhân viên.");
+        setErrorMessage(employeeErrorVi(res.code, "Không thể cập nhật thông tin nhân viên."));
       }
     } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : "Không thể cập nhật thông tin nhân viên.");
+      setErrorMessage(employeeErrorVi((err as { code?: string }).code, "Không thể cập nhật thông tin nhân viên."));
     } finally {
       setSubmittingEmployee(false);
     }
   };
 
-  const openEmployeeProvision = () => {
+  const openEmployeeProvision = async () => {
     if (!record) return;
+    setEmployeeLookupError(null);
+    setEmployeeRoles([]);
+    const roles = await listEmployeeRolesAction(appId);
+    if (roles.ok) setEmployeeRoles(roles.roles);
+    else setEmployeeLookupError(roles.error);
     const employeeCode = String(record.employeeCode || record.employee_code || "employee")
       .trim()
       .toLowerCase()
@@ -737,7 +757,7 @@ export default function RecordDetailView({
       .slice(0, 64);
     setEmployeeProvisionForm({
       username: employeeCode || "employee",
-      roleCode: "employee",
+      roleCode: "",
       email: String(record.workEmail || record.work_email || "").trim(),
     });
     setShowProvisionEmployee(true);
@@ -749,6 +769,10 @@ export default function RecordDetailView({
   const handleProvisionEmployee = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!employeeProvisionForm || !record || provisioningEmployee) return;
+    if (!employeeRoles.some((role) => role.code === employeeProvisionForm.roleCode)) {
+      setErrorMessage(employeeErrorVi("APP_ROLE_NOT_FOUND"));
+      return;
+    }
 
     const expectedVersion = Number(record.lockVersion ?? record.lock_version ?? 1);
     setProvisioningEmployee(true);
@@ -788,16 +812,37 @@ export default function RecordDetailView({
         await fetchRecord();
       } else if (res.status === 409 || res.code === "VERSION_CONFLICT") {
         setAdvanceConflict(
-          res.message ||
-            "Dữ liệu nhân viên đã thay đổi. Vui lòng tải lại bản ghi trước khi tạo tài khoản.",
+          employeeErrorVi(res.code, "Dữ liệu nhân viên đã thay đổi. Vui lòng tải lại bản ghi trước khi tạo tài khoản."),
         );
       } else {
-        setErrorMessage(res.message || "Không thể tạo tài khoản cho nhân viên.");
+        setErrorMessage(employeeErrorVi(res.code, "Không thể tạo tài khoản cho nhân viên."));
       }
     } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : "Không thể tạo tài khoản cho nhân viên.");
+      setErrorMessage(employeeErrorVi((err as { code?: string }).code, "Không thể tạo tài khoản cho nhân viên."));
     } finally {
       setProvisioningEmployee(false);
+    }
+  };
+
+  const handleResetEmployeePassword = async () => {
+    const membershipId = String(record?.accountMembershipId || record?.account_membership_id || "");
+    if (!userRoles?.includes("tenant_admin") || !membershipId || resettingEmployeePassword) return;
+    setResettingEmployeePassword(true);
+    setConfirmEmployeePasswordReset(false);
+    setErrorMessage(null);
+    setActionSuccess(null);
+    try {
+      const result = await resetTenantMemberPasswordAction(membershipId);
+      if (!result.ok || !result.data) {
+        setErrorMessage(result.error || "Không thể cấp lại mật khẩu tạm cho nhân viên.");
+        return;
+      }
+      setProvisionedCredentials({ username: "", temporaryPassword: result.data.temporaryPassword });
+      setActionSuccess("Đã cấp lại mật khẩu tạm cho tài khoản nhân viên.");
+    } catch {
+      setErrorMessage("Không thể cấp lại mật khẩu tạm cho nhân viên.");
+    } finally {
+      setResettingEmployeePassword(false);
     }
   };
 
@@ -943,7 +988,7 @@ export default function RecordDetailView({
   // such as "admin" or "owner" must not make the button appear when the API
   // would reject the request with ROLE_REQUIRED.
   const isTenantAdmin = userRoles?.includes("tenant_admin") === true;
-  const canProvisionEmployee = hasEmployeeLinkPerm || isTenantAdmin;
+  const canProvisionEmployee = isTenantAdmin && (hasEmployeeLinkPerm || !currentRole);
   const employeeAccountLinked = Boolean(
     record?.accountLinked ??
       record?.accountMembershipId ??
@@ -1525,7 +1570,7 @@ export default function RecordDetailView({
                   Trạng thái
                 </label>
                 <span className={`app-badge ${record.employmentStatus === "active" ? "published" : "draft"}`}>
-                  {String(record.employmentStatus || record.employment_status || "—")}
+                  {EMPLOYEE_STATUS_LABELS[String(record.employmentStatus || record.employment_status || "")] || "—"}
                 </span>
               </div>
               <div>
@@ -1905,7 +1950,7 @@ export default function RecordDetailView({
                       <tbody>
                         {employeeHistory.membershipLinks.map((link, index) => (
                           <tr key={String(link.id || index)}>
-                            <td>{String(link.status || "—")}</td>
+                            <td>{EMPLOYEE_ACCOUNT_LINK_LABELS[String(link.status || "")] || "—"}</td>
                             <td>{formatDateVi(link.linkedAt)}</td>
                             <td>{formatDateVi(link.revokedAt)}</td>
                           </tr>
@@ -2003,8 +2048,6 @@ export default function RecordDetailView({
                   ["workPhone", "Số điện thoại", false],
                   ["departmentRef", "Phòng ban", false],
                   ["positionRef", "Chức danh", false],
-                  ["accountMembershipId", "Membership tài khoản", false],
-                  ["approverMembershipId", "Membership người duyệt", false],
                 ] as const).map(([field, label, required]) => (
                   <label key={field} style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 600 }}>
                     {label}
@@ -2020,6 +2063,15 @@ export default function RecordDetailView({
                     />
                   </label>
                 ))}
+                <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 600 }}>
+                  Người duyệt
+                  <select className="input" value={employeeForm.approverMembershipId} onChange={(event) => setEmployeeForm((current) => current ? { ...current, approverMembershipId: event.target.value } : current)} disabled={!!employeeLookupError}>
+                    <option value="">Chưa chọn người duyệt</option>
+                    {employeeApprovers.filter((member) => member.membershipId !== (record.accountMembershipId || record.account_membership_id)).map((member) => (
+                      <option key={member.membershipId} value={member.membershipId}>{[member.name, member.email].filter(Boolean).join(" · ")}</option>
+                    ))}
+                  </select>
+                </label>
                 <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 600 }}>
                   Trạng thái
                   <select
@@ -2065,6 +2117,8 @@ export default function RecordDetailView({
                   />
                 </label>
               </div>
+              <p data-testid="employee-account-status">Tài khoản: {employeeAccountLinked ? "Đã liên kết" : "Chưa liên kết"}</p>
+              {employeeLookupError && <p role="alert">{employeeLookupError}</p>}
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
                 <button
                   type="button"
@@ -2077,7 +2131,7 @@ export default function RecordDetailView({
                 >
                   Hủy
                 </button>
-                <button type="submit" className="button primary" disabled={submittingEmployee}>
+                <button type="submit" className="button primary" disabled={submittingEmployee || !!employeeLookupError}>
                   {submittingEmployee ? "Đang lưu..." : "Lưu thay đổi"}
                 </button>
               </div>
@@ -2086,26 +2140,40 @@ export default function RecordDetailView({
         </div>
       )}
 
-      {isEmployeeResource && provisionedCredentials && (
+      {isEmployeeResource && (employeeAccountLinked || provisionedCredentials) && (
         <div
           className="panel"
           style={{ padding: 20, marginBottom: 20, border: "1px solid var(--ws-teal)" }}
-          data-testid="employee-provisioned-credentials"
+          data-testid="employee-account-password-panel"
         >
           <h4 style={{ margin: "0 0 8px", fontSize: 15, fontWeight: 600 }}>
-            Tài khoản đã được tạo
+            Mật khẩu tạm của tài khoản
           </h4>
           <p style={{ margin: "0 0 12px", color: "var(--ws-muted)", fontSize: 13 }}>
-            Mật khẩu tạm chỉ hiển thị lần này. Hãy sao chép và gửi bảo mật cho nhân viên.
+            Mật khẩu tạm chỉ hiển thị khi vừa cấp. Sau khi tải lại trang, quản trị viên có thể cấp mật khẩu tạm mới.
           </p>
-          <div style={{ display: "grid", gap: 8, fontSize: 14 }}>
-            <div><strong>Tên đăng nhập:</strong> {provisionedCredentials.username}</div>
-            {provisionedCredentials.temporaryPassword ? (
+          {provisionedCredentials?.temporaryPassword ? (
+            <div data-testid="employee-provisioned-credentials" style={{ display: "grid", gap: 8, fontSize: 14 }}>
+              {provisionedCredentials.username && <div><strong>Tên đăng nhập:</strong> {provisionedCredentials.username}</div>}
               <div><strong>Mật khẩu tạm:</strong> <code>{provisionedCredentials.temporaryPassword}</code></div>
-            ) : (
-              <div style={{ color: "var(--ws-muted)" }}>Mật khẩu tạm đã được hiển thị ở lần cấp đầu và không thể xem lại.</div>
-            )}
-          </div>
+              <p style={{ margin: 0, color: "var(--ws-muted)" }}>Hãy sao chép và gửi bảo mật cho nhân viên.</p>
+            </div>
+          ) : (
+            <p style={{ margin: "0 0 12px", color: "var(--ws-muted)", fontSize: 13 }}>Không thể xem lại mật khẩu tạm đã cấp trước đó.</p>
+          )}
+          {isTenantAdmin && employeeAccountLinked && Boolean(record?.accountMembershipId || record?.account_membership_id) && (record?.accountMembershipId || record?.account_membership_id) !== currentMembershipId && (
+            <div style={{ marginTop: 12 }}>
+              {confirmEmployeePasswordReset ? (
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <span>Mật khẩu hiện tại sẽ không còn hiệu lực. Xác nhận cấp mật khẩu tạm mới?</span>
+                  <button type="button" className="button primary" onClick={handleResetEmployeePassword} disabled={resettingEmployeePassword}>{resettingEmployeePassword ? "Đang cấp..." : "Xác nhận"}</button>
+                  <button type="button" className="button secondary" onClick={() => setConfirmEmployeePasswordReset(false)} disabled={resettingEmployeePassword}>Hủy</button>
+                </div>
+              ) : (
+                <button type="button" className="button secondary" onClick={() => setConfirmEmployeePasswordReset(true)}>Cấp lại mật khẩu tạm</button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -2127,20 +2195,24 @@ export default function RecordDetailView({
                   <input className="input" required value={employeeProvisionForm.username} onChange={(event) => setEmployeeProvisionForm((current) => current ? { ...current, username: event.target.value } : current)} />
                 </label>
                 <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 600 }}>
-                  Mã vai trò ứng dụng *
-                  <input className="input" required placeholder="employee" value={employeeProvisionForm.roleCode} onChange={(event) => setEmployeeProvisionForm((current) => current ? { ...current, roleCode: event.target.value } : current)} />
+                  Vai trò ứng dụng *
+                  <select className="input" required value={employeeProvisionForm.roleCode} onChange={(event) => setEmployeeProvisionForm((current) => current ? { ...current, roleCode: event.target.value } : current)} disabled={!!employeeLookupError}>
+                    <option value="">Chọn vai trò</option>
+                    {employeeRoles.map((role) => <option key={role.code} value={role.code}>{ROLE_LABELS[role.code] ?? role.name}</option>)}
+                  </select>
                 </label>
                 <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 600 }}>
                   Email công việc
                   <input className="input" type="email" value={employeeProvisionForm.email} onChange={(event) => setEmployeeProvisionForm((current) => current ? { ...current, email: event.target.value } : current)} />
                 </label>
               </div>
+              {employeeLookupError && <p role="alert">{employeeLookupError}</p>}
               <p style={{ margin: "12px 0 0", color: "var(--ws-muted)", fontSize: 12 }}>
                 Backend vẫn kiểm tra tenant admin, quyền liên kết, phiên bản hồ sơ và vai trò tồn tại.
               </p>
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
                 <button type="button" className="button secondary" onClick={() => { setShowProvisionEmployee(false); setEmployeeProvisionForm(null); }} disabled={provisioningEmployee}>Hủy</button>
-                <button type="submit" className="button primary" disabled={provisioningEmployee}>{provisioningEmployee ? "Đang tạo..." : "Tạo và liên kết"}</button>
+                <button type="submit" className="button primary" disabled={provisioningEmployee || !!employeeLookupError || employeeRoles.length === 0}>{provisioningEmployee ? "Đang tạo..." : "Tạo và liên kết"}</button>
               </div>
             </form>
           )}
