@@ -644,170 +644,8 @@ describe("AssistantView Component (F09 B13b)", () => {
     expect(screen.getByText("Xác nhận tạo")).toBeTruthy();
   });
 
-  it("Enter với câu hỏi thường vẫn đi hỏi đáp, không mở xem trước", async () => {
-    mockAskAction.mockResolvedValueOnce({
-      ok: true,
-      response: { status: "no_evidence", citations: [] },
-    });
-
-    render(
-      <AssistantView
-        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
-      />,
-    );
-
-    const textarea = screen.getByTestId("assistant-query-input");
-    fireEvent.change(textarea, { target: { value: "Tồn kho tính thế nào?" } });
-    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
-
-    await waitFor(() => {
-      expect(mockAskAction).toHaveBeenCalled();
-    });
-    expect(mockProposeAiAction).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("assistant-action-preview")).toBeNull();
-  });
-
-  it("Enter với câu xóa không tạo đề xuất, và thiếu thông tin thì báo bổ sung thay vì hỏi đáp", async () => {
-    mockAskAction.mockResolvedValueOnce({
-      ok: true,
-      response: { status: "no_evidence", citations: [] },
-    });
-    mockProposeAiAction.mockResolvedValueOnce({
-      ok: false,
-      error: "Thiếu thông tin.",
-      code: "AI_WRITE_MISSING_FIELDS",
-    });
-
-    render(
-      <AssistantView
-        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
-      />,
-    );
-
-    const textarea = screen.getByTestId("assistant-query-input");
-    fireEvent.change(textarea, { target: { value: "Xóa nhân viên NV-1" } });
-    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
-
-    await waitFor(() => {
-      expect(mockAskAction).toHaveBeenCalled();
-    });
-    expect(mockProposeAiAction).not.toHaveBeenCalled();
-
-    fireEvent.change(textarea, { target: { value: "Thêm nhân viên mới" } });
-    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
-
-    await waitFor(() => {
-      expect(mockProposeAiAction).toHaveBeenCalledTimes(1);
-    });
-    // Thiếu mã/tên: báo bổ sung, không hỏi đáp thêm lần nữa.
-    expect(mockAskAction).toHaveBeenCalledTimes(1);
-    expect(screen.queryByTestId("assistant-action-preview")).toBeNull();
-  });
-
-  it("Shift+Enter với câu tạo mới chỉ xuống dòng, không propose cũng không hỏi", async () => {
-    render(
-      <AssistantView
-        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
-      />,
-    );
-
-    const textarea = screen.getByTestId("assistant-query-input");
-    fireEvent.change(textarea, {
-      target: { value: "Thêm nhân viên mới mã NV001 tên Nguyễn Văn A" },
-    });
-    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: true });
-
-    expect(mockProposeAiAction).not.toHaveBeenCalled();
-    expect(mockAskAction).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("assistant-action-preview")).toBeNull();
-  });
-
-  it("Enter mà server báo không phải thao tác ghi thì quay lại hỏi đáp", async () => {
-    mockProposeAiAction.mockResolvedValueOnce({
-      ok: false,
-      error: "Không phải thao tác ghi.",
-      code: "AI_WRITE_INTENT_UNCLEAR",
-    });
-    mockAskAction.mockResolvedValueOnce({
-      ok: true,
-      response: { status: "no_evidence", citations: [] },
-    });
-
-    render(
-      <AssistantView
-        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
-      />,
-    );
-
-    const textarea = screen.getByTestId("assistant-query-input");
-    fireEvent.change(textarea, {
-      target: { value: "Thêm nhân viên mới mã NV001 tên Nguyễn Văn A" },
-    });
-    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
-
-    await waitFor(() => {
-      expect(mockAskAction).toHaveBeenCalled();
-    });
-    expect(mockProposeAiAction).toHaveBeenCalledTimes(1);
-    expect(screen.queryByTestId("assistant-action-preview")).toBeNull();
-  });
-
-  it("bấm Xác nhận tạo mới gọi confirm với proposalId + checksum", async () => {
-    mockProposeAiAction.mockResolvedValueOnce({
-      ok: true,
-      data: {
-        id: "60000000-0000-4000-8000-000000000006",
-        tool: "employees.create",
-        domain: "employees",
-        operation: "create",
-        targetId: null,
-        payload: { employeeCode: "NV001", fullName: "Nguyễn Văn A" },
-        batchItems: null,
-        beforeSnapshot: null,
-        expectedVersion: null,
-        proposalChecksum: "a".repeat(64),
-        idempotencyKey: "key-1",
-        status: "proposed",
-        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
-        preview: {
-          before: null,
-          after: { employeeCode: "NV001", fullName: "Nguyễn Văn A" },
-          diff: [{ field: "employeeCode", before: null, after: "NV001" }],
-        },
-      },
-    });
-    mockConfirmAiAction.mockResolvedValueOnce({
-      ok: true,
-      data: { status: "executed" },
-    });
-
-    render(
-      <AssistantView
-        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
-      />,
-    );
-
-    const textarea = screen.getByTestId("assistant-query-input");
-    fireEvent.change(textarea, {
-      target: { value: "Thêm nhân viên mới mã NV001 tên Nguyễn Văn A" },
-    });
-    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
-
-    await waitFor(() => {
-      expect(screen.getByTestId("assistant-action-preview")).toBeTruthy();
-    });
-    fireEvent.click(screen.getByText("Xác nhận tạo"));
-
-    await waitFor(() => {
-      expect(mockConfirmAiAction).toHaveBeenCalledWith(
-        ERP_ID,
-        "60000000-0000-4000-8000-000000000006",
-        "a".repeat(64),
-        "key-1",
-      );
-    });
-  });
-
+  // Chat-persistent proposal tests live here (not at the end of this
+  // describe block) so tests appended at the end by main merge cleanly.
   it("đề xuất hiển thị dưới dạng tin nhắn chat sau câu của người dùng, trường sửa được", async () => {
     await openEmployeePreview();
 
@@ -1332,6 +1170,171 @@ describe("AssistantView Component (F09 B13b)", () => {
       expect(screen.getAllByTestId("assistant-action-preview")).toHaveLength(2);
     });
   });
+
+  it("Enter với câu hỏi thường vẫn đi hỏi đáp, không mở xem trước", async () => {
+    mockAskAction.mockResolvedValueOnce({
+      ok: true,
+      response: { status: "no_evidence", citations: [] },
+    });
+
+    render(
+      <AssistantView
+        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
+      />,
+    );
+
+    const textarea = screen.getByTestId("assistant-query-input");
+    fireEvent.change(textarea, { target: { value: "Tồn kho tính thế nào?" } });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+    await waitFor(() => {
+      expect(mockAskAction).toHaveBeenCalled();
+    });
+    expect(mockProposeAiAction).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("assistant-action-preview")).toBeNull();
+  });
+
+  it("Enter với câu xóa không tạo đề xuất, và thiếu thông tin thì báo bổ sung thay vì hỏi đáp", async () => {
+    mockAskAction.mockResolvedValueOnce({
+      ok: true,
+      response: { status: "no_evidence", citations: [] },
+    });
+    mockProposeAiAction.mockResolvedValueOnce({
+      ok: false,
+      error: "Thiếu thông tin.",
+      code: "AI_WRITE_MISSING_FIELDS",
+    });
+
+    render(
+      <AssistantView
+        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
+      />,
+    );
+
+    const textarea = screen.getByTestId("assistant-query-input");
+    fireEvent.change(textarea, { target: { value: "Xóa nhân viên NV-1" } });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+    await waitFor(() => {
+      expect(mockAskAction).toHaveBeenCalled();
+    });
+    expect(mockProposeAiAction).not.toHaveBeenCalled();
+
+    fireEvent.change(textarea, { target: { value: "Thêm nhân viên mới" } });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+    await waitFor(() => {
+      expect(mockProposeAiAction).toHaveBeenCalledTimes(1);
+    });
+    // Thiếu mã/tên: báo bổ sung, không hỏi đáp thêm lần nữa.
+    expect(mockAskAction).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("assistant-action-preview")).toBeNull();
+  });
+
+  it("Shift+Enter với câu tạo mới chỉ xuống dòng, không propose cũng không hỏi", async () => {
+    render(
+      <AssistantView
+        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
+      />,
+    );
+
+    const textarea = screen.getByTestId("assistant-query-input");
+    fireEvent.change(textarea, {
+      target: { value: "Thêm nhân viên mới mã NV001 tên Nguyễn Văn A" },
+    });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: true });
+
+    expect(mockProposeAiAction).not.toHaveBeenCalled();
+    expect(mockAskAction).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("assistant-action-preview")).toBeNull();
+  });
+
+  it("Enter mà server báo không phải thao tác ghi thì quay lại hỏi đáp", async () => {
+    mockProposeAiAction.mockResolvedValueOnce({
+      ok: false,
+      error: "Không phải thao tác ghi.",
+      code: "AI_WRITE_INTENT_UNCLEAR",
+    });
+    mockAskAction.mockResolvedValueOnce({
+      ok: true,
+      response: { status: "no_evidence", citations: [] },
+    });
+
+    render(
+      <AssistantView
+        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
+      />,
+    );
+
+    const textarea = screen.getByTestId("assistant-query-input");
+    fireEvent.change(textarea, {
+      target: { value: "Thêm nhân viên mới mã NV001 tên Nguyễn Văn A" },
+    });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+    await waitFor(() => {
+      expect(mockAskAction).toHaveBeenCalled();
+    });
+    expect(mockProposeAiAction).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("assistant-action-preview")).toBeNull();
+  });
+
+  it("bấm Xác nhận tạo mới gọi confirm với proposalId + checksum", async () => {
+    mockProposeAiAction.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        id: "60000000-0000-4000-8000-000000000006",
+        tool: "employees.create",
+        domain: "employees",
+        operation: "create",
+        targetId: null,
+        payload: { employeeCode: "NV001", fullName: "Nguyễn Văn A" },
+        batchItems: null,
+        beforeSnapshot: null,
+        expectedVersion: null,
+        proposalChecksum: "a".repeat(64),
+        idempotencyKey: "key-1",
+        status: "proposed",
+        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+        preview: {
+          before: null,
+          after: { employeeCode: "NV001", fullName: "Nguyễn Văn A" },
+          diff: [{ field: "employeeCode", before: null, after: "NV001" }],
+        },
+      },
+    });
+    mockConfirmAiAction.mockResolvedValueOnce({
+      ok: true,
+      data: { status: "executed" },
+    });
+
+    render(
+      <AssistantView
+        initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]}
+      />,
+    );
+
+    const textarea = screen.getByTestId("assistant-query-input");
+    fireEvent.change(textarea, {
+      target: { value: "Thêm nhân viên mới mã NV001 tên Nguyễn Văn A" },
+    });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("assistant-action-preview")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByText("Xác nhận tạo"));
+
+    await waitFor(() => {
+      expect(mockConfirmAiAction).toHaveBeenCalledWith(
+        ERP_ID,
+        "60000000-0000-4000-8000-000000000006",
+        "a".repeat(64),
+        "key-1",
+      );
+    });
+  });
+
   it("không hiển gợi ý mua hàng/kho cho app không phải HR và cho phép thu gọn lịch sử", async () => {
     render(<AssistantView initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]} />);
 
