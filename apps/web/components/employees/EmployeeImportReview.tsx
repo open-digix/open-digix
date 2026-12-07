@@ -75,7 +75,12 @@ export default function EmployeeImportReview({ appId, importId, initialPreview, 
     if (result.ok) {
       setPreview(result.data);
       const created = result.data.result?.created ?? 0;
-      if (created > 0) notifyEmployeeRecordsChanged({ appId, created });
+      if (created > 0) {
+        notifyEmployeeRecordsChanged({ appId, created });
+        setBusy(false);
+        onClose?.();
+        return;
+      }
     } else setError(result.error);
     setBusy(false);
   }
@@ -89,6 +94,8 @@ export default function EmployeeImportReview({ appId, importId, initialPreview, 
       {error && <p className={styles.error} role="alert">{error}</p>}
       {!preview && !error && <p role="status">Đang tải bản đối soát...</p>}
       {preview && <>
+        {preview.status === "completed" && preview.result?.created === 0 &&
+          <p className={styles.zeroCreated} role="alert">Không có nhân viên nào được tạo. Bỏ qua {preview.result.skipped} dòng, lỗi {preview.result.errors} dòng. Vui lòng kiểm tra các dòng Trùng/Lỗi trong bảng.</p>}
         <div className={styles.summary} aria-label="Tổng quan đối soát">
           <div><strong>{preview.rows.length}</strong><span>Tổng dòng</span></div>
           <div className={styles.valid}><strong>{preview.summary.valid}</strong><span>Hợp lệ</span></div>
@@ -111,10 +118,10 @@ export default function EmployeeImportReview({ appId, importId, initialPreview, 
     </div>
     {preview && <footer className={styles.footer}>
       <div className={styles.pagination}><button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>← Trước</button><span>Trang {page + 1}/{pages}</span><button type="button" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Sau →</button></div>
-      <div className={styles.actions}>{preview.result && <p role="status">Đã tạo {preview.result.created} · Bỏ qua {preview.result.skipped} · Lỗi {preview.result.errors}</p>}{onClose && <button type="button" className={styles.secondary} onClick={onClose}>Đóng</button>}{preview.status === "preview" && <button type="button" className={styles.primary} disabled={busy || preview.summary.valid === 0} onClick={() => void confirm()}>{busy ? "Đang tạo..." : `Xác nhận tạo ${preview.summary.valid} nhân viên`}</button>}</div>
+      <div className={styles.actions}>{preview.result && <p role="status">Đã tạo {preview.result.created} · Bỏ qua {preview.result.skipped} · Lỗi {preview.result.errors}</p>}{onClose && preview.status === "completed" && <button type="button" className={styles.secondary} onClick={onClose}>Đóng</button>}{preview.status === "preview" && <button type="button" className={styles.primary} disabled={busy || preview.summary.valid === 0} onClick={() => void confirm()}>{busy ? "Đang tạo..." : `Xác nhận tạo ${preview.summary.valid} nhân viên`}</button>}</div>
     </footer>}
   </section>;
 
   if (!onClose) return <main className={styles.page}>{content}</main>;
-  return createPortal(<div className={styles.backdrop} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div className={styles.frame}>{content}</div></div>, document.body);
+  return createPortal(<div className={styles.backdrop} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>{content}</div>, document.body);
 }

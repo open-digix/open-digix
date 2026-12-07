@@ -15,6 +15,7 @@
  */
 
 import { render, screen, within } from "@testing-library/react";
+import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import EmployeeImportReview from "./EmployeeImportReview";
@@ -46,6 +47,7 @@ describe("EmployeeImportReview modal", () => {
     const onClose = vi.fn();
     render(<EmployeeImportReview appId="app-1" importId="import-1" initialPreview={preview} onClose={onClose} />);
     const dialog = screen.getByRole("dialog");
+    expect(dialog.parentElement?.parentElement).toBe(document.body);
     expect(within(dialog).getByRole("table")).toBeInTheDocument();
     expect(within(dialog).getByText("NV-2")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: /L\u1ed7i/ }));
@@ -55,22 +57,58 @@ describe("EmployeeImportReview modal", () => {
     expect(getEmployeeImportAction).not.toHaveBeenCalled();
   });
 
-  it("confirms only after an explicit click", async () => {
+  it("refreshes the list before closing after creating at least one employee", async () => {
     confirmEmployeeImportAction.mockResolvedValueOnce({ ok: true, data: { ...preview, status: "completed", result: { created: 1, skipped: 1, errors: 0 } } });
-    render(<EmployeeImportReview appId="app-1" importId="import-1" initialPreview={preview} onClose={() => undefined} />);
+    const onClose = vi.fn();
+    render(<EmployeeImportReview appId="app-1" importId="import-1" initialPreview={preview} onClose={onClose} />);
     expect(confirmEmployeeImportAction).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /^\u0110\u00f3ng$/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /X\u00e1c nh\u1eadn t\u1ea1o 1/ }));
     expect(confirmEmployeeImportAction).toHaveBeenCalledWith("app-1", "import-1");
-    expect(await screen.findByRole("status")).toHaveTextContent(/\u0110\u00e3 t\u1ea1o 1/);
     expect(notifyEmployeeRecordsChanged).toHaveBeenCalledTimes(1);
     expect(notifyEmployeeRecordsChanged).toHaveBeenCalledWith({ appId: "app-1", created: 1 });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(notifyEmployeeRecordsChanged.mock.invocationCallOrder[0]).toBeLessThan(onClose.mock.invocationCallOrder[0]);
   });
 
-  it("does not refresh the employee list when no row was created", async () => {
+  it("removes the popup from the screen after a successful confirmation", async () => {
+    confirmEmployeeImportAction.mockResolvedValueOnce({ ok: true, data: { ...preview, status: "completed", result: { created: 1, skipped: 1, errors: 0 } } });
+    function Host() {
+      const [open, setOpen] = useState(true);
+      return open ? <EmployeeImportReview appId="app-1" importId="import-1" initialPreview={preview} onClose={() => setOpen(false)} /> : null;
+    }
+    render(<Host />);
+    await userEvent.click(screen.getByRole("button", { name: /X\u00e1c nh\u1eadn t\u1ea1o 1/ }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the popup open and reports when no employee was created", async () => {
     confirmEmployeeImportAction.mockResolvedValueOnce({ ok: true, data: { ...preview, status: "completed", result: { created: 0, skipped: 2, errors: 0 } } });
-    render(<EmployeeImportReview appId="app-1" importId="import-1" initialPreview={preview} onClose={() => undefined} />);
+    const onClose = vi.fn();
+    render(<EmployeeImportReview appId="app-1" importId="import-1" initialPreview={preview} onClose={onClose} />);
     await userEvent.click(screen.getByRole("button", { name: /X\u00e1c nh\u1eadn t\u1ea1o 1/ }));
     expect(await screen.findByRole("status")).toHaveTextContent(/\u0110\u00e3 t\u1ea1o 0/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/Kh\u00f4ng c\u00f3 nh\u00e2n vi\u00ean n\u00e0o \u0111\u01b0\u1ee3c t\u1ea1o/);
     expect(notifyEmployeeRecordsChanged).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /^\u0110\u00f3ng$/ })).toBeInTheDocument();
+  });
+
+  it("keeps the popup open on confirmation error", async () => {
+    confirmEmployeeImportAction.mockResolvedValueOnce({ ok: false, error: "Không thể xác nhận nhập nhân viên." });
+    const onClose = vi.fn();
+    render(<EmployeeImportReview appId="app-1" importId="import-1" initialPreview={preview} onClose={onClose} />);
+    await userEvent.click(screen.getByRole("button", { name: /X\u00e1c nh\u1eadn t\u1ea1o 1/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Kh\u00f4ng th\u1ec3 x\u00e1c nh\u1eadn/);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(notifyEmployeeRecordsChanged).not.toHaveBeenCalled();
+  });
+
+  it("shows the close button when reopening a completed preview", async () => {
+    const completed = { ...preview, status: "completed" as const, result: { created: 2, skipped: 0, errors: 0 } };
+    const onClose = vi.fn();
+    render(<EmployeeImportReview appId="app-1" importId="import-1" initialPreview={completed} onClose={onClose} />);
+    await userEvent.click(screen.getByRole("button", { name: /^\u0110\u00f3ng$/ }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
