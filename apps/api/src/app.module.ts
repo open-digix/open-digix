@@ -47,6 +47,7 @@ import { TenantMemberModule } from './tenant-members/tenant-member.module';
 import { EmployeesModule } from './employees/employees.module';
 import { AttendanceModule } from './attendance/attendance.module';
 import { attendanceRuntimeEnabled } from './attendance/attendance.integration-gate';
+import { PayrollModule } from './payroll/payroll.module';
 
 const enabledAttendanceModules = attendanceRuntimeEnabled()
   ? [AttendanceModule]
@@ -76,6 +77,7 @@ const enabledAttendanceModules = attendanceRuntimeEnabled()
     AppShareModule,
     EmployeesModule,
     ...enabledAttendanceModules,
+    PayrollModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

@@ -191,6 +191,30 @@ export const CATALOG_FEATURES = Object.freeze([
         }),
       ]
     : []),
+  feature({
+    id: 'hr.payroll',
+    version: 1,
+    domain: 'hr',
+    resources: ['rules', 'periods', 'inputs', 'runs', 'payslips'],
+    actions: [
+      action('hr.payroll', 'rules', 'read'),
+      action('hr.payroll', 'rules', 'create'),
+      action('hr.payroll', 'rules', 'approve'),
+      action('hr.payroll', 'periods', 'read'),
+      action('hr.payroll', 'periods', 'create'),
+      action('hr.payroll', 'inputs', 'read'),
+      action('hr.payroll', 'inputs', 'import'),
+      action('hr.payroll', 'runs', 'read'),
+      action('hr.payroll', 'runs', 'compute'),
+      action('hr.payroll', 'runs', 'submit'),
+      action('hr.payroll', 'runs', 'approve'),
+      action('hr.payroll', 'runs', 'reject'),
+      action('hr.payroll', 'payslips', 'read'),
+    ],
+    dependencies: [],
+    components: ['form', 'table', 'detail', 'action'],
+    status: 'supported',
+  }),
 ] satisfies readonly CatalogFeature[]);
 
 export const CATALOG_PRESETS = Object.freeze([
@@ -214,6 +238,7 @@ export const CATALOG_PRESETS = Object.freeze([
     suggestedFeatures: [
       'hr.employees',
       ...(attendanceRuntimeEnabled() ? ['hr.attendance'] : []),
+      'hr.payroll',
     ],
   },
   {

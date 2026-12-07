@@ -27,11 +27,9 @@ import type { Migration } from '../migrations';
  * - A recalculation is a new run; older open runs become `superseded`.
  *   At most one approved run per period, and approval closes the period.
  * - Blocked lines keep NULL amounts: a missing source is never 0.
- * - The migration id is provisional; the integration PR assigns the final
- *   number together with the Employee and Attendance migrations.
  */
 export const payrollFoundationMigration: Migration = {
-  id: '0015_payroll_foundation',
+  id: '0021_payroll_foundation',
   sql: String.raw`
     CREATE TABLE payroll_rule_sets (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

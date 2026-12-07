@@ -39,6 +39,7 @@ describe('database migrations', () => {
       '0018_employee_records_detach_version',
       '0019_draft_role_acl_backfill',
       '0020_employee_assignments_and_membership_links',
+      '0021_payroll_foundation',
     ]);
   });
 
@@ -277,5 +278,21 @@ describe('database migrations', () => {
     expect(sql).toContain('INSERT INTO employee_assignments');
     expect(sql).toContain('INSERT INTO employee_membership_links');
     expect(sql).toContain('WHERE NOT EXISTS');
+  });
+
+  it('creates Payroll tables with versioned rules, immutable batches and single approved run per period', () => {
+    const sql = migrations[20].sql;
+    for (const table of [
+      'payroll_rule_sets',
+      'payroll_periods',
+      'payroll_input_batches',
+      'payroll_input_lines',
+      'payroll_runs',
+      'payroll_lines',
+    ]) {
+      expect(sql).toContain(`CREATE TABLE ${table}`);
+    }
+    expect(sql).toContain('payroll_runs_one_approved_per_period');
+    expect(sql).toContain('payroll_runs_no_self_decision');
   });
 });
