@@ -22,7 +22,7 @@ import type { AiAppOption } from "../../../../../lib/assistant/types";
 import AssistantView from "../../../../../components/assistant/AssistantView";
 
 export const metadata: Metadata = {
-  title: "Trợ lý AI · DigiX",
+  title: "Digi · DigiX",
 };
 
 interface AppAssistantPageProps {
@@ -85,7 +85,7 @@ export default function AppAssistantPage({ params }: AppAssistantPageProps) {
       fallback={
         <div className="page" style={{ padding: 24 }}>
           <div className="panel" style={{ padding: 32, textAlign: "center" }}>
-            <p style={{ color: "var(--ws-muted)" }}>Đang khởi tạo trợ lý AI...</p>
+            <p style={{ color: "var(--ws-muted)" }}>Đang khởi tạo Digi...</p>
           </div>
         </div>
       }
