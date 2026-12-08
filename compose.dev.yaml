@@ -24,7 +24,7 @@ services:
       [
         "sh",
         "-c",
-        "npm run db:migrate && exec npm run start:dev -- --path tsconfig.dev.json",
+        "if ! cmp -s package-lock.json node_modules/.sync-lock.json 2>/dev/null; then npm ci && cp package-lock.json node_modules/.sync-lock.json; fi && npm run db:migrate && exec npm run start:dev -- --path tsconfig.dev.json",
       ]
     environment:
       NODE_ENV: development
@@ -37,7 +37,12 @@ services:
     build:
       context: ./apps/web
       dockerfile: Dockerfile.dev
-    command: ["npm", "run", "dev", "--", "--hostname", "0.0.0.0"]
+    command:
+      [
+        "sh",
+        "-c",
+        "if ! cmp -s package-lock.json node_modules/.sync-lock.json 2>/dev/null; then npm ci && cp package-lock.json node_modules/.sync-lock.json; fi && exec npm run dev -- --hostname 0.0.0.0",
+      ]
     environment:
       NODE_ENV: development
     volumes:
@@ -52,7 +57,12 @@ services:
     build:
       context: ./apps/web
       dockerfile: Dockerfile.dev
-    command: ["npm", "run", "dev", "--", "--hostname", "0.0.0.0"]
+    command:
+      [
+        "sh",
+        "-c",
+        "if ! cmp -s package-lock.json node_modules/.sync-lock.json 2>/dev/null; then npm ci && cp package-lock.json node_modules/.sync-lock.json; fi && exec npm run dev -- --hostname 0.0.0.0",
+      ]
     environment:
       NODE_ENV: development
     volumes:
