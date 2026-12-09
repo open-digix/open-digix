@@ -129,7 +129,7 @@ describe("HPDI ERP & CRM Runtime Verification (TC-HPDI-01..02)", () => {
     expect(screen.getByTestId("hpdi-zone-P")).toBeInTheDocument();
     expect(screen.getByTestId("hpdi-zone-D")).toBeInTheDocument();
     expect(screen.getByTestId("hpdi-zone-I")).toBeInTheDocument();
-    expect(screen.getByTestId("metric-lineage-erp_requests_metric")).toHaveTextContent("Nguồn: requests");
+    expect(screen.getByTestId("metric-lineage-erp_requests_metric")).toHaveTextContent("Nguồn: Yêu cầu mua hàng");
     expect(screen.getByTestId("metric-drilldown-erp_requests_metric")).toBeInTheDocument();
   });
 
@@ -152,7 +152,7 @@ describe("HPDI ERP & CRM Runtime Verification (TC-HPDI-01..02)", () => {
     expect(screen.getByTestId("hpdi-zone-P")).toBeInTheDocument();
     expect(screen.getByTestId("hpdi-zone-D")).toBeInTheDocument();
     expect(screen.getByTestId("hpdi-zone-I")).toBeInTheDocument();
-    expect(screen.getByTestId("metric-lineage-crm_opp_metric")).toHaveTextContent("Nguồn: opportunities");
+    expect(screen.getByTestId("metric-lineage-crm_opp_metric")).toHaveTextContent("Nguồn: Cơ hội bán hàng");
   });
 
   it("TC-HPDI-02: AI-off displays clear status without breaking H/P/D", async () => {

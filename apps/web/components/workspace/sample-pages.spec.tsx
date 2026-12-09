@@ -80,7 +80,7 @@ describe("Workspace Pages", () => {
       screen.getByText("Thiết lập không gian làm việc"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Nguyên tắc Không tự duyệt (No Self-Approval)"),
+      screen.getByText("Nguyên tắc Không tự duyệt"),
     ).toBeInTheDocument();
     expect(
       screen.queryByText("Lưu thay đổi"),
