@@ -18,6 +18,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { apiCall, ApiError } from "../api/server";
 import type {
+  CompleteSourceInputsBody,
   PayrollAccess,
   PayrollTenantMemberOption,
   CreatePeriodInput,
@@ -180,6 +181,22 @@ export async function syncPeriodInputs(
     {
       method: "POST",
       headers: { "Idempotency-Key": resolveKey(idempotencyKey) },
+    },
+  );
+}
+
+export async function completeSourceInputs(
+  appId: string,
+  periodId: string,
+  body: CompleteSourceInputsBody,
+  idempotencyKey?: string,
+): Promise<PayrollInputBatch> {
+  return apiCall<PayrollInputBatch>(
+    `${basePath(appId)}/periods/${assertPayrollUuid(periodId, "periodId")}/inputs/complete`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": resolveKey(idempotencyKey) },
+      body,
     },
   );
 }

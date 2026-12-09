@@ -21,6 +21,7 @@ import { ruleSetLabel } from "../../lib/payroll/labels";
 import React, { useEffect, useState } from "react";
 import WorkspaceLoadingSkeleton from "../workspace/WorkspaceLoadingSkeleton";
 import PayrollCreatePeriodForm from "./PayrollCreatePeriodForm";
+import PayrollCompleteSourceForm from "./PayrollCompleteSourceForm";
 import {
   computePayrollRunAction,
   getInputBatchAction,
@@ -82,6 +83,7 @@ export default function PayrollPeriodsTab({
   const [isComputing, setIsComputing] = useState(false);
   const [selectedRuleSetId, setSelectedRuleSetId] = useState("");
   const [selectedBatchId, setSelectedBatchId] = useState("");
+  const [completing, setCompleting] = useState(false);
   const [batchInputs, setBatchInputs] = useState<{
     batchId: string;
     keys: string[] | null;
@@ -120,6 +122,7 @@ export default function PayrollPeriodsTab({
       : (selectedRule?.inputs ?? []).filter(
           (input) => !inputKeys.includes(input),
         );
+  const selectedBatch = periodDetail?.inputBatches.find((batch) => batch.id === inputBatchId);
 
   useEffect(() => {
     if (!detailPeriodId || !inputBatchId || !canCompute) return;
@@ -493,7 +496,11 @@ export default function PayrollPeriodsTab({
                       <tbody>
                         {periodDetail.inputBatches.map((b) => (
                           <tr key={b.id}>
-                            <td>{formatSourceTypeVi(b.sourceType)}</td>
+                            <td>
+                              {b.sourceRef?.startsWith("completed-from:")
+                                ? "Bổ sung từ Chấm công"
+                                : formatSourceTypeVi(b.sourceType)}
+                            </td>
                             <td>{b.lineCount}</td>
                             <td>
                               {new Date(b.createdAt).toLocaleString("vi-VN")}
@@ -551,6 +558,7 @@ export default function PayrollPeriodsTab({
                         onChange={(e) => {
                           setSelectedBatchId(e.target.value);
                           setSelectedRuleSetId("");
+                          setCompleting(false);
                         }}
                         data-testid="select-compute-batch"
                       >
@@ -559,7 +567,9 @@ export default function PayrollPeriodsTab({
                         ) : (
                           periodDetail.inputBatches.map((b) => (
                             <option key={b.id} value={b.id}>
-                              {formatSourceTypeVi(b.sourceType)} · {b.lineCount}{" "}
+                              {b.sourceRef?.startsWith("completed-from:")
+                                ? "Bổ sung từ Chấm công"
+                                : formatSourceTypeVi(b.sourceType)} · {b.lineCount}{" "}
                               dòng ·{" "}
                               {new Date(b.createdAt).toLocaleString("vi-VN")}
                             </option>
@@ -600,11 +610,37 @@ export default function PayrollPeriodsTab({
                         role="alert"
                         style={{ margin: 0, color: "var(--ws-danger)" }}
                       >
-                        Lô đầu vào thiếu {missingInputs.join(", ")}. Chọn bộ quy
-                        tắc khác.
+                        Lô đầu vào thiếu {missingInputs.join(", ")}.
+                        {selectedBatch?.sourceType === "attendance_snapshot" && canImport
+                          ? " Bổ sung các giá trị này để tính lương."
+                          : " Chọn lô hoặc bộ quy tắc phù hợp."}
                       </p>
                     )}
                   </div>
+                  {canImport && !isClosed && selectedBatch?.sourceType === "attendance_snapshot" &&
+                    missingInputs.length > 0 && selectedRule && (
+                      completing ? (
+                        <PayrollCompleteSourceForm
+                          key={`${periodDetail.id}:${inputBatchId}:${ruleSetId}`}
+                          appId={appId}
+                          periodId={periodDetail.id}
+                          batchId={inputBatchId}
+                          rule={selectedRule}
+                          onCancel={() => setCompleting(false)}
+                          onCompleted={async (newBatchId) => {
+                            setCompleting(false);
+                            setSelectedBatchId(newBatchId);
+                            setNotice({ kind: "success", text: "Đã tạo lô đủ dữ liệu từ bảng công. Kiểm tra rồi bấm Tính lương." });
+                            await onRefreshDetail();
+                          }}
+                        />
+                      ) : (
+                        <button type="button" className="button secondary"
+                          onClick={() => setCompleting(true)}>
+                          Bổ sung dữ liệu từ bảng công
+                        </button>
+                      )
+                    )}
                 </>
               )}
 

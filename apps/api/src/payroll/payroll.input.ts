@@ -238,13 +238,64 @@ export function inputBatchInput(raw: unknown): InputBatchInput {
       values: values as Record<string, string>,
     };
   });
+  const sourceRef =
+    body.sourceRef === undefined || body.sourceRef === null
+      ? null
+      : text(body.sourceRef, 'sourceRef', 200);
+  if (sourceRef?.startsWith('completed-from:'))
+    invalid(
+      'sourceRef',
+      'This source reference is reserved for completed attendance batches.',
+    );
   return {
     sourceType: 'manual',
-    sourceRef:
-      body.sourceRef === undefined || body.sourceRef === null
-        ? null
-        : text(body.sourceRef, 'sourceRef', 200),
+    sourceRef,
     lines,
+  };
+}
+
+export interface CompleteSourceInput {
+  readonly sourceBatchId: string;
+  readonly ruleSetId: string;
+  readonly supplements: {
+    employeeRecordId: string;
+    values: Record<string, string>;
+  }[];
+}
+
+export function completeSourceInput(raw: unknown): CompleteSourceInput {
+  const body = object(raw);
+  exact(body, ['sourceBatchId', 'ruleSetId', 'supplements']);
+  if (
+    !Array.isArray(body.supplements) ||
+    body.supplements.length === 0 ||
+    body.supplements.length > MAX_INPUT_LINES
+  )
+    invalid('supplements');
+  const seen = new Set<string>();
+  const supplements = body.supplements.map((item: unknown, index: number) => {
+    const path = `supplements[${index}]`;
+    const entry = object(item, path);
+    exact(entry, ['employeeRecordId', 'values'], path);
+    const employeeRecordId = uuid(
+      entry.employeeRecordId,
+      `${path}.employeeRecordId`,
+    );
+    if (seen.has(employeeRecordId))
+      invalid(`${path}.employeeRecordId`, 'Duplicate employee.');
+    seen.add(employeeRecordId);
+    const values = object(entry.values, `${path}.values`);
+    if (Object.keys(values).length > 50) invalid(`${path}.values`);
+    for (const [key, value] of Object.entries(values)) {
+      if (!/^[a-z][a-z0-9_]{0,63}$/.test(key) || !isDecimalString(value))
+        invalid(`${path}.values.${key}`, 'Values must be decimal strings.');
+    }
+    return { employeeRecordId, values: values as Record<string, string> };
+  });
+  return {
+    sourceBatchId: uuid(body.sourceBatchId, 'sourceBatchId'),
+    ruleSetId: uuid(body.ruleSetId, 'ruleSetId'),
+    supplements,
   };
 }
 

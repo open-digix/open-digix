@@ -31,6 +31,7 @@ import {
   TenantScoped,
 } from '../identity/tenant-context.decorator';
 import {
+  completeSourceInput,
   computeInput,
   inputBatchInput,
   periodInput,
@@ -246,6 +247,23 @@ export class PayrollController {
       scope(app, ctx),
       uuid(id, 'id'),
       writeKey(key),
+    );
+  }
+
+  @Post('periods/:id/inputs/complete')
+  @RequireAppPermission('hr.payroll.inputs.import')
+  completeInputs(
+    @Param('appId') app: string,
+    @Param('id') id: string,
+    @CurrentTenantContext() ctx: TenantContext,
+    @Headers('idempotency-key') key: unknown,
+    @Body() body: unknown,
+  ) {
+    return this.payroll.completeSourceBatch(
+      scope(app, ctx),
+      uuid(id, 'id'),
+      writeKey(key),
+      completeSourceInput(body),
     );
   }
 

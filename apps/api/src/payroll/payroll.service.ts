@@ -19,10 +19,12 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { computeLine } from './payroll-formula';
 import type {
+  CompleteSourceInput,
   InputBatchInput,
   PeriodInput,
   RuleSetInput,
 } from './payroll.input';
+import { invalid } from './payroll.input';
 import {
   payrollConflict,
   payrollForbidden,
@@ -244,6 +246,88 @@ export class PayrollService {
           sourceRevision: result.sourceRevision,
           checksum,
           lines: result.lines,
+        });
+      },
+    );
+  }
+
+  /** Merge operator-supplied inputs with an immutable confirmed attendance batch. */
+  completeSourceBatch(
+    scope: PayrollScope,
+    periodId: string,
+    key: string,
+    input: CompleteSourceInput,
+  ) {
+    return this.repository.write(
+      scope,
+      'hr.payroll.inputs.complete',
+      key,
+      { periodId, ...input },
+      201,
+      async (client) => {
+        requireOpen(
+          await this.repository.period(scope, periodId, client, true),
+        );
+        const rule = await this.repository.ruleSet(
+          scope,
+          input.ruleSetId,
+          client,
+        );
+        if (rule.status !== 'approved')
+          payrollConflict('PAYROLL_RULE_SET_NOT_APPROVED');
+        const source = await this.repository.batch(
+          scope,
+          periodId,
+          input.sourceBatchId,
+          client,
+        );
+        if (source.sourceType !== 'attendance_snapshot')
+          payrollConflict(
+            'PAYROLL_SOURCE_BLOCKED',
+            'Only confirmed attendance batches can be completed.',
+          );
+        const lines = await this.repository.batchLines(
+          scope,
+          source.id,
+          client,
+        );
+        const supplements = new Map(
+          input.supplements.map((item) => [item.employeeRecordId, item.values]),
+        );
+        if (lines.length !== supplements.size)
+          invalid('supplements', 'Supply one entry per source employee.');
+        const completed = lines.map((line) => {
+          const values = supplements.get(line.employeeRecordId);
+          if (!values)
+            invalid('supplements', 'Supply one entry per source employee.');
+          const missing = rule.inputs.filter(
+            (name) => !Object.hasOwn(line.values, name),
+          );
+          if (
+            missing.length !== Object.keys(values).length ||
+            missing.some((name) => !Object.hasOwn(values, name))
+          )
+            invalid('supplements', 'Only missing rule inputs may be supplied.');
+          return { ...line, values: { ...line.values, ...values } };
+        });
+        const checksum = batchChecksum(completed);
+        const sourceRef = `completed-from:${source.id}`;
+        const sourceRevision = source.checksum;
+        const existing = await this.repository.matchingSourceBatch(
+          client,
+          scope,
+          periodId,
+          sourceRef,
+          sourceRevision,
+          checksum,
+        );
+        if (existing) return existing;
+        return this.repository.insertBatch(client, scope, periodId, {
+          sourceType: 'manual',
+          sourceRef,
+          sourceRevision,
+          checksum,
+          lines: completed,
         });
       },
     );

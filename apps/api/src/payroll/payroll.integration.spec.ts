@@ -435,4 +435,81 @@ integration('Payroll PostgreSQL integration (isolated database)', () => {
     });
     expect((await service.period(maker, period.id)).status).toBe('open');
   });
+
+  it('completes an attendance batch without editing its verified source values', async () => {
+    const period = await service.createPeriod(
+      maker,
+      'period-complete',
+      periodInput({
+        code: '2027-02',
+        name: 'Tháng 2 MẪU THỬ',
+        startDate: '2027-02-01',
+        endDate: '2027-02-28',
+      }),
+    );
+    const employeeRecordId = randomUUID();
+    source = {
+      status: 'ok',
+      sourceType: 'attendance_snapshot',
+      sourceRef: `attendance:${app}:snapshot:${randomUUID()}`,
+      sourceRevision: '1',
+      lines: [
+        {
+          employeeRecordId,
+          employeeCode: 'NV-10',
+          fullName: 'MẪU THỬ 10',
+          membershipId: null,
+          values: { observed_minutes: '2400' },
+        },
+      ],
+    };
+    const original = await service.syncFromSources(
+      maker,
+      period.id,
+      'sync-complete',
+    );
+    const ruleSet = (await service.listRuleSets(maker)).items.find(
+      (item) => item.status === 'approved',
+    )!;
+    const input = {
+      sourceBatchId: original.id,
+      ruleSetId: ruleSet.id,
+      supplements: [
+        {
+          employeeRecordId,
+          values: {
+            base_salary: '12000000',
+            work_days: '5',
+            standard_days: '22',
+          },
+        },
+      ],
+    };
+    const completed = await service.completeSourceBatch(
+      maker,
+      period.id,
+      'complete-1',
+      input,
+    );
+    expect(completed).toMatchObject({
+      sourceType: 'manual',
+      sourceRef: `completed-from:${original.id}`,
+      sourceRevision: original.checksum,
+    });
+    expect(
+      await service.completeSourceBatch(maker, period.id, 'complete-2', input),
+    ).toEqual(completed);
+    expect(
+      (await service.batchLines(maker, period.id, original.id)).lines[0].values,
+    ).toEqual({ observed_minutes: '2400' });
+    expect(
+      (await service.batchLines(maker, period.id, completed.id)).lines[0]
+        .values,
+    ).toEqual({ observed_minutes: '2400', ...input.supplements[0].values });
+    const run = await service.compute(maker, period.id, 'compute-complete', {
+      ruleSetId: ruleSet.id,
+      inputBatchId: completed.id,
+    });
+    expect(run.blockedCount).toBe(0);
+  });
 });

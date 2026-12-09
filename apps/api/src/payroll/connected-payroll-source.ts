@@ -364,7 +364,42 @@ export class ConnectedPayrollSource implements PayrollSourcePort {
       snapshot: snap.snapshot,
     });
 
+    const workedAssignments = projection.lines.filter(
+      (line) => line.observedMinutes > 0,
+    );
+    const dates = new Map<string, { employeeId: string; localDate: string }>();
+    if (workedAssignments.length > 0) {
+      const assignmentDates = await this.pool.query<{
+        id: string;
+        employee_id: string;
+        source_application_id: string;
+        local_date: string;
+      }>(
+        `SELECT a.id, a.employee_id, a.source_application_id,
+                (a.starts_at AT TIME ZONE s.time_zone)::date::text AS local_date
+         FROM attendance_assignments a
+         JOIN attendance_shifts s ON s.tenant_id=a.tenant_id
+           AND s.application_id=a.application_id AND s.id=a.shift_id
+         WHERE a.tenant_id=$1 AND a.application_id=$2
+           AND a.id=ANY($3::uuid[])
+           AND a.ends_at-a.starts_at <= interval '24 hours'`,
+        [
+          scope.tenantId,
+          snap.application_id,
+          workedAssignments.map((line) => line.assignmentId),
+        ],
+      );
+      for (const row of assignmentDates.rows) {
+        dates.set(row.id, {
+          employeeId: `${row.source_application_id}:${row.employee_id}`,
+          localDate: row.local_date,
+        });
+      }
+    }
+
     const minutesByEmployee = new Map<string, number>();
+    const daysByEmployee = new Map<string, Set<string>>();
+    const incompleteDates = new Set<string>();
     for (const line of projection.lines) {
       const empId = line.employeeRef.employeeId;
       const employee = employeesById.get(empId);
@@ -374,6 +409,19 @@ export class ConnectedPayrollSource implements PayrollSourcePort {
         empId,
         (minutesByEmployee.get(empId) ?? 0) + line.observedMinutes,
       );
+      if (line.observedMinutes > 0) {
+        const date = dates.get(line.assignmentId);
+        if (
+          !date ||
+          date.employeeId !== `${line.employeeRef.sourceAppId}:${empId}`
+        ) {
+          incompleteDates.add(empId);
+        } else {
+          const days = daysByEmployee.get(empId) ?? new Set<string>();
+          days.add(date.localDate);
+          daysByEmployee.set(empId, days);
+        }
+      }
     }
 
     const lines: PayrollSourceLine[] = [];
@@ -387,6 +435,9 @@ export class ConnectedPayrollSource implements PayrollSourcePort {
         membershipId: emp.account_membership_id,
         values: {
           observed_minutes: String(minutes),
+          ...(!incompleteDates.has(empId) && daysByEmployee.has(empId)
+            ? { observed_shift_days: String(daysByEmployee.get(empId)!.size) }
+            : {}),
         },
       });
     }

@@ -18,6 +18,7 @@
 
 import { ApiError } from "../api/server";
 import {
+  completeSourceInputs,
   approvePayrollRun,
   approveRuleSet,
   rejectRuleSet,
@@ -41,6 +42,7 @@ import {
 } from "./client";
 import { formatPayrollErrorVi } from "./format";
 import type {
+  CompleteSourceInputsBody,
   CreatePeriodInput,
   CreateRuleSetInput,
   ImportManualInputsBody,
@@ -241,6 +243,23 @@ export async function syncPeriodInputsAction(
       ok: true,
       status: 201,
       data: await syncPeriodInputs(appId, periodId, idempotencyKey),
+    };
+  } catch (err) {
+    return handleError(err);
+  }
+}
+
+export async function completeSourceInputsAction(
+  appId: string,
+  periodId: string,
+  body: CompleteSourceInputsBody,
+  idempotencyKey?: string,
+): Promise<PayrollActionResult<PayrollInputBatch>> {
+  try {
+    return {
+      ok: true,
+      status: 201,
+      data: await completeSourceInputs(appId, periodId, body, idempotencyKey),
     };
   } catch (err) {
     return handleError(err);
