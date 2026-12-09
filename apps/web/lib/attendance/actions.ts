@@ -40,6 +40,82 @@ function id(value: string): string {
   return value;
 }
 
+const ATTENDANCE_ERROR_MESSAGES: Record<string, string> = {
+  ATTENDANCE_EVENT_TOO_OLD:
+    "Thời gian chấm công đã quá hạn ghi nhận trực tiếp; vui lòng gửi đơn cập nhật công.",
+  ATTENDANCE_SOURCE_LIMIT:
+    "Kỳ công có quá nhiều dữ liệu để xác nhận an toàn; vui lòng tách nhỏ dữ liệu nguồn.",
+  ASSIGNMENT_CROSSES_PERIOD:
+    "Ca làm việc vắt qua ranh giới kỳ công; vui lòng chọn kỳ bao trọn toàn bộ ca.",
+  EMPLOYEE_NOT_FOUND:
+    "Không tìm thấy hồ sơ nhân viên trong ứng dụng.",
+  EMPLOYEE_NOT_ACTIVE:
+    "Hồ sơ nhân viên chưa ở trạng thái đang làm việc.",
+  EMPLOYEE_SOURCE_CHANGED:
+    "Nguồn dữ liệu nhân viên đã thay đổi; vui lòng tải lại trước khi thao tác.",
+  PERIOD_CUTOFF_PENDING:
+    "Chưa qua hạn bổ sung công của kỳ nên chưa thể xác nhận kỳ công.",
+  PERIOD_ALREADY_CONFIRMED:
+    "Kỳ công đã được xác nhận; các thay đổi phát sinh sau đó cần đối soát có lý do.",
+  NO_ATTENDANCE_CHANGE:
+    "Không có thay đổi dữ liệu chấm công nào so với bản xác nhận trước.",
+};
+
+function attendance422Message(error: ApiError): string {
+  if (error.code && ATTENDANCE_ERROR_MESSAGES[error.code]) {
+    return ATTENDANCE_ERROR_MESSAGES[error.code];
+  }
+  const raw = (error.message || "").trim();
+  if (raw === "Invalid shift name.") return "Tên ca làm việc không hợp lệ.";
+  if (raw === "A separate approver must be assigned.") {
+    return "Phải chọn người duyệt khác với người tạo đơn.";
+  }
+  if (raw === "Reason is required.") return "Vui lòng nhập lý do.";
+  if (raw === "A rejection reason is required.") {
+    return "Vui lòng nhập lý do từ chối.";
+  }
+  if (raw === "A reviewed rule version is required.") {
+    return "Thiếu thông tin phiên bản quy tắc chấm công.";
+  }
+  if (raw === "A reconciliation reason of at least 10 characters is required.") {
+    return "Lý do đối soát cần tối thiểu 10 ký tự.";
+  }
+  if (raw === "Vietnam policy requires a calendar month in Asia/Ho_Chi_Minh.") {
+    return "Kỳ công phải là trọn 1 tháng dương lịch theo múi giờ GMT +7.";
+  }
+  if (raw === "Confirmed attendance snapshot failed integrity checks.") {
+    return "Bản xác nhận kỳ công không vượt qua kiểm tra toàn vẹn dữ liệu.";
+  }
+  if (raw === "kind must be in or out.") {
+    return "Loại chấm công phải là Vào ca hoặc Ra ca.";
+  }
+  if (raw === "Employee already has an overlapping assignment.") {
+    return "Nhân viên này đã được phân ca trùng thời gian với ca đang chọn.";
+  }
+  if (raw === "No assignments exist in this period.") {
+    return "Kỳ công chưa có phân ca nào nên chưa thể xác nhận.";
+  }
+  if (raw === "Unresolved attendance exceptions prevent confirmation.") {
+    return "Còn ngoại lệ chấm công chưa xử lý nên chưa thể xác nhận kỳ công.";
+  }
+  if (raw === "Invalid IANA time zone.") {
+    return "Múi giờ không hợp lệ.";
+  }
+  if (raw === "Unknown request type.") {
+    return "Loại đơn chấm công không hợp lệ.";
+  }
+  if (/after|startsAt|endsAt/i.test(raw)) {
+    return "Thời gian kết thúc phải sau thời gian bắt đầu.";
+  }
+  if (/timestamp/i.test(raw)) {
+    return "Định dạng ngày giờ không hợp lệ.";
+  }
+  if (/required/i.test(raw)) {
+    return "Vui lòng điền đầy đủ thông tin bắt buộc.";
+  }
+  return "Dữ liệu gửi lên chưa hợp lệ; vui lòng kiểm tra lại các trường đã nhập.";
+}
+
 function resultError(error: unknown): ActionResult<never> {
   if (error instanceof ApiError) {
     const message =
@@ -50,9 +126,10 @@ function resultError(error: unknown): ActionResult<never> {
           : error.status === 404
             ? "Không tìm thấy dữ liệu được phép xem."
             : error.status === 409
-              ? "Dữ liệu đã thay đổi; vui lòng tải lại trước khi thao tác."
+              ? (ATTENDANCE_ERROR_MESSAGES[error.code] ??
+                  "Dữ liệu đã thay đổi; vui lòng tải lại trước khi thao tác.")
               : error.status === 422
-                ? "Dữ liệu chưa hợp lệ hoặc còn ngoại lệ cần xử lý."
+                ? attendance422Message(error)
                 : "Nguồn dữ liệu hiện chưa sẵn sàng.";
     return { ok: false, status: error.status, code: error.code, message };
   }

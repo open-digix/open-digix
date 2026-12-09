@@ -60,8 +60,8 @@ export function attendanceEmployeeLabel(employee?: unknown): string {
 }
 
 export function attendanceTimeZoneLabel(value: string): string {
-  if (value === "Asia/Ho_Chi_Minh") return "Giờ Việt Nam";
-  if (value === "UTC") return "Giờ UTC";
+  if (value === "Asia/Ho_Chi_Minh") return "GMT +7";
+  if (value === "UTC") return "UTC";
   return "Múi giờ doanh nghiệp";
 }
 

@@ -210,8 +210,8 @@ export class AttendanceRepository {
           (tenant_id, application_id, application_version_id, name,
            time_zone, starts_at, ends_at, created_by_membership_id,
            local_start_date, template_id, template_fingerprint, break_snapshot)
-        SELECT $1, $2, v.id, $3, $4, $5, $6, $7,
-          ($5::timestamptz AT TIME ZONE $4)::date, $8, $9, $10
+        SELECT $1, $2, v.id, $3, $4::text, $5, $6, $7,
+          ($5::timestamptz AT TIME ZONE $4::text)::date, $8, $9, $10
        FROM application_versions v
        WHERE v.tenant_id=$1 AND v.application_id=$2 AND v.status='published'
        ORDER BY v.version DESC LIMIT 1

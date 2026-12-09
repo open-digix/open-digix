@@ -158,8 +158,41 @@
 }
 
 .policy {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
   background: var(--ws-bg-soft);
-  border-color: var(--ws-accent);
+  border: 1px solid var(--ws-border-strong);
+  border-left: 3px solid var(--ws-accent);
+  border-radius: 10px;
+}
+
+.policyTitle {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ws-text);
+}
+
+.policyGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 8px 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ws-text);
+}
+
+.policyItem {
+  display: grid;
+  gap: 2px;
+}
+
+.policyLabel {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ws-muted);
 }
 
 .toolbar {
@@ -169,10 +202,27 @@
   gap: 12px;
 }
 
+.reloadIconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  padding: 0 !important;
+}
+
+.reloadIconButton svg {
+  width: 18px;
+  height: 18px;
+}
+
 .monthPicker {
   position: relative;
   display: inline-flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   min-height: 38px;
   min-width: 220px;
   padding: 8px 10px;
@@ -180,6 +230,42 @@
   background: var(--ws-bg-surface);
   border: 1px solid var(--ws-border-strong);
   border-radius: 8px;
+  cursor: pointer;
+}
+
+.monthPickerIcon {
+  width: 16px;
+  height: 16px;
+  color: var(--ws-muted);
+  flex-shrink: 0;
+}
+
+.statusBanner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--ws-accent);
+  border-radius: 8px;
+  background: var(--ws-bg-soft);
+  color: var(--ws-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.templateFieldsRow {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.4fr) repeat(4, minmax(120px, 1fr));
+  gap: 12px;
+  width: 100%;
+  align-items: end;
+}
+
+@media (max-width: 900px) {
+  .templateFieldsRow {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
 }
 
 .monthPickerInput {

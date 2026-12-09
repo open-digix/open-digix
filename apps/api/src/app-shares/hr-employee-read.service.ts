@@ -122,9 +122,11 @@ export class HrEmployeeReadService implements C2EmployeeReadPort {
     const result = await this.pool.query<{
       source_application_id: string;
       employee_id: string;
+      is_local: boolean;
     }>(
       `SELECT DISTINCT e.application_id AS source_application_id,
-              e.id AS employee_id
+              e.id AS employee_id,
+              (e.application_id=$2) AS is_local
        FROM employee_records e
         LEFT JOIN hr_employee_read_grants g
          ON g.tenant_id=e.tenant_id
@@ -143,7 +145,7 @@ export class HrEmployeeReadService implements C2EmployeeReadPort {
             AND g.fields @> $4::text[]
             AND g.target_roles && $5::text[]
           ))
-        ORDER BY (e.application_id=$2) DESC, e.application_id, e.id
+        ORDER BY is_local DESC, e.application_id, e.id
         LIMIT 3`,
       [
         input.tenantId,

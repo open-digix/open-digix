@@ -126,6 +126,7 @@ export default function AttendanceWorkspace({
   const [dataScope, setDataScope] = useState("");
   const [message, setMessage] = useState("");
   const activeApp = useRef(appId);
+  const monthInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     activeApp.current = appId;
@@ -205,26 +206,82 @@ export default function AttendanceWorkspace({
         </div>
       </header>
       {policy && (
-        <p className={styles.policy}>
-          Quy tắc {attendancePolicyVersionLabel(policy.version)}: kỳ tháng theo {attendanceTimeZoneLabel(policy.timeZone)}; ca mẫu{" "}
-          {policy.officeShift.startsAt}–{policy.officeShift.endsAt}, nghỉ{" "}
-          {policy.officeShift.breakStartsAt}–{policy.officeShift.breakEndsAt};
-          ân hạn cảnh báo {policy.lateGraceMinutes} phút; hạn bổ sung 17:00 ngày
-          làm việc thứ {policy.cutoffWorkingDays} sau kỳ (thứ Hai–thứ Sáu; HR
-          kiểm tra ngày lễ). Nghỉ, làm thêm và điều chỉnh phải duyệt; thiếu chấm
-          công là ngoại lệ, không tự tính lương.
-        </p>
+        <div className={styles.policy} role="region" aria-label="Quy tắc chấm công">
+          <div className={styles.policyTitle}>
+            {attendancePolicyVersionLabel(policy.version)}
+          </div>
+          <div className={styles.policyGrid}>
+            <div className={styles.policyItem}>
+              <span className={styles.policyLabel}>Kỳ &amp; múi giờ</span>
+              <span>Kỳ tháng theo {attendanceTimeZoneLabel(policy.timeZone)}</span>
+            </div>
+            <div className={styles.policyItem}>
+              <span className={styles.policyLabel}>Ca mẫu &amp; ân hạn</span>
+              <span>
+                {policy.officeShift.startsAt}–{policy.officeShift.endsAt} (nghỉ{" "}
+                {policy.officeShift.breakStartsAt}–{policy.officeShift.breakEndsAt}) · Ân hạn{" "}
+                {policy.lateGraceMinutes} phút
+              </span>
+            </div>
+            <div className={styles.policyItem}>
+              <span className={styles.policyLabel}>Hạn bổ sung</span>
+              <span>
+                17:00 ngày làm việc thứ {policy.cutoffWorkingDays} sau kỳ (T2–T6; HR kiểm tra ngày lễ)
+              </span>
+            </div>
+            <div className={styles.policyItem}>
+              <span className={styles.policyLabel}>Phê duyệt &amp; ngoại lệ</span>
+              <span>
+                Nghỉ, làm thêm và điều chỉnh phải duyệt; thiếu chấm công là ngoại lệ, không tự tính lương.
+              </span>
+            </div>
+          </div>
+        </div>
       )}
       <div className={styles.toolbar}>
         <label>
           Kỳ xem
-          <div className={styles.monthPicker}>
+          <div
+            className={styles.monthPicker}
+            onClick={() => {
+              const el = monthInputRef.current;
+              if (!el) return;
+              el.focus();
+              try {
+                el.showPicker?.();
+              } catch {
+                // Fallback for browsers blocking showPicker outside user gesture.
+              }
+            }}
+          >
             <span aria-hidden="true">{monthLabel(selectedMonth)}</span>
+            <svg
+              className={styles.monthPickerIcon}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="3" y="4" width="18" height="18" rx="2" />
+              <path d="M16 2v4M8 2v4M3 10h18" />
+            </svg>
             <input
+              ref={monthInputRef}
               className={styles.monthPickerInput}
               type="month"
               aria-label="Chọn kỳ xem"
               value={selectedMonth}
+              onClick={(event) => {
+                event.stopPropagation();
+                try {
+                  event.currentTarget.showPicker?.();
+                } catch {
+                  // Ignore if already open or unsupported.
+                }
+              }}
               onChange={(event) => {
                 const [year, month] = event.target.value.split("-").map(Number);
                 if (!year || !month) return;
@@ -235,10 +292,24 @@ export default function AttendanceWorkspace({
         </label>
         <button
           type="button"
+          className={styles.reloadIconButton}
+          aria-label="Tải lại"
+          title="Tải lại"
           onClick={() => void refresh()}
           disabled={loading}
         >
-          Tải lại
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <path d="M21 3v6h-6" />
+          </svg>
         </button>
       </div>
       {loading && (
