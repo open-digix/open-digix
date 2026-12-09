@@ -38,7 +38,16 @@ import {
   validateVietnamPeriod,
   vietnamCutoff,
 } from './attendance.policy';
-import type { EmployeeProjection, EmployeeRef } from './attendance.types';
+import type {
+  Assignment,
+  EmployeeProjection,
+  EmployeeRef,
+} from './attendance.types';
+import {
+  scheduleOccurrences,
+  validateShiftTemplate,
+  type ShiftTemplateInput,
+} from './attendance.schedule';
 
 interface ActorScope {
   tenantId: string;
@@ -111,6 +120,7 @@ export class AttendanceService {
   ) {
     assertInterval(input.startsAt, input.endsAt);
     assertTimeZone(input.timeZone);
+    this.assertSingleShift(input.startsAt, input.endsAt);
     if (!input.name.trim() || input.name.length > 160) {
       throw new UnprocessableEntityException('Invalid shift name.');
     }
@@ -133,6 +143,105 @@ export class AttendanceService {
 
   shifts(scope: ActorScope) {
     return this.repository.shifts(scope);
+  }
+
+  templates(scope: ActorScope) {
+    return this.repository.templates(scope);
+  }
+
+  async createTemplate(scope: ActorScope, input: ShiftTemplateInput) {
+    validateShiftTemplate(input);
+    const created = await this.repository.createTemplate({
+      ...scope,
+      ...input,
+    });
+    if (!created)
+      throw new ServiceUnavailableException('Published app version not found.');
+    return created;
+  }
+
+  async scheduleTemplate(
+    scope: ActorScope,
+    templateId: string,
+    employee: EmployeeRef,
+    input: {
+      fromDate: string;
+      toDate: string;
+      weekdays: number[];
+      excludedDates: string[];
+    },
+  ) {
+    const template = await this.repository.template(scope, templateId);
+    if (!template) throw new NotFoundException('Shift template not found.');
+    const occurrences = scheduleOccurrences(template, input);
+    const versionId = await this.version(scope);
+    return this.repository.transaction(async (client) => {
+      await this.repository.lockApp(client, scope);
+      const existing = await this.repository.employeeAssignments(
+        scope,
+        employee,
+        occurrences[0].startsAt,
+        occurrences.at(-1)!.endsAt,
+        client,
+      );
+      if (existing.length >= 1000) {
+        throw new UnprocessableEntityException(
+          'Too many assignments to check safely.',
+        );
+      }
+      const created: Assignment[] = [];
+      for (const occurrence of occurrences) {
+        const projection = await this.employee(
+          scope,
+          employee,
+          occurrence.startsAt,
+        );
+        if (!projection.grantId || projection.sourceVersion < 1) {
+          throw new ForbiddenException('Source grant and version required.');
+        }
+        assertNoOverlappingAssignment(
+          { id: '', shiftId: '', employee, ...occurrence },
+          existing,
+        );
+        const shift = await this.repository.createShift(
+          {
+            ...scope,
+            name: template.name,
+            timeZone: template.timeZone,
+            ...occurrence,
+          },
+          client,
+        );
+        if (!shift || shift.applicationVersionId !== versionId) {
+          conflict(
+            'APP_VERSION_CHANGED',
+            'Published app version changed during scheduling.',
+          );
+        }
+        const assignment = await this.repository.createAssignment(client, {
+          ...scope,
+          shift,
+          employee,
+          sourceVersion: projection.sourceVersion,
+          sourceGrantId: projection.grantId,
+        });
+        existing.push(assignment);
+        created.push(assignment);
+      }
+      return { count: created.length, assignments: created };
+    });
+  }
+
+  private assertSingleShift(startsAt: string, endsAt: string): void {
+    if (instant(endsAt) - instant(startsAt) > 24 * 3_600_000) {
+      throw new UnprocessableEntityException({
+        error: {
+          code: 'SHIFT_TOO_LONG',
+          message:
+            'A shift lasts at most 24 hours. Use a template to schedule multiple days.',
+        },
+      });
+    }
   }
 
   assignments(scope: ActorScope, from: string, to: string) {
@@ -170,18 +279,25 @@ export class AttendanceService {
   async assign(scope: ActorScope, shiftId: string, employee: EmployeeRef) {
     const shift = await this.repository.shift(scope, shiftId);
     if (!shift) throw new NotFoundException('Shift not found.');
+    this.assertSingleShift(shift.startsAt, shift.endsAt);
     const projection = await this.employee(scope, employee, shift.startsAt);
     if (!projection.grantId || projection.sourceVersion < 1) {
       throw new ForbiddenException('Source grant and version required.');
     }
     return this.repository.transaction(async (client) => {
       await this.repository.lockApp(client, scope);
-      const existing = await this.repository.assignments(
+      const existing = await this.repository.employeeAssignments(
         scope,
+        employee,
         shift.startsAt,
         shift.endsAt,
         client,
       );
+      if (existing.length >= 1000) {
+        throw new UnprocessableEntityException(
+          'Too many assignments to check safely.',
+        );
+      }
       assertNoOverlappingAssignment(
         {
           id: '',
@@ -647,6 +763,21 @@ export class AttendanceService {
     from: string,
     to: string,
   ): void {
+    if (
+      assignments.some(
+        (assignment) =>
+          instant(assignment.endsAt) - instant(assignment.startsAt) >
+          24 * 3_600_000,
+      )
+    ) {
+      throw new UnprocessableEntityException({
+        error: {
+          code: 'SHIFT_TOO_LONG',
+          message:
+            'A legacy multi-day shift cannot be reconciled as a single workday.',
+        },
+      });
+    }
     if (
       assignments.some(
         (assignment) =>

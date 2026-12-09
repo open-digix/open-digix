@@ -39,6 +39,8 @@ import {
   requestActionBody,
   requestBody,
   shiftBody,
+  shiftTemplateBody,
+  scheduleBody,
   uuid,
 } from './attendance.input';
 import { AttendanceService } from './attendance.service';
@@ -84,6 +86,46 @@ export class AttendanceController {
     @CurrentTenantContext() context: TenantContext,
   ) {
     return this.attendance.shifts(this.scope(appId, context));
+  }
+
+  @Get('templates')
+  @RequireAppPermission('hr.attendance.shifts.read')
+  templates(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.attendance.templates(this.scope(appId, context));
+  }
+
+  @Post('templates')
+  @RequireAppPermission('hr.attendance.shifts.create')
+  createTemplate(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+    @Body() body: unknown,
+  ) {
+    return this.attendance.createTemplate(
+      this.scope(appId, context),
+      shiftTemplateBody(body),
+    );
+  }
+
+  @Post('templates/:templateId/schedule')
+  @RequireAppPermission('hr.attendance.assignments.create')
+  scheduleTemplate(
+    @Param('appId') appId: string,
+    @Param('templateId') templateId: string,
+    @CurrentTenantContext() context: TenantContext,
+    @Body() body: unknown,
+  ) {
+    const scope = this.scope(appId, context);
+    const { employee, ...input } = scheduleBody(body, scope.tenantId);
+    return this.attendance.scheduleTemplate(
+      scope,
+      uuid(templateId, 'templateId'),
+      employee,
+      input,
+    );
   }
 
   @Post('shifts/:shiftId/assignments')

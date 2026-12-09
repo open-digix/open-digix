@@ -24,6 +24,7 @@ import type {
   AttendanceSnapshot,
   EmployeeRef,
   Shift,
+  ShiftTemplate,
 } from './attendance.types';
 
 type Scope = { tenantId: string; applicationId: string };
@@ -37,6 +38,16 @@ interface ShiftRow extends QueryResultRow {
   time_zone: string;
   starts_at: Date;
   ends_at: Date;
+}
+
+interface ShiftTemplateRow extends QueryResultRow {
+  id: string;
+  name: string;
+  time_zone: ShiftTemplate['timeZone'];
+  starts_at: string;
+  ends_at: string;
+  break_starts_at: string | null;
+  break_ends_at: string | null;
 }
 
 interface AssignmentRow extends QueryResultRow {
@@ -106,6 +117,15 @@ const toShift = (row: ShiftRow): Shift => ({
   timeZone: row.time_zone,
   startsAt: row.starts_at.toISOString(),
   endsAt: row.ends_at.toISOString(),
+});
+const toTemplate = (row: ShiftTemplateRow): ShiftTemplate => ({
+  id: row.id,
+  name: row.name,
+  timeZone: row.time_zone,
+  startsAt: row.starts_at,
+  endsAt: row.ends_at,
+  breakStartsAt: row.break_starts_at,
+  breakEndsAt: row.break_ends_at,
 });
 const toAssignment = (row: AssignmentRow): Assignment => ({
   id: row.id,
@@ -180,8 +200,9 @@ export class AttendanceRepository {
       startsAt: string;
       endsAt: string;
     },
+    client?: PoolClient,
   ): Promise<Shift | null> {
-    const result = await this.pool.query<ShiftRow>(
+    const result = await (client ?? this.pool).query<ShiftRow>(
       `INSERT INTO attendance_shifts
          (tenant_id, application_id, application_version_id, name,
           time_zone, starts_at, ends_at, created_by_membership_id)
@@ -201,6 +222,58 @@ export class AttendanceRepository {
       ],
     );
     return result.rows[0] ? toShift(result.rows[0]) : null;
+  }
+
+  async createTemplate(
+    scope: Scope & {
+      actorMembershipId: string;
+      name: string;
+      timeZone: string;
+      startsAt: string;
+      endsAt: string;
+      breakStartsAt?: string | null;
+      breakEndsAt?: string | null;
+    },
+  ): Promise<ShiftTemplate | null> {
+    const result = await this.pool.query<ShiftTemplateRow>(
+      `INSERT INTO attendance_shift_templates
+         (tenant_id, application_id, application_version_id, name, time_zone,
+           starts_at, ends_at, break_starts_at, break_ends_at, created_by_membership_id)
+       SELECT $1, $2, v.id, $3, $4, $5, $6, $7, $8, $9
+       FROM application_versions v
+       WHERE v.tenant_id=$1 AND v.application_id=$2 AND v.status='published'
+       ORDER BY v.version DESC LIMIT 1 RETURNING *`,
+      [
+        scope.tenantId,
+        scope.applicationId,
+        scope.name,
+        scope.timeZone,
+        scope.startsAt,
+        scope.endsAt,
+        scope.breakStartsAt ?? null,
+        scope.breakEndsAt ?? null,
+        scope.actorMembershipId,
+      ],
+    );
+    return result.rows[0] ? toTemplate(result.rows[0]) : null;
+  }
+
+  async templates(scope: Scope): Promise<ShiftTemplate[]> {
+    const result = await this.pool.query<ShiftTemplateRow>(
+      `SELECT id, name, time_zone, starts_at, ends_at, break_starts_at, break_ends_at FROM attendance_shift_templates
+       WHERE tenant_id=$1 AND application_id=$2 ORDER BY created_at DESC LIMIT 100`,
+      [scope.tenantId, scope.applicationId],
+    );
+    return result.rows.map(toTemplate);
+  }
+
+  async template(scope: Scope, id: string): Promise<ShiftTemplate | null> {
+    const result = await this.pool.query<ShiftTemplateRow>(
+      `SELECT id, name, time_zone, starts_at, ends_at, break_starts_at, break_ends_at FROM attendance_shift_templates
+       WHERE tenant_id=$1 AND application_id=$2 AND id=$3`,
+      [scope.tenantId, scope.applicationId, id],
+    );
+    return result.rows[0] ? toTemplate(result.rows[0]) : null;
   }
 
   async shifts(scope: Scope): Promise<Shift[]> {
@@ -237,6 +310,31 @@ export class AttendanceRepository {
          AND starts_at < $4 AND ends_at > $3
        ORDER BY starts_at, id LIMIT 1000`,
       [scope.tenantId, scope.applicationId, from, to],
+    );
+    return result.rows.map(toAssignment);
+  }
+
+  async employeeAssignments(
+    scope: Scope,
+    employee: EmployeeRef,
+    from: string,
+    to: string,
+    client: PoolClient,
+  ): Promise<Assignment[]> {
+    const result = await client.query<AssignmentRow>(
+      `SELECT * FROM attendance_assignments
+       WHERE tenant_id=$1 AND application_id=$2
+         AND source_application_id=$3 AND employee_id=$4
+         AND starts_at < $6 AND ends_at > $5
+       ORDER BY starts_at, id LIMIT 1000`,
+      [
+        scope.tenantId,
+        scope.applicationId,
+        employee.sourceAppId,
+        employee.employeeId,
+        from,
+        to,
+      ],
     );
     return result.rows.map(toAssignment);
   }
