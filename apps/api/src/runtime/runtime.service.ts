@@ -236,7 +236,10 @@ export class RuntimeService {
         membershipId,
       });
     } catch (error) {
-      if (error instanceof ForbiddenException || error instanceof NotFoundException) {
+      if (
+        error instanceof ForbiddenException ||
+        error instanceof NotFoundException
+      ) {
         throw runtimeNotFound();
       }
       throw error;
