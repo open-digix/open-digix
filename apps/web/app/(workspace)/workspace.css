@@ -5627,18 +5627,22 @@
   margin-bottom: 12px;
 }
 
-.ws-root .nav-attendance-pages {
+.ws-root .nav-attendance-pages,
+.ws-root .nav-subpages {
   margin-left: 16px;
   padding-left: 8px;
   border-left: 1px solid var(--ws-sidebar-border);
 }
 
-.ws-root .nav-attendance-pages .nav-link {
+.ws-root .nav-attendance-pages .nav-link,
+.ws-root .nav-subpages .nav-link {
   font-size: 12px;
 }
 
 .ws-root.mini .nav-attendance-pages,
-.ws-root:not(.pinned):not(.peek) .nav-attendance-pages {
+.ws-root:not(.pinned):not(.peek) .nav-attendance-pages,
+.ws-root.mini .nav-subpages,
+.ws-root:not(.pinned):not(.peek) .nav-subpages {
   margin-left: 0;
   padding-left: 0;
   border-left: 0;
