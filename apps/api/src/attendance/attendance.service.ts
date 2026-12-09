@@ -31,6 +31,7 @@ import {
   confirmSnapshot,
   instant,
   reconcile,
+  sameEmployee,
 } from './attendance.logic';
 import { attendanceChecksum } from './attendance.checksum';
 import {
@@ -596,15 +597,10 @@ export class AttendanceService {
     if (!period) throw new NotFoundException('Period not found.');
     const from = period.starts_at.toISOString();
     const to = period.ends_at.toISOString();
-    const [assignments, events, requests] = await Promise.all([
-      this.repository.assignments(scope, from, to),
-      this.repository.events(scope, from, to),
-      this.repository.requests(scope, from, to),
-    ]);
-    this.assertCompleteSourceSet(
-      assignments.length,
-      events.length,
-      requests.length,
+    const { assignments, events, requests } = await this.periodSources(
+      scope,
+      from,
+      to,
     );
     this.assertAssignmentsWithinPeriod(assignments, from, to);
     await this.requireSources(scope, assignments, events, requests);
@@ -628,20 +624,19 @@ export class AttendanceService {
       const previous = await this.repository.latestSnapshot(client, scope, id);
       const from = period.starts_at.toISOString();
       const to = period.ends_at.toISOString();
-      const assignments = await this.repository.assignments(
+      const { assignments, events, requests } = await this.periodSources(
         scope,
         from,
         to,
         client,
       );
-      const events = await this.repository.events(scope, from, to, client);
-      const requests = await this.repository.requests(scope, from, to, client);
-      this.assertCompleteSourceSet(
-        assignments.length,
-        events.length,
-        requests.length,
-      );
       this.assertAssignmentsWithinPeriod(assignments, from, to);
+      if (assignments.some((item) => instant(item.endsAt) > Date.now())) {
+        conflict(
+          'PERIOD_SHIFT_PENDING',
+          'A shift in this period has not ended.',
+        );
+      }
       // A source revoke or employee status change must block *new* confirmations.
       await this.requireSources(scope, assignments, events, requests);
       const { snapshot, checksum } = confirmSnapshot(
@@ -711,18 +706,11 @@ export class AttendanceService {
       }
       const from = period.starts_at.toISOString();
       const to = period.ends_at.toISOString();
-      const assignments = await this.repository.assignments(
+      const { assignments, events, requests } = await this.periodSources(
         scope,
         from,
         to,
         client,
-      );
-      const events = await this.repository.events(scope, from, to, client);
-      const requests = await this.repository.requests(scope, from, to, client);
-      this.assertCompleteSourceSet(
-        assignments.length,
-        events.length,
-        requests.length,
       );
       this.assertAssignmentsWithinPeriod(assignments, from, to);
       await this.requireSources(scope, assignments, events, requests);
@@ -752,6 +740,75 @@ export class AttendanceService {
       });
       return { ...saved, snapshot };
     });
+  }
+
+  private async periodSources(
+    scope: ActorScope,
+    from: string,
+    to: string,
+    client?: import('pg').PoolClient,
+  ) {
+    const [assignments, prior] = await Promise.all([
+      this.repository.periodAssignments(scope, from, to, client),
+      this.repository.priorPeriodAssignments(scope, from, client),
+    ]);
+    this.assertCompleteSourceSet(assignments.length, 0, 0);
+    this.assertCompleteSourceSet(prior.length, 0, 0);
+    if (
+      prior.some(
+        (item) =>
+          instant(item.endsAt) - instant(item.startsAt) > 24 * 3_600_000,
+      )
+    ) {
+      throw new UnprocessableEntityException({
+        error: {
+          code: 'SHIFT_TOO_LONG',
+          message: 'A legacy multi-day shift crosses the period boundary.',
+        },
+      });
+    }
+    // The period owns shifts by their start. Extend the source window only as
+    // far as its last shift ends; never assign next month's unrelated punches
+    // to this period.
+    const sourceTo = assignments.reduce(
+      (latest, item) =>
+        instant(item.endsAt) > instant(latest) ? item.endsAt : latest,
+      to,
+    );
+    const [allEvents, allRequests] = await Promise.all([
+      this.repository.events(scope, from, sourceTo, client),
+      this.repository.requests(scope, from, sourceTo, client),
+    ]);
+    this.assertCompleteSourceSet(
+      assignments.length,
+      allEvents.length,
+      allRequests.length,
+    );
+    const belongs =
+      (item: { employee: EmployeeRef }, at: number, kind?: 'in' | 'out') =>
+      (shift: Assignment) =>
+        sameEmployee(item.employee, shift.employee) &&
+        at >= instant(shift.startsAt) &&
+        (at < instant(shift.endsAt) ||
+          (kind === 'out' && at === instant(shift.endsAt)));
+    const events = allEvents.filter((event) => {
+      const at = instant(event.eventAt);
+      const match = belongs(event, at, event.kind);
+      return (
+        assignments.some(match) || (at < instant(to) && !prior.some(match))
+      );
+    });
+    const requests = allRequests.filter((request) => {
+      const matches = (shift: Assignment) =>
+        sameEmployee(request.employee, shift.employee) &&
+        instant(request.startsAt) < instant(shift.endsAt) &&
+        instant(request.endsAt) > instant(shift.startsAt);
+      return (
+        assignments.some(matches) ||
+        (instant(request.startsAt) < instant(to) && !prior.some(matches))
+      );
+    });
+    return { assignments, events, requests };
   }
 
   private assertCompleteSourceSet(
@@ -794,14 +851,13 @@ export class AttendanceService {
       assignments.some(
         (assignment) =>
           instant(assignment.startsAt) < instant(from) ||
-          instant(assignment.endsAt) > instant(to),
+          instant(assignment.startsAt) >= instant(to),
       )
     ) {
       throw new UnprocessableEntityException({
         error: {
           code: 'ASSIGNMENT_CROSSES_PERIOD',
-          message:
-            'A shift crosses the period boundary; use a period covering the whole shift.',
+          message: 'A shift must start inside its assigned period.',
         },
       });
     }
