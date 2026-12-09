@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { CatalogFeaturesResponse } from '../catalog/catalog.types';
 import type { AppAuthorizationService } from '../identity/app-authorization.service';
 import { RuntimeRepository } from './runtime.repository';
@@ -831,5 +831,14 @@ describe('RuntimeService', () => {
       'erp.materials',
       'materials',
     ]);
+  });
+  it('returns the same not-found response for a missing app and an app without access', async () => {
+    const { service, authorization } = createService();
+    for (const error of [new NotFoundException(), new ForbiddenException()]) {
+      authorization.requireAppAccess.mockRejectedValueOnce(error);
+      await expect(
+        service.getPublishedRuntime(tenantId, membershipId, applicationId),
+      ).rejects.toMatchObject({ status: 404 });
+    }
   });
 });

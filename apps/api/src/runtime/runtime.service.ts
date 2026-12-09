@@ -228,11 +228,19 @@ export class RuntimeService {
     applicationId: string,
     version?: number,
   ): Promise<PublishedRuntimeSnapshot> {
-    const access = await this.authorization.requireAppAccess({
-      tenantId,
-      applicationId,
-      membershipId,
-    });
+    let access: AppAuthorizationResult;
+    try {
+      access = await this.authorization.requireAppAccess({
+        tenantId,
+        applicationId,
+        membershipId,
+      });
+    } catch (error) {
+      if (error instanceof ForbiddenException || error instanceof NotFoundException) {
+        throw runtimeNotFound();
+      }
+      throw error;
+    }
     const record = await this.repository.findPublished(
       tenantId,
       applicationId,
