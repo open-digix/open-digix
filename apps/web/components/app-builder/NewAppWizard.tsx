@@ -17,6 +17,7 @@
 "use client";
 
 import { useState } from "react";
+import { startingPointLabel as startingPointText } from "@/lib/app-config/starting-point";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type {
@@ -782,11 +783,7 @@ export default function NewAppWizard({
               <div>
                 <span style={{ color: "var(--ws-muted)" }}>Lối vào: </span>
                 <strong>
-                  {startingPoint === "erp"
-                    ? "Bắt đầu với ERP"
-                    : startingPoint === "crm"
-                      ? "Bắt đầu với CRM"
-                      : "Tạo từ trống"}
+                  {startingPointText(startingPoint)}
                 </strong>
               </div>
               <div>

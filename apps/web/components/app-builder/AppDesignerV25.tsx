@@ -17,6 +17,7 @@
 "use client";
 
 import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { startingPointLabel as startingPointText } from "@/lib/app-config/starting-point";
 import { issueFieldSelector, issueFixHint } from "../../lib/app-config/issue-focus";
 import { useRouter } from "next/navigation";
 import { useSurface } from "../workspace/SurfaceProvider";
@@ -620,14 +621,7 @@ export default function AppDesignerV25({
     [issues, draft, catalogFeatures],
   );
 
-  const startingPointLabel =
-    draft.startingPoint === "erp"
-      ? "Bắt đầu với ERP"
-      : draft.startingPoint === "crm"
-        ? "Bắt đầu với CRM"
-        : draft.startingPoint === "blank"
-          ? "Tạo từ trống"
-          : "Không ghi nhận lối vào";
+  const startingPointLabel = startingPointText(draft.startingPoint);
 
   const hasMaterialsFeature = useMemo(
     () => draft.features.some((f) => f.id === "erp.materials"),
@@ -791,22 +785,10 @@ export default function AppDesignerV25({
           }}
           data-testid="published-readonly-banner"
         >
+          {/* Nút "Tạo bản nháp mới để sửa" chỉ đặt ở header, không lặp lại ở đây. */}
           <span>
             <strong>Ứng dụng đang chạy bản v{draft.version}.</strong> Tạo bản nháp mới nếu cần chỉnh sửa.
           </span>
-          {canEdit && (
-            <button
-              type="button"
-              className="button primary"
-              onClick={handleCreateNewDraft}
-              disabled={isCreatingNewDraft}
-              data-testid="btn-create-new-draft-banner"
-            >
-              {isCreatingNewDraft
-                ? "Đang tạo bản nháp..."
-                : "Tạo bản nháp mới để sửa"}
-            </button>
-          )}
         </div>
       )}
 
@@ -1090,6 +1072,7 @@ export default function AppDesignerV25({
 
         {activeTab === "publish" && (
           <PublishTab
+            showPublishedActions={false}
             draft={draft}
             draftStatus={draftStatus}
             lockVersion={lockVersion}

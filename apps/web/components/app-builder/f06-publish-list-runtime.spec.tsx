@@ -236,6 +236,39 @@ describe("PublishTab (F06)", () => {
     );
   });
 
+  it("Builder tắt nút trong khung đã xuất bản để không lặp với nút ở header", () => {
+    const props = {
+      draft: makeDraft(),
+      draftStatus: "published",
+      lockVersion: 2,
+      snapshotChecksum: "chk-123",
+      isDirty: false,
+      isSaving: false,
+      isValidating: false,
+      issues: [],
+      validationValid: true,
+      latestPublishedApp: null,
+      catalogFeatures: CATALOG_FIXTURE_FEATURES,
+      canEdit: true,
+      canPublish: true,
+      isCreatingNewDraft: false,
+      onRequestSave: vi.fn(async () => true),
+      onJumpToTab: vi.fn(),
+      onPublished: vi.fn(),
+      onConflict: vi.fn(),
+      onValidationIssues: vi.fn(),
+      onCreateNewDraft: vi.fn(async () => {}),
+    };
+    const standalone = render(<PublishTab {...props} />);
+    expect(screen.getByTestId("btn-open-published-app")).toBeTruthy();
+    standalone.unmount();
+
+    render(<PublishTab {...props} showPublishedActions={false} />);
+    expect(screen.getByTestId("publish-success-banner")).toBeTruthy();
+    expect(screen.queryByTestId("btn-open-published-app")).toBeNull();
+    expect(screen.queryByTestId("btn-create-new-draft-from-publish")).toBeNull();
+  });
+
   it("xử lý 409 gọi onConflict và 422 gọi onValidationIssues", async () => {
     const onConflict = vi.fn();
     const onValidationIssues = vi.fn();

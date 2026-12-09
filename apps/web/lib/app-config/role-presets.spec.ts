@@ -199,6 +199,42 @@ describe("presetPermissions (Issue #136)", () => {
     );
   });
 
+  it("không lấy nhầm quyền module khác khi trùng tên tài nguyên (periods, requests)", () => {
+    const payrollFeature: CatalogFeature = {
+      ...attendanceFeature,
+      id: "hr.payroll",
+      dependencies: [],
+      resources: ["periods", "runs", "payslips"],
+      actions: [
+        ["periods", "create"],
+        ["periods", "read"],
+        ["runs", "read"],
+        ["payslips", "read"],
+      ].map(([resource, action]) => ({ resource, action, permission: `hr.payroll.${resource}.${action}` })),
+    };
+    const withPayroll = [...erpFull, attendanceFeature, payrollFeature];
+
+    const attendanceManager = presetPermissions("attendance_manager", withPayroll);
+    expect(attendanceManager.some((p) => p.startsWith("hr.payroll."))).toBe(false);
+    expect(attendanceManager).toContain("hr.attendance.periods.confirm");
+
+    const payrollMaker = presetPermissions("payroll_maker", withPayroll);
+    expect(payrollMaker.some((p) => p.startsWith("hr.attendance."))).toBe(false);
+    expect(payrollMaker).toContain("hr.payroll.periods.create");
+
+    const employee = presetPermissions("employee", withPayroll);
+    expect(employee.some((p) => p.startsWith("erp."))).toBe(false);
+    expect(employee).toContain("hr.attendance.requests.submit");
+    expect(employee).toContain("hr.payroll.payslips.read");
+
+    const approver = presetPermissions("approver", withPayroll);
+    expect(approver.some((p) => p.startsWith("hr.payroll."))).toBe(false);
+    expect(approver).toContain("hr.attendance.requests.approve");
+
+    // Vai trò chung vẫn áp dụng mọi chức năng.
+    expect(presetPermissions("viewer", withPayroll)).toContain("hr.payroll.periods.read");
+  });
+
   it("không tự ghi đè nháp cũ có quyền khác mẫu hoặc vai trò đã mở khóa tùy chỉnh", () => {
     const legacyBuyer = {
       id: "buyer",

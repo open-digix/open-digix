@@ -15,7 +15,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import AppSummaryView from "./AppSummaryView";
 import { CATALOG_FIXTURE_FEATURES } from "../../lib/app-config/__fixtures__/catalog";
 import * as actions from "../../lib/app-config/actions";
@@ -72,7 +72,7 @@ describe("AppSummaryView Component (v2.5 draft summary)", () => {
     expect(screen.getByText("Quản lý kho & Nhập hàng")).toBeInTheDocument();
   });
 
-  it("displays 'Không ghi nhận lối vào' when startingPoint is missing", () => {
+  it("hiện 'Chưa chọn lối vào' khi app không có lối vào, và nhãn HR khi bắt đầu với HR", () => {
     const draftWithoutSp: AppDraftDefinitionV25 = {
       ...sampleDraft,
       startingPoint: undefined,
@@ -86,7 +86,16 @@ describe("AppSummaryView Component (v2.5 draft summary)", () => {
       />,
     );
 
-    expect(screen.getByText(/Không ghi nhận lối vào/i)).toBeInTheDocument();
+    expect(screen.getByText("Chưa chọn lối vào")).toBeInTheDocument();
+    cleanup();
+    render(
+      <AppSummaryView
+        initialDraft={{ ...sampleDraft, startingPoint: "hr" }}
+        initialLockVersion={1}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
+      />,
+    );
+    expect(screen.getByText("Bắt đầu với HR")).toBeInTheDocument();
   });
 
   it("displays empty features warning when draft has 0 features", () => {
