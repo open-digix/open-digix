@@ -150,7 +150,7 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
   if (!runtimeRes.ok) {
     // Domain-only members can have no readable generic runtime page.
     // A domain API must independently confirm access before routing.
-    if (!page?.length && runtimeRes.reason === "forbidden") {
+    if (!page?.length && (runtimeRes.reason === "forbidden" || runtimeRes.reason === "not_found")) {
       const payrollAccess = await getPayrollAccessAction(appId);
       if (payrollAccess.ok && [
         "hr.payroll.payslips.read",
