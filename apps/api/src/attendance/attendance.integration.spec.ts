@@ -36,6 +36,7 @@ import { migrateDatabase } from '../database/migration-runner';
 import { attendanceMigration } from './attendance.migration';
 import { attendanceSchedulingMigration } from './attendance-scheduling.migration';
 import { attendanceDailyMigration } from './attendance-daily.migration';
+import { attendanceCalendarMigration } from './attendance-calendar.migration';
 import { attendanceGraceMigration } from './attendance-grace.migration';
 import { AttendanceDailyRepository } from './attendance-daily.repository';
 import { AttendanceDailyService } from './attendance-daily.service';
@@ -97,6 +98,7 @@ integration('Attendance PostgreSQL integration', () => {
     await client.query(attendanceEmployeeShareMigration.sql);
     await client.query(attendanceSchedulingMigration.sql);
     await client.query(attendanceDailyMigration.sql);
+    await client.query(attendanceCalendarMigration.sql);
     repository = new AttendanceRepository(pool);
     for (const id of [tenantId, otherTenantId]) {
       await client.query(
@@ -313,6 +315,7 @@ integration('Attendance PostgreSQL integration', () => {
             effectiveTo: null,
             sourceVersion: 1,
             grantId,
+            departmentRef: 'synthetic-team',
           }),
       },
     } as unknown as EmployeeSourceAdapter;
@@ -362,6 +365,12 @@ integration('Attendance PostgreSQL integration', () => {
     );
     expect(applied).toMatchObject({ count: 1, replayed: false });
     const id = applied.assignments[0].id;
+    await client.query(
+      `INSERT INTO attendance_team_scopes
+        (tenant_id, application_id, membership_id, source_application_id, unit_ref)
+       VALUES ($1,$2,$3,$4,$5)`,
+      [tenantId, appId, actorId, sourceAppId, 'synthetic-team'],
+    );
     expect(
       (
         await daily.list(dailyScope, {
