@@ -190,6 +190,28 @@ describe("AppRenderer", () => {
     expect(routerPush).toHaveBeenCalledWith(`/app/${app.appId}/tong-quan`);
   });
 
+  it("dùng cờ Chấm công truyền từ server cho Tổng quan, không tự đọc env ở client (tránh lỗi hydration)", () => {
+    const app = {
+      ...FIXTURE_ERP_A,
+      features: [{ id: "hr.attendance", version: 1 }],
+      pages: [
+        { ...FIXTURE_ERP_A.pages[0], id: "tong-quan", path: "tong-quan", label: "Tổng quan", layout: "hpdi_overview", components: [] },
+      ],
+      roles: [{ id: "manager", permissions: ["hr.attendance.requests.approve"] }],
+    } as typeof FIXTURE_ERP_A;
+    const addons = { H: <div>Việc nhân sự MẪU THỬ</div> };
+    // process.env.ATTENDANCE_ENABLED không có trong test (giống trình duyệt): vẫn phải theo prop.
+    const on = render(
+      <AppRenderer app={app} roleId="manager" dataSource={dataSource} activePageId="tong-quan" overviewZoneAddons={addons} attendanceEnabled />,
+    );
+    expect(screen.getByText("Việc nhân sự MẪU THỬ")).toBeInTheDocument();
+    on.unmount();
+    render(
+      <AppRenderer app={app} roleId="manager" dataSource={dataSource} activePageId="tong-quan" overviewZoneAddons={addons} attendanceEnabled={false} />,
+    );
+    expect(screen.queryByText("Việc nhân sự MẪU THỬ")).toBeNull();
+  });
+
   it("render ở viewport 375px thu gọn container và gán data-viewport=375", () => {
     render(
       <AppRenderer
