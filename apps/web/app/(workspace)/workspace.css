@@ -204,8 +204,19 @@
   padding: 0 12px 12px;
 }
 
+/* Ghim khối HỆ THỐNG + phiên bản ở đáy: dù vùng cuộn là .side-nav hay cả sidebar
+   thì nút "Về trang quản lý" vẫn đứng yên, không trôi theo nội dung. */
+.ws-root .side-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  flex: none;
+  background: var(--ws-sidebar-bg);
+}
+
 .ws-root .side-nav-more {
   position: relative;
+  z-index: 3;
   flex: none;
   height: 0;
 }
