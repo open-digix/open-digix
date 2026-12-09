@@ -219,23 +219,36 @@ export default function BuilderListView() {
               {formatStartingPointShort(app.startingPoint)}
             </span>
             <span
-              className={statusInfo.badgeClass}
+              className={
+                app.published && statusInfo.code === "draft"
+                  ? "app-badge published"
+                  : statusInfo.badgeClass
+              }
               style={{
-                color: statusInfo.color,
-                borderColor: statusInfo.color,
+                color:
+                  app.published && statusInfo.code === "draft"
+                    ? "var(--ws-success)"
+                    : statusInfo.color,
+                borderColor:
+                  app.published && statusInfo.code === "draft"
+                    ? "var(--ws-success)"
+                    : statusInfo.color,
               }}
               data-testid={`builder-app-status-${app.appKey}`}
             >
-              {statusInfo.label}
+              {app.published && statusInfo.code === "draft"
+                ? "Đang hoạt động"
+                : statusInfo.label}
             </span>
           </div>
         </div>
         <h3>{app.name}</h3>
         <p style={{ fontSize: 12, color: "var(--ws-muted)", margin: "4px 0 12px" }}>
-          Phiên bản v{app.latestVersion}
-          {app.published && statusInfo.code !== "published"
-            ? ` · Đang chạy v${app.published.version}`
-            : ""}
+          {app.published && app.latestDraft && statusInfo.code === "draft"
+            ? `Đang chạy v${app.published.version} · có bản nháp v${app.latestDraft.version}`
+            : app.published && statusInfo.code !== "published"
+              ? `Phiên bản v${app.latestVersion} · Đang chạy v${app.published.version}`
+              : `Phiên bản v${app.latestVersion}`}
           {updatedLabel ? ` · Cập nhật ${updatedLabel}` : ""}
         </p>
         <div
