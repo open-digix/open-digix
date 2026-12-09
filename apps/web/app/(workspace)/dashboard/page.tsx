@@ -22,6 +22,7 @@ import WorkspaceLoadingSkeleton from "../../../components/workspace/WorkspaceLoa
 async function DashboardRedirect() {
   await connection();
   redirect("/apps");
+  return null;
 }
 
 export default function DashboardPage() {
