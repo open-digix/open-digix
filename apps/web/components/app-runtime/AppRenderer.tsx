@@ -32,7 +32,8 @@ import HpdiOverviewLayout, {
   type HpdiZone,
 } from "./layouts/HpdiOverviewLayout";
 import { RUNTIME_ACCESS_ROLE_ID } from "../../lib/app-runtime/permissions";
-import { isHrLandingOverviewPage } from "@/lib/app-runtime/hr-navigation";
+import { composeOverview, ensureOverviewPage } from "@/lib/app-runtime/overview/compose";
+import { attendanceUiEnabled } from "@/lib/attendance/availability";
 import RecordDetailView from "./RecordDetailView";
 import SharedDataSection from "./SharedDataSection";
 
@@ -78,13 +79,38 @@ export default function AppRenderer({
   hidePageTabs = false,
   overviewZoneAddons,
 }: AppRendererProps) {
-  const normalizedApp = useMemo(() => normalizeApp(app), [app]);
+  const normalizedApp = useMemo(
+    () => normalizeApp(ensureOverviewPage(app)),
+    [app],
+  );
 
   // Tìm role hiện tại
   const currentRole = useMemo(() => {
     if (!roleId) return undefined;
     return (normalizedApp.roles || []).find((r) => r.id === roleId);
   }, [normalizedApp.roles, roleId]);
+
+  const effectiveOverviewPermissions = useMemo(() => {
+    if (readOnlyPreview && currentRole) {
+      return currentRole.permissions ?? [];
+    }
+    if (Array.isArray(normalizedApp.effectivePermissions)) {
+      return normalizedApp.effectivePermissions;
+    }
+    if (currentRole) {
+      return currentRole.permissions ?? [];
+    }
+    return (normalizedApp.roles || []).flatMap((r) => r.permissions ?? []);
+  }, [currentRole, normalizedApp.effectivePermissions, normalizedApp.roles, readOnlyPreview]);
+
+  const composedOverview = useMemo(
+    () =>
+      composeOverview(normalizedApp, effectiveOverviewPermissions, {
+        aiEnabled,
+        attendanceEnabled: attendanceUiEnabled(),
+      }),
+    [normalizedApp, effectiveOverviewPermissions, aiEnabled],
+  );
 
   // Các trang được phép hiển thị trên menu (API B11 đã lọc sẵn)
   const visiblePages = useMemo(() => {
@@ -159,17 +185,6 @@ export default function AppRenderer({
 
   const handleSelectPage = (pageId: string) => {
     const target = visiblePages.find((p) => p.id === pageId);
-    if (
-      !readOnlyPreview &&
-      target &&
-      normalizedApp.features.some((feature) =>
-        ["hr.employees", "hr.attendance", "hr.payroll"].includes(feature.id),
-      ) &&
-      isHrLandingOverviewPage(target)
-    ) {
-      router.push(`/app/${normalizedApp.appId}/nhan-su/tong-quan`);
-      return;
-    }
     setPageSelection({ sourceControlled: controlledPageId, pageId });
     onPageChange?.(pageId);
     if (!readOnlyPreview) {
@@ -602,6 +617,7 @@ export default function AppRenderer({
               ),
             )}
             zoneAddons={overviewZoneAddons}
+            composedOverview={composedOverview}
           />
         ) : activePage.layout === "two_columns" ? (
           <TwoColumnsLayout

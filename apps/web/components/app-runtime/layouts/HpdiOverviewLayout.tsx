@@ -18,7 +18,11 @@
 
 import React from "react";
 import type { NormalizedComponent, DataSource } from "@/lib/app-runtime/types";
+import type { ComposedOverview } from "@/lib/app-runtime/overview/compose";
+import type { OverviewCardSpec } from "@/lib/app-runtime/overview/registry";
 import { RenderDynamicComponent } from "../ComponentRegistry";
+import OverviewMetricGroupCard from "../components/OverviewMetricGroupCard";
+import ContextAssistantCard from "../components/ContextAssistantCard";
 
 export interface HpdiOverviewLayoutProps {
   components: NormalizedComponent[];
@@ -37,6 +41,7 @@ export interface HpdiOverviewLayoutProps {
    * tương ứng để trang đọc liền mạch thay vì một khối tách rời bên dưới.
    */
   zoneAddons?: Partial<Record<HpdiZone, React.ReactNode>>;
+  composedOverview?: ComposedOverview;
 }
 
 export type HpdiZone = "H" | "P" | "D" | "I";
@@ -71,23 +76,124 @@ export default function HpdiOverviewLayout({
   aiEnabled = true,
   resourcePagePaths,
   zoneAddons,
+  composedOverview,
 }: HpdiOverviewLayoutProps) {
   const hasAddons = Boolean(
     zoneAddons && Object.values(zoneAddons).some(Boolean),
   );
-  if (components.length === 0 && !hasAddons) {
+  if (
+    composedOverview
+      ? !composedOverview.hasAnyCard && !hasAddons
+      : components.length === 0 && !hasAddons
+  ) {
     return (
       <div
         className="panel"
         style={{ padding: 48, textAlign: "center" }}
         data-testid="empty-page-state"
       >
-        <p style={{ margin: 0, color: "var(--ws-muted)", fontWeight: 500 }}>
-          Bạn chưa có quyền xem nội dung trang này
+        <p style={{ margin: "0 0 6px", color: "var(--ws-text)", fontWeight: 600 }}>
+          Chưa có nội dung phù hợp với quyền hiện tại
+        </p>
+        <p style={{ margin: 0, color: "var(--ws-muted)", fontSize: 13 }}>
+          Liên hệ quản trị viên doanh nghiệp để được cấp vai trò và quyền xem trên trang Tổng quan.
         </p>
       </div>
     );
   }
+
+  const renderComposedCard = (card: OverviewCardSpec): React.ReactNode => {
+    if (card.kind === "hr_tasks") {
+      if (zoneAddons?.H) return zoneAddons.H;
+      if (readOnlyPreview) {
+        return (
+          <section key={card.id} className="panel" style={{ padding: 20 }} data-testid="hpdi-h-hr-tasks-preview">
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+              <span className="badge" style={{ fontSize: 11 }}>H · Con người</span>
+              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>{card.title}</h3>
+            </div>
+            <p style={{ margin: 0, fontSize: 12, color: "var(--ws-muted)" }}>
+              Hiển thị đơn chấm công, kỳ công chưa xác nhận và lần tính lương chờ duyệt khi vận hành.
+            </p>
+          </section>
+        );
+      }
+      return null;
+    }
+    if (card.kind === "hr_modules") {
+      if (zoneAddons?.D) return zoneAddons.D;
+      if (readOnlyPreview) {
+        return (
+          <section key={card.id} className="panel" style={{ padding: 20 }} data-testid="hpdi-d-hr-modules-preview">
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+              <span className="badge" style={{ fontSize: 11 }}>D · Dữ liệu</span>
+              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>{card.title}</h3>
+            </div>
+            <p style={{ margin: 0, fontSize: 12, color: "var(--ws-muted)" }}>
+              Hiển thị lối vào nhanh và tình trạng Hồ sơ nhân viên, Chấm công, Tiền lương.
+            </p>
+          </section>
+        );
+      }
+      return null;
+    }
+    if (card.kind === "metric_group" && card.metrics) {
+      return (
+        <OverviewMetricGroupCard
+          key={card.id}
+          id={card.id}
+          title={card.title}
+          metrics={card.metrics}
+          dataSource={dataSource}
+          appId={appId}
+          readOnlyPreview={readOnlyPreview}
+          resourcePagePaths={resourcePagePaths}
+        />
+      );
+    }
+    if (card.kind === "context_assistant") {
+      return (
+        <ContextAssistantCard
+          key={card.id}
+          appId={appId}
+          featureId={card.featureId}
+          resource={card.resource}
+          aiEnabled={aiEnabled}
+          readOnlyPreview={readOnlyPreview}
+          isMock={dataSource.isMock}
+          label={card.title}
+          contexts={card.contexts}
+        />
+      );
+    }
+    const syntheticComponent: NormalizedComponent = {
+      id: card.id,
+      type: card.kind === "my_tasks" ? "my_tasks" : "process_guard",
+      componentVersion: 1,
+      featureId: card.featureId,
+      resource: card.resource,
+      zone: card.zone,
+      label: card.title,
+      order: 0,
+      hidden: false,
+      visibleToRoles: [],
+    };
+    return (
+      <RenderDynamicComponent
+        key={card.id}
+        component={syntheticComponent}
+        dataSource={dataSource}
+        onActionCompleted={onActionCompleted}
+        appId={appId}
+        pageId={pageId}
+        readOnlyPreview={readOnlyPreview}
+        currentMembershipId={currentMembershipId}
+        userRoles={userRoles}
+        aiEnabled={aiEnabled}
+        resourcePagePaths={resourcePagePaths}
+      />
+    );
+  };
 
   const zones: Record<"H" | "P" | "D" | "I", NormalizedComponent[]> = {
     H: [],
@@ -95,8 +201,10 @@ export default function HpdiOverviewLayout({
     D: [],
     I: [],
   };
-  for (const comp of components) {
-    zones[classifyZone(comp)].push(comp);
+  if (!composedOverview) {
+    for (const comp of components) {
+      zones[classifyZone(comp)].push(comp);
+    }
   }
 
   const isMobile = viewport === "375";
@@ -113,6 +221,20 @@ export default function HpdiOverviewLayout({
       }}
     >
       {(["H", "P", "D", "I"] as const).map((zoneKey) => {
+        if (composedOverview) {
+          const cards = composedOverview.zones[zoneKey];
+          const rendered = cards.map(renderComposedCard).filter(Boolean);
+          if (rendered.length === 0) return null;
+          return (
+            <div
+              key={zoneKey}
+              data-testid={`hpdi-zone-${zoneKey}`}
+              style={{ display: "flex", flexDirection: "column", gap: 12 }}
+            >
+              {rendered}
+            </div>
+          );
+        }
         const list = zones[zoneKey];
         const addon = zoneAddons?.[zoneKey];
         if (list.length === 0 && !addon) return null;
