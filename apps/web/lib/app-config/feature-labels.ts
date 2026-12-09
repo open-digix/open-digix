@@ -147,7 +147,7 @@ export const ACTION_LABELS: Record<string, string> = {
   provision_account: "tạo tài khoản đăng nhập",
   sync: "đồng bộ",
   record_self: "ghi nhận công của mình",
-  read_self: "xem lịch của mình",
+  read_self: "xem dữ liệu của mình",
   read_team: "xem lịch đội",
   change: "sửa ca",
   manage: "quản lý",

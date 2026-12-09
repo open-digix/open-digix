@@ -126,7 +126,7 @@ const EXPLICIT_PRESET_PAIRS: Record<string, ReadonlySet<string>> = {
     "payslips:read",
     "assignments:read_self",
     "events:record_self",
-    "events:read",
+    "events:read_self",
     "requests:create_self",
     "requests:read",
     "requests:submit",

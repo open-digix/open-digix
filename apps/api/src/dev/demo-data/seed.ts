@@ -381,7 +381,7 @@ const HR_DEFINITION: DemoAppDefinition = {
             name: 'Nhân viên chấm công',
             permissions: [
               'hr.attendance.events.record_self',
-              'hr.attendance.events.read',
+              'hr.attendance.events.read_self',
               'hr.attendance.requests.create_self',
               'hr.attendance.requests.read',
               'hr.attendance.requests.submit',
