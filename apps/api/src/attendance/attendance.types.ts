@@ -127,6 +127,14 @@ export interface SnapshotLine {
   approvedRequestIds: string[];
   /** Observed minutes only. Not payable minutes or a wage calculation. */
   observedMinutes: number;
+  /** Omitted for historical snapshots created before grace tracking. */
+  punctuality?: {
+    lateMinutes: number;
+    earlyMinutes: number;
+    graceMinutes: number;
+    lateWithinGrace: boolean;
+    earlyWithinGrace: boolean;
+  } | null;
 }
 
 export interface AttendanceSnapshot {

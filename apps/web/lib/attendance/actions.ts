@@ -47,10 +47,8 @@ const ATTENDANCE_ERROR_MESSAGES: Record<string, string> = {
     "Kỳ công có quá nhiều dữ liệu để xác nhận an toàn; vui lòng tách nhỏ dữ liệu nguồn.",
   ASSIGNMENT_CROSSES_PERIOD:
     "Ca làm việc vắt qua ranh giới kỳ công; vui lòng chọn kỳ bao trọn toàn bộ ca.",
-  EMPLOYEE_NOT_FOUND:
-    "Không tìm thấy hồ sơ nhân viên trong ứng dụng.",
-  EMPLOYEE_NOT_ACTIVE:
-    "Hồ sơ nhân viên chưa ở trạng thái đang làm việc.",
+  EMPLOYEE_NOT_FOUND: "Không tìm thấy hồ sơ nhân viên trong ứng dụng.",
+  EMPLOYEE_NOT_ACTIVE: "Hồ sơ nhân viên chưa ở trạng thái đang làm việc.",
   EMPLOYEE_SOURCE_CHANGED:
     "Nguồn dữ liệu nhân viên đã thay đổi; vui lòng tải lại trước khi thao tác.",
   PERIOD_CUTOFF_PENDING:
@@ -77,7 +75,9 @@ function attendance422Message(error: ApiError): string {
   if (raw === "A reviewed rule version is required.") {
     return "Thiếu thông tin phiên bản quy tắc chấm công.";
   }
-  if (raw === "A reconciliation reason of at least 10 characters is required.") {
+  if (
+    raw === "A reconciliation reason of at least 10 characters is required."
+  ) {
     return "Lý do đối soát cần tối thiểu 10 ký tự.";
   }
   if (raw === "Vietnam policy requires a calendar month in Asia/Ho_Chi_Minh.") {
@@ -127,7 +127,7 @@ function resultError(error: unknown): ActionResult<never> {
             ? "Không tìm thấy dữ liệu được phép xem."
             : error.status === 409
               ? (ATTENDANCE_ERROR_MESSAGES[error.code] ??
-                  "Dữ liệu đã thay đổi; vui lòng tải lại trước khi thao tác.")
+                "Dữ liệu đã thay đổi; vui lòng tải lại trước khi thao tác.")
               : error.status === 422
                 ? attendance422Message(error)
                 : "Nguồn dữ liệu hiện chưa sẵn sàng.";
@@ -174,9 +174,12 @@ export async function getSelfAttendanceEmployee(
 
 export async function listAttendanceEmployees(
   appId: string,
-): Promise<ActionResult<{ id: string; employeeCode: string; fullName: string }[]>> {
+): Promise<
+  ActionResult<{ id: string; employeeCode: string; fullName: string }[]>
+> {
   return run(async () => {
-    const employees: { id: string; employeeCode: string; fullName: string }[] = [];
+    const employees: { id: string; employeeCode: string; fullName: string }[] =
+      [];
     let cursor: string | null = null;
     do {
       const query = new URLSearchParams({ limit: "100", status: "active" });
@@ -194,7 +197,11 @@ export async function listAttendanceEmployees(
       );
       cursor = page.nextCursor;
       if (cursor && employees.length >= 2000) {
-        throw new ApiError(422, "EMPLOYEE_LIST_TOO_LARGE", "Danh sách nhân viên quá lớn.");
+        throw new ApiError(
+          422,
+          "EMPLOYEE_LIST_TOO_LARGE",
+          "Danh sách nhân viên quá lớn.",
+        );
       }
     } while (cursor);
     return employees;
@@ -222,7 +229,9 @@ export async function listAttendance(
     // Each resource has its own app permission. A 403 for one resource must
     // not hide another resource the caller can read (notably periods.read).
     // Other failures still fail closed so stale personnel data is cleared.
-    async function readable<T>(url: string): Promise<{ allowed: boolean; data: T[] }> {
+    async function readable<T>(
+      url: string,
+    ): Promise<{ allowed: boolean; data: T[] }> {
       try {
         return { allowed: true, data: await apiCall<T[]>(url) };
       } catch (error) {
@@ -235,21 +244,39 @@ export async function listAttendance(
     const skipped = { allowed: false, data: [] };
     const [shifts, assignments, events, requests, periods] = await Promise.all([
       readable<Shift>(`${path}/shifts`),
-      view === "shifts" ? skipped : readable<Assignment>(`${path}/assignments?${query}`),
+      view === "shifts"
+        ? skipped
+        : readable<Assignment>(`${path}/assignments?${query}`),
       view === "shifts" ? skipped : readable<Event>(`${path}/events?${query}`),
-      view === "shifts" ? skipped : readable<Request>(`${path}/requests?${query}`),
+      view === "shifts"
+        ? skipped
+        : readable<Request>(`${path}/requests?${query}`),
       view === "shifts" ? skipped : readable<Period>(`${path}/periods`),
     ]);
-    if (view !== "shifts" &&
-        ![shifts, assignments, events, requests, periods].some((item) => item.allowed)) {
-      throw new ApiError(403, "APP_PERMISSION_DENIED", "Không có quyền đọc Chấm công.");
+    if (
+      view !== "shifts" &&
+      ![shifts, assignments, events, requests, periods].some(
+        (item) => item.allowed,
+      )
+    ) {
+      throw new ApiError(
+        403,
+        "APP_PERMISSION_DENIED",
+        "Không có quyền đọc Chấm công.",
+      );
     }
     return {
-      shifts: shifts.data, assignments: assignments.data, events: events.data,
-      requests: requests.data, periods: periods.data,
+      shifts: shifts.data,
+      assignments: assignments.data,
+      events: events.data,
+      requests: requests.data,
+      periods: periods.data,
       readable: {
-        shifts: shifts.allowed, assignments: assignments.allowed,
-        events: events.allowed, requests: requests.allowed, periods: periods.allowed,
+        shifts: shifts.allowed,
+        assignments: assignments.allowed,
+        events: events.allowed,
+        requests: requests.allowed,
+        periods: periods.allowed,
       },
     };
   });
@@ -296,7 +323,8 @@ export async function assignAttendanceShift(
   if (!result.ok && result.code === "EMPLOYEE_NOT_ACTIVE") {
     return {
       ...result,
-      message: "Nhân viên không hoạt động hoặc chưa có hiệu lực tại thời điểm bắt đầu ca. Vui lòng kiểm tra trạng thái, ngày hiệu lực hồ sơ và thời gian ca.",
+      message:
+        "Nhân viên không hoạt động hoặc chưa có hiệu lực tại thời điểm bắt đầu ca. Vui lòng kiểm tra trạng thái, ngày hiệu lực hồ sơ và thời gian ca.",
     };
   }
   return result;
@@ -364,6 +392,7 @@ export async function createAttendancePeriod(
     endsAt: string;
     timeZone: string;
     ruleVersion: string;
+    lateGraceMinutes?: number;
   },
 ): Promise<ActionResult<Period>> {
   return run(() =>

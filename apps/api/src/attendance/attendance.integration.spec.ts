@@ -36,6 +36,7 @@ import { migrateDatabase } from '../database/migration-runner';
 import { attendanceMigration } from './attendance.migration';
 import { attendanceSchedulingMigration } from './attendance-scheduling.migration';
 import { attendanceDailyMigration } from './attendance-daily.migration';
+import { attendanceGraceMigration } from './attendance-grace.migration';
 import { AttendanceDailyRepository } from './attendance-daily.repository';
 import { AttendanceDailyService } from './attendance-daily.service';
 import { attendanceEmployeeShareMigration } from '../app-shares/hr-employee-read.migration';
@@ -141,6 +142,16 @@ integration('Attendance PostgreSQL integration', () => {
         actorId,
       ],
     );
+    // A period created before #294 must retain the published v1 threshold.
+    await client.query(
+      `INSERT INTO attendance_periods
+        (tenant_id, application_id, application_version_id, starts_at, ends_at,
+         time_zone, rule_version, created_by_membership_id)
+       VALUES ($1,$2,$3,'2024-11-30T17:00:00Z','2024-12-31T17:00:00Z',
+         'Asia/Ho_Chi_Minh','vn-office-v1',$4)`,
+      [tenantId, appId, versionId, actorId],
+    );
+    await client.query(attendanceGraceMigration.sql);
   });
 
   afterAll(async () => {
@@ -149,6 +160,122 @@ integration('Attendance PostgreSQL integration', () => {
       client.release();
     }
     if (pool) await pool.end();
+  });
+
+  it('migrates the old v1 grace and pins review/confirm to each period version', async () => {
+    const testPool = {
+      query: (sql: string, params?: unknown[]) => client.query(sql, params),
+    } as unknown as Pool;
+    class TestRepository extends AttendanceRepository {
+      override async transaction<T>(
+        fn: (connection: PoolClient) => Promise<T>,
+      ): Promise<T> {
+        return fn(client);
+      }
+    }
+    const repo = new TestRepository(testPool);
+    const ref = { tenantId, sourceAppId, employeeId: randomUUID() };
+    const actor = { ...scope, actorMembershipId: actorId };
+    const service = new AttendanceService(
+      repo,
+      new EmployeeSourceAdapter({
+        resolve: () =>
+          Promise.resolve({
+            ref,
+            membershipId: actorId,
+            approverMembershipId: approverId,
+            status: 'active',
+            effectiveFrom: '2020-01-01T00:00:00Z',
+            effectiveTo: null,
+            sourceVersion: 1,
+            grantId: randomUUID(),
+          }),
+      }),
+    );
+    const old = await client.query<{
+      id: string;
+      late_grace_minutes: number;
+    }>(
+      `SELECT id, late_grace_minutes FROM attendance_periods
+       WHERE tenant_id=$1 AND application_id=$2 AND rule_version='vn-office-v1'`,
+      [tenantId, appId],
+    );
+    expect(old.rows[0].late_grace_minutes).toBe(5);
+    const custom = await service.createPeriod(actor, {
+      startsAt: '2024-09-30T17:00:00Z',
+      endsAt: '2024-10-31T17:00:00Z',
+      timeZone: 'Asia/Ho_Chi_Minh',
+      ruleVersion: 'tenant-grace-v1',
+      lateGraceMinutes: 0,
+    });
+    for (const day of ['2024-10-15', '2024-12-15']) {
+      const shift = await repo.createShift({
+        ...actor,
+        name: 'Day',
+        timeZone: 'Asia/Ho_Chi_Minh',
+        startsAt: `${day}T08:00:00+07:00`,
+        endsAt: `${day}T17:00:00+07:00`,
+      });
+      if (!shift) throw new Error('Fixture shift missing');
+      await repo.createAssignment(client, {
+        ...actor,
+        shift,
+        employee: ref,
+        sourceVersion: 1,
+        sourceGrantId: randomUUID(),
+      });
+      for (const [kind, clock] of [
+        ['in', '08:05:00'],
+        ['out', '16:55:00'],
+      ] as const) {
+        await repo.createEvent(client, {
+          ...actor,
+          employee: ref,
+          versionId,
+          kind,
+          source: 'web',
+          sourceKey: randomUUID(),
+          eventAt: `${day}T${clock}+07:00`,
+        });
+      }
+    }
+    const baseline = await service.reviewPeriod(actor, old.rows[0].id);
+    expect(baseline.lines[0]).toMatchObject({
+      observedMinutes: 530,
+      punctuality: {
+        lateMinutes: 5,
+        earlyMinutes: 5,
+        lateWithinGrace: true,
+        earlyWithinGrace: true,
+      },
+    });
+    const confirmedOld = await service.confirmPeriod(actor, old.rows[0].id);
+    expect(confirmedOld.snapshot.lines[0].punctuality).toEqual(
+      baseline.lines[0].punctuality,
+    );
+    const reviewedCustom = await service.reviewPeriod(actor, custom.id);
+    expect(reviewedCustom.lines[0].punctuality).toMatchObject({
+      lateMinutes: 5,
+      earlyMinutes: 5,
+      lateWithinGrace: false,
+      earlyWithinGrace: false,
+    });
+    const confirmedCustom = await service.confirmPeriod(actor, custom.id);
+    expect(confirmedCustom.snapshot.lines[0].punctuality).toEqual(
+      reviewedCustom.lines[0].punctuality,
+    );
+    await expect(
+      service.createPeriod(actor, {
+        startsAt: '2024-08-31T17:00:00Z',
+        endsAt: '2024-09-30T17:00:00Z',
+        timeZone: 'Asia/Ho_Chi_Minh',
+        ruleVersion: 'tenant-grace-v1',
+        lateGraceMinutes: 6,
+      }),
+    ).rejects.toThrow(ConflictException);
+    expect(
+      (await repo.latestSnapshot(client, scope, old.rows[0].id))?.snapshot,
+    ).toEqual(confirmedOld.snapshot);
   });
 
   it('executes createShift, template scheduling and preview/apply/list/cancel against PostgreSQL', async () => {

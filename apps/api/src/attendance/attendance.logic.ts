@@ -94,7 +94,14 @@ export function reconcile(
   assignments: readonly Assignment[],
   events: readonly AttendanceEvent[],
   requests: readonly AttendanceRequest[],
+  graceMinutes?: number,
 ): { lines: SnapshotLine[]; exceptions: AttendanceException[] } {
+  if (
+    graceMinutes !== undefined &&
+    (!Number.isSafeInteger(graceMinutes) || graceMinutes < 0)
+  ) {
+    invalid('Grace minutes must be a non-negative integer.');
+  }
   const lines: SnapshotLine[] = [];
   const exceptions: AttendanceException[] = [];
   const ordered = [...assignments].sort(
@@ -212,12 +219,47 @@ export function reconcile(
       )
       .map((request) => request.id)
       .sort();
+    // Never infer punctuality from partial evidence or an approved leave.
+    const firstIn = relevant.find((event) => event.kind === 'in');
+    const lastOut = [...relevant]
+      .reverse()
+      .find((event) => event.kind === 'out');
+    const punctuality =
+      graceMinutes === undefined ||
+      coveredByLeave ||
+      !firstIn ||
+      !lastOut ||
+      opened !== null ||
+      exceptions.some(
+        (issue) =>
+          issue.assignmentId === assignment.id &&
+          (issue.code === 'MISSING_IN' || issue.code === 'MISSING_OUT'),
+      )
+        ? null
+        : {
+            lateMinutes: Math.max(
+              0,
+              Math.ceil((instant(firstIn.eventAt) - start) / 60_000),
+            ),
+            earlyMinutes: Math.max(
+              0,
+              Math.ceil((end - instant(lastOut.eventAt)) / 60_000),
+            ),
+            graceMinutes,
+            lateWithinGrace:
+              instant(firstIn.eventAt) > start &&
+              instant(firstIn.eventAt) - start <= graceMinutes * 60_000,
+            earlyWithinGrace:
+              instant(lastOut.eventAt) < end &&
+              end - instant(lastOut.eventAt) <= graceMinutes * 60_000,
+          };
     lines.push({
       employee: assignment.employee,
       assignmentId: assignment.id,
       eventIds: relevant.map((event) => event.id),
       approvedRequestIds,
       observedMinutes: observed,
+      ...(graceMinutes === undefined ? {} : { punctuality }),
     });
   }
   for (const event of events) {
@@ -256,11 +298,17 @@ export function confirmSnapshot(
   assignments: readonly Assignment[],
   events: readonly AttendanceEvent[],
   requests: readonly AttendanceRequest[],
+  graceMinutes?: number,
 ): { snapshot: AttendanceSnapshot; checksum: string } {
   if (assignments.length === 0) {
     invalid('No assignments exist in this period.');
   }
-  const { lines, exceptions } = reconcile(assignments, events, requests);
+  const { lines, exceptions } = reconcile(
+    assignments,
+    events,
+    requests,
+    graceMinutes,
+  );
   if (exceptions.length !== 0) {
     invalid('Unresolved attendance exceptions prevent confirmation.');
   }

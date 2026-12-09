@@ -38,7 +38,10 @@ import AttendanceShifts from "./AttendanceShifts";
 import AttendanceEvents from "./AttendanceEvents";
 import AttendanceApprovals from "./AttendanceApprovals";
 import WorkspaceLoadingSkeleton from "../workspace/WorkspaceLoadingSkeleton";
-import { attendancePolicyVersionLabel, attendanceTimeZoneLabel } from "@/lib/attendance/display";
+import {
+  attendancePolicyVersionLabel,
+  attendanceTimeZoneLabel,
+} from "@/lib/attendance/display";
 
 function monthRange(year: number, month: number) {
   const from = new Date(Date.UTC(year, month - 1, 1, -7)).toISOString();
@@ -119,7 +122,8 @@ export default function AttendanceWorkspace({
   const [periods, setPeriods] = useState<Period[]>([]);
   const [readable, setReadable] = useState<AttendanceReadable | null>(null);
   const initialPeriodRange = initialMonth
-    ? monthRange(...(initialMonth.split("-").map(Number) as [number, number])).from
+    ? monthRange(...(initialMonth.split("-").map(Number) as [number, number]))
+        .from
     : null;
   const [loading, setLoading] = useState(true);
   const [dataAvailable, setDataAvailable] = useState(false);
@@ -139,7 +143,8 @@ export default function AttendanceWorkspace({
         ? Promise.resolve(null)
         : listAttendance(appId, range.from, range.to, view),
       canApprove && view !== "shifts"
-        ? listAttendanceApprovalInbox(appId) : Promise.resolve(null),
+        ? listAttendanceApprovalInbox(appId)
+        : Promise.resolve(null),
     ]);
     if (activeApp.current !== appId) return;
     if (result?.ok) {
@@ -163,7 +168,11 @@ export default function AttendanceWorkspace({
       setMessage(result?.message ?? "");
     }
     setApprovalInbox(inboxResult?.ok ? inboxResult.data : []);
-    if (inboxResult && !inboxResult.ok && (result?.ok || view === "approvals")) {
+    if (
+      inboxResult &&
+      !inboxResult.ok &&
+      (result?.ok || view === "approvals")
+    ) {
       setMessage(inboxResult.message);
     }
     setDataScope(appId);
@@ -201,38 +210,51 @@ export default function AttendanceWorkspace({
             )[view!] ?? "Chấm công"}
           </h1>
           <p>
-            Ca → sự kiện/đơn → đối soát → xác nhận công. Chưa tính lương tại đây.
+            Ca → sự kiện/đơn → đối soát → xác nhận công. Chưa tính lương tại
+            đây.
           </p>
         </div>
       </header>
       {policy && (
-        <div className={styles.policy} role="region" aria-label="Quy tắc chấm công">
+        <div
+          className={styles.policy}
+          role="region"
+          aria-label="Quy tắc chấm công"
+        >
           <div className={styles.policyTitle}>
             {attendancePolicyVersionLabel(policy.version)}
           </div>
           <div className={styles.policyGrid}>
             <div className={styles.policyItem}>
               <span className={styles.policyLabel}>Kỳ &amp; múi giờ</span>
-              <span>Kỳ tháng theo {attendanceTimeZoneLabel(policy.timeZone)}</span>
+              <span>
+                Kỳ tháng theo {attendanceTimeZoneLabel(policy.timeZone)}
+              </span>
             </div>
             <div className={styles.policyItem}>
               <span className={styles.policyLabel}>Ca mẫu &amp; ân hạn</span>
               <span>
                 {policy.officeShift.startsAt}–{policy.officeShift.endsAt} (nghỉ{" "}
-                {policy.officeShift.breakStartsAt}–{policy.officeShift.breakEndsAt}) · Ân hạn{" "}
-                {policy.lateGraceMinutes} phút
+                {policy.officeShift.breakStartsAt}–
+                {policy.officeShift.breakEndsAt}) · Ân hạn{" "}
+                {policy.lateGraceMinutes} phút (áp dụng khi kỳ dùng phiên bản
+                này; không tự trừ công/lương)
               </span>
             </div>
             <div className={styles.policyItem}>
               <span className={styles.policyLabel}>Hạn bổ sung</span>
               <span>
-                17:00 ngày làm việc thứ {policy.cutoffWorkingDays} sau kỳ (T2–T6; HR kiểm tra ngày lễ)
+                17:00 ngày làm việc thứ {policy.cutoffWorkingDays} sau kỳ
+                (T2–T6; HR kiểm tra ngày lễ)
               </span>
             </div>
             <div className={styles.policyItem}>
-              <span className={styles.policyLabel}>Phê duyệt &amp; ngoại lệ</span>
+              <span className={styles.policyLabel}>
+                Phê duyệt &amp; ngoại lệ
+              </span>
               <span>
-                Nghỉ, làm thêm và điều chỉnh phải duyệt; thiếu chấm công là ngoại lệ, không tự tính lương.
+                Nghỉ, làm thêm và điều chỉnh phải duyệt; thiếu chấm công là
+                ngoại lệ, không tự tính lương.
               </span>
             </div>
           </div>
@@ -313,7 +335,12 @@ export default function AttendanceWorkspace({
         </button>
       </div>
       {loading && (
-        <WorkspaceLoadingSkeleton label="Đang cập nhật dữ liệu chấm công" fullPage={false} variant="table" rows={2} />
+        <WorkspaceLoadingSkeleton
+          label="Đang cập nhật dữ liệu chấm công"
+          fullPage={false}
+          variant="table"
+          rows={2}
+        />
       )}
       {message && (
         <p role="status" className={styles.notice}>
@@ -321,21 +348,23 @@ export default function AttendanceWorkspace({
         </p>
       )}
       <div className={styles.grid}>
-        {dataAvailable && readable && (!view || view === "shifts" || view === "assignments") && (
-          <AttendanceShifts
-            key={`${appId}:shifts:${readable.shifts}:${readable.assignments}`}
-            appId={appId}
-            view={view}
-            shifts={shifts}
-            assignments={assignments}
-            canCreateShift={canCreateShift}
-            canAssignShift={canAssignShift}
-            canReadShifts={readable.shifts}
-            canReadAssignments={readable.assignments}
-            loading={loading}
-            refresh={refresh}
-          />
-        )}
+        {dataAvailable &&
+          readable &&
+          (!view || view === "shifts" || view === "assignments") && (
+            <AttendanceShifts
+              key={`${appId}:shifts:${readable.shifts}:${readable.assignments}`}
+              appId={appId}
+              view={view}
+              shifts={shifts}
+              assignments={assignments}
+              canCreateShift={canCreateShift}
+              canAssignShift={canAssignShift}
+              canReadShifts={readable.shifts}
+              canReadAssignments={readable.assignments}
+              loading={loading}
+              refresh={refresh}
+            />
+          )}
         {(!view || view === "approvals") && canApprove && (
           <AttendanceApprovals
             key={`${appId}:approvals`}
@@ -357,42 +386,51 @@ export default function AttendanceWorkspace({
             refresh={refresh}
           />
         )}
-        {dataAvailable && readable && (!view || view === "events" || view === "requests") && (
-          <AttendanceEvents
-            key={`${appId}:events:${readable.events}:${readable.requests}`}
-            appId={appId}
-            view={view}
-            events={events}
-            requests={requests}
-            canReadEvents={readable.events}
-            canReadRequests={readable.requests}
-            myEmployee={myEmployee}
-            refresh={refresh}
-          />
-        )}
-        {dataAvailable && readable && (!view || view === "periods") && !readable.periods && (
-          <p role="alert" className={styles.notice}>
-            Bạn không có quyền xem kỳ công trong ứng dụng này.
-          </p>
-        )}
-        {dataAvailable && readable?.periods && (!view || view === "periods") && (
-          <AttendancePeriods
-            key={range.from}
-            appId={appId}
-            range={range}
-            periods={periods}
-            events={events}
-            requests={requests}
-            policy={policy}
-            canCreate={canCreatePeriod}
-            canReview={canReviewPeriod}
-            canConfirm={canConfirmPeriod}
-            canReconcile={canReconcilePeriod}
-            canOpenPayroll={canOpenPayroll}
-            initialPeriodId={range.from === initialPeriodRange ? initialPeriodId : undefined}
-            refresh={refresh}
-          />
-        )}
+        {dataAvailable &&
+          readable &&
+          (!view || view === "events" || view === "requests") && (
+            <AttendanceEvents
+              key={`${appId}:events:${readable.events}:${readable.requests}`}
+              appId={appId}
+              view={view}
+              events={events}
+              requests={requests}
+              canReadEvents={readable.events}
+              canReadRequests={readable.requests}
+              myEmployee={myEmployee}
+              refresh={refresh}
+            />
+          )}
+        {dataAvailable &&
+          readable &&
+          (!view || view === "periods") &&
+          !readable.periods && (
+            <p role="alert" className={styles.notice}>
+              Bạn không có quyền xem kỳ công trong ứng dụng này.
+            </p>
+          )}
+        {dataAvailable &&
+          readable?.periods &&
+          (!view || view === "periods") && (
+            <AttendancePeriods
+              key={range.from}
+              appId={appId}
+              range={range}
+              periods={periods}
+              events={events}
+              requests={requests}
+              policy={policy}
+              canCreate={canCreatePeriod}
+              canReview={canReviewPeriod}
+              canConfirm={canConfirmPeriod}
+              canReconcile={canReconcilePeriod}
+              canOpenPayroll={canOpenPayroll}
+              initialPeriodId={
+                range.from === initialPeriodRange ? initialPeriodId : undefined
+              }
+              refresh={refresh}
+            />
+          )}
       </div>
     </section>
   );
