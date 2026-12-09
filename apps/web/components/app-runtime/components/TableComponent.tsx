@@ -22,6 +22,7 @@ import React, { useCallback, useEffect, useRef, useState, useMemo } from "react"
 import Link from "next/link";
 import type { NormalizedComponent, DataSource } from "@/lib/app-runtime/types";
 import { employeeErrorVi } from "@/lib/employees/errors";
+import { formatHttpErrorVi } from "@/lib/api/errors";
 import { subscribeEmployeeRecordsChanged } from "@/lib/employees/records-changed";
 import {
   COLUMN_LABELS,
@@ -188,7 +189,22 @@ export default function TableComponent({
     }
   };
 
-  const renderMembershipCell = (val: unknown) => {
+  const renderMembershipCell = (val: unknown, row?: Record<string, unknown>) => {
+    const explicitName =
+      row &&
+      (row.requesterName ||
+        row.createdByName ||
+        row.requesterDisplayName ||
+        row.createdByDisplayName ||
+        row.actorName ||
+        row.memberName);
+    if (typeof explicitName === "string" && explicitName.trim()) {
+      return (
+        <span style={{ fontSize: 13, color: "var(--ws-text)" }}>
+          {explicitName.trim()}
+        </span>
+      );
+    }
     if (!val) return "—";
     const text = renderMembershipText(val, currentMembershipId);
     if (text === "Bạn") {
@@ -234,15 +250,11 @@ export default function TableComponent({
       return true;
     } catch (err: unknown) {
       if (requestId === loadRequestRef.current) {
-        const statusErr = (err as { status?: number }).status ?? 500;
+        const errCode = (err as { code?: string }).code;
         setLoadError(
-          statusErr === 403
-            ? "Bạn không có quyền truy cập danh sách này."
-            : resource === "employees"
-            ? employeeErrorVi((err as { code?: string }).code, "Không thể tải danh sách nhân viên.")
-            : err instanceof Error
-            ? err.message
-            : "Lỗi tải dữ liệu từ máy chủ."
+          resource === "employees"
+            ? employeeErrorVi(errCode, formatHttpErrorVi(err, "Không thể tải danh sách nhân viên."))
+            : formatHttpErrorVi(err, "Lỗi tải dữ liệu từ máy chủ."),
         );
       }
       return false;
@@ -487,6 +499,12 @@ export default function TableComponent({
     if (col === "materialsSummary" || col === "materials" || col === "lines") {
       return getMaterialsSummary(row, materialsMap);
     }
+    if ((col === "materialId" || col === "material_id") && val) {
+      const matName =
+        (typeof row.materialName === "string" && row.materialName) ||
+        materialsMap[String(val)];
+      if (matName) return matName;
+    }
 
     if (isPayrollResource) {
       if (col === "status" && typeof val === "string") {
@@ -547,7 +565,7 @@ export default function TableComponent({
         return <span style={{ whiteSpace: "nowrap" }}>{fallbackId}</span>;
       }
       if (col === "requesterMembershipId") {
-        return renderMembershipCell(row.requesterMembershipId || row.requester || row.createdByMembershipId);
+        return renderMembershipCell(row.requesterMembershipId || row.requester || row.createdByMembershipId, row);
       }
       if (col === "createdAt" || col === "created_at" || col === "date") {
         return formatDate(row.createdAt || row.created_at || row.date);
@@ -619,10 +637,23 @@ export default function TableComponent({
       col === "assigneeMembershipId" ||
       col === "assignee_membership_id"
     ) {
-      return renderMembershipCell(val);
+      return renderMembershipCell(val, row);
     }
 
     const detailUrl = getRecordDetailUrl(row);
+    const formatDocDisplay = (rawVal: unknown): string => {
+      if (col === "id" || col === "businessRecordId" || col === "business_record_id") {
+        const codeCandidate = row.requestCode || row.code;
+        if (typeof codeCandidate === "string" && codeCandidate.trim()) {
+          return codeCandidate.trim();
+        }
+      }
+      const str = String(rawVal);
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(str)) {
+        return `#${str.slice(0, 8).toUpperCase()}`;
+      }
+      return str;
+    };
     if (
       col === "code" ||
       col === "customer_code" ||
@@ -632,19 +663,21 @@ export default function TableComponent({
       col === "business_record_id" ||
       col === "id"
     ) {
+      const displayId = formatDocDisplay(val);
       if (detailUrl) {
         return (
-          <Link href={detailUrl} style={{ color: "var(--ws-accent)", fontWeight: 700, whiteSpace: "nowrap" }}>
-            {String(val)}
+          <Link href={detailUrl} title={String(val)} style={{ color: "var(--ws-accent)", fontWeight: 700, whiteSpace: "nowrap" }}>
+            {displayId}
           </Link>
         );
       }
       return (
         <span
           aria-disabled={readOnlyPreview ? "true" : undefined}
+          title={String(val)}
           style={{ color: "var(--ws-accent)", fontWeight: 700, whiteSpace: "nowrap" }}
         >
-          {String(val)}
+          {displayId}
         </span>
       );
     }
@@ -729,6 +762,7 @@ export default function TableComponent({
             type="button"
             onClick={handleReload}
             title="Tải lại dữ liệu"
+            aria-label="Tải lại dữ liệu"
             className="button secondary reload-btn"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -799,6 +833,25 @@ export default function TableComponent({
 
       {/* Desktop View (>= 640px) */}
       <div className="table-wrap table-desktop-only">
+        {!loading && processedItems.length === 0 && columns.length === 0 ? (
+          <div
+            style={{ textAlign: "center", padding: "32px 16px", color: "var(--ws-muted)" }}
+            data-testid={`table-empty-${component.id}`}
+          >
+            <p style={{ margin: "0 0 6px", fontWeight: 600, color: "var(--ws-text)" }}>
+              {loadError ? "Không thể tải dữ liệu" : "Chưa có dữ liệu"}
+            </p>
+            <p style={{ margin: 0, fontSize: 13 }}>
+              {loadError
+                ? "Vui lòng nhấn Thử lại ở thông báo phía trên."
+                : isPayrollResource
+                  ? resource === "payslips"
+                    ? "Chưa có phiếu lương đã duyệt."
+                    : "Chưa có dữ liệu. Tạo và quản lý tại màn Tiền lương."
+                  : "Chưa có bản ghi nào. Bạn có thể tạo bản ghi mới từ biểu mẫu."}
+            </p>
+          </div>
+        ) : (
         <table className="data-table">
           <thead>
             <tr>
@@ -873,6 +926,7 @@ export default function TableComponent({
             )}
           </tbody>
         </table>
+        )}
       </div>
 
       {/* Mobile Card List (< 640px) */}
