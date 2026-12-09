@@ -63,6 +63,7 @@ const events: AttendanceEvent[] = [
     employee,
     kind: 'in',
     source: 'web',
+    sourceKey: 'event-in-key',
     eventAt: assignment.startsAt,
     receivedAt: assignment.startsAt,
   },
@@ -71,6 +72,7 @@ const events: AttendanceEvent[] = [
     employee,
     kind: 'out',
     source: 'web',
+    sourceKey: 'event-out-key',
     eventAt: assignment.endsAt,
     receivedAt: assignment.endsAt,
   },
@@ -79,6 +81,7 @@ const events: AttendanceEvent[] = [
 function setup() {
   const source = {
     resolve: jest.fn().mockResolvedValue(projection),
+    selfEmployeeRef: jest.fn().mockResolvedValue(employee),
   };
   const repo = {
     publishedVersion: jest.fn().mockResolvedValue('version-a'),
@@ -95,9 +98,28 @@ function setup() {
     assignments: jest.fn().mockResolvedValue([assignment]),
     periodAssignments: jest.fn().mockResolvedValue([assignment]),
     priorPeriodAssignments: jest.fn().mockResolvedValue([]),
+    periodAssignmentPage: jest
+      .fn()
+      .mockResolvedValue({ items: [assignment], hasMore: false }),
+    periodEmployeePage: jest
+      .fn()
+      .mockResolvedValue({ items: [employee], hasMore: false }),
+    assignmentEvidence: jest.fn().mockResolvedValue({
+      events,
+      requests: [],
+      adjustments: [],
+      complete: true,
+    }),
     employeeAssignments: jest.fn().mockResolvedValue([assignment]),
     events: jest.fn().mockResolvedValue(events),
+    getEvent: jest.fn().mockResolvedValue(events[0]),
+    eventPage: jest.fn().mockResolvedValue({ items: events, nextCursor: null }),
     requests: jest.fn().mockResolvedValue([]),
+    adjustments: jest.fn().mockResolvedValue([]),
+    adjustmentForRequest: jest.fn().mockResolvedValue(null),
+    createAdjustment: jest.fn(),
+    requestAdjustments: jest.fn().mockResolvedValue([]),
+    requestPage: jest.fn().mockResolvedValue({ items: [], nextCursor: null }),
     period: jest.fn().mockResolvedValue({
       id: 'period-a',
       starts_at: new Date(assignment.startsAt),
@@ -105,6 +127,7 @@ function setup() {
       application_version_id: 'version-a',
       rule_version: 'approved-v1',
       late_grace_minutes: 0,
+      time_zone: 'UTC',
     }),
     ruleGrace: jest.fn().mockResolvedValue(null),
     createPeriod: jest.fn().mockResolvedValue({
@@ -125,6 +148,7 @@ function setup() {
       .fn()
       .mockImplementation((fn: (client: object) => Promise<unknown>) => fn({})),
     getRequest: jest.fn(),
+    requestHistory: jest.fn().mockResolvedValue([]),
     transitionRequest: jest.fn(),
     findEventKey: jest.fn().mockResolvedValue(null),
     createEvent: jest.fn().mockResolvedValue(events[0]),
@@ -358,12 +382,446 @@ describe('AttendanceService cross-month period', () => {
   });
 });
 
+describe('AttendanceService overnight period evidence', () => {
+  it('reviews the punch-out after month end for a shift starting in the month', async () => {
+    const { service, repo } = setup();
+    const overnight = {
+      ...assignment,
+      localStartDate: '2026-12-31',
+      startsAt: '2026-12-31T15:00:00.000Z',
+      endsAt: '2026-12-31T23:00:00.000Z',
+    };
+    repo.period.mockResolvedValue({
+      starts_at: new Date('2026-11-30T17:00:00.000Z'),
+      ends_at: new Date('2026-12-31T17:00:00.000Z'),
+      time_zone: 'Asia/Ho_Chi_Minh',
+    });
+    repo.periodAssignments.mockResolvedValue([overnight]);
+    repo.events.mockResolvedValue([
+      { ...events[0], eventAt: overnight.startsAt },
+      { ...events[1], eventAt: overnight.endsAt },
+      { ...events[0], id: 'next-day', eventAt: '2027-01-01T01:00:00.000Z' },
+    ]);
+    const result = await service.reviewPeriod(actor, 'period-a');
+    expect(repo.events).toHaveBeenCalledWith(
+      actor,
+      '2026-11-30T17:00:00.000Z',
+      overnight.endsAt,
+      undefined,
+    );
+    expect(result.exceptions).toEqual([]);
+    expect(result.lines[0].observedMinutes).toBe(480);
+    expect(result.lines[0].dailyShiftId).toBe(overnight.shiftId);
+  });
+
+  it('does not treat an unrelated checkout at the period boundary as period evidence', async () => {
+    const { service, repo } = setup();
+    repo.period.mockResolvedValue({
+      starts_at: new Date('2026-12-01T00:00:00.000Z'),
+      ends_at: new Date('2027-01-01T00:00:00.000Z'),
+      time_zone: 'UTC',
+    });
+    repo.events.mockResolvedValue([
+      ...events,
+      {
+        ...events[1],
+        id: 'unrelated-boundary-out',
+        employee: { ...employee, employeeId: 'person-b' },
+        eventAt: '2027-01-01T00:00:00.000Z',
+      },
+    ]);
+    const result = await service.reviewPeriod(actor, 'period-a');
+    expect(result.exceptions).toEqual([]);
+    expect(result.lines[0].eventIds).toEqual(['event-in', 'event-out']);
+  });
+});
+
 describe('AttendanceService source and state guards', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date(assignment.startsAt));
   });
   afterEach(() => jest.useRealTimers());
+
+  it('keeps request pages limited to the creator or assigned approver', async () => {
+    const { service, repo } = setup();
+    const own = {
+      id: 'request-own',
+      employee,
+      startsAt: assignment.startsAt,
+      endsAt: assignment.endsAt,
+      createdByMembershipId: actor.actorMembershipId,
+      approverMembershipId: 'manager',
+    };
+    repo.requestPage.mockResolvedValue({
+      items: [
+        own,
+        { ...own, id: 'request-other', createdByMembershipId: 'other' },
+      ],
+      nextCursor: 'next-page',
+    });
+    const input = {
+      from: '2026-12-01T00:00:00.000Z',
+      to: '2027-01-01T00:00:00.000Z',
+      limit: 50,
+      cursor: null,
+    };
+    await expect(service.requestPage(actor, input)).resolves.toEqual({
+      items: [own],
+      nextCursor: 'next-page',
+    });
+    expect(repo.requestPage).toHaveBeenCalledWith(
+      actor,
+      actor.actorMembershipId,
+      input,
+    );
+  });
+
+  it('limits a self event page to the linked employee and checks the live share', async () => {
+    const { service, repo, source } = setup();
+    repo.eventPage.mockResolvedValueOnce({
+      items: [
+        ...events,
+        {
+          ...events[0],
+          id: 'other-employee',
+          employee: { ...employee, employeeId: 'person-b' },
+        },
+      ],
+      nextCursor: null,
+    });
+    const input = {
+      from: '2026-12-01T00:00:00.000Z',
+      to: '2027-01-01T00:00:00.000Z',
+      limit: 50,
+      cursor: null,
+    };
+    await expect(service.eventPage(actor, input, true)).resolves.toMatchObject({
+      items: events,
+      nextCursor: null,
+    });
+    expect(repo.eventPage).toHaveBeenCalledWith(actor, {
+      ...input,
+      employee,
+    });
+    source.selfEmployeeRef.mockResolvedValue(null);
+    await expect(service.eventPage(actor, input, true)).resolves.toEqual({
+      items: [],
+      nextCursor: null,
+    });
+    expect(repo.eventPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('filters a team event page by one employee and fails if that share is revoked', async () => {
+    const { service, repo, source } = setup();
+    const input = {
+      from: '2026-12-01T00:00:00.000Z',
+      to: '2027-01-01T00:00:00.000Z',
+      limit: 50,
+      cursor: null,
+      employee: { sourceAppId: employee.sourceAppId, employeeId: 'person-a' },
+    };
+    await expect(service.eventPage(actor, input)).resolves.toMatchObject({
+      items: events,
+    });
+    expect(repo.eventPage).toHaveBeenCalledWith(actor, {
+      from: input.from,
+      to: input.to,
+      limit: 50,
+      cursor: null,
+      employee,
+    });
+    source.resolve.mockRejectedValueOnce(new ForbiddenException());
+    await expect(service.eventPage(actor, input)).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(repo.eventPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes revoked employee rows from a team event page without losing its cursor', async () => {
+    const { service, repo, source } = setup();
+    source.resolve.mockImplementation(
+      ({ employee: ref }: { employee: typeof employee }) =>
+        ref.employeeId === 'person-b'
+          ? Promise.reject(new ForbiddenException())
+          : Promise.resolve(projection),
+    );
+    repo.eventPage.mockResolvedValue({
+      items: [
+        events[0],
+        {
+          ...events[1],
+          id: 'revoked-event',
+          employee: { ...employee, employeeId: 'person-b' },
+        },
+      ],
+      nextCursor: 'next-page',
+    });
+    await expect(
+      service.eventPage(actor, {
+        from: '2026-12-01T00:00:00.000Z',
+        to: '2027-01-01T00:00:00.000Z',
+        limit: 50,
+        cursor: null,
+      }),
+    ).resolves.toEqual({ items: [events[0]], nextCursor: 'next-page' });
+  });
+
+  it('links an event to its shift and enforces the self event scope', async () => {
+    const { service, repo, source } = setup();
+    repo.employeeAssignments.mockResolvedValue([
+      { ...assignment, id: 'previous', endsAt: events[0].eventAt },
+      assignment,
+    ]);
+    await expect(
+      service.eventDetail(actor, events[0].id, true),
+    ).resolves.toMatchObject({
+      id: events[0].id,
+      relatedShifts: [{ id: assignment.id }],
+    });
+    source.selfEmployeeRef.mockResolvedValue({
+      ...employee,
+      employeeId: 'person-b',
+    });
+    await expect(
+      service.eventDetail(actor, events[0].id, true),
+    ).rejects.toThrow();
+    expect(repo.employeeAssignments).toHaveBeenCalledTimes(1);
+  });
+
+  it('includes an out event at the end of its shift without exposing revoked evidence', async () => {
+    const { service, repo, source } = setup();
+    repo.getEvent.mockResolvedValue(events[1]);
+    await expect(
+      service.eventDetail(actor, events[1].id),
+    ).resolves.toMatchObject({
+      relatedShifts: [{ id: assignment.id }],
+    });
+    source.resolve.mockRejectedValue(new ForbiddenException());
+    await expect(service.eventDetail(actor, events[1].id)).rejects.toThrow();
+  });
+
+  it('fails closed when the assignment query reaches its source limit', async () => {
+    const { service, repo } = setup();
+    repo.periodAssignments.mockResolvedValue(
+      Array.from({ length: 1000 }, (_, index) => ({
+        ...assignment,
+        id: `assignment-${index}`,
+      })),
+    );
+    await expect(service.reviewPeriod(actor, 'period-a')).rejects.toThrow(
+      UnprocessableEntityException,
+    );
+    expect(repo.events).not.toHaveBeenCalled();
+  });
+
+  it('pages detailed timesheet lines and summarizes the same full review lines', async () => {
+    const { service, repo } = setup();
+    const page = await service.timesheetPage(actor, 'period-a', {
+      limit: 25,
+      offset: 0,
+    });
+    expect(page).toMatchObject({
+      sourceComplete: true,
+      nextOffset: null,
+      items: [
+        {
+          assignment: { id: assignment.id },
+          line: { observedMinutes: 480, eventIds: ['event-in', 'event-out'] },
+          exceptions: [],
+        },
+      ],
+    });
+    expect(repo.periodAssignmentPage).toHaveBeenCalledWith(
+      actor,
+      new Date(assignment.startsAt).toISOString(),
+      new Date(assignment.endsAt).toISOString(),
+      25,
+      0,
+    );
+    await expect(
+      service.reviewPeriod(actor, 'period-a'),
+    ).resolves.toMatchObject({
+      summary: {
+        lineCount: 1,
+        observedMinutes: 480,
+        exceptionCount: 0,
+        ruleVersion: 'approved-v1',
+      },
+    });
+  });
+
+  it('builds an employee × local-day matrix with inline adjustment evidence', async () => {
+    const { service, repo } = setup();
+    const correction: AttendanceRequest = {
+      id: 'correction-a',
+      employee,
+      type: 'correction',
+      status: 'approved',
+      createdByMembershipId: 'member-a',
+      approverMembershipId: 'manager',
+      startsAt: assignment.startsAt,
+      endsAt: assignment.endsAt,
+      approvedByMembershipId: 'manager',
+      lockVersion: 3,
+    };
+    const adjustment = {
+      id: 'adjustment-out',
+      employee,
+      assignmentId: assignment.id,
+      requestId: correction.id,
+      requestVersion: 3,
+      kind: 'out' as const,
+      eventAt: assignment.endsAt,
+      evidence: 'Camera at the exit gate',
+      reason: 'Forgot to clock out',
+      approvedByMembershipId: 'manager',
+      createdAt: '2026-12-06T00:00:00Z',
+    };
+    repo.period.mockResolvedValue({
+      id: 'period-a',
+      starts_at: new Date('2026-12-04T00:00:00Z'),
+      ends_at: new Date('2026-12-07T00:00:00Z'),
+      application_version_id: 'version-a',
+      rule_version: 'approved-v1',
+      time_zone: 'UTC',
+    });
+    repo.periodAssignments.mockResolvedValue([assignment]);
+    repo.assignmentEvidence.mockResolvedValue({
+      events: [events[0]],
+      requests: [correction],
+      adjustments: [adjustment],
+      complete: true,
+    });
+    const matrix = await service.timesheetMatrix(actor, 'period-a', {
+      limit: 20,
+      offset: 0,
+    });
+    expect(matrix.days).toEqual(['2026-12-04', '2026-12-05', '2026-12-06']);
+    expect(repo.periodAssignments).toHaveBeenCalledWith(
+      actor,
+      '2026-12-04T00:00:00.000Z',
+      '2026-12-07T00:00:00.000Z',
+      undefined,
+      employee,
+    );
+    expect(matrix.rows).toHaveLength(1);
+    const [row] = matrix.rows;
+    expect(row.cells.map((cell) => cell.status)).toEqual([
+      'no_shift',
+      'ok',
+      'no_shift',
+    ]);
+    expect(row.cells[1].shifts[0]).toMatchObject({
+      line: { observedMinutes: 0, adjustedMinutes: 480 },
+      adjustments: [
+        { id: 'adjustment-out', evidence: 'Camera at the exit gate' },
+      ],
+    });
+    expect(row.totals).toEqual({
+      shiftCount: 1,
+      observedMinutes: 0,
+      adjustedMinutes: 480,
+      exceptionCount: 0,
+      unscheduledEventCount: 0,
+    });
+    expect(repo.eventPage).toHaveBeenCalledWith(actor, {
+      from: '2026-12-04T00:00:00.000Z',
+      to: '2026-12-07T00:00:00.000Z',
+      limit: 1000,
+      cursor: null,
+      employee,
+    });
+    expect(matrix.nextOffset).toBeNull();
+  });
+
+  it('counts a punch outside every shift in the matrix row exceptions', async () => {
+    const { service, repo } = setup();
+    repo.eventPage.mockResolvedValue({
+      items: [
+        ...events,
+        {
+          ...events[0],
+          id: 'night-punch',
+          eventAt: '2026-12-05T22:00:00Z',
+        },
+      ],
+      nextCursor: null,
+    });
+    const matrix = await service.timesheetMatrix(actor, 'period-a', {
+      limit: 20,
+      offset: 0,
+    });
+    expect(matrix.rows[0].totals).toMatchObject({
+      exceptionCount: 1,
+      unscheduledEventCount: 1,
+    });
+    repo.eventPage.mockResolvedValue({ items: events, nextCursor: 'more' });
+    await expect(
+      service.timesheetMatrix(actor, 'period-a', { limit: 20, offset: 0 }),
+    ).rejects.toThrow(UnprocessableEntityException);
+  });
+
+  it('rejects a matrix page when an employee source is truncated or revoked', async () => {
+    const { service, repo, source } = setup();
+    repo.periodAssignments.mockResolvedValueOnce(
+      Array.from({ length: 1000 }, () => assignment),
+    );
+    await expect(
+      service.timesheetMatrix(actor, 'period-a', { limit: 20, offset: 0 }),
+    ).rejects.toThrow(UnprocessableEntityException);
+    source.resolve.mockRejectedValue(new ForbiddenException());
+    await expect(
+      service.timesheetMatrix(actor, 'period-a', { limit: 20, offset: 0 }),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('totals the full review per employee, including exceptions without lines', async () => {
+    const { service, repo, source } = setup();
+    const other = { ...employee, employeeId: 'person-b' };
+    source.resolve.mockImplementation(
+      ({ employee: ref }: { employee: typeof employee }) =>
+        Promise.resolve({ ...projection, ref }),
+    );
+    repo.periodAssignments.mockResolvedValue([
+      assignment,
+      { ...assignment, id: 'assignment-b', employee: other },
+    ]);
+    const review = await service.reviewPeriod(actor, 'period-a');
+    expect(review.summary.employees).toEqual([
+      {
+        employee,
+        shiftCount: 1,
+        observedMinutes: 480,
+        adjustedMinutes: null,
+        exceptionCount: 0,
+      },
+      {
+        employee: other,
+        shiftCount: 1,
+        observedMinutes: 0,
+        adjustedMinutes: null,
+        exceptionCount: 2,
+      },
+    ]);
+  });
+
+  it('does not present a truncated or revoked timesheet page as complete', async () => {
+    const { service, repo, source } = setup();
+    repo.assignmentEvidence.mockResolvedValueOnce({
+      events,
+      requests: [],
+      adjustments: [],
+      complete: false,
+    });
+    await expect(
+      service.timesheetPage(actor, 'period-a', { limit: 25, offset: 0 }),
+    ).rejects.toThrow(UnprocessableEntityException);
+    source.resolve.mockRejectedValue(new ForbiddenException());
+    await expect(
+      service.timesheetPage(actor, 'period-a', { limit: 25, offset: 0 }),
+    ).rejects.toThrow(ForbiddenException);
+  });
 
   it('fails closed if the HR share resolver is unavailable', async () => {
     const { service, source } = setup();
@@ -421,6 +879,7 @@ describe('AttendanceService source and state guards', () => {
     repo.findEventKey.mockResolvedValueOnce({
       ...events[0],
       source_application_id: employee.sourceAppId,
+      source_key: 'event-in-key',
       employee_id: employee.employeeId,
       event_at: new Date(assignment.startsAt),
       received_at: new Date(assignment.startsAt),
@@ -433,11 +892,13 @@ describe('AttendanceService source and state guards', () => {
     };
     await expect(service.recordEvent(actor, input)).resolves.toMatchObject({
       id: 'event-in',
+      sourceKey: 'event-in-key',
     });
     expect(repo.createEvent).not.toHaveBeenCalled();
     repo.findEventKey.mockResolvedValueOnce({
       ...events[0],
       source_application_id: employee.sourceAppId,
+      source_key: 'event-in-key',
       employee_id: employee.employeeId,
       event_at: new Date(assignment.startsAt),
       received_at: new Date(assignment.startsAt),
@@ -476,6 +937,174 @@ describe('AttendanceService source and state guards', () => {
       }),
     ).rejects.toThrow(ForbiddenException);
     expect(repo.transitionRequest).not.toHaveBeenCalled();
+  });
+
+  it('only returns request details and history to the creator or assigned approver', async () => {
+    const { service, repo } = setup();
+    repo.getRequest.mockResolvedValue({
+      id: 'request-a',
+      employee,
+      startsAt: assignment.startsAt,
+      endsAt: assignment.endsAt,
+      createdByMembershipId: 'member-a',
+      approverMembershipId: 'manager',
+    });
+    repo.requestHistory.mockResolvedValue([
+      { fromStatus: 'draft', toStatus: 'submitted' },
+    ]);
+    await expect(
+      service.requestDetail(actor, 'request-a'),
+    ).resolves.toMatchObject({
+      history: [{ toStatus: 'submitted' }],
+      relatedShifts: [{ id: assignment.id }],
+    });
+    expect(repo.employeeAssignments).toHaveBeenCalledWith(
+      actor,
+      employee,
+      assignment.startsAt,
+      assignment.endsAt,
+    );
+    await expect(
+      service.requestDetail(
+        { ...actor, actorMembershipId: 'outsider' },
+        'request-a',
+      ),
+    ).rejects.toThrow();
+    expect(repo.requestHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it('records one immutable approved correction punch with evidence and version', async () => {
+    const { service, repo } = setup();
+    const manager = { ...actor, actorMembershipId: 'manager' };
+    const approved = {
+      id: 'request-a',
+      employee,
+      type: 'correction' as const,
+      status: 'approved' as const,
+      startsAt: assignment.startsAt,
+      endsAt: assignment.endsAt,
+      createdByMembershipId: 'member-a',
+      approverMembershipId: 'manager',
+      approvedByMembershipId: 'manager',
+      lockVersion: 3,
+    };
+    const input = {
+      expectedVersion: 3,
+      assignmentId: assignment.id,
+      kind: 'out' as const,
+      eventAt: assignment.endsAt,
+      evidence: 'Verified exit log',
+      reason: 'Missing checkout evidence',
+    };
+    repo.getRequest.mockResolvedValue(approved);
+    repo.createAdjustment.mockResolvedValue({
+      id: 'adjustment-a',
+      ...input,
+      employee,
+      requestId: approved.id,
+      requestVersion: 3,
+      approvedByMembershipId: 'manager',
+    });
+    await expect(
+      service.createAdjustment(manager, approved.id, input),
+    ).resolves.toMatchObject({
+      id: 'adjustment-a',
+      requestVersion: 3,
+    });
+    expect(repo.createAdjustment).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        actorMembershipId: 'manager',
+        requestId: approved.id,
+        assignmentId: assignment.id,
+        evidence: input.evidence,
+      }),
+    );
+    await expect(
+      service.createAdjustment(actor, approved.id, input),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      service.createAdjustment(manager, approved.id, {
+        ...input,
+        expectedVersion: 2,
+      }),
+    ).rejects.toThrow(ConflictException);
+    await expect(
+      service.createAdjustment(manager, approved.id, {
+        ...input,
+        assignmentId: 'another-assignment',
+      }),
+    ).rejects.toThrow(UnprocessableEntityException);
+    repo.adjustmentForRequest.mockResolvedValue({
+      id: 'adjustment-a',
+      ...input,
+      employee,
+      requestId: approved.id,
+      requestVersion: 3,
+      approvedByMembershipId: 'manager',
+    });
+    repo.createAdjustment.mockClear();
+    await expect(
+      service.createAdjustment(manager, approved.id, input),
+    ).resolves.toMatchObject({ id: 'adjustment-a' });
+    expect(repo.createAdjustment).not.toHaveBeenCalled();
+    await expect(
+      service.createAdjustment(manager, approved.id, {
+        ...input,
+        reason: 'Different evidence review',
+      }),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('reviews and confirms correction provenance without changing raw minutes', async () => {
+    const { service, repo } = setup();
+    repo.events.mockResolvedValue([events[0]]);
+    repo.requests.mockResolvedValue([
+      {
+        id: 'request-a',
+        employee,
+        type: 'correction',
+        status: 'approved',
+        startsAt: assignment.startsAt,
+        endsAt: assignment.endsAt,
+        lockVersion: 3,
+        approvedByMembershipId: 'manager',
+      },
+    ]);
+    repo.adjustments.mockResolvedValue([
+      {
+        id: 'adjustment-a',
+        employee,
+        assignmentId: assignment.id,
+        requestId: 'request-a',
+        requestVersion: 3,
+        kind: 'out',
+        eventAt: assignment.endsAt,
+        evidence: 'Verified exit log',
+        reason: 'Missing checkout evidence',
+        approvedByMembershipId: 'manager',
+      },
+    ]);
+    await expect(
+      service.reviewPeriod(actor, 'period-a'),
+    ).resolves.toMatchObject({
+      exceptions: [],
+      summary: { observedMinutes: 0, adjustedMinutes: 480 },
+      lines: [
+        {
+          observedMinutes: 0,
+          adjustedMinutes: 480,
+          adjustmentIds: ['adjustment-a'],
+        },
+      ],
+    });
+    // Confirmation waits until every shift has ended.
+    jest.setSystemTime(new Date(assignment.endsAt));
+    await expect(
+      service.confirmPeriod(actor, 'period-a'),
+    ).resolves.toMatchObject({
+      snapshot: { schemaVersion: 2, sourceAdjustmentIds: ['adjustment-a'] },
+    });
   });
 
   it('rejects a decision from anyone but the assigned approver and requires a reason', async () => {

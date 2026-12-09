@@ -37,6 +37,7 @@ const events = [
     employee,
     kind: 'in' as const,
     source: 'web' as const,
+    sourceKey: 'event-in-key',
     eventAt: assignment.startsAt,
     receivedAt: assignment.startsAt,
   },
@@ -45,6 +46,7 @@ const events = [
     employee,
     kind: 'out' as const,
     source: 'web' as const,
+    sourceKey: 'event-out-key',
     eventAt: assignment.endsAt,
     receivedAt: assignment.endsAt,
   },
@@ -69,6 +71,17 @@ describe('Attendance → synthetic Payroll consumer contract', () => {
     snapshotHash: confirmed.checksum,
     snapshot: confirmed.snapshot,
   };
+
+  it('does not expose a correction snapshot through the v1 payroll contract', () => {
+    const snapshot = { ...confirmed.snapshot, schemaVersion: 2 as const };
+    expect(() =>
+      projectConfirmedAttendance({
+        ...envelope,
+        snapshot,
+        snapshotHash: attendanceChecksum(snapshot),
+      }),
+    ).toThrow(UnprocessableEntityException);
+  });
 
   it('survives a JSONB key-order round-trip and gives the consumer only approved lineage', () => {
     // JSONB does not preserve insertion order of object keys.

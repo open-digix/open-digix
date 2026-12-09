@@ -73,9 +73,19 @@ The present `app_shares` material-ID example cannot be reused unchanged.
    request; confirmed snapshots are immutable and late corrections create an
    audited new revision. Each tenant still needs explicit rule values for
    time zone, cutoff, shift templates, grace thresholds, leave/overtime policy,
-   approvers and correction evidence before a period can be confirmed. Approved
-   corrections currently yield `UNRESOLVED_CORRECTION` pending a versioned
-   rule implementation; no paid-minute formula exists.
+   approvers and correction evidence before a period can be confirmed. An
+   approved correction remains `UNRESOLVED_CORRECTION` until its assigned
+   approver records an append-only adjustment for the matching shift and
+   request version. The adjustment contributes to `adjustedMinutes` in a
+   schema-v2 snapshot; raw `observedMinutes` remains unchanged. The v1 Payroll
+   projection rejects schema v2, so corrected attendance cannot silently
+   become a wage input. No paid-minute formula exists.
+   The period timesheet endpoint pages assignments at the database and checks
+   source completeness and Employee share access for every returned line.
+   Period review aggregates observed minutes and exceptions from the complete
+   reconciliation source set; it rejects source limits rather than returning a
+   partial total. Event and request drill-down still uses their own permission
+   protected detail endpoints.
 2. **C1/C2**: published `hr.attendance` catalog feature, per-action roles,
    migration number/registration, Employee projection source + field-scoped
    share/expiry/revocation and app-scoped UI route. None is provided by this PR.

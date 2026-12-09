@@ -93,6 +93,8 @@ export interface Assignment {
   employee: EmployeeRef;
   startsAt: string;
   endsAt: string;
+  /** Present for C0 daily shifts; absent on legacy shared shifts. */
+  localStartDate?: string;
 }
 
 export interface AttendanceEvent {
@@ -102,6 +104,22 @@ export interface AttendanceEvent {
   eventAt: string;
   receivedAt: string;
   source: 'web' | 'device' | 'manual';
+  sourceKey: string;
+}
+
+/** An approved clock correction is separate from immutable source events. */
+export interface AttendanceAdjustment {
+  id: string;
+  employee: EmployeeRef;
+  assignmentId: string;
+  requestId: string;
+  requestVersion: number;
+  kind: 'in' | 'out';
+  eventAt: string;
+  evidence: string;
+  reason: string;
+  approvedByMembershipId: string;
+  createdAt: string;
 }
 
 export interface AttendanceRequest {
@@ -115,6 +133,9 @@ export interface AttendanceRequest {
   endsAt: string;
   approvedByMembershipId: string | null;
   lockVersion: number;
+  reason?: string;
+  decisionReason?: string | null;
+  decidedAt?: string | null;
 }
 
 export interface AttendanceException {
@@ -123,7 +144,8 @@ export interface AttendanceException {
     | 'MISSING_OUT'
     | 'UNSCHEDULED'
     | 'PENDING_REQUEST'
-    | 'UNRESOLVED_CORRECTION';
+    | 'UNRESOLVED_CORRECTION'
+    | 'INVALID_ADJUSTMENT';
   employee: EmployeeRef;
   assignmentId?: string;
 }
@@ -131,6 +153,7 @@ export interface AttendanceException {
 export interface SnapshotLine {
   employee: EmployeeRef;
   assignmentId: string;
+  dailyShiftId?: string;
   eventIds: string[];
   approvedRequestIds: string[];
   /** Observed minutes only. Not payable minutes or a wage calculation. */
@@ -143,15 +166,19 @@ export interface SnapshotLine {
     lateWithinGrace: boolean;
     earlyWithinGrace: boolean;
   } | null;
+  /** Present only in schema v2. Never interpreted as payable minutes. */
+  adjustedMinutes?: number;
+  adjustmentIds?: string[];
 }
 
 export interface AttendanceSnapshot {
   periodId: string;
   revision: number;
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
   status: 'confirmed';
   ruleVersion: string;
   lines: SnapshotLine[];
   sourceEventIds: string[];
   sourceRequestIds: string[];
+  sourceAdjustmentIds?: string[];
 }

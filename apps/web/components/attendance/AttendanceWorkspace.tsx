@@ -116,7 +116,11 @@ export default function AttendanceWorkspace({
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
+  const [eventNextCursor, setEventNextCursor] = useState<string | null>(null);
+  const [eventScope, setEventScope] = useState<"all" | "me" | null>(null);
+  const [eventPageRevision, setEventPageRevision] = useState(0);
   const [requests, setRequests] = useState<Request[]>([]);
+  const [requestNextCursor, setRequestNextCursor] = useState<string | null>(null);
   const [approvalInbox, setApprovalInbox] =
     useState<Request[]>(initialApprovalInbox);
   const [periods, setPeriods] = useState<Period[]>([]);
@@ -153,7 +157,11 @@ export default function AttendanceWorkspace({
       setShifts(result.data.shifts);
       setAssignments(result.data.assignments);
       setEvents(result.data.events);
+      setEventNextCursor(result.data.eventNextCursor ?? null);
+      setEventScope(result.data.eventScope ?? null);
+      setEventPageRevision((revision) => revision + 1);
       setRequests(result.data.requests);
+      setRequestNextCursor(result.data.requestNextCursor ?? null);
       setPeriods(result.data.periods);
       setMessage("");
     } else {
@@ -163,7 +171,11 @@ export default function AttendanceWorkspace({
       setShifts([]);
       setAssignments([]);
       setEvents([]);
+      setEventNextCursor(null);
+      setEventScope(null);
+      setEventPageRevision((revision) => revision + 1);
       setRequests([]);
+      setRequestNextCursor(null);
       setPeriods([]);
       setMessage(result?.message ?? "");
     }
@@ -386,51 +398,47 @@ export default function AttendanceWorkspace({
             refresh={refresh}
           />
         )}
-        {dataAvailable &&
-          readable &&
-          (!view || view === "events" || view === "requests") && (
-            <AttendanceEvents
-              key={`${appId}:events:${readable.events}:${readable.requests}`}
-              appId={appId}
-              view={view}
-              events={events}
-              requests={requests}
-              canReadEvents={readable.events}
-              canReadRequests={readable.requests}
-              myEmployee={myEmployee}
-              refresh={refresh}
-            />
-          )}
-        {dataAvailable &&
-          readable &&
-          (!view || view === "periods") &&
-          !readable.periods && (
-            <p role="alert" className={styles.notice}>
-              Bạn không có quyền xem kỳ công trong ứng dụng này.
-            </p>
-          )}
-        {dataAvailable &&
-          readable?.periods &&
-          (!view || view === "periods") && (
-            <AttendancePeriods
-              key={range.from}
-              appId={appId}
-              range={range}
-              periods={periods}
-              events={events}
-              requests={requests}
-              policy={policy}
-              canCreate={canCreatePeriod}
-              canReview={canReviewPeriod}
-              canConfirm={canConfirmPeriod}
-              canReconcile={canReconcilePeriod}
-              canOpenPayroll={canOpenPayroll}
-              initialPeriodId={
-                range.from === initialPeriodRange ? initialPeriodId : undefined
-              }
-              refresh={refresh}
-            />
-          )}
+        {dataAvailable && readable && (!view || view === "events" || view === "requests") && (
+          <AttendanceEvents
+            key={`${appId}:events:${range.from}:${eventPageRevision}:${readable.events}:${readable.requests}`}
+            appId={appId}
+            view={view}
+            events={events}
+            eventNextCursor={eventNextCursor}
+            eventScope={eventScope}
+            range={range}
+            requests={requests}
+            requestNextCursor={requestNextCursor}
+            canReadEvents={readable.events}
+            canReadRequests={readable.requests}
+            canApprove={canApprove}
+            myEmployee={myEmployee}
+            refresh={refresh}
+          />
+        )}
+        {dataAvailable && readable && (!view || view === "periods") && !readable.periods && (
+          <p role="alert" className={styles.notice}>
+            Bạn không có quyền xem kỳ công trong ứng dụng này.
+          </p>
+        )}
+        {dataAvailable && readable?.periods && (!view || view === "periods") && (
+          <AttendancePeriods
+            key={range.from}
+            appId={appId}
+            range={range}
+            periods={periods}
+            events={events}
+            requests={requests}
+            policy={policy}
+            canCreate={canCreatePeriod}
+            canReview={canReviewPeriod}
+            canConfirm={canConfirmPeriod}
+            canReconcile={canReconcilePeriod}
+            canOpenPayroll={canOpenPayroll}
+            initialPeriodId={range.from === initialPeriodRange ? initialPeriodId : undefined}
+            refresh={refresh}
+          />
+        )}
       </div>
     </section>
   );

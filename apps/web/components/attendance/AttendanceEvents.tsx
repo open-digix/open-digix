@@ -17,30 +17,39 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createAttendanceRequest, decideAttendanceRequest, recordAttendance } from "@/lib/attendance/actions";
+import { createAttendanceRequest, decideAttendanceRequest, listAttendanceEventPage, listAttendanceRequestPage, recordAttendance } from "@/lib/attendance/actions";
 import type { Event, Request } from "@/lib/attendance/types";
 import type { AttendanceView } from "@/lib/app-runtime/attendance-pages";
 import { attendanceDateInput } from "./date-input";
 import {
   attendanceDateTimeLabel,
+  attendanceEventKindLabel,
   attendanceRequestStatusLabel,
   attendanceRequestTypeLabel,
 } from "@/lib/attendance/display";
 import styles from "./AttendanceWorkspace.module.css";
+import AttendanceRequestDetail from "./AttendanceRequestDetail";
+import AttendanceEventDetail from "./AttendanceEventDetail";
 
 interface Props {
   appId: string;
   view?: AttendanceView;
   events: Event[];
+  eventNextCursor?: string | null;
+  eventScope?: "all" | "me" | null;
+  range?: { from: string; to: string };
   requests: Request[];
+  requestNextCursor?: string | null;
   canReadEvents: boolean;
   canReadRequests: boolean;
+  canApprove?: boolean;
   myEmployee?: { sourceAppId: string; employeeId: string };
   refresh: () => Promise<void>;
 }
 
 export default function AttendanceEvents({
-  appId, view, events, requests, canReadEvents, canReadRequests, myEmployee, refresh,
+  appId, view, events, eventNextCursor, eventScope, range, requests, requestNextCursor,
+  canReadEvents, canReadRequests, canApprove, myEmployee, refresh,
 }: Props) {
   const [requestType, setRequestType] = useState<"correction" | "leave" | "overtime">("correction");
   const [requestReason, setRequestReason] = useState("");
@@ -48,11 +57,136 @@ export default function AttendanceEvents({
   const [requestTo, setRequestTo] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [visibleEvents, setVisibleEvents] = useState(events);
+  const [cursor, setCursor] = useState(eventNextCursor ?? null);
+  const [pageBusy, setPageBusy] = useState(false);
+  const [pageMessage, setPageMessage] = useState("");
+  const [day, setDay] = useState("");
+  const [sourceFilter, setSourceFilter] = useState<"" | Event["source"]>("");
+  const [activeRange, setActiveRange] = useState(range ?? { from: "", to: "" });
+  const [activeSource, setActiveSource] = useState<Event["source"] | undefined>();
+  const [activeEmployee, setActiveEmployee] = useState<Event["employee"] | undefined>();
+  const [visibleRequests, setVisibleRequests] = useState(requests);
+  const [requestCursor, setRequestCursor] = useState(requestNextCursor ?? null);
+  const [requestPageBusy, setRequestPageBusy] = useState(false);
+  const [requestPageMessage, setRequestPageMessage] = useState("");
+  const [requestStatusFilter, setRequestStatusFilter] = useState<"" | Request["status"]>("");
+  const [requestTypeFilter, setRequestTypeFilter] = useState<"" | Request["type"]>("");
+  const [activeRequestStatus, setActiveRequestStatus] = useState<Request["status"] | undefined>();
+  const [activeRequestType, setActiveRequestType] = useState<Request["type"] | undefined>();
   const pendingPunch = useRef<{ kind: "in" | "out"; eventAt: string; key: string } | null>(null);
 
   useEffect(() => {
     pendingPunch.current = null;
   }, [appId, myEmployee?.sourceAppId, myEmployee?.employeeId]);
+
+  async function loadMoreEvents() {
+    if (!range || !eventScope || !cursor || pageBusy) return;
+    setPageBusy(true);
+    try {
+      const result = await listAttendanceEventPage(
+        appId, activeRange.from, activeRange.to, eventScope, cursor, activeSource, activeEmployee,
+      );
+      if (result.ok) {
+        setVisibleEvents((current) => [
+          ...current,
+          ...result.data.items.filter((item) => !current.some((row) => row.id === item.id)),
+        ]);
+        setCursor(result.data.nextCursor);
+        setPageMessage("");
+      } else if (result.status === 403) {
+        await refresh();
+      } else {
+        setPageMessage(result.message);
+      }
+    } finally {
+      setPageBusy(false);
+    }
+  }
+
+  // null clears the employee filter; omitting the argument keeps the current one.
+  async function applyEventFilters(next?: Event["employee"] | null) {
+    if (!range || !eventScope || pageBusy) return;
+    const employee = next === undefined ? activeEmployee : next ?? undefined;
+    const month = new Date(new Date(range.from).getTime() + 7 * 3_600_000)
+      .toISOString().slice(0, 7);
+    if (day && !day.startsWith(`${month}-`)) {
+      setPageMessage("Chọn ngày trong kỳ đang xem.");
+      return;
+    }
+    const from = day ? new Date(`${day}T00:00:00+07:00`).toISOString() : range.from;
+    const to = day
+      ? new Date(new Date(from).getTime() + 24 * 3_600_000).toISOString()
+      : range.to;
+    const source = sourceFilter || undefined;
+    setPageBusy(true);
+    try {
+      const result = await listAttendanceEventPage(appId, from, to, eventScope, null, source, employee);
+      if (result.ok) {
+        setVisibleEvents(result.data.items);
+        setCursor(result.data.nextCursor);
+        setActiveRange({ from, to });
+        setActiveSource(source);
+        setActiveEmployee(employee);
+        setPageMessage("");
+      } else if (result.status === 403) {
+        await refresh();
+      } else {
+        setPageMessage(result.message);
+      }
+    } finally {
+      setPageBusy(false);
+    }
+  }
+
+  async function loadMoreRequests() {
+    if (!range || !requestCursor || requestPageBusy) return;
+    setRequestPageBusy(true);
+    try {
+      const result = await listAttendanceRequestPage(
+        appId, range.from, range.to, requestCursor, activeRequestStatus, activeRequestType,
+      );
+      if (result.ok) {
+        setVisibleRequests((current) => [
+          ...current,
+          ...result.data.items.filter((item) => !current.some((row) => row.id === item.id)),
+        ]);
+        setRequestCursor(result.data.nextCursor);
+        setRequestPageMessage("");
+      } else if (result.status === 403) {
+        await refresh();
+      } else {
+        setRequestPageMessage(result.message);
+      }
+    } finally {
+      setRequestPageBusy(false);
+    }
+  }
+
+  async function applyRequestFilters() {
+    if (!range || requestPageBusy) return;
+    const status = requestStatusFilter || undefined;
+    const type = requestTypeFilter || undefined;
+    setRequestPageBusy(true);
+    try {
+      const result = await listAttendanceRequestPage(
+        appId, range.from, range.to, null, status, type,
+      );
+      if (result.ok) {
+        setVisibleRequests(result.data.items);
+        setRequestCursor(result.data.nextCursor);
+        setActiveRequestStatus(status);
+        setActiveRequestType(type);
+        setRequestPageMessage("");
+      } else if (result.status === 403) {
+        await refresh();
+      } else {
+        setRequestPageMessage(result.message);
+      }
+    } finally {
+      setRequestPageBusy(false);
+    }
+  }
 
   async function mutate(action: () => Promise<{ ok: boolean; message?: string }>, success: string) {
     if (busy) return;
@@ -103,11 +237,90 @@ export default function AttendanceEvents({
   return (
     <section className={styles.card}>
       <h2>{view === "requests" ? "Đơn chấm công" : "Sự kiện chấm công"}</h2>
+      {view === "events" && canReadEvents && (
+        <div className={styles.toolbar}>
+          <label>Ngày trong kỳ
+            <input type="date" value={day} onChange={(event) => setDay(event.target.value)} />
+          </label>
+          <label>Nguồn
+            <select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value as "" | Event["source"])}>
+              <option value="">Tất cả nguồn</option>
+              <option value="web">Ứng dụng</option>
+              <option value="device">Thiết bị</option>
+              <option value="manual">Nhập thủ công</option>
+            </select>
+          </label>
+          <button type="button" disabled={pageBusy} onClick={() => void applyEventFilters()}>
+            Lọc sự kiện
+          </button>
+          {activeEmployee && (
+            <button type="button" disabled={pageBusy} onClick={() => void applyEventFilters(null)}>
+              Bỏ lọc nhân viên
+            </button>
+          )}
+        </div>
+      )}
+      {view === "events" && activeEmployee && (
+        <p role="status">Đang lọc sự kiện của một nhân viên.</p>
+      )}
       {view !== "requests" && (canReadEvents
-        ? <p>{events.length} sự kiện được phép xem. Thiếu sự kiện không tự coi là vắng mặt.</p>
+        ? <p>{view === "events" ? `Đang hiển thị ${visibleEvents.length} sự kiện${eventScope === "me" ? " của bạn" : ""}.` : `${events.length} sự kiện được phép xem.`} Thiếu sự kiện không tự coi là vắng mặt.</p>
         : <p role="alert">Bạn không có quyền xem sự kiện chấm công.</p>)}
+      {view !== "requests" && canReadEvents && visibleEvents.length > 0 && (
+        <div className={styles.tableScroll}>
+          <table>
+            <thead><tr><th>Loại</th><th>Thời điểm chấm</th><th>Hệ thống nhận</th><th>Nguồn</th><th>Ca liên quan</th>{view === "events" && eventScope === "all" && <th>Lọc</th>}</tr></thead>
+            <tbody>{visibleEvents.map((item) => (
+              <tr key={item.id}>
+                <td>{attendanceEventKindLabel(item.kind)}</td>
+                <td>{attendanceDateTimeLabel(item.eventAt)}</td>
+                <td>{attendanceDateTimeLabel(item.receivedAt)}</td>
+                <td>{item.source === "web" ? "Ứng dụng" : item.source === "device" ? "Thiết bị" : "Nhập thủ công"}</td>
+                <td><AttendanceEventDetail appId={appId} event={item} scope={eventScope ?? "all"} /></td>
+                {view === "events" && eventScope === "all" && (
+                  <td>
+                    <button type="button" disabled={pageBusy} onClick={() => void applyEventFilters(item.employee)}>
+                      Chỉ nhân viên này
+                    </button>
+                  </td>
+                )}
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      {view === "events" && canReadEvents && cursor && (
+        <button type="button" disabled={pageBusy} onClick={() => void loadMoreEvents()}>
+          {pageBusy ? "Đang tải thêm" : "Xem thêm sự kiện"}
+        </button>
+      )}
+      {pageMessage && <p role="alert">{pageMessage}</p>}
+      {view === "requests" && canReadRequests && (
+        <div className={styles.toolbar}>
+          <label>Trạng thái đơn
+            <select value={requestStatusFilter} onChange={(event) => setRequestStatusFilter(event.target.value as "" | Request["status"])}>
+              <option value="">Tất cả trạng thái</option>
+              <option value="draft">Nháp</option>
+              <option value="submitted">Chờ duyệt</option>
+              <option value="approved">Đã duyệt</option>
+              <option value="rejected">Đã từ chối</option>
+            </select>
+          </label>
+          <label>Loại đơn
+            <select value={requestTypeFilter} onChange={(event) => setRequestTypeFilter(event.target.value as "" | Request["type"])}>
+              <option value="">Tất cả loại</option>
+              <option value="correction">Cập nhật công</option>
+              <option value="leave">Nghỉ</option>
+              <option value="overtime">Làm thêm</option>
+            </select>
+          </label>
+          <button type="button" disabled={requestPageBusy} onClick={() => void applyRequestFilters()}>
+            Lọc đơn
+          </button>
+        </div>
+      )}
       {view !== "events" && (canReadRequests
-        ? <p>{requests.length} đơn được phép xem.</p>
+        ? <p>{view === "requests" ? `Đang hiển thị ${visibleRequests.length} đơn.` : `${requests.length} đơn được phép xem.`}</p>
         : <p role="alert">Bạn không có quyền xem đơn chấm công.</p>)}
       {myEmployee ? (
         <>
@@ -156,9 +369,10 @@ export default function AttendanceEvents({
       )}
       {view !== "events" && canReadRequests && (
         <ul>
-          {requests.map((request) => (
+          {visibleRequests.map((request) => (
             <li key={request.id}>
               {attendanceRequestTypeLabel(request.type)} · {attendanceRequestStatusLabel(request.status)} · {attendanceDateTimeLabel(request.startsAt)}
+              <AttendanceRequestDetail appId={appId} request={request} canApprove={canApprove} />
               {request.status === "draft" && (
                 <button disabled={busy} onClick={() => void mutate(
                   () => decideAttendanceRequest(appId, request.id, "submit", request.lockVersion),
@@ -171,6 +385,12 @@ export default function AttendanceEvents({
           ))}
         </ul>
       )}
+      {view === "requests" && canReadRequests && requestCursor && (
+        <button type="button" disabled={requestPageBusy} onClick={() => void loadMoreRequests()}>
+          {requestPageBusy ? "Đang tải thêm" : "Xem thêm đơn"}
+        </button>
+      )}
+      {requestPageMessage && <p role="alert">{requestPageMessage}</p>}
       {message && <p role="status" className={styles.notice}>{message}</p>}
     </section>
   );

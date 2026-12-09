@@ -23,6 +23,13 @@ import {
   assignAttendanceShift,
   decideAttendanceRequest,
   listAttendance,
+  listAttendanceEventPage,
+  listAttendanceRequestPage,
+  getAttendanceRequestDetail,
+  getAttendanceEventDetail,
+  getAttendanceTimesheetPage,
+  getAttendanceTimesheetMatrix,
+  createAttendanceAdjustment,
   listAttendanceApprovalInbox,
   listAttendanceEmployees,
   reviewAttendancePeriod,
@@ -33,6 +40,13 @@ import {
 vi.mock("@/lib/attendance/actions", () => ({
   listAttendanceEmployees: vi.fn().mockResolvedValue({ ok: true, data: [] }),
   listAttendance: vi.fn(),
+  listAttendanceEventPage: vi.fn(),
+  listAttendanceRequestPage: vi.fn(),
+  getAttendanceRequestDetail: vi.fn(),
+  getAttendanceEventDetail: vi.fn(),
+  getAttendanceTimesheetPage: vi.fn(),
+  getAttendanceTimesheetMatrix: vi.fn(),
+  createAttendanceAdjustment: vi.fn(),
   listAttendanceApprovalInbox: vi.fn(),
   createAttendanceShift: vi.fn(),
   assignAttendanceShift: vi.fn(),
@@ -51,6 +65,13 @@ vi.mock("@/lib/attendance/scheduling-actions", () => ({
 }));
 
 const list = vi.mocked(listAttendance);
+const eventPage = vi.mocked(listAttendanceEventPage);
+const requestPage = vi.mocked(listAttendanceRequestPage);
+const requestDetail = vi.mocked(getAttendanceRequestDetail);
+const eventDetail = vi.mocked(getAttendanceEventDetail);
+const timesheetPage = vi.mocked(getAttendanceTimesheetPage);
+const timesheetMatrix = vi.mocked(getAttendanceTimesheetMatrix);
+const createAdjustment = vi.mocked(createAttendanceAdjustment);
 const inbox = vi.mocked(listAttendanceApprovalInbox);
 const decide = vi.mocked(decideAttendanceRequest);
 const employees = vi.mocked(listAttendanceEmployees);
@@ -65,6 +86,13 @@ const readable = {
 describe("AttendanceWorkspace", () => {
   beforeEach(() => {
     list.mockReset();
+    eventPage.mockReset();
+    requestPage.mockReset();
+    requestDetail.mockReset();
+    eventDetail.mockReset();
+    timesheetPage.mockReset();
+    timesheetMatrix.mockReset();
+    createAdjustment.mockReset();
     inbox.mockReset();
     decide.mockReset();
     employees.mockReset();
@@ -107,6 +135,213 @@ describe("AttendanceWorkspace", () => {
     expect(screen.getByTestId("workspace-loading-skeleton")).toHaveAttribute("aria-busy", "true");
     expect(screen.getByText(/Ca sáng/)).toBeTruthy();
     expect(screen.queryByText("Đang tải dữ liệu có quyền…")).toBeNull();
+  });
+
+  it("loads the next page of own events without replacing the first page", async () => {
+    const first = {
+      id: "event-1", employee: { sourceAppId: "hr-a", employeeId: "person-a" },
+      kind: "in" as const, source: "web" as const, sourceKey: "key-1",
+      eventAt: "2026-12-09T01:00:00.000Z", receivedAt: "2026-12-09T01:00:01.000Z",
+    };
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [first], requests: [], periods: [],
+      eventNextCursor: "cursor-1", eventScope: "me",
+    } });
+    eventPage.mockResolvedValue({ ok: true, data: {
+      items: [{ ...first, id: "event-2", kind: "out", eventAt: "2026-12-09T09:00:00.000Z" }],
+      nextCursor: null,
+    } });
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="events" />);
+
+    expect(await screen.findByText(/Đang hiển thị 1 sự kiện của bạn/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Xem thêm sự kiện" }));
+    expect(await screen.findByText(/Đang hiển thị 2 sự kiện của bạn/)).toBeTruthy();
+    expect(eventPage).toHaveBeenCalledWith(
+      "app-a", expect.any(String), expect.any(String), "me", "cursor-1", undefined, undefined,
+    );
+    expect(screen.queryByRole("button", { name: "Xem thêm sự kiện" })).toBeNull();
+  });
+
+  it("filters event pages by a day in the selected month and source", async () => {
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [], requests: [], periods: [],
+      eventNextCursor: null, eventScope: "all",
+    } });
+    eventPage.mockResolvedValue({ ok: true, data: { items: [], nextCursor: null } });
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="events" initialMonth="2026-12" />);
+    expect(await screen.findByRole("button", { name: "Lọc sự kiện" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Ngày trong kỳ"), {
+      target: { value: "2026-12-09" },
+    });
+    await user.selectOptions(screen.getByLabelText("Nguồn"), "device");
+    await user.click(screen.getByRole("button", { name: "Lọc sự kiện" }));
+    expect(eventPage).toHaveBeenCalledWith(
+      "app-a", "2026-12-08T17:00:00.000Z", "2026-12-09T17:00:00.000Z",
+      "all", null, "device", undefined,
+    );
+  });
+
+  it("narrows a team event page to one employee and keeps that filter when paging", async () => {
+    const employee = { sourceAppId: "hr-a", employeeId: "employee-a" };
+    const event = { id: "event-a", employee, kind: "in" as const,
+      eventAt: "2026-12-09T01:00:00Z", receivedAt: "2026-12-09T01:00:05Z",
+      source: "web" as const, sourceKey: "key-a" };
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [event], requests: [], periods: [],
+      eventNextCursor: null, eventScope: "all",
+    } });
+    eventPage.mockResolvedValue({ ok: true, data: { items: [event], nextCursor: "cursor-2" } });
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="events" initialMonth="2026-12" />);
+    await user.click(await screen.findByRole("button", { name: "Chỉ nhân viên này" }));
+    expect(eventPage).toHaveBeenLastCalledWith(
+      "app-a", expect.any(String), expect.any(String), "all", null, undefined, employee,
+    );
+    expect(await screen.findByText("Đang lọc sự kiện của một nhân viên.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Xem thêm sự kiện" }));
+    expect(eventPage).toHaveBeenLastCalledWith(
+      "app-a", expect.any(String), expect.any(String), "all", "cursor-2", undefined, employee,
+    );
+    await user.click(screen.getByRole("button", { name: "Bỏ lọc nhân viên" }));
+    expect(eventPage).toHaveBeenLastCalledWith(
+      "app-a", expect.any(String), expect.any(String), "all", null, undefined, undefined,
+    );
+  });
+
+  it("opens a clock event's related shift through the self scope", async () => {
+    const event = {
+      id: "event-1", employee: { sourceAppId: "hr-a", employeeId: "person-a" },
+      kind: "in" as const, source: "web" as const, sourceKey: "key-1",
+      eventAt: "2026-12-09T01:00:00.000Z", receivedAt: "2026-12-09T01:00:01.000Z",
+    };
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [event], requests: [], periods: [],
+      eventNextCursor: null, eventScope: "me",
+    } });
+    eventDetail.mockResolvedValue({ ok: true, data: {
+      ...event,
+      relatedShifts: [{
+        id: "assignment-1", shiftId: "shift-1", employee: event.employee,
+        startsAt: event.eventAt, endsAt: "2026-12-09T09:00:00.000Z",
+      }],
+    } });
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="events" />);
+    await user.click(await screen.findByText("Xem ca liên quan"));
+    expect(eventDetail).toHaveBeenCalledWith("app-a", "event-1", "me");
+    expect(await screen.findByText(/08:00 9\/12\/26 → 16:00 9\/12\/26/)).toBeTruthy();
+  });
+
+  it("loads another page of requests without discarding the first page", async () => {
+    const first = {
+      id: "request-1", employee: { sourceAppId: "hr-a", employeeId: "person-a" },
+      type: "leave" as const, status: "submitted" as const,
+      startsAt: "2026-12-09T01:00:00.000Z", endsAt: "2026-12-09T09:00:00.000Z",
+      createdByMembershipId: "member-a", approverMembershipId: "manager-a",
+      lockVersion: 2,
+    };
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [], requests: [first], periods: [],
+      requestNextCursor: "request-cursor",
+    } });
+    requestPage.mockResolvedValue({ ok: true, data: {
+      items: [{ ...first, id: "request-2", type: "overtime" }], nextCursor: null,
+    } });
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="requests" />);
+
+    expect(await screen.findByText("Đang hiển thị 1 đơn.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Xem thêm đơn" }));
+    expect(await screen.findByText("Đang hiển thị 2 đơn.")).toBeTruthy();
+    expect(requestPage).toHaveBeenCalledWith(
+      "app-a", expect.any(String), expect.any(String), "request-cursor", undefined, undefined,
+    );
+    expect(screen.queryByRole("button", { name: "Xem thêm đơn" })).toBeNull();
+  });
+
+  it("filters request pages by status and type on the server", async () => {
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [], requests: [], periods: [],
+      requestNextCursor: null,
+    } });
+    requestPage.mockResolvedValue({ ok: true, data: {
+      items: [], nextCursor: "filtered-cursor",
+    } });
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="requests" />);
+    await user.selectOptions(await screen.findByLabelText("Trạng thái đơn"), "approved");
+    await user.selectOptions(screen.getByLabelText("Loại đơn"), "correction");
+    await user.click(screen.getByRole("button", { name: "Lọc đơn" }));
+    expect(requestPage).toHaveBeenCalledWith(
+      "app-a", expect.any(String), expect.any(String), null, "approved", "correction",
+    );
+    await user.click(await screen.findByRole("button", { name: "Xem thêm đơn" }));
+    expect(requestPage).toHaveBeenLastCalledWith(
+      "app-a", expect.any(String), expect.any(String), "filtered-cursor", "approved", "correction",
+    );
+  });
+
+  it("shows the related shift when opening a request", async () => {
+    const request = {
+      id: "request-1", employee: { sourceAppId: "hr-a", employeeId: "person-a" },
+      type: "correction" as const, status: "submitted" as const,
+      startsAt: "2026-12-09T01:00:00.000Z", endsAt: "2026-12-09T09:00:00.000Z",
+      createdByMembershipId: "member-a", approverMembershipId: "manager-a",
+      lockVersion: 2, reason: "Thiếu giờ ra",
+    };
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [], requests: [request], periods: [],
+    } });
+    requestDetail.mockResolvedValue({ ok: true, data: {
+      ...request,
+      history: [],
+      relatedShifts: [{
+        id: "assignment-1", shiftId: "shift-1", employee: request.employee,
+        startsAt: request.startsAt, endsAt: request.endsAt,
+      }],
+    } });
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="requests" />);
+    await user.click(await screen.findByText("Xem chi tiết đơn"));
+    expect(await screen.findByRole("heading", { name: "Ca liên quan" })).toBeTruthy();
+    expect(requestDetail).toHaveBeenCalledWith("app-a", "request-1");
+  });
+
+  it("lets an approver add a versioned correction ledger entry", async () => {
+    const request = {
+      id: "request-1", employee: { sourceAppId: "hr-a", employeeId: "person-a" },
+      type: "correction" as const, status: "approved" as const,
+      startsAt: "2026-12-09T01:00:00.000Z", endsAt: "2026-12-09T09:00:00.000Z",
+      createdByMembershipId: "member-a", approverMembershipId: "manager-a",
+      lockVersion: 3,
+    };
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [], requests: [request], periods: [],
+    } });
+    requestDetail.mockResolvedValue({ ok: true, data: {
+      ...request, history: [], relatedShifts: [{
+        id: "assignment-1", shiftId: "shift-1", employee: request.employee,
+        startsAt: request.startsAt, endsAt: request.endsAt,
+      }], adjustments: [],
+    } });
+    createAdjustment.mockResolvedValue({ ok: true, data: { id: "adjustment-1" } });
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="requests" canApprove />);
+    await user.click(await screen.findByText("Xem chi tiết đơn"));
+    await user.selectOptions(await screen.findByLabelText("Loại bút toán"), "out");
+    fireEvent.change(screen.getByLabelText("Thời điểm (giờ Việt Nam, UTC+07)"), {
+      target: { value: "2026-12-09T16:00" },
+    });
+    await user.type(screen.getByLabelText("Bằng chứng"), "Nhật ký cửa ra");
+    await user.type(screen.getByLabelText("Lý do điều chỉnh"), "Quên chấm giờ ra");
+    await user.click(screen.getByRole("button", { name: "Lưu bút toán" }));
+    expect(createAdjustment).toHaveBeenCalledWith("app-a", "request-1", expect.objectContaining({
+      expectedVersion: 3, assignmentId: "assignment-1", kind: "out",
+      evidence: "Nhật ký cửa ra", reason: "Quên chấm giờ ra",
+    }));
+    expect(await screen.findByText("Đã lưu bút toán điều chỉnh.")).toBeTruthy();
   });
 
   it("lets a period reader open a linked period without management controls", async () => {
@@ -346,6 +581,83 @@ describe("AttendanceWorkspace", () => {
     expect(confirmAttendancePeriod).not.toHaveBeenCalled();
   });
 
+  it("shows a paged timesheet and checks source detail permissions separately", async () => {
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [], requests: [],
+      periods: [{ id: "period-a", startsAt: "2026-01-01T00:00:00Z",
+        endsAt: "2026-02-01T00:00:00Z", ruleVersion: "v1", latestRevision: 0 }],
+    } });
+    timesheetPage.mockResolvedValue({ ok: true, data: {
+      items: [{
+        assignment: { id: "assignment-a", shiftId: "shift-a",
+          employee: { sourceAppId: "hr-a", employeeId: "employee-a" },
+          startsAt: "2026-01-05T01:00:00Z", endsAt: "2026-01-05T09:00:00Z" },
+        line: { assignmentId: "assignment-a",
+          employee: { sourceAppId: "hr-a", employeeId: "employee-a" },
+          eventIds: ["event-a"], approvedRequestIds: [], observedMinutes: 480 },
+        exceptions: [],
+      }], nextOffset: null, ruleVersion: "v1", sourceComplete: true,
+    } });
+    eventDetail.mockResolvedValue({ ok: false, status: 403, code: "FORBIDDEN",
+      message: "Bạn không có quyền xem sự kiện." });
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="periods" canReviewPeriod
+      initialMonth="2026-01" initialPeriodId="period-a" />);
+    await user.click(await screen.findByRole("button", { name: "Xem bảng công chi tiết" }));
+    expect(await screen.findByText("480")).toBeTruthy();
+    expect(timesheetPage).toHaveBeenCalledWith("app-a", "period-a", 0);
+    await user.click(screen.getByText("Xem nguồn"));
+    await user.click(screen.getByRole("button", { name: "Xem sự kiện 1" }));
+    expect(await screen.findByText("Bạn không có quyền xem sự kiện.")).toBeTruthy();
+    expect(eventDetail).toHaveBeenCalledWith("app-a", "event-a", "all");
+  });
+
+  it("shows an employee × day matrix with adjustment evidence and per-employee totals", async () => {
+    const employee = { sourceAppId: "hr-a", employeeId: "employee-a" };
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [], requests: [],
+      periods: [{ id: "period-a", startsAt: "2026-01-01T00:00:00Z",
+        endsAt: "2026-01-03T00:00:00Z", ruleVersion: "v1", latestRevision: 0 }],
+    } });
+    const item = {
+      assignment: { id: "assignment-a", shiftId: "shift-a", employee,
+        startsAt: "2026-01-02T01:00:00Z", endsAt: "2026-01-02T10:00:00Z" },
+      line: { assignmentId: "assignment-a", employee, eventIds: ["event-a"],
+        approvedRequestIds: ["request-a"], observedMinutes: 0, adjustedMinutes: 540,
+        adjustmentIds: ["adjustment-a"] },
+      exceptions: [],
+      adjustments: [{ id: "adjustment-a", assignmentId: "assignment-a", kind: "out" as const,
+        eventAt: "2026-01-02T10:00:00Z", evidence: "Camera cổng ra", reason: "Quên chấm ra ca",
+        requestVersion: 3, approvedByMembershipId: "manager" }],
+    };
+    timesheetMatrix.mockResolvedValue({ ok: true, data: {
+      days: ["2026-01-01", "2026-01-02"],
+      rows: [{ employee, cells: [
+        { date: "2026-01-01", status: "no_shift", shifts: [] },
+        { date: "2026-01-02", status: "ok", shifts: [item] },
+      ], totals: { shiftCount: 1, observedMinutes: 0, adjustedMinutes: 540, exceptionCount: 0 } }],
+      nextOffset: null, ruleVersion: "v1", timeZone: "UTC", sourceComplete: true,
+    } });
+    vi.mocked(reviewAttendancePeriod).mockResolvedValue({ ok: true, data: {
+      lines: [item.line], exceptions: [],
+      summary: { lineCount: 1, observedMinutes: 0, adjustedMinutes: 540, exceptionCount: 0,
+        ruleVersion: "v1", employees: [{ employee, shiftCount: 1, observedMinutes: 0,
+          adjustedMinutes: 540, exceptionCount: 0 }] },
+    } });
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="periods" canReviewPeriod
+      initialMonth="2026-01" initialPeriodId="period-a" />);
+    await user.click(await screen.findByRole("button", { name: "Xem ma trận nhân viên × ngày" }));
+    const matrix = await screen.findByRole("table", { name: "Ma trận bảng công" });
+    expect(timesheetMatrix).toHaveBeenCalledWith("app-a", "period-a", 0);
+    expect(matrix.textContent).toContain("–");
+    await user.click(screen.getByText("0 → 540"));
+    expect(screen.getByText(/Camera cổng ra/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Đối soát" }));
+    const totals = await screen.findByRole("table", { name: "Tổng hợp theo nhân viên" });
+    expect(totals.textContent).toContain("540");
+  });
+
   it("selects an HR employee and assigns without asking for app or employee UUIDs", async () => {
     list.mockResolvedValue({
       ok: true,
@@ -574,7 +886,8 @@ describe("AttendanceWorkspace", () => {
         readable,
         shifts: [], assignments: [], periods: [period],
         events: [{ id: "event-a", employee: { sourceAppId: "app-a", employeeId: "employee-a" },
-          kind: "in", eventAt: "2026-12-02T01:00:00Z", receivedAt: "2026-12-02T01:01:00Z" }],
+          kind: "in", eventAt: "2026-12-02T01:00:00Z", receivedAt: "2026-12-02T01:01:00Z",
+          source: "web", sourceKey: "event-a-key" }],
         requests: [],
       },
     });
@@ -592,10 +905,10 @@ describe("AttendanceWorkspace", () => {
     expect(screen.getByRole("link", { name: /Xem kỳ lương/ }))
       .toHaveAttribute("href", "/app/app-a/tien-luong?tab=periods");
     await user.click(screen.getByRole("button", { name: "Đối soát" }));
-    expect(await screen.findByText(/480 phút ghi nhận/)).toBeTruthy();
+    expect(await screen.findByText(/480 phút quan sát/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Lập phiên đối soát" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Xác nhận bảng công" })).toBeNull();
-    await user.click(screen.getByText(/480 phút ghi nhận/));
+    await user.click(screen.getByText(/480 phút quan sát/));
     expect(screen.getByText(/Sự kiện 1: Vào ca lúc/)).toBeTruthy();
     expect(screen.queryByText(/event-a/)).toBeNull();
     expect(screen.queryByText(/assignment-a/)).toBeNull();
