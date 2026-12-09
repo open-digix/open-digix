@@ -42,6 +42,7 @@ describe('database migrations', () => {
       '0021_payroll_foundation',
       '0022_payroll_rule_set_reject',
       '0022_employee_imports',
+      '0023_employee_soft_delete',
     ]);
   });
 
