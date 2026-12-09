@@ -807,8 +807,11 @@ describe("AttendanceWorkspace", () => {
     expect(screen.getByRole("note")).toHaveTextContent("Phút quan sát chưa phải công được công nhận.");
     expect(timesheetPage).toHaveBeenCalledWith("app-a", "period-a", 0);
     await user.click(screen.getByText("Xem nguồn"));
-    await user.click(screen.getByRole("button", { name: "Xem sự kiện 1" }));
+    const sourceButton = screen.getByRole("button", { name: "Xem sự kiện 1" });
+    await user.click(sourceButton);
     expect(await screen.findByText("Bạn không có quyền xem sự kiện.")).toBeTruthy();
+    expect(sourceButton.parentElement?.querySelector('[role="status"]'))
+      .toHaveTextContent("Bạn không có quyền xem sự kiện.");
     expect(eventDetail).toHaveBeenCalledWith("app-a", "event-a", "all");
   });
 
