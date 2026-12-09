@@ -320,9 +320,9 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
       </SurfaceProvider>,
     );
 
-    expect(await screen.findByRole("link", { name: "Tổng quan nhân sự" }))
-      .toHaveAttribute("href", `/app/${APP_ID}/nhan-su/tong-quan`);
-    expect(screen.queryByRole("link", { name: "Tổng quan" })).toBeNull();
+    expect(await screen.findByRole("link", { name: "Tổng quan" }))
+      .toHaveAttribute("href", `/app/${APP_ID}/overview`);
+    expect(screen.queryByRole("link", { name: "Tổng quan nhân sự" })).toBeNull();
     expect(screen.getByRole("link", { name: "Hồ sơ nhân viên" }))
       .toHaveAttribute("href", `/app/${APP_ID}/nhan-su`);
     expect(screen.getByRole("link", { name: "Tiền lương" }))

@@ -491,8 +491,8 @@ describe("Payroll UI components (MVP)", () => {
     )!;
     const roles = buildDefaultRoles([payrollFeature]);
     const pages = buildDefaultPages([payrollFeature], roles);
-    expect(pages.map((p) => p.id)).toEqual(["quy-tac-luong", "ky-luong", "phieu-luong"]);
-    for (const page of pages) {
+    expect(pages.map((p) => p.id)).toEqual(["tong-quan", "quy-tac-luong", "ky-luong", "phieu-luong"]);
+    for (const page of pages.slice(1)) {
       expect(page.components.map((c) => c.type)).toEqual(["table"]);
       for (const c of page.components) {
         expect(() =>

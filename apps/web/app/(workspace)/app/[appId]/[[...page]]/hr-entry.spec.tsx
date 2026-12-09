@@ -17,7 +17,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import AppPageContent from "./AppPageContent";
-import HrOverview from "../nhan-su/tong-quan/page";
+import { HrOverviewBody } from "../nhan-su/tong-quan/HrOverviewBody";
 import AttendanceRoute from "../cham-cong/AttendanceRoute";
 
 const mocks = vi.hoisted(() => ({
@@ -55,13 +55,7 @@ vi.mock("../../../../../components/attendance/AttendanceWorkspace", () => ({
 const APP_ID = "33333333-3333-4333-8333-333333333333";
 
 async function renderHrOverview() {
-  const page = HrOverview({
-    params: Promise.resolve({ appId: APP_ID }),
-    searchParams: Promise.resolve({}),
-  });
-  const content = page.props.children;
-  const body = await content.type(content.props);
-  render(await body.type(body.props));
+  render(await HrOverviewBody({ appId: APP_ID }));
 }
 
 describe("entry for members with no generic HR pages", () => {
@@ -123,21 +117,21 @@ describe("entry for members with no generic HR pages", () => {
     expect(mocks.attendancePeriods).toHaveBeenCalledWith(APP_ID);
   });
 
-  it("routes a period-only reader when the API returns an empty-page published runtime", async () => {
+  it("renders unified overview for a period-only reader when the API returns an empty-page published runtime", async () => {
     mocks.runtime.mockResolvedValue({ ok: true, app: {
       appId: APP_ID, name: "Attendance", features: [], pages: [],
       effectivePermissions: ["hr.attendance.periods.read"],
     } });
     mocks.access.mockResolvedValue({ ok: false, status: 403 });
     mocks.attendancePeriods.mockResolvedValue({ ok: true, data: [] });
-    await expect(AppPageContent({ params: Promise.resolve({ appId: APP_ID }) }))
-      .rejects.toThrow(`REDIRECT:/app/${APP_ID}/nhan-su/tong-quan`);
+    const element = await AppPageContent({ params: Promise.resolve({ appId: APP_ID }) });
+    expect(element).toBeTruthy();
     await renderHrOverview();
     expect(screen.getByRole("link", { name: "Mở kỳ công" }))
       .toHaveAttribute("href", `/app/${APP_ID}/cham-cong/periods`);
   });
 
-  it("sends the legacy app landing and its old overview URL to the HR overview", async () => {
+  it("renders unified HPDI overview on legacy overview URL without redirecting to HR-only route", async () => {
     mocks.runtime.mockResolvedValue({ ok: true, app: {
       appId: APP_ID,
       name: "HR3",
@@ -149,11 +143,12 @@ describe("entry for members with no generic HR pages", () => {
       }],
       effectivePermissions: ["hr.attendance.periods.read"],
     } });
-    await expect(AppPageContent({ params: Promise.resolve({ appId: APP_ID }) }))
-      .rejects.toThrow(`REDIRECT:/app/${APP_ID}/nhan-su/tong-quan`);
-    await expect(AppPageContent({
+    const rootElement = await AppPageContent({ params: Promise.resolve({ appId: APP_ID }) });
+    expect(rootElement).toBeTruthy();
+    const overviewElement = await AppPageContent({
       params: Promise.resolve({ appId: APP_ID, page: ["overview"] }),
-    })).rejects.toThrow(`REDIRECT:/app/${APP_ID}/nhan-su/tong-quan`);
+    });
+    expect(overviewElement).toBeTruthy();
   });
 
   it("continues from /apps through HR overview to the authorized period route", async () => {

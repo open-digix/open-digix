@@ -17,6 +17,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import HrOverview from "./page";
+import { HrOverviewBody } from "./HrOverviewBody";
 import { HrModulesCard, HrTasksCard } from "./HrOverviewCards";
 
 const mocks = vi.hoisted(() => ({
@@ -42,20 +43,25 @@ vi.mock("@/lib/payroll/actions", () => ({
 
 const APP_ID = "11111111-1111-4111-8111-111111111111";
 const page = async (period?: string) => {
-  const boundary = HrOverview({
-    params: Promise.resolve({ appId: APP_ID }),
-    searchParams: Promise.resolve({ period }),
+  return HrOverviewBody({
+    appId: APP_ID,
+    requestedPeriod: period,
   });
-  const content = boundary.props.children;
-  // HrOverviewContent đọc params rồi trả về <HrOverviewBody /> (async server component).
-  const body = await content.type(content.props);
-  return body.type(body.props);
 };
 
 describe("HR overview", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.attendancePeriods.mockResolvedValue({ ok: false, status: 403 });
+  });
+
+  it("redirects /nhan-su/tong-quan to the unified /tong-quan route", async () => {
+    await expect(
+      HrOverview({
+        params: Promise.resolve({ appId: APP_ID }),
+        searchParams: Promise.resolve({}),
+      }),
+    ).rejects.toThrow(`NEXT_REDIRECT: /app/${APP_ID}/tong-quan`);
   });
 
   it("offers only the employee's own payslips even without runtime pages", async () => {

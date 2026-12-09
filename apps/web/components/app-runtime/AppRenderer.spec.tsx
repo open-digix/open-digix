@@ -150,7 +150,7 @@ describe("AppRenderer", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Tổng quan" }));
 
-    expect(routerPush).toHaveBeenCalledWith(`/app/${app.appId}/nhan-su/tong-quan`);
+    expect(routerPush).toHaveBeenCalledWith(`/app/${app.appId}/tong-quan`);
   });
 
   it("keeps an ERP/CRM overview of a mixed HR app on its own route", () => {
