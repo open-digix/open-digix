@@ -111,8 +111,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     send(res, 200, run());
   } else if (route === `/periods/${periodId}/inputs/sync`) {
     syncCalls++;
-    send(res, 422, { error: { code: "ATTENDANCE_SOURCE_UNAVAILABLE",
-      message: "Nguồn Chấm công chưa sẵn sàng." } });
+    send(res, 409, { error: { code: "PAYROLL_SOURCE_BLOCKED",
+      reason: "not_closed", message: "Attendance period is not confirmed." } });
   } else if (route === "/rule-sets" || route === "/members") {
     send(res, 200, { items: [] });
   } else if (route === "/payslips/me" && role === "employee") {
@@ -212,9 +212,10 @@ describe("Payroll role journey through UI → actions → authenticated HTTP", (
     expect(syncCalls).toBe(0);
     await user.click(sync);
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Không thể xử lý yêu cầu Tiền lương. Vui lòng thử lại.",
+      "Kỳ công chưa được xác nhận cho kỳ lương này.",
     );
     expect(syncCalls).toBe(1);
     expect(screen.getByText(/Chưa có lô đầu vào nào/)).toBeTruthy();
+    expect(screen.getByTestId("btn-open-manual-input")).toBeEnabled();
   });
 });

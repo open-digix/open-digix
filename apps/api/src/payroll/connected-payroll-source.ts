@@ -14,9 +14,17 @@
  * limitations under the License.
  */
 
+import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Pool, QueryResultRow } from 'pg';
 import { DATABASE_POOL } from '../database/database.module';
+import { AppAuthorizationService } from '../identity/app-authorization.service';
+import { isFullEmployeeAccess } from '../employees/employee-view';
+import { AuditService } from '../audit/audit.service';
+import {
+  AuditAction,
+  AuditResult,
+} from '../audit/constants/audit-policy.constants';
 import { projectConfirmedAttendance } from '../attendance/attendance.contract';
 import type { AttendanceSnapshot } from '../attendance/attendance.types';
 import type { PayrollScope, Period } from './payroll.repository';
@@ -26,13 +34,22 @@ import type {
   PayrollSourceResult,
 } from './payroll-sources';
 
-const MINUTES_PER_WORK_DAY = 480;
+const PAYROLL_EMPLOYEE_FIELDS = [
+  'employeeCode',
+  'fullName',
+  'accountMembershipId',
+  'employmentStatus',
+  'effectiveFrom',
+  'effectiveTo',
+] as const;
 
 interface GrantRow extends QueryResultRow {
   id: string;
   revision: number;
   source_application_id: string;
   record_ids: string[];
+  fields: string[];
+  target_roles: string[];
 }
 
 interface EmployeeRow extends QueryResultRow {
@@ -41,11 +58,13 @@ interface EmployeeRow extends QueryResultRow {
   employee_code: string;
   full_name: string;
   account_membership_id: string | null;
+  lock_version: number;
 }
 
 interface AttendancePeriodRow extends QueryResultRow {
   id: string;
   application_id: string;
+  covers_payroll: boolean;
 }
 
 interface AttendanceSnapshotRow extends QueryResultRow {
@@ -64,61 +83,111 @@ function isUndefinedTableError(error: unknown): boolean {
   return (error as { code?: string } | null)?.code === '42P01';
 }
 
-function formatWorkDays(observedMinutes: number): string {
-  const days = observedMinutes / MINUTES_PER_WORK_DAY;
-  return days.toFixed(2).replace(/\.00$/, '');
-}
-
 /**
- * Production PayrollSourcePort adapter that reads:
- * 1. Active `hr_employee_read_grants` targeting the payroll application;
- * 2. Confirmed, checksum-verified `attendance_snapshots` matching the payroll
- *    period date range (when an attendance period exists for that range).
+ * Employee projection is local only with full HR access. For another app it is
+ * restricted by an active, field- and role-scoped HR grant. Attendance reads
+ * are restricted to this application and confirmed, checksum-verified snapshots.
  *
  * Fails closed: returns `not_connected`, `not_granted`, or `not_closed`
  * whenever the prerequisite share grant or closed snapshot is missing.
  */
 @Injectable()
 export class ConnectedPayrollSource implements PayrollSourcePort {
-  constructor(@Inject(DATABASE_POOL) private readonly pool: Pool) {}
+  constructor(
+    @Inject(DATABASE_POOL) private readonly pool: Pool,
+    private readonly authorization: AppAuthorizationService,
+    private readonly audit: AuditService,
+  ) {}
 
   async load(
     scope: PayrollScope,
     period: Period,
   ): Promise<PayrollSourceResult> {
-    let grantRows: GrantRow[];
-    try {
-      const res = await this.pool.query<GrantRow>(
-        `SELECT id, revision, source_application_id, record_ids
+    const access = await this.authorization.requireAppAccess({
+      tenantId: scope.tenantId,
+      applicationId: scope.appId,
+      membershipId: scope.membershipId,
+    });
+    if (!access.permissions.includes('hr.payroll.inputs.import')) {
+      return { status: 'blocked_source', reason: 'not_granted' };
+    }
+
+    const localSource = await this.pool.query<{ configured: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM (
+           SELECT definition FROM application_versions
+           WHERE tenant_id=$1 AND application_id=$2 AND status='published'
+           ORDER BY version DESC LIMIT 1
+         ) published
+         WHERE definition->'features' @> '[{"id":"hr.employees"}]'::jsonb
+       ) AS configured`,
+      [scope.tenantId, scope.appId],
+    );
+    const localConfigured = localSource.rows[0]?.configured === true;
+    if (
+      localConfigured &&
+      !isFullEmployeeAccess(access.roleCodes, access.permissions)
+    ) {
+      return { status: 'blocked_source', reason: 'not_granted' };
+    }
+
+    let grantRows: GrantRow[] = [];
+    if (!localConfigured) {
+      try {
+        const res = await this.pool.query<GrantRow>(
+          `SELECT id, revision, source_application_id, record_ids, fields, target_roles
          FROM hr_employee_read_grants
          WHERE tenant_id = $1
            AND target_application_id = $2
            AND status = 'active'
            AND effective_from <= now()
            AND expires_at > now()
+           AND fields @> $3::text[]
+           AND target_roles && $4::text[]
          ORDER BY revision DESC, id ASC`,
-        [scope.tenantId, scope.appId],
-      );
-      grantRows = res.rows;
-    } catch (error) {
-      if (isUndefinedTableError(error)) {
-        return { status: 'blocked_source', reason: 'not_connected' };
+          [
+            scope.tenantId,
+            scope.appId,
+            [...PAYROLL_EMPLOYEE_FIELDS],
+            access.roleCodes,
+          ],
+        );
+        grantRows = res.rows;
+      } catch (error) {
+        if (isUndefinedTableError(error)) {
+          return { status: 'blocked_source', reason: 'not_connected' };
+        }
+        throw error;
       }
-      throw error;
     }
 
-    if (grantRows.length === 0) {
+    if (!localConfigured && grantRows.length === 0) {
       return { status: 'blocked_source', reason: 'not_granted' };
     }
 
     const employeesById = new Map<string, EmployeeRow>();
+    if (localConfigured) {
+      const local = await this.pool.query<EmployeeRow>(
+        `SELECT id, application_id, employee_code, full_name,
+                account_membership_id, lock_version
+         FROM employee_records
+         WHERE tenant_id=$1 AND application_id=$2 AND deleted_at IS NULL
+           AND employment_status='active' AND effective_from <= now()
+           AND (effective_to IS NULL OR effective_to > now())
+         ORDER BY employee_code ASC`,
+        [scope.tenantId, scope.appId],
+      );
+      for (const row of local.rows) employeesById.set(row.id, row);
+    }
     for (const grant of grantRows) {
       const empRes = await this.pool.query<EmployeeRow>(
-        `SELECT id, application_id, employee_code, full_name, account_membership_id
+        `SELECT id, application_id, employee_code, full_name,
+                account_membership_id, lock_version
          FROM employee_records
          WHERE tenant_id = $1
            AND application_id = $2
            AND id = ANY($3::uuid[])
+           AND deleted_at IS NULL
            AND employment_status = 'active'
            AND effective_from <= now()
            AND (effective_to IS NULL OR effective_to > now())
@@ -136,6 +205,25 @@ export class ConnectedPayrollSource implements PayrollSourcePort {
       employeesById,
     );
     if (attendanceResult !== null) {
+      if (
+        attendanceResult.status === 'ok' &&
+        attendanceResult.lines.length > 0
+      ) {
+        await this.audit.record({
+          tenantId: scope.tenantId,
+          actorMembershipId: scope.membershipId,
+          action: AuditAction.SHARE_ACCESSED,
+          resourceType: 'payroll_attendance_source',
+          result: AuditResult.SUCCESS,
+          metadata: {
+            sourceAppId: scope.appId,
+            targetAppId: scope.appId,
+            resourceType: 'attendance_snapshot',
+            action: 'read',
+            revision: attendanceResult.sourceRevision,
+          },
+        });
+      }
       return attendanceResult;
     }
 
@@ -150,11 +238,44 @@ export class ConnectedPayrollSource implements PayrollSourcePort {
       }),
     );
 
+    if (lines.length > 0) {
+      await this.audit.record({
+        tenantId: scope.tenantId,
+        actorMembershipId: scope.membershipId,
+        action: AuditAction.SHARE_ACCESSED,
+        resourceType: 'payroll_employee_source',
+        result: AuditResult.SUCCESS,
+        metadata: {
+          sourceAppId: localConfigured
+            ? scope.appId
+            : primaryGrant.source_application_id,
+          targetAppId: scope.appId,
+          resourceType: 'employees',
+          action: 'read',
+          revision: localConfigured ? 1 : primaryGrant.revision,
+        },
+      });
+    }
+
     return {
       status: 'ok',
       sourceType: 'employee_share',
-      sourceRef: `employee:${primaryGrant.source_application_id}:grant:${primaryGrant.id}`,
-      sourceRevision: String(primaryGrant.revision),
+      sourceRef: localConfigured
+        ? `employee:${scope.appId}:local`
+        : `employee:${primaryGrant.source_application_id}:grant:${primaryGrant.id}`,
+      sourceRevision: localConfigured
+        ? createHash('sha256')
+            .update(
+              JSON.stringify(
+                [...employeesById.values()]
+                  .map((employee) => [employee.id, employee.lock_version])
+                  .sort(([left], [right]) =>
+                    String(left).localeCompare(String(right)),
+                  ),
+              ),
+            )
+            .digest('hex')
+        : String(primaryGrant.revision),
       lines,
     };
   }
@@ -167,13 +288,16 @@ export class ConnectedPayrollSource implements PayrollSourcePort {
     let attendancePeriods: AttendancePeriodRow[];
     try {
       const periodRes = await this.pool.query<AttendancePeriodRow>(
-        `SELECT id, application_id
+        `SELECT id, application_id,
+                ((starts_at AT TIME ZONE time_zone)::date <= $3::date
+                 AND (ends_at AT TIME ZONE time_zone)::date >= $4::date) AS covers_payroll
          FROM attendance_periods
          WHERE tenant_id = $1
-           AND starts_at::date <= $3::date
-           AND ends_at::date >= $2::date
+           AND application_id = $2
+           AND (starts_at AT TIME ZONE time_zone)::date <= $4::date
+           AND (ends_at AT TIME ZONE time_zone)::date >= $3::date
          ORDER BY created_at DESC`,
-        [scope.tenantId, period.startDate, period.endDate],
+        [scope.tenantId, scope.appId, period.startDate, period.endDate],
       );
       attendancePeriods = periodRes.rows;
     } catch (error) {
@@ -185,6 +309,11 @@ export class ConnectedPayrollSource implements PayrollSourcePort {
 
     if (attendancePeriods.length === 0) {
       return null;
+    }
+
+    // A partial attendance period cannot stand in for the full payroll period.
+    if (!attendancePeriods[0].covers_payroll) {
+      return { status: 'blocked_source', reason: 'not_closed' };
     }
 
     const attendancePeriod = attendancePeriods[0];
@@ -213,6 +342,12 @@ export class ConnectedPayrollSource implements PayrollSourcePort {
     }
 
     const snap = snapRes.rows[0];
+    if (
+      snap.snapshot.periodId !== snap.period_id ||
+      snap.snapshot.revision !== snap.revision
+    ) {
+      return { status: 'blocked_source', reason: 'not_closed' };
+    }
     const confirmedAt =
       snap.confirmed_at instanceof Date
         ? snap.confirmed_at.toISOString()
@@ -232,7 +367,9 @@ export class ConnectedPayrollSource implements PayrollSourcePort {
     const minutesByEmployee = new Map<string, number>();
     for (const line of projection.lines) {
       const empId = line.employeeRef.employeeId;
-      if (!employeesById.has(empId)) continue;
+      const employee = employeesById.get(empId);
+      if (!employee || employee.application_id !== line.employeeRef.sourceAppId)
+        continue;
       minutesByEmployee.set(
         empId,
         (minutesByEmployee.get(empId) ?? 0) + line.observedMinutes,
@@ -249,7 +386,6 @@ export class ConnectedPayrollSource implements PayrollSourcePort {
         fullName: emp.full_name,
         membershipId: emp.account_membership_id,
         values: {
-          work_days: formatWorkDays(minutes),
           observed_minutes: String(minutes),
         },
       });

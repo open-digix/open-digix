@@ -224,14 +224,25 @@ export class PayrollService {
           payrollConflict(
             'PAYROLL_SOURCE_BLOCKED',
             `Payroll source is not available: ${result.reason}.`,
+            result.reason,
           );
         if (result.lines.length === 0)
           payrollConflict('PAYROLL_SOURCE_EMPTY', 'The source has no lines.');
+        const checksum = batchChecksum(result.lines);
+        const existing = await this.repository.matchingSourceBatch(
+          client,
+          scope,
+          periodId,
+          result.sourceRef,
+          result.sourceRevision,
+          checksum,
+        );
+        if (existing) return existing;
         return this.repository.insertBatch(client, scope, periodId, {
           sourceType: result.sourceType,
           sourceRef: result.sourceRef,
           sourceRevision: result.sourceRevision,
-          checksum: batchChecksum(result.lines),
+          checksum,
           lines: result.lines,
         });
       },

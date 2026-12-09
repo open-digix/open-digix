@@ -245,9 +245,10 @@ describe("payroll CSV parser & formatters", () => {
       rowIndex: 1,
       field: "values.work_days",
     });
-    expect(formatPayrollErrorVi("PAYROLL_SOURCE_BLOCKED", 409)).toBe(
-      "Chưa kết nối nguồn Chấm công/Nhân sự — dùng nhập thủ công",
-    );
+    expect(formatPayrollErrorVi("PAYROLL_SOURCE_BLOCKED", 409, undefined, { reason: "not_granted" })).toContain("Chưa cấp quyền nguồn");
+    expect(formatPayrollErrorVi("PAYROLL_SOURCE_BLOCKED", 409, undefined, { reason: "not_closed" })).toContain("Kỳ công chưa được xác nhận");
+    expect(formatPayrollErrorVi("PAYROLL_SOURCE_BLOCKED", 409, undefined, { reason: "not_connected" })).toContain("chưa được cấu hình");
+    expect(formatPayrollErrorVi("PAYROLL_SOURCE_EMPTY", 409)).toContain("không có dữ liệu");
     expect(formatPayrollErrorVi("PAYROLL_SELF_APPROVAL", 403)).toBe(
       "Bạn đã lập hoặc gửi lần tính này nên không thể tự duyệt",
     );

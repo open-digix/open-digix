@@ -15,6 +15,8 @@
  */
 
 import type { Pool } from 'pg';
+import type { AppAuthorizationService } from '../identity/app-authorization.service';
+import type { AuditService } from '../audit/audit.service';
 import { attendanceChecksum } from '../attendance/attendance.checksum';
 import type { AttendanceSnapshot } from '../attendance/attendance.types';
 import { ConnectedPayrollSource } from './connected-payroll-source';
@@ -40,11 +42,173 @@ const period: Period = {
 
 function makePool(
   impl: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }>,
+  localConfigured = false,
 ): Pool {
-  return { query: jest.fn(impl) } as unknown as Pool;
+  return {
+    query: jest.fn((sql: string, params?: unknown[]) =>
+      sql.includes('FROM application_versions')
+        ? Promise.resolve({ rows: [{ configured: localConfigured }] })
+        : impl(sql, params),
+    ),
+  } as unknown as Pool;
+}
+
+function makeSource(
+  pool: Pool,
+  permissions = ['hr.payroll.inputs.import'],
+  roles = ['payroll_admin'],
+): ConnectedPayrollSource {
+  const authorization = {
+    requireAppAccess: jest.fn().mockResolvedValue({
+      roleCodes: roles,
+      permissions,
+    }),
+  } as unknown as AppAuthorizationService;
+  const audit = {
+    record: jest.fn().mockResolvedValue({}),
+  } as unknown as AuditService;
+  return new ConnectedPayrollSource(pool, authorization, audit);
 }
 
 describe('ConnectedPayrollSource', () => {
+  it('loads local employee projection without an inter-app grant', async () => {
+    const employeeId = '55555555-5555-4555-8555-555555555555';
+    const pool = makePool((sql, params) => {
+      if (sql.includes('FROM employee_records')) {
+        expect(params).toEqual([scope.tenantId, scope.appId]);
+        return Promise.resolve({
+          rows: [
+            {
+              id: employeeId,
+              application_id: scope.appId,
+              employee_code: 'NV01',
+              full_name: 'Nguyễn Văn A',
+              account_membership_id: scope.membershipId,
+              lock_version: 3,
+            },
+          ],
+        });
+      }
+      return Promise.resolve({ rows: [] });
+    }, true);
+    const result = await makeSource(pool, [
+      'hr.payroll.inputs.import',
+      'hr.employees.employees.update',
+    ]).load(scope, period);
+    expect(result).toMatchObject({
+      status: 'ok',
+      sourceType: 'employee_share',
+      sourceRef: `employee:${scope.appId}:local`,
+      lines: [{ employeeRecordId: employeeId, values: {} }],
+    });
+    expect(
+      (pool.query as jest.Mock).mock.calls.some(([sql]) =>
+        String(sql).includes('FROM hr_employee_read_grants'),
+      ),
+    ).toBe(false);
+  });
+
+  it('requires full Employee access for the local projection', async () => {
+    const pool = makePool(() => Promise.resolve({ rows: [] }), true);
+    await expect(makeSource(pool).load(scope, period)).resolves.toEqual({
+      status: 'blocked_source',
+      reason: 'not_granted',
+    });
+  });
+
+  it('loads a confirmed local attendance snapshot without a grant', async () => {
+    const employeeId = '55555555-5555-4555-8555-555555555555';
+    const snapshot: AttendanceSnapshot = {
+      schemaVersion: 1,
+      periodId: 'att-period-1',
+      revision: 1,
+      status: 'confirmed',
+      ruleVersion: 'vn-v1',
+      sourceEventIds: ['event-1'],
+      sourceRequestIds: [],
+      lines: [
+        {
+          employee: {
+            tenantId: scope.tenantId,
+            sourceAppId: scope.appId,
+            employeeId,
+          },
+          assignmentId: 'assignment-1',
+          observedMinutes: 960,
+          eventIds: ['event-1'],
+          approvedRequestIds: [],
+        },
+      ],
+    };
+    const pool = makePool((sql) => {
+      if (sql.includes('FROM employee_records'))
+        return Promise.resolve({
+          rows: [
+            {
+              id: employeeId,
+              application_id: scope.appId,
+              employee_code: 'NV01',
+              full_name: 'Nguyễn Văn A',
+              account_membership_id: null,
+              lock_version: 1,
+            },
+          ],
+        });
+      if (sql.includes('FROM attendance_periods'))
+        return Promise.resolve({
+          rows: [
+            {
+              id: 'att-period-1',
+              application_id: scope.appId,
+              covers_payroll: true,
+            },
+          ],
+        });
+      if (sql.includes('FROM attendance_snapshots'))
+        return Promise.resolve({
+          rows: [
+            {
+              id: 'snapshot-1',
+              application_id: scope.appId,
+              application_version_id: 'version-1',
+              period_id: 'att-period-1',
+              revision: 1,
+              snapshot,
+              checksum: attendanceChecksum(snapshot),
+              confirmed_by_membership_id: scope.membershipId,
+              confirmed_at: '2027-01-01T00:00:00Z',
+            },
+          ],
+        });
+      return Promise.resolve({ rows: [] });
+    }, true);
+    const result = await makeSource(pool, [
+      'hr.payroll.inputs.import',
+      'hr.employees.employees.update',
+    ]).load(scope, period);
+    expect(result).toMatchObject({
+      status: 'ok',
+      sourceType: 'attendance_snapshot',
+      sourceRef: `attendance:${scope.appId}:snapshot:snapshot-1`,
+      sourceRevision: '1',
+      lines: [
+        { employeeRecordId: employeeId, values: { observed_minutes: '960' } },
+      ],
+    });
+    expect(
+      (result as Extract<typeof result, { status: 'ok' }>).lines[0].values,
+    ).not.toHaveProperty('work_days');
+  });
+
+  it('returns an empty projection when the local app has no active employees', async () => {
+    const pool = makePool(() => Promise.resolve({ rows: [] }), true);
+    const result = await makeSource(pool, [
+      'hr.payroll.inputs.import',
+      'hr.employees.employees.update',
+    ]).load(scope, period);
+    expect(result).toMatchObject({ status: 'ok', lines: [] });
+  });
+
   it('returns not_connected when hr_employee_read_grants table does not exist', async () => {
     const pool = makePool(() => {
       const err = Object.assign(new Error('relation does not exist'), {
@@ -52,7 +216,7 @@ describe('ConnectedPayrollSource', () => {
       });
       return Promise.reject(err);
     });
-    const source = new ConnectedPayrollSource(pool);
+    const source = makeSource(pool);
 
     await expect(source.load(scope, period)).resolves.toEqual({
       status: 'blocked_source',
@@ -62,12 +226,27 @@ describe('ConnectedPayrollSource', () => {
 
   it('returns not_granted when no active share grant targets the payroll app', async () => {
     const pool = makePool(() => Promise.resolve({ rows: [] }));
-    const source = new ConnectedPayrollSource(pool);
+    const source = makeSource(pool);
 
     await expect(source.load(scope, period)).resolves.toEqual({
       status: 'blocked_source',
       reason: 'not_granted',
     });
+    const calls = (pool.query as jest.Mock).mock.calls as unknown as [
+      string,
+      unknown[],
+    ][];
+    const grantCall = calls.find(([sql]) =>
+      String(sql).includes('FROM hr_employee_read_grants'),
+    );
+    expect(grantCall).toBeDefined();
+    if (!grantCall) throw new Error('Missing grant query');
+    expect(grantCall[0]).toContain("status = 'active'");
+    expect(grantCall[0]).toContain('expires_at > now()');
+    expect(grantCall[0]).toContain('fields @> $3::text[]');
+    expect(grantCall[0]).toContain('target_roles && $4::text[]');
+    expect(grantCall[1][0]).toBe(scope.tenantId);
+    expect(grantCall[1][1]).toBe(scope.appId);
   });
 
   it('returns not_closed when an overlapping attendance period has no confirmed snapshot', async () => {
@@ -100,7 +279,13 @@ describe('ConnectedPayrollSource', () => {
       }
       if (sql.includes('FROM attendance_periods')) {
         return Promise.resolve({
-          rows: [{ id: 'att-period-1', application_id: 'att-app-1' }],
+          rows: [
+            {
+              id: 'att-period-1',
+              application_id: scope.appId,
+              covers_payroll: true,
+            },
+          ],
         });
       }
       if (sql.includes('FROM attendance_snapshots')) {
@@ -109,8 +294,85 @@ describe('ConnectedPayrollSource', () => {
       return Promise.resolve({ rows: [] });
     });
 
-    const source = new ConnectedPayrollSource(pool);
+    const source = makeSource(pool);
     await expect(source.load(scope, period)).resolves.toEqual({
+      status: 'blocked_source',
+      reason: 'not_closed',
+    });
+  });
+
+  it('blocks a confirmed snapshot for a period that does not cover the payroll dates', async () => {
+    const pool = makePool((sql) => {
+      if (sql.includes('FROM hr_employee_read_grants'))
+        return Promise.resolve({
+          rows: [
+            {
+              id: 'grant-1',
+              revision: 1,
+              source_application_id: 'emp-app-1',
+              record_ids: [],
+            },
+          ],
+        });
+      if (sql.includes('FROM attendance_periods'))
+        return Promise.resolve({
+          rows: [
+            {
+              id: 'partial-period',
+              application_id: scope.appId,
+              covers_payroll: false,
+            },
+          ],
+        });
+      return Promise.resolve({ rows: [] });
+    });
+    await expect(makeSource(pool).load(scope, period)).resolves.toEqual({
+      status: 'blocked_source',
+      reason: 'not_closed',
+    });
+    expect(
+      (pool.query as jest.Mock).mock.calls.some(([sql]) =>
+        String(sql).includes('FROM attendance_snapshots'),
+      ),
+    ).toBe(false);
+  });
+
+  it('rejects a snapshot whose embedded period differs from its database period', async () => {
+    const pool = makePool((sql) => {
+      if (sql.includes('FROM hr_employee_read_grants'))
+        return Promise.resolve({
+          rows: [
+            {
+              id: 'grant-1',
+              revision: 1,
+              source_application_id: 'emp-app-1',
+              record_ids: [],
+            },
+          ],
+        });
+      if (sql.includes('FROM attendance_periods'))
+        return Promise.resolve({
+          rows: [
+            {
+              id: 'att-period-1',
+              application_id: scope.appId,
+              covers_payroll: true,
+            },
+          ],
+        });
+      if (sql.includes('FROM attendance_snapshots'))
+        return Promise.resolve({
+          rows: [
+            {
+              period_id: 'att-period-1',
+              revision: 1,
+              snapshot: { periodId: 'other-period', revision: 1 },
+            },
+          ],
+        });
+      return Promise.resolve({ rows: [] });
+    });
+    await expect(makeSource(pool).load(scope, period)).resolves.toEqual({
       status: 'blocked_source',
       reason: 'not_closed',
     });
@@ -147,7 +409,7 @@ describe('ConnectedPayrollSource', () => {
       return Promise.resolve({ rows: [] });
     });
 
-    const source = new ConnectedPayrollSource(pool);
+    const source = makeSource(pool);
     await expect(source.load(scope, period)).resolves.toEqual({
       status: 'ok',
       sourceType: 'employee_share',
@@ -231,7 +493,13 @@ describe('ConnectedPayrollSource', () => {
       }
       if (sql.includes('FROM attendance_periods')) {
         return Promise.resolve({
-          rows: [{ id: 'att-period-1', application_id: 'att-app-1' }],
+          rows: [
+            {
+              id: 'att-period-1',
+              application_id: scope.appId,
+              covers_payroll: true,
+            },
+          ],
         });
       }
       if (sql.includes('FROM attendance_snapshots')) {
@@ -239,7 +507,7 @@ describe('ConnectedPayrollSource', () => {
           rows: [
             {
               id: 'snap-1',
-              application_id: 'att-app-1',
+              application_id: scope.appId,
               application_version_id: 'att-ver-1',
               period_id: 'att-period-1',
               revision: 2,
@@ -254,11 +522,11 @@ describe('ConnectedPayrollSource', () => {
       return Promise.resolve({ rows: [] });
     });
 
-    const source = new ConnectedPayrollSource(pool);
+    const source = makeSource(pool);
     await expect(source.load(scope, period)).resolves.toEqual({
       status: 'ok',
       sourceType: 'attendance_snapshot',
-      sourceRef: 'attendance:att-app-1:snapshot:snap-1',
+      sourceRef: `attendance:${scope.appId}:snapshot:snap-1`,
       sourceRevision: '2',
       lines: [
         {
@@ -267,7 +535,6 @@ describe('ConnectedPayrollSource', () => {
           fullName: 'Nguyễn Văn A (MẪU THỬ)',
           membershipId: scope.membershipId,
           values: {
-            work_days: '22',
             observed_minutes: '10560',
           },
         },
