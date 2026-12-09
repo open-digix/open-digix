@@ -339,6 +339,69 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
     expect(screen.queryByRole("link", { name: "Kỳ lương" })).toBeNull();
   });
 
+  it("giu tab Ho so nhan vien active khi mo chi tiet ho so", async () => {
+    mockUsePathname.mockReturnValue(`/app/${APP_ID}/nhan-su/emp-123`);
+    mockGetRuntimeMetaAction.mockResolvedValue({
+      app: {
+        ...BASE_APP,
+        features: [{ id: "hr.employees", version: 1 }],
+        pages: [
+          {
+            ...BASE_APP.pages[0],
+            id: "employees",
+            label: "Hồ sơ nhân viên",
+            path: "nhan-su",
+            components: [
+              {
+                id: "employees-table",
+                type: "table",
+                featureId: "hr.employees",
+                resource: "employees",
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    render(
+      <SurfaceProvider
+        config={{
+          surface: "app",
+          controlUrl: "http://localhost:3000",
+          appUrl: "http://localhost:3002",
+        }}
+      >
+        <Sidebar roles={["employee"]} isOpen={true} onClose={() => {}} />
+      </SurfaceProvider>,
+    );
+
+    const link = await screen.findByRole("link", { name: "Hồ sơ nhân viên" });
+    expect(link).toHaveClass("active");
+    expect(link).toHaveAttribute("aria-current", "page");
+  });
+
+  it("giu tab trang nghiep vu active khi mo chi tiet ban ghi", async () => {
+    mockUsePathname.mockReturnValue(`/app/${APP_ID}/purchase/rec-123`);
+    mockGetRuntimeMetaAction.mockResolvedValue({ app: BASE_APP });
+
+    render(
+      <SurfaceProvider
+        config={{
+          surface: "app",
+          controlUrl: "http://localhost:3000",
+          appUrl: "http://localhost:3002",
+        }}
+      >
+        <Sidebar roles={["buyer"]} isOpen={true} onClose={() => {}} />
+      </SurfaceProvider>,
+    );
+
+    const link = await screen.findByRole("link", { name: "Yêu cầu mua" });
+    expect(link).toHaveClass("active");
+    expect(link).toHaveAttribute("aria-current", "page");
+  });
+
   it("slides the selected icon box to the next navigation item", () => {
     const bounds = vi.spyOn(Element.prototype, "getBoundingClientRect")
       .mockImplementation(function (this: Element) {
