@@ -32,6 +32,9 @@ services:
       - ./apps/api:/app
       - api_dev_node_modules:/app/node_modules
       - api_dev_build:/app/.dev-build
+    # A clean dev volume installs dependencies, migrates, and compiles before serving.
+    healthcheck:
+      start_period: 180s
 
   web:
     build:
@@ -52,6 +55,8 @@ services:
     # .next volume can serve stale routes (e.g. /builder/new as /builder/[appId]).
     tmpfs:
       - /app/.next:mode=1777
+    healthcheck:
+      start_period: 180s
 
   web-app:
     build:
@@ -70,6 +75,8 @@ services:
       - web_app_dev_node_modules:/app/node_modules
     tmpfs:
       - /app/.next:mode=1777
+    healthcheck:
+      start_period: 180s
 
 volumes:
   api_dev_node_modules:
