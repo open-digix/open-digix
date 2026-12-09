@@ -257,6 +257,9 @@ export class AttendanceDailyRepository {
   ) {
     const result = await this.pool.query<DailyRow>(
       `${base} AND s.local_start_date BETWEEN $3::date AND $4::date
+       AND NOT EXISTS (SELECT 1 FROM attendance_assignments other
+         WHERE other.tenant_id=a.tenant_id AND other.application_id=a.application_id
+           AND other.shift_id=s.id AND other.id<>a.id)
        AND ($5::uuid IS NULL OR s.id > $5::uuid)
        AND ($7::uuid IS NULL OR (a.source_application_id=$7 AND a.employee_id=$8))
        ORDER BY s.id LIMIT $6`,
@@ -279,7 +282,10 @@ export class AttendanceDailyRepository {
 
   async detail(scope: DailyScope, id: string, db: Db = this.pool) {
     const result = await db.query<DailyRow>(
-      `${base} AND s.id=$3 AND s.local_start_date IS NOT NULL`,
+      `${base} AND s.id=$3 AND s.local_start_date IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM attendance_assignments other
+         WHERE other.tenant_id=a.tenant_id AND other.application_id=a.application_id
+           AND other.shift_id=s.id AND other.id<>a.id)`,
       [scope.tenantId, scope.applicationId, id],
     );
     return result.rows[0] ? map(result.rows[0]) : null;

@@ -1,5 +1,9 @@
 # Attendance daily schedule API (C0 implementation)
 
+The canonical field/identity/period contract for UI and reconciliation is
+[DailyShift C0](attendance-daily-shift-c0.md). This document covers HTTP payloads
+and current implementation limits.
+
 Base: `/v1/apps/:appId/attendance`. All requests require the app permission shown below. The API derives tenant/actor from the session, resolves employee sharing on the server, and never trusts a client-side HR list as authorization.
 
 ## Preview and apply
@@ -45,7 +49,7 @@ Candidate statuses: `ready`, `overlap`, `existing` (another shift on the same st
 - `GET /schedule/:dailyShiftId` (`assignments.read`): `DailyShift` plus `history`.
 - `POST /schedule/:dailyShiftId/cancel` (`assignments.create`): `{ "expectedVersion": 1, "reason": "..." }`. Increments `lockVersion`, retains the row and writes append-only history. `409 SCHEDULE_VERSION_CONFLICT` for stale version; `409 SCHEDULE_EVIDENCE_LOCKED` for a punch, request, confirmed period or period crossing.
 
-`DailyShift` contains `id`, `assignmentId`, `applicationVersionId`, `sourceVersion`, `employeeRef`, `localStartDate`, `startsAt`, `endsAt`, `timeZone`, `templateId`, `templateVersion: null`, `templateFingerprint`, `batchId`, `breakSnapshot`, `status`, `lockVersion`, `ruleVersion: null`. The existing templates have no version; the fingerprint pins their content. The break is reference-only, never deducted from observed minutes.
+`DailyShift` is defined in [C0](attendance-daily-shift-c0.md). The existing templates have no version; the fingerprint pins their content. The break is reference-only, never deducted from observed minutes. Shared legacy shifts are read through the legacy assignment API, not as `DailyShift` records.
 
 Invalid input returns `422` (`INVALID_DAILY_SCHEDULE` or `INVALID_SHIFT_SCHEDULE`); invalid IDs return `400`; inaccessible records return `403` or `404`. `teamId` is rejected (`422`) pending an authoritative team source; there is no bulk-team selection, holiday calendar or edit/replace endpoint yet. Until the business rules are approved, same-day multi-shifts, crossing a period, and modifying a shift with evidence remain blocked.
 

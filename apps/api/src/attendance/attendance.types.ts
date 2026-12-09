@@ -53,7 +53,11 @@ export interface ShiftTemplate {
   breakEndsAt: string | null;
 }
 
-/** One assignment and one shift ID, including overnight shifts. */
+/**
+ * C0: one employee, one shift ID and one assignment ID, including overnight.
+ * Dates are local to timeZone; instants are UTC and intervals are [start, end).
+ * See docs/product/design/attendance-daily-shift-c0.md.
+ */
 export interface DailyShift {
   id: string;
   assignmentId: string;
