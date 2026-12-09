@@ -33,14 +33,14 @@ const navigation = [
 const productPillars = [
   {
     tier: "Tầng 1 · Lõi dịch vụ",
-    title: "Headless & An toàn đa tenant",
+    title: "Kiến trúc tách lớp & An toàn đa doanh nghiệp",
     description:
-      "Định danh SSO qua Keycloak/OIDC, định tuyến APISIX Gateway, cách ly dữ liệu theo tenant, lưu tệp S3 SeaweedFS, quét ClamAV và audit trail.",
+      "Định danh đăng nhập một lần qua Keycloak, định tuyến APISIX Gateway, cách ly dữ liệu theo doanh nghiệp, lưu tệp S3 SeaweedFS, quét ClamAV và nhật ký kiểm toán.",
     icon: "shield",
   },
   {
     tier: "Tầng 2 · Không gian H-P-D-I",
-    title: "App Builder & Vận hành",
+    title: "Thiết kế & Vận hành ứng dụng",
     description:
       "Thiết kế trang, bố cục 1–2 cột, biểu mẫu, bảng dữ liệu và phân quyền theo vai trò; xuất bản phiên bản ứng dụng nội bộ ngay trên trình duyệt.",
     icon: "layers",
@@ -73,37 +73,37 @@ const techStack = [
 const caseStudies = [
   {
     tag: "ERP Tối giản",
-    code: "erp-a-app-v2.5",
+    code: "erp-mua-hang",
     title: "Vật tư & Mua hàng",
     summary:
       "Lắp ghép quy trình đề xuất mua sắm nội bộ, phê duyệt đa vai trò và cập nhật nhập kho trên cùng một không gian H-P-D-I.",
     highlights: [
       "Tính năng: Vật tư, Yêu cầu mua, Tồn kho",
-      "Vai trò tách bạch: Buyer · Approver · Warehouse · Publisher",
+      "Vai trò tách bạch: Người mua · Người duyệt · Thủ kho · Người xuất bản",
       "Chặn tự duyệt và lưu vết lịch sử chứng từ",
     ],
   },
   {
     tag: "CRM Kinh doanh",
-    code: "crm-a-app-v2.5",
+    code: "crm-kinh-doanh",
     title: "Khách hàng & Cơ hội bán hàng",
     summary:
       "Tối ưu cho đội ngũ kinh doanh quản lý hồ sơ khách hàng và theo dõi tiến độ cơ hội trên giao diện bố cục 2 cột trực quan.",
     highlights: [
       "Tính năng: Hồ sơ khách hàng, Cơ hội bán hàng",
       "Giao diện kết hợp bảng danh sách & biểu mẫu tạo nhanh",
-      "Dữ liệu và quyền truy cập cách ly hoàn toàn theo tenant",
+      "Dữ liệu và quyền truy cập cách ly hoàn toàn theo doanh nghiệp",
     ],
   },
   {
     tag: "Ứng dụng Lắp ghép",
-    code: "hybrid-app-v2.5",
+    code: "ung-dung-tich-hop",
     title: "Kết hợp ERP + CRM & Nghỉ phép",
     summary:
       "Kết hợp danh mục khách hàng, cơ hội với vật tư hoặc luồng duyệt nghỉ phép hai cấp Quản lý → Nhân sự theo đặc thù doanh nghiệp.",
     highlights: [
       "Kết hợp mô-đun CRM và ERP không cần sửa mã nguồn lõi",
-      "Hỗ trợ luồng duyệt đa cấp Manager → HR (noSelfApproval)",
+      "Hỗ trợ luồng duyệt đa cấp Quản lý → Nhân sự (không tự duyệt)",
       "Sẵn sàng mở rộng qua hợp đồng API có phiên bản",
     ],
   },
@@ -363,7 +363,7 @@ export default function LandingExperience({ initialAuth }: { initialAuth?: AuthM
               <h2 id="landing-contact-heading">Sẵn sàng cấu hình không gian làm việc cho doanh nghiệp của bạn?</h2>
               <p>
                 Khởi tạo không gian doanh nghiệp mới, yêu cầu tham gia tenant có sẵn hoặc đăng nhập bằng tài khoản
-                Keycloak OIDC để trải nghiệm App Builder và không gian vận hành H-P-D-I.
+                Keycloak OIDC để trải nghiệm Thiết kế ứng dụng và không gian vận hành.
               </p>
               <div className="landing-contact-actions">
                 <button className="landing-contact-primary" type="button" onClick={() => router.push("/register?type=tenant")}>
