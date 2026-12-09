@@ -17,7 +17,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   confirmAttendancePeriod,
   createAttendancePeriod,
@@ -25,6 +25,7 @@ import {
   getAttendanceRequestDetail,
   getAttendanceTimesheetMatrix,
   getAttendanceTimesheetPage,
+  listAttendanceEmployees,
   reconcileAttendancePeriod,
   reviewAttendancePeriod,
 } from "@/lib/attendance/actions";
@@ -166,6 +167,27 @@ export default function AttendancePeriods({
   const [matrixBusy, setMatrixBusy] = useState(false);
   const [matrixMessage, setMatrixMessage] = useState("");
   const [openCell, setOpenCell] = useState<{ row: number; date: string } | null>(null);
+  const [employees, setEmployees] = useState<{ id: string; employeeCode: string; fullName: string }[]>([]);
+  useEffect(() => {
+    if (!canReview) return;
+    let active = true;
+    void listAttendanceEmployees(appId).then((res) => {
+      if (!active || !res.ok) return;
+      setEmployees(res.data);
+    });
+    return () => { active = false; };
+  }, [appId, canReview]);
+
+  const employeeDisplay = (
+    ref: { employeeId: string },
+    fallbackSuffix?: string | number,
+  ) => {
+    const found = employees.find((e) => e.id === ref.employeeId);
+    if (found) return `${found.employeeCode} · ${found.fullName}`;
+    return fallbackSuffix !== undefined
+      ? `${attendanceEmployeeLabel(ref)} ${fallbackSuffix}`
+      : attendanceEmployeeLabel(ref);
+  };
   const period = periods.find((item) => item.id === selectedPeriod);
   // A revoked share or changed app must not leave an old review visible.
   const currentReview = period ? review : null;
@@ -389,7 +411,7 @@ export default function AttendancePeriods({
                 <thead><tr><th>Nhân viên</th><th>Ca</th><th>Phút quan sát</th><th>Phút sau điều chỉnh</th><th>Ngoại lệ</th><th>Nguồn</th></tr></thead>
                 <tbody>{timesheet.page.items.map(({ assignment, line, exceptions, adjustments }) => (
                   <tr key={assignment.id}>
-                    <td>{attendanceEmployeeLabel(assignment.employee)}</td>
+                    <td>{employeeDisplay(assignment.employee)}</td>
                     <td>{attendanceDateTimeLabel(assignment.startsAt)} – {attendanceDateTimeLabel(assignment.endsAt)}</td>
                     <td>{line.observedMinutes}</td>
                     <td>{line.adjustedMinutes ?? "Chưa điều chỉnh"}</td>
@@ -417,7 +439,7 @@ export default function AttendancePeriods({
           {matrixMessage && <p role="alert">{matrixMessage}</p>}
           {matrix?.periodId === period.id && (
             <div>
-              <p>Mỗi ô là phút quan sát của ca bắt đầu trong ngày đó (→ phút sau bút toán nếu có). ⚠ là còn ngoại lệ, – là không có ca. Bấm vào ô để xem nguồn và bút toán bên dưới bảng. Quy tắc {attendancePolicyVersionLabel(matrix.page.ruleVersion)}. Chưa phải ngày công hay phút trả lương.</p>
+              <p>Mỗi ô là phút quan sát của ca bắt đầu trong ngày đó (→ phút sau bút toán nếu có). (!) là còn ngoại lệ, – là không có ca. Bấm vào ô để xem nguồn và bút toán bên dưới bảng. Quy tắc {attendancePolicyVersionLabel(matrix.page.ruleVersion)}. Chưa phải ngày công hay phút trả lương.</p>
               <div className={styles.tableScroll}><table aria-label="Ma trận bảng công">
                 <thead><tr>
                   <th>Nhân viên</th>
@@ -426,7 +448,7 @@ export default function AttendancePeriods({
                 </tr></thead>
                 <tbody>{matrix.page.rows.map((row, rowIndex) => (
                   <tr key={`${row.employee.sourceAppId}:${row.employee.employeeId}`}>
-                    <td>{attendanceEmployeeLabel(row.employee)} {matrix.offset + rowIndex + 1}</td>
+                    <td>{employeeDisplay(row.employee, matrix.offset + rowIndex + 1)}</td>
                     {row.cells.map((cell) => (
                       <td key={cell.date} data-status={cell.status}>
                         {cell.status === "no_shift" ? "–" : (
@@ -441,7 +463,7 @@ export default function AttendancePeriods({
                             )}
                           >
                             {cell.shifts.map((item) => minutesLabel(item.line.observedMinutes, item.line.adjustedMinutes)).join(" + ")}
-                            {cell.status === "exception" ? " ⚠" : ""}
+                            {cell.status === "exception" ? <span aria-label="Còn ngoại lệ"> (!)</span> : ""}
                           </button>
                         )}
                       </td>
@@ -459,7 +481,7 @@ export default function AttendancePeriods({
                 if (!row || !cell || !openCell) return null;
                 return (
                   <section aria-label="Chi tiết ô bảng công">
-                    <h4>{attendanceEmployeeLabel(row.employee)} {matrix.offset + openCell.row + 1} · ngày {cell.date}</h4>
+                    <h4>{employeeDisplay(row.employee, matrix.offset + openCell.row + 1)} · ngày {cell.date}</h4>
                     {cell.shifts.map((item) => (
                       <div key={item.assignment.id}>
                         <p>Ca {attendanceDateTimeLabel(item.assignment.startsAt)} – {attendanceDateTimeLabel(item.assignment.endsAt)} · {minutesLabel(item.line.observedMinutes, item.line.adjustedMinutes)} phút</p>
@@ -489,7 +511,7 @@ export default function AttendancePeriods({
                   <thead><tr><th>Nhân viên</th><th>Số ca</th><th>Phút quan sát</th><th>Sau điều chỉnh</th><th>Ngoại lệ</th></tr></thead>
                   <tbody>{currentReview.summary?.employees?.map((row, index) => (
                     <tr key={`${row.employee.sourceAppId}:${row.employee.employeeId}`}>
-                      <td>{attendanceEmployeeLabel(row.employee)} {index + 1}</td>
+                      <td>{employeeDisplay(row.employee, index + 1)}</td>
                       <td>{row.shiftCount}</td>
                       <td>{row.observedMinutes}</td>
                       <td>{row.adjustedMinutes ?? "Chưa điều chỉnh"}</td>
@@ -503,8 +525,8 @@ export default function AttendancePeriods({
                 {currentReview.lines.map((line) => (
                   <li key={line.assignmentId}>
                     <details>
-                      <summary>Phân ca · {attendanceEmployeeLabel(line.employee)} · {line.observedMinutes} phút quan sát</summary>
-                      <p>Nhân viên: {attendanceEmployeeLabel(line.employee)} · Quy tắc: {attendancePolicyVersionLabel(period.ruleVersion)}</p>
+                      <summary>Phân ca · {employeeDisplay(line.employee)} · {line.observedMinutes} phút quan sát</summary>
+                      <p>Nhân viên: {employeeDisplay(line.employee)} · Quy tắc: {attendancePolicyVersionLabel(period.ruleVersion)}</p>
                       {line.adjustedMinutes !== undefined && (
                         <p>Phút chấm gốc: {line.observedMinutes}; phút sau bút toán: {line.adjustedMinutes}. Chưa phải công được công nhận.</p>
                       )}
@@ -558,7 +580,7 @@ export default function AttendancePeriods({
               <ul aria-label="Ngoại lệ">
                 {currentReview.exceptions.map((issue, index) => (
                   <li key={`${issue.code}-${issue.assignmentId ?? index}`}>
-                    {attendanceExceptionLabel(issue.code)} · {attendanceEmployeeLabel(issue.employee)}
+                    {attendanceExceptionLabel(issue.code)} · {employeeDisplay(issue.employee)}
                   </li>
                 ))}
               </ul>

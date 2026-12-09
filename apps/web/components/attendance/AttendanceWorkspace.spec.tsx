@@ -751,6 +751,119 @@ describe("AttendanceWorkspace", () => {
     expect(totals.textContent).toContain("540");
   });
 
+  it("renders exception cells in matrix without forbidden emoji symbols", async () => {
+    list.mockResolvedValue({
+      ok: true,
+      data: {
+        readable,
+        shifts: [],
+        assignments: [],
+        events: [],
+        requests: [],
+        periods: [{
+          id: "period-a",
+          startsAt: "2026-01-01T00:00:00+07:00",
+          endsAt: "2026-02-01T00:00:00+07:00",
+          ruleVersion: "vn-office-v1",
+          latestRevision: 0,
+        }],
+      },
+    });
+    timesheetMatrix.mockResolvedValue({
+      ok: true,
+      data: {
+        ruleVersion: "vn-office-v1",
+        days: ["2026-01-02"],
+        timeZone: "UTC",
+        sourceComplete: true,
+        nextOffset: null,
+        rows: [{
+          employee: { sourceAppId: "app-a", employeeId: "emp-1" },
+          cells: [{
+            date: "2026-01-02",
+            status: "exception",
+            shifts: [{
+              assignment: {
+                id: "assign-1",
+                shiftId: "shift-1",
+                employee: { sourceAppId: "app-a", employeeId: "emp-1" },
+                startsAt: "2026-01-02T01:00:00Z",
+                endsAt: "2026-01-02T10:00:00Z",
+              },
+              line: {
+                assignmentId: "assign-1",
+                employee: { sourceAppId: "app-a", employeeId: "emp-1" },
+                eventIds: [],
+                approvedRequestIds: [],
+                observedMinutes: 0,
+              },
+              exceptions: [{ code: "MISSING_IN", employee: { sourceAppId: "app-a", employeeId: "emp-1" } }],
+              adjustments: [],
+            }],
+          }],
+          totals: {
+            shiftCount: 1,
+            observedMinutes: 0,
+            adjustedMinutes: null,
+            exceptionCount: 1,
+          },
+        }],
+      },
+    });
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="periods" canReviewPeriod
+      initialMonth="2026-01" initialPeriodId="period-a" />);
+    await user.click(await screen.findByRole("button", { name: "Xem ma trận nhân viên × ngày" }));
+    const matrix = await screen.findByRole("table", { name: "Ma trận bảng công" });
+    expect(matrix.textContent).not.toContain("⚠");
+    expect(screen.getByLabelText("Còn ngoại lệ")).toBeTruthy();
+  });
+
+  it("displays employee code and full name in period matrix when employee directory is readable", async () => {
+    list.mockResolvedValue({
+      ok: true,
+      data: {
+        readable,
+        shifts: [],
+        assignments: [],
+        events: [],
+        requests: [],
+        periods: [{
+          id: "period-a",
+          startsAt: "2026-01-01T00:00:00+07:00",
+          endsAt: "2026-02-01T00:00:00+07:00",
+          ruleVersion: "vn-office-v1",
+          latestRevision: 0,
+        }],
+      },
+    });
+    employees.mockResolvedValue({
+      ok: true,
+      data: [{ id: "emp-1", employeeCode: "NV01", fullName: "Nguyễn Văn An MẪU THỬ" }],
+    });
+    timesheetMatrix.mockResolvedValue({
+      ok: true,
+      data: {
+        ruleVersion: "vn-office-v1",
+        days: ["2026-01-02"],
+        timeZone: "UTC",
+        sourceComplete: true,
+        nextOffset: null,
+        rows: [{
+          employee: { sourceAppId: "app-a", employeeId: "emp-1" },
+          cells: [{ date: "2026-01-02", status: "no_shift", shifts: [] }],
+          totals: { shiftCount: 0, observedMinutes: 0, adjustedMinutes: null, exceptionCount: 0 },
+        }],
+      },
+    });
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="periods" canReviewPeriod
+      initialMonth="2026-01" initialPeriodId="period-a" />);
+    await user.click(await screen.findByRole("button", { name: "Xem ma trận nhân viên × ngày" }));
+    const matrix = await screen.findByRole("table", { name: "Ma trận bảng công" });
+    expect(matrix.textContent).toContain("NV01 · Nguyễn Văn An MẪU THỬ");
+  });
+
   it("selects an HR employee and assigns without asking for app or employee UUIDs", async () => {
     list.mockResolvedValue({
       ok: true,

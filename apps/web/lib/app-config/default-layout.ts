@@ -87,6 +87,17 @@ const FEATURE_RESOURCE_PAGE_LABELS: Record<string, Record<string, string>> = {
 /** Tài nguyên con: đã có trong màn chi tiết bản ghi cha (liên hệ nằm trong chi tiết khách hàng). */
 const CHILD_RESOURCES = new Set(["contacts"]);
 
+/**
+ * Tài nguyên chỉ là quyền, chưa có màn riêng: không sinh trang mặc định
+ * (vd. lịch nghỉ/lễ của Chấm công được quản lý qua API, chưa có UI).
+ */
+const PERMISSION_ONLY_RESOURCES: Record<string, ReadonlySet<string>> = {
+  "hr.attendance": new Set(["calendar"]),
+};
+
+/** Hành động chỉ đọc theo phạm vi: là quyền xem, không sinh nút thao tác. */
+const READ_SCOPE_ACTIONS = new Set(["read_self", "read_team"]);
+
 /** Nhãn tiếng Việt cho nút thao tác, để người dùng không thấy tên kỹ thuật. */
 const ACTION_COMPONENT_LABELS: Record<string, string> = {
   submit: "Gửi duyệt",
@@ -413,6 +424,7 @@ export function buildDefaultPages(
     const readOnly = READ_ONLY_FEATURE_RESOURCES[feature.id];
     for (const resource of feature.resources) {
       if (CHILD_RESOURCES.has(resource)) continue;
+      if (PERMISSION_ONLY_RESOURCES[feature.id]?.has(resource)) continue;
       if (readOnly && !readOnly.has(resource)) continue;
       const actions = feature.actions.filter((a) => a.resource === resource);
       const components: AppDraftComponent[] = [];
@@ -443,7 +455,7 @@ export function buildDefaultPages(
 
       // Thao tác ghi: "create*" dùng form, còn lại dùng nút thao tác.
       for (const act of actions) {
-        if (act.action === "read" || readOnly) continue;
+        if (act.action === "read" || READ_SCOPE_ACTIONS.has(act.action) || readOnly) continue;
         const type =
           act.action.startsWith("create") && feature.components.includes("form")
             ? "form"
