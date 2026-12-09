@@ -367,6 +367,17 @@ export default function Sidebar({
                 (page) => !employeePages.includes(page),
               );
               const groups = groupPagesByDomain(otherPages);
+              const pageHrefOf = (page: SidebarPage) =>
+                `/app/${currentAppId}/${page.path || page.id}`;
+              // Chi tiết bản ghi có URL dạng <trang>/<recordId>: chọn trang khớp
+              // tiền tố dài nhất để tab cha vẫn active, kể cả khi có trang lồng nhau.
+              const activePageHref = otherPages
+                .map(pageHrefOf)
+                .filter(
+                  (href) =>
+                    pathname === href || pathname.startsWith(`${href}/`),
+                )
+                .sort((a, b) => b.length - a.length)[0];
               return groups.map((group) => (
                 <Fragment key={group.key}>
                   {group.label && (
@@ -379,7 +390,7 @@ export default function Sidebar({
                     const pageHref = `/app/${currentAppId}/${pageSlug}`;
                     const pageTitle = page.label || page.id;
                     const isPageActive =
-                      pathname === pageHref ||
+                      pageHref === activePageHref ||
                       pathname === `/app/${currentAppId}/${page.id}` ||
                       (pathname === `/app/${currentAppId}` && index === 0);
 
@@ -415,7 +426,9 @@ export default function Sidebar({
               )
               .map((page) => {
                 const href = `/app/${currentAppId}/${page.path || page.id}`;
-                const active = pathname === href;
+                // Trang chi tiết hồ sơ có URL <trang>/<recordId>.
+                const active =
+                  pathname === href || pathname.startsWith(`${href}/`);
                 return (
                   <Link
                     key={page.id}
