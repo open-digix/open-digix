@@ -123,6 +123,12 @@ describe('CatalogService', () => {
     expect(features[5]).toMatchObject({ id: 'hr.employees' });
     expect(features[5].actions).toContainEqual({
       resource: 'employees',
+      action: 'delete',
+      permission: 'hr.employees.employees.delete',
+    });
+    expect(features[5].permissions).toContain('hr.employees.employees.delete');
+    expect(features[5].actions).toContainEqual({
+      resource: 'employees',
       action: 'link_account',
       permission: 'hr.employees.employees.link_account',
     });

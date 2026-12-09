@@ -210,6 +210,47 @@ describe("AttendanceWorkspace", () => {
     );
   });
 
+  it("shows each employee's name and code in the admin event table", async () => {
+    const first = { sourceAppId: "app-a", employeeId: "employee-a" };
+    const second = { sourceAppId: "app-a", employeeId: "employee-b" };
+    const event = {
+      id: "event-a", employee: first, kind: "in" as const,
+      eventAt: "2026-12-09T01:00:00Z", receivedAt: "2026-12-09T01:00:05Z",
+      source: "web" as const, sourceKey: "key-a",
+    };
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [event, { ...event, id: "event-b", employee: second }],
+      requests: [], periods: [], eventScope: "all",
+    } });
+    employees.mockResolvedValue({ ok: true, data: [
+      { id: "employee-a", employeeCode: "NV001", fullName: "Nguyễn Văn A" },
+      { id: "employee-b", employeeCode: "NV002", fullName: "Trần Thị B" },
+    ] });
+    render(<AttendanceWorkspace appId="app-a" view="events" initialMonth="2026-12" />);
+
+    expect(await screen.findByRole("columnheader", { name: "Nhân viên" })).toBeInTheDocument();
+    expect(await screen.findByText("Nguyễn Văn A · NV001")).toBeInTheDocument();
+    expect(screen.getByText("Trần Thị B · NV002")).toBeInTheDocument();
+    expect(employees).toHaveBeenCalledWith("app-a");
+  });
+
+  it("identifies an event by employee ID if the employee list cannot be read", async () => {
+    const event = {
+      id: "event-a", employee: { sourceAppId: "app-a", employeeId: "employee-a" },
+      kind: "in" as const, eventAt: "2026-12-09T01:00:00Z",
+      receivedAt: "2026-12-09T01:00:05Z", source: "web" as const, sourceKey: "key-a",
+    };
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [event], requests: [], periods: [],
+      eventScope: "all",
+    } });
+    employees.mockResolvedValue({ ok: false, status: 403, code: "FORBIDDEN", message: "Không có quyền" });
+    render(<AttendanceWorkspace appId="app-a" view="events" initialMonth="2026-12" />);
+
+    expect(await screen.findByRole("columnheader", { name: "Nhân viên" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "employee-a" })).toBeInTheDocument();
+  });
+
   it("opens a clock event's related shift through the self scope", async () => {
     const event = {
       id: "event-1", employee: { sourceAppId: "hr-a", employeeId: "person-a" },
@@ -304,9 +345,61 @@ describe("AttendanceWorkspace", () => {
     } });
     const user = userEvent.setup();
     render(<AttendanceWorkspace appId="app-a" view="requests" />);
+    expect(await screen.findByText("Lý do: Thiếu giờ ra")).toBeTruthy();
+    expect(screen.getByText("08:00 9/12/26 → 16:00 9/12/26")).toBeTruthy();
+    expect(screen.queryByText(/Chưa có hồ sơ nhân viên/)).toBeNull();
     await user.click(await screen.findByText("Xem chi tiết đơn"));
     expect(await screen.findByRole("heading", { name: "Ca liên quan" })).toBeTruthy();
     expect(requestDetail).toHaveBeenCalledWith("app-a", "request-1");
+  });
+
+  it("keeps leave details focused on the decision and hides another employee's draft action", async () => {
+    const request = {
+      id: "request-1", employee: { sourceAppId: "hr-a", employeeId: "person-a" },
+      type: "leave" as const, status: "draft" as const,
+      startsAt: "2026-12-09T01:00:00.000Z", endsAt: "2026-12-09T09:00:00.000Z",
+      createdByMembershipId: "member-a", approverMembershipId: "manager-a",
+      lockVersion: 1, reason: "Việc gia đình",
+    };
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [], requests: [request], periods: [],
+    } });
+    requestDetail.mockResolvedValue({ ok: true, data: {
+      ...request, history: [], relatedShifts: [], adjustments: [],
+    } });
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="requests" />);
+    expect(await screen.findByText("Lý do: Việc gia đình")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Gửi đơn" })).toBeNull();
+    await user.click(screen.getByText("Xem chi tiết đơn"));
+    expect(await screen.findByRole("heading", { name: "Thông tin đơn" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Bút toán điều chỉnh" })).toBeNull();
+  });
+
+  it("separates sent requests from drafts and shows the decision without opening details", async () => {
+    const base = {
+      employee: { sourceAppId: "hr-a", employeeId: "person-a" },
+      type: "leave" as const, startsAt: "2026-12-09T01:00:00.000Z",
+      endsAt: "2026-12-09T09:00:00.000Z",
+      createdByMembershipId: "member-a", approverMembershipId: "manager-a", lockVersion: 2,
+    };
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [], periods: [],
+      requests: [
+        { ...base, id: "draft-a", status: "draft" },
+        { ...base, id: "sent-a", status: "submitted", reason: "Việc gia đình" },
+        { ...base, id: "rejected-a", status: "rejected", decisionReason: "Chưa đủ ngày phép" },
+      ],
+    } });
+    render(<AttendanceWorkspace appId="app-a" view="requests"
+      myEmployee={{ sourceAppId: "hr-a", employeeId: "person-a" }} />);
+    const sent = await screen.findByRole("heading", { name: "Đơn đã gửi 2" });
+    const drafts = screen.getByRole("region", { name: "Đơn nháp" });
+    expect(sent).toBeTruthy();
+    expect(drafts).toHaveTextContent("Gửi đơn");
+    expect(screen.getByText("Đã từ chối: Chưa đủ ngày phép")).toBeTruthy();
+    expect(screen.getByText("Lý do: Việc gia đình")).toBeTruthy();
+    expect(screen.getByText("Tạo đơn mới")).toBeTruthy();
   });
 
   it("lets an approver add a versioned correction ledger entry", async () => {
@@ -730,8 +823,28 @@ describe("AttendanceWorkspace", () => {
     render(<AttendanceWorkspace appId="app-a" canApprove />);
     expect(await screen.findByText(/Nhân viên liên quan/)).toBeTruthy();
     expect(screen.queryByText(/employee-a/)).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Duyệt đơn" }));
+    await user.click(screen.getByRole("button", { name: "Phê duyệt" }));
+    expect(decide).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Xác nhận duyệt" }));
     expect(decide).toHaveBeenCalledWith("app-a", "request-a", "approve", 2);
+  });
+
+  it("requires a reason before rejecting an inbox request", async () => {
+    inbox.mockResolvedValue({ ok: true, data: [{
+      id: "request-a", employee: { sourceAppId: "source-a", employeeId: "employee-a" },
+      type: "leave", status: "submitted", startsAt: "2026-12-01T00:00:00Z",
+      endsAt: "2026-12-02T00:00:00Z", reason: "Việc gia đình",
+      createdByMembershipId: "member-a", approverMembershipId: "approver-a", lockVersion: 2,
+    }] });
+    decide.mockResolvedValue({ ok: true, data: {} as never });
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="approvals" canApprove />);
+    expect(await screen.findByText("Lý do: Việc gia đình")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Từ chối" }));
+    expect(screen.getByRole("button", { name: "Xác nhận từ chối" })).toBeDisabled();
+    await user.type(screen.getByLabelText("Lý do từ chối"), "Không đủ ngày phép");
+    await user.click(screen.getByRole("button", { name: "Xác nhận từ chối" }));
+    expect(decide).toHaveBeenCalledWith("app-a", "request-a", "reject", 2, "Không đủ ngày phép");
   });
 
   it.each([

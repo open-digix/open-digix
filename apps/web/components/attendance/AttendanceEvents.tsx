@@ -17,7 +17,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createAttendanceRequest, decideAttendanceRequest, listAttendanceEventPage, listAttendanceRequestPage, recordAttendance } from "@/lib/attendance/actions";
+import { createAttendanceRequest, decideAttendanceRequest, listAttendanceEmployees, listAttendanceEventPage, listAttendanceRequestPage, recordAttendance } from "@/lib/attendance/actions";
 import type { Event, Request } from "@/lib/attendance/types";
 import type { AttendanceView } from "@/lib/app-runtime/attendance-pages";
 import { attendanceDateInput } from "./date-input";
@@ -26,6 +26,7 @@ import {
   attendanceEventKindLabel,
   attendanceRequestStatusLabel,
   attendanceRequestTypeLabel,
+  attendanceTimeRangeLabel,
 } from "@/lib/attendance/display";
 import styles from "./AttendanceWorkspace.module.css";
 import AttendanceRequestDetail from "./AttendanceRequestDetail";
@@ -66,6 +67,7 @@ export default function AttendanceEvents({
   const [activeRange, setActiveRange] = useState(range ?? { from: "", to: "" });
   const [activeSource, setActiveSource] = useState<Event["source"] | undefined>();
   const [activeEmployee, setActiveEmployee] = useState<Event["employee"] | undefined>();
+  const [employeeNames, setEmployeeNames] = useState<Map<string, string>>(new Map());
   const [visibleRequests, setVisibleRequests] = useState(requests);
   const [requestCursor, setRequestCursor] = useState(requestNextCursor ?? null);
   const [requestPageBusy, setRequestPageBusy] = useState(false);
@@ -74,11 +76,30 @@ export default function AttendanceEvents({
   const [requestTypeFilter, setRequestTypeFilter] = useState<"" | Request["type"]>("");
   const [activeRequestStatus, setActiveRequestStatus] = useState<Request["status"] | undefined>();
   const [activeRequestType, setActiveRequestType] = useState<Request["type"] | undefined>();
+  const sentRequests = visibleRequests.filter((request) => request.status !== "draft");
+  const draftRequests = visibleRequests.filter((request) => request.status === "draft");
   const pendingPunch = useRef<{ kind: "in" | "out"; eventAt: string; key: string } | null>(null);
 
   useEffect(() => {
     pendingPunch.current = null;
   }, [appId, myEmployee?.sourceAppId, myEmployee?.employeeId]);
+
+  useEffect(() => {
+    if (view !== "events" || eventScope !== "all" || !canReadEvents) return;
+    let active = true;
+    void listAttendanceEmployees(appId).then((result) => {
+      if (!active) return;
+      setEmployeeNames(new Map(
+        result.ok
+          ? result.data.map((employee) => [
+              `${appId}:${employee.id}`,
+              `${employee.fullName} · ${employee.employeeCode}`,
+            ])
+          : [],
+      ));
+    });
+    return () => { active = false; };
+  }, [appId, view, eventScope, canReadEvents]);
 
   async function loadMoreEvents() {
     if (!range || !eventScope || !cursor || pageBusy) return;
@@ -269,9 +290,12 @@ export default function AttendanceEvents({
       {view !== "requests" && canReadEvents && visibleEvents.length > 0 && (
         <div className={styles.tableScroll}>
           <table>
-            <thead><tr><th>Loại</th><th>Thời điểm chấm</th><th>Hệ thống nhận</th><th>Nguồn</th><th>Ca liên quan</th>{view === "events" && eventScope === "all" && <th>Lọc</th>}</tr></thead>
+            <thead><tr>{view === "events" && eventScope === "all" && <th>Nhân viên</th>}<th>Loại</th><th>Thời điểm chấm</th><th>Hệ thống nhận</th><th>Nguồn</th><th>Ca liên quan</th>{view === "events" && eventScope === "all" && <th>Lọc</th>}</tr></thead>
             <tbody>{visibleEvents.map((item) => (
               <tr key={item.id}>
+                {view === "events" && eventScope === "all" && (
+                  <td>{employeeNames.get(`${item.employee.sourceAppId}:${item.employee.employeeId}`) ?? item.employee.employeeId}</td>
+                )}
                 <td>{attendanceEventKindLabel(item.kind)}</td>
                 <td>{attendanceDateTimeLabel(item.eventAt)}</td>
                 <td>{attendanceDateTimeLabel(item.receivedAt)}</td>
@@ -331,8 +355,8 @@ export default function AttendanceEvents({
             </div>
           )}
           {view !== "events" && (
-            <details>
-              <summary>Tạo đơn</summary>
+            <details className={styles.requestCreate}>
+              <summary>Tạo đơn mới</summary>
               <form onSubmit={(event) => {
                 event.preventDefault();
                 void mutate(() => createAttendanceRequest(appId, {
@@ -364,16 +388,35 @@ export default function AttendanceEvents({
             </details>
           )}
         </>
-      ) : (
+      ) : view !== "requests" ? (
         <p>Chưa có hồ sơ nhân viên được liên kết với tài khoản này.</p>
-      )}
+      ) : null}
       {view !== "events" && canReadRequests && (
-        <ul>
-          {visibleRequests.map((request) => (
-            <li key={request.id}>
-              {attendanceRequestTypeLabel(request.type)} · {attendanceRequestStatusLabel(request.status)} · {attendanceDateTimeLabel(request.startsAt)}
+        <>
+        {view === "requests" && <h3 className={styles.requestSectionTitle}>Đơn đã gửi <span>{sentRequests.length}</span></h3>}
+        {view === "requests" && sentRequests.length === 0 && (
+          <p className={styles.requestEmpty}>Chưa có đơn đã gửi trong danh sách đang xem.</p>
+        )}
+        {(view === "requests" ? sentRequests : visibleRequests).length > 0 && <ul className={styles.requestList}>
+          {(view === "requests" ? sentRequests : visibleRequests).map((request) => (
+            <li key={request.id} className={styles.requestCard}>
+              <div className={styles.requestCardHeader}>
+                <strong>{attendanceRequestTypeLabel(request.type)}</strong>
+                <span className={`${styles.requestBadge} ${styles[`requestBadge_${request.status}`]}`}>
+                  {attendanceRequestStatusLabel(request.status)}
+                </span>
+              </div>
+              <p className={styles.requestTime}>{attendanceTimeRangeLabel(request.startsAt, request.endsAt)}</p>
+              {request.reason && <p className={styles.requestReason}>Lý do: {request.reason}</p>}
+              {request.status === "approved" && request.decidedAt && (
+                <p className={styles.requestOutcome}>Đã duyệt lúc {attendanceDateTimeLabel(request.decidedAt)}</p>
+              )}
+              {request.status === "rejected" && (
+                <p className={styles.requestOutcome}>Đã từ chối{request.decisionReason ? `: ${request.decisionReason}` : ""}</p>
+              )}
               <AttendanceRequestDetail appId={appId} request={request} canApprove={canApprove} />
-              {request.status === "draft" && (
+              {request.status === "draft" && myEmployee?.employeeId === request.employee.employeeId &&
+                myEmployee.sourceAppId === request.employee.sourceAppId && (
                 <button disabled={busy} onClick={() => void mutate(
                   () => decideAttendanceRequest(appId, request.id, "submit", request.lockVersion),
                   "Đã gửi đơn.",
@@ -383,7 +426,33 @@ export default function AttendanceEvents({
               )}
             </li>
           ))}
-        </ul>
+        </ul>}
+        {view === "requests" && draftRequests.length > 0 && (
+          <section className={styles.requestDrafts} aria-label="Đơn nháp">
+            <h3 className={styles.requestSectionTitle}>Đơn nháp <span>{draftRequests.length}</span></h3>
+            <ul className={styles.requestList}>
+              {draftRequests.map((request) => (
+                <li key={request.id} className={styles.requestCard}>
+                  <div className={styles.requestCardHeader}>
+                    <strong>{attendanceRequestTypeLabel(request.type)}</strong>
+                    <span className={styles.requestBadge}>{attendanceRequestStatusLabel(request.status)}</span>
+                  </div>
+                  <p className={styles.requestTime}>{attendanceTimeRangeLabel(request.startsAt, request.endsAt)}</p>
+                  {request.reason && <p className={styles.requestReason}>Lý do: {request.reason}</p>}
+                  <AttendanceRequestDetail appId={appId} request={request} />
+                  {myEmployee?.employeeId === request.employee.employeeId &&
+                    myEmployee.sourceAppId === request.employee.sourceAppId && (
+                    <button type="button" disabled={busy} onClick={() => void mutate(
+                      () => decideAttendanceRequest(appId, request.id, "submit", request.lockVersion),
+                      "Đã gửi đơn.",
+                    )}>Gửi đơn</button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        </>
       )}
       {view === "requests" && canReadRequests && requestCursor && (
         <button type="button" disabled={requestPageBusy} onClick={() => void loadMoreRequests()}>

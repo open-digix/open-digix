@@ -73,6 +73,7 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
       </SurfaceProvider>,
     );
 
+    expect(screen.getByText("HỆ THỐNG")).toHaveClass("nav-group-label");
     expect(screen.getByText("Ứng dụng")).toBeInTheDocument();
     expect(screen.getByText("Thiết kế ứng dụng")).toBeInTheDocument();
     expect(screen.getByText("Cài đặt")).toBeInTheDocument();
@@ -120,6 +121,7 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
     // HỆ THỐNG nằm ngoài vùng cuộn, trong dock ghim đáy sidebar.
     expect(backLink?.closest(".side-dock")).not.toBeNull();
     expect(backLink?.closest(".side-nav")).toBeNull();
+    expect(screen.queryByText("HỆ THỐNG")).not.toBeInTheDocument();
     expect(screen.queryByText("Thiết kế ứng dụng")).not.toBeInTheDocument();
   });
 
@@ -366,6 +368,16 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
 
     expect(await screen.findByRole("link", { name: "Tổng quan" }))
       .toHaveAttribute("href", `/app/${APP_ID}/overview`);
+    const appName = screen.getByTestId("sidebar-app-name");
+    const overview = screen.getByRole("link", { name: "Tổng quan" });
+    const hrLabel = screen.getByText("NHÂN SỰ");
+    expect(
+      appName.compareDocumentPosition(overview) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      overview.compareDocumentPosition(hrLabel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "Tổng quan" })).toHaveLength(1);
     expect(screen.queryByRole("link", { name: "Tổng quan nhân sự" })).toBeNull();
     expect(screen.getByRole("link", { name: "Hồ sơ nhân viên" }))
       .toHaveAttribute("href", `/app/${APP_ID}/nhan-su`);
