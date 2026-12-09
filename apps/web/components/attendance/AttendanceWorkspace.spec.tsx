@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AttendanceWorkspace from "./AttendanceWorkspace";
@@ -737,7 +737,12 @@ describe("AttendanceWorkspace", () => {
       initialMonth="2026-01" initialPeriodId="period-a" />);
     await user.click(await screen.findByRole("button", { name: "Đối soát" }));
     expect(screen.getByRole("button", { name: "Xác nhận bảng công" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Loại trừ lượt chấm nhầm" }));
+    expect(screen.getByRole("link", { name: "bổ sung phân ca" }))
+      .toHaveAttribute("href", "/app/app-a/cham-cong/assignments");
+    const exclude = screen.getByRole("button", { name: "Loại trừ lượt chấm nhầm" });
+    expect(exclude.parentElement).toContainElement(screen.getByRole("link", { name: "Xem sự kiện" }));
+    expect(exclude.parentElement).toContainElement(screen.getByRole("link", { name: "Xem đơn chấm công" }));
+    await user.click(exclude);
     const submit = screen.getByRole("button", { name: "Xác nhận loại trừ" });
     expect(submit).toBeDisabled();
     await user.type(screen.getByLabelText(/Lý do loại trừ/), "Lượt chấm nhầm ngoài ca");
@@ -774,6 +779,10 @@ describe("AttendanceWorkspace", () => {
       initialMonth="2026-01" initialPeriodId="period-a" />);
     await user.click(await screen.findByRole("button", { name: "Xem bảng công chi tiết" }));
     expect(await screen.findByText("480")).toBeTruthy();
+    const pagination = screen.getByRole("navigation", { name: "Phân trang bảng công chi tiết" });
+    expect(pagination).toHaveTextContent("Trang 1");
+    expect(within(pagination).getByRole("button", { name: /Trang trước/ })).toBeDisabled();
+    expect(within(pagination).getByRole("button", { name: /Trang sau/ })).toBeDisabled();
     expect(screen.getByRole("note")).toHaveTextContent("Phút quan sát chưa phải công được công nhận.");
     expect(timesheetPage).toHaveBeenCalledWith("app-a", "period-a", 0);
     await user.click(screen.getByText("Xem nguồn"));

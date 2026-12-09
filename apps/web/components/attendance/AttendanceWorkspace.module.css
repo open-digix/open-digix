@@ -521,9 +521,64 @@
   color: var(--ws-text);
 }
 
+.periodPagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid var(--ws-border);
+}
+
+.periodPageBadge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 999px;
+  background: var(--ws-bg-soft);
+  color: var(--ws-text);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.periodPaginationActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.periodPaginationActions button {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 8px;
+  background: var(--ws-bg-surface);
+  color: var(--ws-text);
+  font-weight: 500;
+}
+
+.periodPaginationActions button:hover:not(:disabled) {
+  background: var(--ws-bg-soft);
+}
+
 .periodReview {
   display: grid;
   gap: 18px;
+}
+
+.periodExceptionHelp {
+  color: var(--ws-text-muted);
+  line-height: 1.6;
+}
+
+.periodExceptionHelp a {
+  color: var(--ws-accent);
+  text-decoration: underline;
 }
 
 .periodReviewWarning,
@@ -612,21 +667,24 @@
 }
 
 .periodExceptions li {
-  display: flex;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 12px;
   padding: 12px 0;
   border-bottom: 1px solid var(--ws-border);
 }
 
 .periodExceptions li > svg {
+  width: 20px;
+  height: 20px;
   color: var(--ws-warning);
 }
 
 .periodExceptionText {
   display: grid;
   gap: 4px;
+  min-width: 0;
 }
 
 .periodExceptions li strong {
@@ -639,17 +697,35 @@
 
 .periodExceptionLinks {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-left: auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
   font-size: 13px;
   font-weight: 600;
 }
 
-.periodExceptionLinks a {
+.periodExceptionReferences {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 14px;
+}
+
+.periodExceptionReferences a {
   color: var(--ws-info);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+@media (max-width: 700px) {
+  .periodExceptionLinks {
+    grid-column: 2 / -1;
+    align-items: flex-start;
+  }
+
+  .periodExceptionReferences {
+    justify-content: flex-start;
+  }
 }
 
 .periodEmployeeSummary > div {

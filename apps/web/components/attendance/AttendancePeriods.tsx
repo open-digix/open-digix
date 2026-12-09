@@ -580,9 +580,21 @@ export default function AttendancePeriods({
                 ))}</tbody>
               </table></div>
               {!timesheet.page.items.length && <p>Không có phân ca trên trang này.</p>}
-              <p>Trang {Math.floor(timesheet.offset / 25) + 1}</p>
-              <button disabled={timesheetBusy || timesheet.offset === 0} onClick={() => void loadTimesheet(Math.max(0, timesheet.offset - 25))}>Trang trước</button>
-              <button disabled={timesheetBusy || timesheet.page.nextOffset === null} onClick={() => void loadTimesheet(timesheet.page.nextOffset ?? 0)}>Trang sau</button>
+              <nav className={styles.periodPagination} aria-label="Phân trang bảng công chi tiết">
+                <span className={styles.periodPageBadge} aria-live="polite">
+                  Trang {Math.floor(timesheet.offset / 25) + 1}
+                </span>
+                <div className={styles.periodPaginationActions}>
+                  <button type="button" disabled={timesheetBusy || timesheet.offset === 0}
+                    onClick={() => void loadTimesheet(Math.max(0, timesheet.offset - 25))}>
+                    ← Trang trước
+                  </button>
+                  <button type="button" disabled={timesheetBusy || timesheet.page.nextOffset === null}
+                    onClick={() => void loadTimesheet(timesheet.page.nextOffset ?? 0)}>
+                    Trang sau →
+                  </button>
+                </div>
+              </nav>
             </div>
           )}
         </div>
@@ -710,6 +722,12 @@ export default function AttendancePeriods({
               {currentReview.exceptions.length > 0 && (
                 <section aria-label="Ngoại lệ cần xử lý">
                   <h3>Ngoại lệ cần xử lý</h3>
+                  {currentReview.exceptions.some((issue) => issue.code === "UNSCHEDULED") && (
+                    <p className={styles.periodExceptionHelp}>
+                      Nếu nhân viên có làm ca, hãy <Link href={`/app/${appId}/cham-cong/assignments`}>bổ sung phân ca</Link> rồi đối soát lại.
+                      Nếu đây là lượt chấm nhầm, chọn loại trừ bên dưới, nhập lý do và xác nhận; hệ thống sẽ đối soát lại.
+                    </p>
+                  )}
                   <ul aria-label="Ngoại lệ" className={styles.periodExceptions}>
                     {currentReview.exceptions.map((issue, index) => (
                       <li key={`${issue.code}-${issue.assignmentId ?? issue.eventId ?? index}`}>
@@ -732,14 +750,16 @@ export default function AttendancePeriods({
                           )}
                         </div>
                         <div className={styles.periodExceptionLinks}>
-                          <Link href={`/app/${appId}/cham-cong/events`}>Xem sự kiện</Link>
-                          <Link href={`/app/${appId}/cham-cong/requests`}>Xem đơn chấm công</Link>
                           {issue.code === "UNSCHEDULED" && issue.eventId && canConfirm && (
                             <button type="button" disabled={busy} onClick={() => {
                               setDecision({ eventId: issue.eventId!, action: "exclude" });
                               setDecisionReason("");
                             }}>Loại trừ lượt chấm nhầm</button>
                           )}
+                          <div className={styles.periodExceptionReferences}>
+                            <Link href={`/app/${appId}/cham-cong/events`}>Xem sự kiện</Link>
+                            <Link href={`/app/${appId}/cham-cong/requests`}>Xem đơn chấm công</Link>
+                          </div>
                         </div>
                       </li>
                     ))}
