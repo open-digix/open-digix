@@ -12,23 +12,25 @@
 
 | Phạm vi | Đã có | Còn trong kế hoạch |
 | --- | --- | --- |
-| **Nền tảng mẫu/ca theo ngày — một phần G1** | Mẫu ca lưu tên, 08:00–17:00, nghỉ tùy chọn 12:00–13:00 (chỉ ca trong ngày), múi giờ `Asia/Ho_Chi_Minh`. API `POST /templates/:id/schedule` nhận **một nhân viên**, khoảng ≤62 ngày, thứ áp dụng và ngày loại trừ thủ công; tạo từng shift + assignment trong giao dịch, kiểm chồng ca/hiệu lực nhân viên. Ca qua đêm có giờ kết thúc ngày sau; ca >24 giờ mới bị từ chối khi tạo/gán/review. | Giờ nghỉ chưa tham gia tính phút; chưa có nhóm, lịch lễ cấu hình, đợt phân lịch có ID/provenance, idempotency cho apply, phiên bản mẫu/snapshot/quy tắc theo ca hay sửa/hủy một ngày. |
-| **Form lập lịch — một phần G1** | UI mặc định thứ Hai–thứ Sáu, nhập ngày loại trừ, liệt kê ngày/giờ dự kiến trên client và yêu cầu tích xác nhận trước khi POST. Có danh sách phân ca dạng dòng. | **Chưa có preview từ API**: không biết xung đột/nhân viên không hiệu lực/nguồn đổi trước lúc xác nhận; chưa bảo đảm stale preview trả 409 hoặc retry không sinh đôi. Không gọi lưới lịch là đã làm. |
-| **G2 và G3–G5** | Không có phần mới tương ứng từ hai commit này. | Lưới tháng/tuần và lịch của tôi; sự kiện/đơn mở rộng; xử lý ngoại lệ, bảng công, báo cáo theo từng gói bên dưới. |
+| **Nền tảng mẫu/ca theo ngày — Người 1** | Mẫu ca lưu tên, 08:00–17:00, nghỉ tùy chọn 12:00–13:00 (chỉ ca trong ngày), múi giờ `Asia/Ho_Chi_Minh`. API `POST /templates/:id/schedule` nhận **một nhân viên**, khoảng ≤62 ngày, thứ áp dụng và ngày loại trừ thủ công; tạo từng shift + assignment trong giao dịch, kiểm chồng ca/hiệu lực nhân viên. Ca qua đêm có giờ kết thúc ngày sau; ca >24 giờ mới bị từ chối khi tạo/gán/review. | Giờ nghỉ chưa tham gia tính phút; chưa có nhóm, lịch lễ cấu hình, đợt phân lịch có ID/provenance, idempotency cho apply, phiên bản mẫu/snapshot/quy tắc theo ca hay sửa/hủy một ngày. |
+| **Form lập lịch — Người 2** | UI mặc định thứ Hai–thứ Sáu, nhập ngày loại trừ, liệt kê ngày/giờ dự kiến trên client và yêu cầu tích xác nhận trước khi POST. Có danh sách phân ca dạng dòng. | **Chưa có preview từ API**: không biết xung đột/nhân viên không hiệu lực/nguồn đổi trước lúc xác nhận; chưa bảo đảm stale preview trả 409 hoặc retry không sinh đôi. Chưa có lưới tháng/tuần và lịch của tôi. |
+| **Người 3 và backlog sau** | Hai commit không bổ sung nghiệp vụ mới ở đây. | Sự kiện/đơn/đối soát/bảng công tiếp tục theo gói 03; báo cáo, sổ phép và loại đơn mở rộng để đợt sau, chưa phân người. |
 
 Kiểm thử đã chạy lúc đối chiếu: API `attendance.schedule.spec.ts` + `attendance.service.spec.ts` **18/18**; Web `AttendanceWorkspace.spec.tsx` **28/28**. Đây là unit/component test; chưa chạy E2E phân lịch với PostgreSQL/Gateway thật.
 
-## Phân công cho ba người
+## Phân công lại cho ba người (sau hai nhánh daily)
 
-Tài liệu này là **bản đồ tổng thể**; giao việc theo ba gói độc lập dưới đây. Mỗi gói có phạm vi, file/API sở hữu, hợp đồng đầu vào/đầu ra, kiểm thử và điều kiện bàn giao riêng:
+Tài liệu này là **bản đồ tổng thể**, không phải ba backlog cùng làm một lúc. Giao việc mới bám đúng hai nhánh đã có:
 
-| Người phụ trách | Gói | Tài liệu giao việc | Không bao gồm |
+| Người phụ trách | Gói kế tiếp | Tài liệu giao việc | Ranh giới |
 | --- | --- | --- | --- |
-| **Người 1** | Phân lịch và lưới lịch ca | [01 — Phân lịch và lưới lịch](ke-hoach-cham-cong-01-phan-lich.md) | Trang Mẫu ca đang triển khai; ghi nhận công/đơn; đối soát. |
-| **Người 2** | Sự kiện chấm công, đơn và phê duyệt | [02 — Sự kiện và đơn](ke-hoach-cham-cong-02-su-kien-don.md) | Sinh/sửa ca; xác nhận kỳ; công thức báo cáo. |
-| **Người 3** | Đối soát, bảng công, kỳ công và báo cáo | [03 — Đối soát và báo cáo](ke-hoach-cham-cong-03-doi-soat-bao-cao.md) | Lập lịch; ghi punch; workflow duyệt đơn. |
+| **Người 1** | **API lịch ca**: preview từ server, đợt phân lịch, đọc/sửa ca theo ngày | [01 — API lịch ca](ke-hoach-cham-cong-01-api-lich-ca.md) | Tiếp nối `andev/attendance-daily-api`; không làm UI hoặc Mẫu ca mới. |
+| **Người 2** | **UI lịch ca**: phân lịch dựa trên preview API, lưới tháng/tuần, danh sách, lịch của tôi | [02 — UI lịch ca](ke-hoach-cham-cong-02-ui-lich-ca.md) | Tiếp nối `andev/attendance-daily-ui`; không tự tạo quy tắc/API lịch. |
+| **Người 3** | **Chấm công → đơn → đối soát/kỳ công**: nguồn, workflow và bảng công có truy nguồn | [03 — Chấm công và đối soát](ke-hoach-cham-cong-03-cham-cong-doi-soat.md) | Không làm lại lập lịch; **không ôm báo cáo mở rộng** trong đợt này. |
 
-**Điều kiện để làm song song:** cả ba chốt một hợp đồng tối thiểu về `employeeRef`, `dailyShiftId`, `localStartDate`, khoảng `[startsAt, endsAt)`, múi giờ, sự kiện, trạng thái đơn, phiên bản quy tắc và quyền **trước khi đổi schema dùng chung**. Người 1 tiếp nhận hợp đồng Mẫu ca từ người đang làm; Người 2 và 3 dùng fixtures/contract đã chốt để phát triển độc lập, không chờ UI của Người 1. Ba người làm trên nhánh riêng; không sửa đồng thời `attendance.controller.ts`, `attendance.service.ts`, `attendance.repository.ts`, migration registry, catalog/role presets, `AttendanceWorkspace.tsx` hoặc navigation. **Người 3 chịu trách nhiệm tích hợp các điểm nối dùng chung sau khi hai gói kia bàn giao**, theo thứ tự và test hồi quy; việc tích hợp không trao cho Người 3 quyền thay đổi nghiệp vụ thuộc gói 1/2 mà không thống nhất.
+**Làm song song có điều kiện:** chốt hợp đồng `DailyShift` với `employeeRef`, `localStartDate`, `[startsAt, endsAt)`, timezone, trạng thái/phiên bản, snapshot giờ nghỉ, truy vấn ca theo ID/kỳ và quyền. Người 1 tiếp nhận phần Mẫu ca; Người 2 và 3 phát triển bằng fixture cùng contract, không đợi API/UI của nhau. Các file dùng chung (`attendance.controller.ts`, `attendance.service.ts`, `attendance.repository.ts`, migration registry, catalog/role presets, `AttendanceWorkspace.tsx`, navigation) chỉ nối **theo thứ tự sau khi ba phần riêng có test**, người sở hữu từng module duyệt patch tích hợp. Không giao Người 3 quyền tự sửa nghiệp vụ ca của Người 1/2.
+
+**Sau đợt ba người:** báo cáo 14 loại, lịch gửi, sổ phép, loại đơn mở rộng, thiết bị/nhập khẩu và tích hợp ngoài vẫn nằm trong mục tiêu tổng thể (§5–7) nhưng là backlog **chưa phân người/chưa coi đã xong**. Chọn đợt và người phụ trách sau khi bảng công/kỳ công đáng tin; không bật menu hoặc nút giả.
 
 ## 1. Mục tiêu và ranh giới
 
@@ -144,12 +146,12 @@ Schema đề xuất: bảng **schedule_batch** (template/version, quy tắc ch�
 
 ## 7. Các gói thực hiện và điều kiện bàn giao
 
-1. **G0 — Chốt hợp đồng:** thống nhất schema mẫu ca với phần đang phát triển, quy tắc ca cuối tháng, lịch lễ, quyền và cách sửa ca đã có nguồn. Bàn giao ADR/quyết định nghiệp vụ, API contract, migration plan cho bản ghi cũ; chưa xây lưới trên giả định không được chốt.
-2. **G1 — Phân lịch có preview:** **đã có nền tảng một nhân viên, ngày loại thủ công và xem trước trên client**; tiếp tục đợt phân lịch có ID, preview **từ server** kiểm xung đột/hiệu lực, nhóm, lịch nghỉ/lễ, idempotency và test API/DB thật. Không có ca “cả tháng”.
-3. **G2 — Lưới lịch và danh sách:** đọc lịch đội/cá nhân theo quyền, month/week/list, panel ngày, thao tác sửa một ca và history; test bàn phím, ca đêm, 31 ngày, quy mô nhóm lớn và thu hồi quyền.
-4. **G3 — Nguồn và đơn:** chấm vào/ra, sự kiện có provenance, đơn nghỉ/cập nhật/làm thêm, inbox và lịch sử; test tự duyệt, lặp yêu cầu, sự kiện đến muộn.
-5. **G4 — Đối soát/chốt:** xử lý correction bằng bút toán, bảng chi tiết/tổng hợp, snapshot qua tháng/revision; test nguồn bị cắt trang, kỳ đã chốt, quyền Payroll riêng.
-6. **G5 — Mở rộng:** loại đơn còn lại, sổ phép, báo cáo, gửi định kỳ và nguồn ngoài theo hợp đồng riêng. Chỉ bật từng menu sau khi gói tương ứng chạy đầu-cuối.
+1. **C0 — Chốt hợp đồng chung:** thống nhất mẫu/ca theo ngày, kỳ của ca qua tháng, quyền và cách sửa ca đã có nguồn; ghi quyết định nghiệp vụ, API contract và migration plan. Việc này là điểm bắt đầu chung, không phải gói của một người.
+2. **Người 1 — API lịch ca:** **đã có** sinh ca cho một nhân viên/ngày loại thủ công; tiếp tục đợt có ID, server preview, nhóm, lịch nghỉ/lễ, idempotency, query/sửa ca theo ngày và test DB thật. Không có ca “cả tháng”.
+3. **Người 2 — UI lịch ca:** **đã có** liệt kê ngày dự kiến và checkbox xác nhận; tiếp tục thay bằng preview API, lưới tháng/tuần, danh sách, lịch của tôi, panel sửa ngày và test quyền/responsive. Dùng fixture contract trong lúc API đang làm.
+4. **Người 3 — nguồn/đơn/đối soát:** tiếp nối punch/đơn/period hiện có; hoàn thiện truy nguồn, quy trình xử lý correction, bảng chi tiết/tổng hợp và chốt kỳ kể cả ca cuối tháng. Dùng fixture ca theo ngày trong lúc Người 1 làm API.
+5. **I — Tích hợp:** nối từng API/UI theo contract, test Web → Gateway → API → PostgreSQL và hồi quy quyền; chỉ sau đó đánh dấu hoàn thành các gói.
+6. **Đợt sau, chưa phân công:** báo cáo, đơn mở rộng, sổ phép, gửi định kỳ và nguồn ngoài theo hợp đồng riêng. Không mặc định đó là phần của Người 3.
 
 **Tiêu chí nghiệm thu tối thiểu cho mỗi gói:** test unit quy tắc, integration API/PostgreSQL và luồng Web → Gateway → API thật theo nhiều vai trò; kiểm tenant/app khác, nhân viên ngoài phạm vi, thu hồi chia sẻ, thay quyền sau tải trang, khóa phiên bản, retry, ngày nghỉ, ca qua đêm/cuối tháng, đơn chờ, nguồn đến muộn và snapshot cũ. Test Web dùng HTTP giả lập hiện có giúp kiểm UI nhưng **không** chứng minh decorators, quyền bản ghi hoặc truy vấn DB thật.
 
