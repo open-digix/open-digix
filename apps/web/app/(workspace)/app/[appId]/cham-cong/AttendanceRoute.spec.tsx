@@ -23,14 +23,16 @@ const mocks = vi.hoisted(() => ({
   period: vi.fn(),
   inbox: vi.fn(),
   access: vi.fn(),
+  self: vi.fn(),
+  policy: vi.fn(),
 }));
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NOT_FOUND"); } }));
 vi.mock("@/lib/app-config/client", () => ({ getRuntimeDetailed: mocks.runtime }));
 vi.mock("@/lib/attendance/availability", () => ({ attendanceUiEnabled: () => true }));
 vi.mock("@/lib/attendance/actions", () => ({
-  getSelfAttendanceEmployee: async () => null,
-  getAttendancePolicy: async () => ({ ok: true, data: { timeZone: "Asia/Ho_Chi_Minh" } }),
+  getSelfAttendanceEmployee: mocks.self,
+  getAttendancePolicy: mocks.policy,
   listAttendanceApprovalInbox: mocks.inbox,
   listAttendancePeriods: mocks.period,
 }));
@@ -55,6 +57,8 @@ describe("attendance route", () => {
     vi.clearAllMocks();
     mocks.period.mockResolvedValue({ ok: false, status: 403 });
     mocks.inbox.mockResolvedValue({ ok: false, status: 403 });
+    mocks.self.mockResolvedValue(null);
+    mocks.policy.mockResolvedValue({ ok: true, data: { timeZone: "Asia/Ho_Chi_Minh" } });
   });
 
   it("opens approvals for an inbox-only member with no generic runtime page", async () => {
@@ -145,5 +149,21 @@ describe("attendance route", () => {
     expect(screen.getByTestId("attendance-route")).toHaveTextContent(
       `shifts · · ${expected},false,false,false,false`,
     );
+  });
+
+  it("avoids unrelated identity, inbox and payroll reads on the shifts screen", async () => {
+    mocks.runtime.mockResolvedValue({ ok: true, app: {
+      features: [{ id: "hr.attendance" }, { id: "hr.payroll" }],
+      pages: [],
+      effectivePermissions: ["hr.attendance.shifts.read"],
+    } });
+
+    render(await AttendanceRoute({ appId: "app-a", requestedView: "shifts" }));
+
+    expect(screen.getByTestId("attendance-route")).toHaveTextContent("shifts");
+    expect(mocks.self).not.toHaveBeenCalled();
+    expect(mocks.inbox).not.toHaveBeenCalled();
+    expect(mocks.access).not.toHaveBeenCalled();
+    expect(mocks.policy).toHaveBeenCalledWith("app-a");
   });
 });

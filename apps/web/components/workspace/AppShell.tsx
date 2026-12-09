@@ -22,6 +22,7 @@ import Topbar from "./Topbar";
 import WorkspacePageTransition from "./WorkspacePageTransition";
 import AssistantFloatingButton from "./AssistantFloatingButton";
 import { SurfaceProvider } from "./SurfaceProvider";
+import { RuntimeMetaProvider } from "./RuntimeMetaProvider";
 import type { MeMembership, MeUser } from "../../lib/tenant/types";
 import type { DigiXTheme } from "../../lib/theme";
 import type { SurfaceConfig } from "../../lib/surface";
@@ -159,6 +160,7 @@ export default function AppShell({
 
   return (
     <SurfaceProvider config={surfaceConfig}>
+    <RuntimeMetaProvider tenantId={currentTenantId} userId={user.id}>
     <div className={`ws-root app-shell ${modeClass}`} data-theme={currentTheme}>
       <Suspense fallback={null}>
         <Sidebar
@@ -213,6 +215,7 @@ export default function AppShell({
       <div id="toast-root" role="status" aria-live="polite" />
       <AssistantFloatingButton />
     </div>
+    </RuntimeMetaProvider>
     </SurfaceProvider>
   );
 }

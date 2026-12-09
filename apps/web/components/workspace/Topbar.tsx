@@ -25,8 +25,7 @@ import LogoutButton from "../../app/components/LogoutButton";
 import ThemeSelector from "./ThemeSelector";
 import type { MeMembership, MeUser } from "../../lib/tenant/types";
 import { getRoleLabel } from "../../lib/tenant/types";
-import { getRuntimeMetaAction } from "../../lib/app-config/actions";
-import type { PublishedAppV25 } from "../../lib/app-runtime/types";
+import { useRuntimeMeta } from "./RuntimeMetaProvider";
 import { buildSurfaceUrl } from "../../lib/surface";
 import { useSurface } from "./SurfaceProvider";
 
@@ -119,35 +118,7 @@ export default function Topbar({
     approvals: "Việc cần duyệt", periods: "Kỳ công",
   };
 
-  const [runtimeState, setRuntimeState] = useState<{
-    appId: string | null;
-    app: PublishedAppV25 | null;
-  }>({ appId: null, app: null });
-
-  useEffect(() => {
-    if (!currentAppId) return;
-    let isMounted = true;
-    getRuntimeMetaAction(currentAppId)
-      .then((res) => {
-        if (isMounted) {
-          setRuntimeState({
-            appId: currentAppId,
-            app: res.app,
-          });
-        }
-      })
-      .catch(() => {
-        if (isMounted) {
-          setRuntimeState({ appId: currentAppId, app: null });
-        }
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, [currentAppId]);
-
-  const currentApp =
-    currentAppId && runtimeState.appId === currentAppId ? runtimeState.app : null;
+  const currentApp = useRuntimeMeta(currentAppId)?.app ?? null;
 
   // Compute breadcrumb title
   let pageTitle = "Không gian làm việc";

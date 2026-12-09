@@ -53,12 +53,18 @@ export default async function AttendanceRoute({
   if (requestedView && !view) notFound();
   if (!attendanceUiEnabled()) notFound();
 
-  const [myEmployee, runtime, inbox, policy] = await Promise.all([
-    getSelfAttendanceEmployee(appId),
+  const [myEmployee, runtime, initialInbox, policy] = await Promise.all([
+    view === "shifts" ? Promise.resolve(null) : getSelfAttendanceEmployee(appId),
     getRuntimeDetailed(appId),
-    listAttendanceApprovalInbox(appId),
+    view === "shifts" ? Promise.resolve(null) : listAttendanceApprovalInbox(appId),
     getAttendancePolicy(appId),
   ]);
+  const runtimeAttendance = runtime.ok &&
+    runtime.app.features.some((feature) => feature.id === "hr.attendance");
+  // A domain-only member still needs the inbox check to establish access.
+  const inbox = initialInbox ?? (runtimeAttendance
+    ? { ok: false as const, status: 403, message: "" }
+    : await listAttendanceApprovalInbox(appId));
   // A member with only inbox or period access may have no generic runtime
   // page. Domain API success proves access to the published attendance app.
   const domainOnlyRuntime = runtime.ok && runtime.app.pages.length === 0 &&
@@ -68,8 +74,6 @@ export default async function AttendanceRoute({
     (runtime.ok === false && runtime.reason === "forbidden") || domainOnlyRuntime
     ? await listAttendancePeriods(appId)
     : null;
-  const runtimeAttendance = runtime.ok &&
-    runtime.app.features.some((feature) => feature.id === "hr.attendance");
   if (!runtimeAttendance &&
       !((runtime.ok === false && runtime.reason === "forbidden" || domainOnlyRuntime) &&
         (inbox.ok || selectedPeriod?.ok))) {
@@ -92,7 +96,7 @@ export default async function AttendanceRoute({
   const initialMonth = monthParts.length
     ? `${monthParts.find((part) => part.type === "year")?.value}-${monthParts.find((part) => part.type === "month")?.value}`
     : undefined;
-  const payrollAccess = runtime.ok &&
+  const payrollAccess = view !== "shifts" && runtime.ok &&
     runtime.app.features.some((feature) => feature.id === "hr.payroll")
     ? await getPayrollAccessAction(appId)
     : null;

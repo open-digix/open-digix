@@ -19,10 +19,9 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { getRuntimeMetaAction } from "../../lib/app-config/actions";
 import { hasSystemPermission } from "../../lib/app-runtime/permissions";
-import type { PublishedAppV25 } from "../../lib/app-runtime/types";
 import AssistantView from "../assistant/AssistantView";
+import { useRuntimeMeta } from "./RuntimeMetaProvider";
 
 const FAB_SIZE = 58;
 const VIEWPORT_GAP = 24;
@@ -92,53 +91,17 @@ export default function AssistantFloatingButton() {
   const pathname = usePathname();
   const appId = getAppId(pathname);
   const [position, setPosition] = useState<FabPosition>(DEFAULT_POSITION);
-  const [canAskAi, setCanAskAi] = useState(false);
-  const [runtimeApp, setRuntimeApp] = useState<PublishedAppV25 | null>(null);
-  const [loadedAppId, setLoadedAppId] = useState<string | null>(null);
+  const runtimeApp = useRuntimeMeta(appId)?.app ?? null;
+  const canAskAi = Boolean(runtimeApp && (
+    !Array.isArray(runtimeApp.roles) ||
+    runtimeApp.roles.length === 0 ||
+    runtimeApp.roles.some((role) => hasSystemPermission(role, "ai.ask"))
+  ));
   const [isOpen, setIsOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const positionRef = useRef<FabPosition>(DEFAULT_POSITION);
   const dragRef = useRef<DragState | null>(null);
   const suppressClickRef = useRef(false);
-
-  useEffect(() => {
-    if (!appId) {
-      return;
-    }
-
-    let mounted = true;
-    getRuntimeMetaAction(appId)
-      .then((result) => {
-        if (!mounted) return;
-        const app = result.app;
-        if (!app) {
-          setRuntimeApp(null);
-          setCanAskAi(false);
-          setLoadedAppId(appId);
-          return;
-        }
-        setRuntimeApp(app);
-        setCanAskAi(
-          !Array.isArray(app.roles) ||
-            app.roles.length === 0 ||
-            app.roles.some((role) =>
-              hasSystemPermission(role, "ai.ask"),
-            ),
-        );
-        setLoadedAppId(appId);
-      })
-      .catch(() => {
-        if (mounted) {
-          setRuntimeApp(null);
-          setCanAskAi(false);
-          setLoadedAppId(appId);
-        }
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, [appId]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -189,7 +152,6 @@ export default function AssistantFloatingButton() {
 
   if (
     !appId ||
-    loadedAppId !== appId ||
     !canAskAi ||
     isAssistantRoute(pathname, appId)
   )
