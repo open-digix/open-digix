@@ -37,6 +37,7 @@ import { attendanceRuntimeEnabled } from '../attendance/attendance.integration-g
 import { attendanceMigration } from '../attendance/attendance.migration';
 import { attendanceSchedulingMigration } from '../attendance/attendance-scheduling.migration';
 import { attendanceDailyMigration } from '../attendance/attendance-daily.migration';
+import { attendanceCalendarMigration } from '../attendance/attendance-calendar.migration';
 import { attendanceGraceMigration } from '../attendance/attendance-grace.migration';
 import { attendanceCorrectionMigration } from '../attendance/attendance-correction.migration';
 import { attendanceEmployeeShareMigration } from '../app-shares/hr-employee-read.migration';
@@ -82,6 +83,7 @@ export const migrations: readonly Migration[] = [
   employeeSoftDeleteMigration,
   ...(attendanceRuntimeEnabled() ? [attendanceSchedulingMigration] : []),
   ...(attendanceRuntimeEnabled() ? [attendanceDailyMigration] : []),
+  ...(attendanceRuntimeEnabled() ? [attendanceCalendarMigration] : []),
   ...(attendanceRuntimeEnabled() ? [attendanceGraceMigration] : []),
   ...(attendanceRuntimeEnabled() ? [attendanceCorrectionMigration] : []),
 ];

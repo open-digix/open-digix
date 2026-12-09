@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import { DATABASE_POOL } from '../database/database.module';
 import type { DailyShift, EmployeeRef } from './attendance.types';
@@ -29,6 +29,8 @@ interface DailyRow {
   break_snapshot: { startsAt: string; endsAt: string } | null;
   schedule_status: DailyShift['status'];
   lock_version: number;
+  calendar_version_id: string | null;
+  holiday_override_reason: string | null;
 }
 
 const map = (row: DailyRow): DailyShift => ({
@@ -53,6 +55,8 @@ const map = (row: DailyRow): DailyShift => ({
   status: row.schedule_status,
   lockVersion: row.lock_version,
   ruleVersion: null,
+  calendarVersionId: row.calendar_version_id,
+  holidayOverrideReason: row.holiday_override_reason,
 });
 
 const base = `SELECT s.*, a.id AS assignment_id, a.source_application_id, a.employee_id,
@@ -65,6 +69,100 @@ const base = `SELECT s.*, a.id AS assignment_id, a.source_application_id, a.empl
 @Injectable()
 export class AttendanceDailyRepository {
   constructor(@Inject(DATABASE_POOL) private readonly pool: Pool) {}
+
+  async calendars(scope: DailyScope, through: string, db: Db = this.pool) {
+    const result = await db.query<{
+      id: string;
+      unit_ref: string | null;
+      effective_from: string;
+      days: { date: string; kind: 'holiday' | 'rest' }[];
+    }>(
+      `SELECT id, unit_ref, effective_from::text AS effective_from, days
+         FROM attendance_day_calendars
+        WHERE tenant_id=$1 AND application_id=$2
+          AND effective_from <= $3::date
+        ORDER BY effective_from DESC, revision DESC`,
+      [scope.tenantId, scope.applicationId, through],
+    );
+    return result.rows.map((row) => ({
+      id: row.id,
+      unitRef: row.unit_ref,
+      effectiveFrom: row.effective_from,
+      days: row.days,
+    }));
+  }
+
+  async createCalendar(
+    scope: DailyScope,
+    input: {
+      effectiveFrom: string;
+      unitRef: string | null;
+      days: { date: string; kind: 'holiday' | 'rest' }[];
+    },
+    db: Db = this.pool,
+  ) {
+    const result = await db.query<{ id: string }>(
+      `INSERT INTO attendance_day_calendars
+        (tenant_id, application_id, unit_ref, effective_from, days, created_by_membership_id)
+        VALUES ($1,$2,$3,$4,$5::jsonb,$6) RETURNING id`,
+      [
+        scope.tenantId,
+        scope.applicationId,
+        input.unitRef,
+        input.effectiveFrom,
+        JSON.stringify(input.days),
+        scope.actorMembershipId,
+      ],
+    );
+    return { ...input, id: result.rows[0].id };
+  }
+
+  async hasTeamScope(
+    scope: DailyScope,
+    sourceAppId: string,
+    unitRef: string,
+    db: Db = this.pool,
+  ) {
+    const result = await db.query(
+      `SELECT 1 FROM attendance_team_scopes
+        WHERE tenant_id=$1 AND application_id=$2 AND membership_id=$3
+          AND source_application_id=$4 AND unit_ref=$5 LIMIT 1`,
+      [
+        scope.tenantId,
+        scope.applicationId,
+        scope.actorMembershipId,
+        sourceAppId,
+        unitRef,
+      ],
+    );
+    return result.rows.length > 0;
+  }
+
+  async hasAnyTeamScope(scope: DailyScope, unitRef: string) {
+    const result = await this.pool.query(
+      `SELECT 1 FROM attendance_team_scopes
+        WHERE tenant_id=$1 AND application_id=$2 AND membership_id=$3
+          AND unit_ref=$4 LIMIT 1`,
+      [scope.tenantId, scope.applicationId, scope.actorMembershipId, unitRef],
+    );
+    return result.rows.length > 0;
+  }
+
+  async teams(scope: DailyScope) {
+    const result = await this.pool.query<{
+      source_application_id: string;
+      unit_ref: string;
+    }>(
+      `SELECT source_application_id, unit_ref FROM attendance_team_scopes
+        WHERE tenant_id=$1 AND application_id=$2 AND membership_id=$3
+        ORDER BY unit_ref, source_application_id`,
+      [scope.tenantId, scope.applicationId, scope.actorMembershipId],
+    );
+    return result.rows.map((row) => ({
+      sourceAppId: row.source_application_id,
+      teamId: row.unit_ref,
+    }));
+  }
 
   async template(scope: DailyScope, id: string, db: Db = this.pool) {
     const result = await db.query<{
@@ -202,14 +300,17 @@ export class AttendanceDailyRepository {
       endsAt: string;
       localStartDate: string;
       versionId: string;
+      calendarVersionId?: string | null;
+      holidayOverrideReason?: string | null;
     },
     db: Db,
   ) {
     const result = await db.query<{ id: string }>(
       `INSERT INTO attendance_shifts (tenant_id, application_id, application_version_id,
        name, time_zone, starts_at, ends_at, created_by_membership_id, local_start_date,
-       schedule_batch_id, template_id, template_fingerprint, break_snapshot)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+        schedule_batch_id, template_id, template_fingerprint, break_snapshot,
+        calendar_version_id, holiday_override_reason)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
       [
         scope.tenantId,
         scope.applicationId,
@@ -224,6 +325,8 @@ export class AttendanceDailyRepository {
         data.templateId,
         data.fingerprint,
         JSON.stringify(data.breakSnapshot),
+        data.calendarVersionId ?? null,
+        data.holidayOverrideReason ?? null,
       ],
     );
     await db.query(
@@ -280,6 +383,50 @@ export class AttendanceDailyRepository {
     };
   }
 
+  async relatedRequests(
+    scope: DailyScope,
+    ref: EmployeeRef,
+    shiftIds: string[],
+  ) {
+    if (!shiftIds.length)
+      return new Map<string, DailyShift['relatedRequests']>();
+    const result = await this.pool.query<{
+      shift_id: string;
+      id: string;
+      type: 'correction' | 'leave' | 'overtime';
+      status: 'draft' | 'submitted' | 'approved' | 'rejected';
+    }>(
+      `SELECT s.id AS shift_id, r.id, r.type, r.status
+       FROM attendance_shifts s
+       JOIN attendance_assignments a
+         ON a.tenant_id=s.tenant_id AND a.application_id=s.application_id AND a.shift_id=s.id
+       JOIN attendance_requests r
+         ON r.tenant_id=s.tenant_id AND r.application_id=s.application_id
+        AND r.source_application_id=a.source_application_id AND r.employee_id=a.employee_id
+        AND r.starts_at < s.ends_at AND r.ends_at > s.starts_at
+       WHERE s.tenant_id=$1 AND s.application_id=$2 AND s.id = ANY($3::uuid[])
+         AND a.source_application_id=$4 AND a.employee_id=$5
+       ORDER BY s.id, r.id`,
+      [
+        scope.tenantId,
+        scope.applicationId,
+        shiftIds,
+        ref.sourceAppId,
+        ref.employeeId,
+      ],
+    );
+    const grouped = new Map<
+      string,
+      NonNullable<DailyShift['relatedRequests']>
+    >();
+    for (const row of result.rows) {
+      const list = grouped.get(row.shift_id) ?? [];
+      list.push({ id: row.id, type: row.type, status: row.status });
+      grouped.set(row.shift_id, list);
+    }
+    return grouped;
+  }
+
   async detail(scope: DailyScope, id: string, db: Db = this.pool) {
     const result = await db.query<DailyRow>(
       `${base} AND s.id=$3 AND s.local_start_date IS NOT NULL
@@ -307,7 +454,7 @@ export class AttendanceDailyRepository {
     return result.rows;
   }
 
-  async hasEvidence(scope: DailyScope, shift: DailyShift, db: Db) {
+  async hasEvidence(scope: DailyScope, shift: DailyShift, db: Db = this.pool) {
     const r = shift.employeeRef;
     const result = await db.query<{ blocked: boolean }>(
       `SELECT
@@ -329,7 +476,11 @@ export class AttendanceDailyRepository {
     return result.rows[0].blocked;
   }
 
-  async hasOtherAssignments(scope: DailyScope, shift: DailyShift, db: Db) {
+  async hasOtherAssignments(
+    scope: DailyScope,
+    shift: DailyShift,
+    db: Db = this.pool,
+  ) {
     const result = await db.query<{ id: string }>(
       `SELECT id FROM attendance_assignments
        WHERE tenant_id=$1 AND application_id=$2 AND shift_id=$3 AND id<>$4 LIMIT 1`,
@@ -349,6 +500,65 @@ export class AttendanceDailyRepository {
       `INSERT INTO attendance_daily_history
        (tenant_id, application_id, shift_id, from_state, to_state, reason, actor_membership_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [
+        scope.tenantId,
+        scope.applicationId,
+        shift.id,
+        JSON.stringify(shift),
+        JSON.stringify(changed),
+        reason,
+        scope.actorMembershipId,
+      ],
+    );
+    return changed;
+  }
+
+  async edit(
+    scope: DailyScope,
+    shift: DailyShift,
+    occurrence: { startsAt: string; endsAt: string },
+    reason: string,
+    db: Db,
+  ) {
+    const updated = await db.query(
+      `UPDATE attendance_shifts
+         SET starts_at=$5, ends_at=$6, lock_version=lock_version+1
+       WHERE tenant_id=$1 AND application_id=$2 AND id=$3
+         AND lock_version=$4 AND schedule_status='active'`,
+      [
+        scope.tenantId,
+        scope.applicationId,
+        shift.id,
+        shift.lockVersion,
+        occurrence.startsAt,
+        occurrence.endsAt,
+      ],
+    );
+    if (updated.rowCount !== 1)
+      throw new ConflictException({
+        error: {
+          code: 'SCHEDULE_VERSION_CONFLICT',
+          message: 'Daily shift changed during edit.',
+        },
+      });
+    await db.query(
+      `UPDATE attendance_assignments
+         SET starts_at=$5, ends_at=$6
+       WHERE tenant_id=$1 AND application_id=$2 AND id=$3 AND shift_id=$4`,
+      [
+        scope.tenantId,
+        scope.applicationId,
+        shift.assignmentId,
+        shift.id,
+        occurrence.startsAt,
+        occurrence.endsAt,
+      ],
+    );
+    const changed = await this.detail(scope, shift.id, db);
+    await db.query(
+      `INSERT INTO attendance_daily_history
+        (tenant_id, application_id, shift_id, from_state, to_state, reason, actor_membership_id)
+        VALUES ($1,$2,$3,$4,$5,$6,$7)`,
       [
         scope.tenantId,
         scope.applicationId,

@@ -27,6 +27,11 @@ export interface ScheduleEmployeeRef {
   employeeId: string;
 }
 
+export interface ScheduleTeam {
+  sourceAppId: string;
+  teamId: string;
+}
+
 export interface ScheduleEmployee {
   employeeRef: ScheduleEmployeeRef;
   employeeCode: string;
@@ -58,6 +63,13 @@ export interface DailyShift {
   status: DailyShiftStatus;
   lockVersion: number;
   ruleVersion?: null;
+  calendarVersionId?: string | null;
+  holidayOverrideReason?: string | null;
+  relatedRequests?: {
+    id: string;
+    type: "correction" | "leave" | "overtime";
+    status: "draft" | "submitted" | "approved" | "rejected";
+  }[];
   /**
    * C0 chưa trả cờ này. Để sẵn cho khi API báo trước xung đột/khóa;
    * hiện chặn chứng cứ chỉ biết khi hủy (409 SCHEDULE_EVIDENCE_LOCKED).
@@ -75,6 +87,7 @@ export interface ScheduleDayMark {
   date: string;
   kind: "holiday" | "off";
   label: string;
+  calendarVersionId?: string;
 }
 
 export interface SchedulePreviewInput {
@@ -85,17 +98,21 @@ export interface SchedulePreviewInput {
   /** UI: 1 = thứ Hai … 7 = Chủ nhật (actions đổi sang Chủ nhật = 0 cho API). */
   weekdays: number[];
   excludedDates: string[];
+  teamId?: string;
+  holidayOverrides?: { date: string; reason: string }[];
 }
 
 /** create=ready, exists=existing, conflict=overlap|closed_period, invalid=unavailable. */
-export type SchedulePreviewOutcome = "create" | "exists" | "conflict" | "invalid";
+export type SchedulePreviewOutcome =
+  "create" | "exists" | "conflict" | "invalid";
 
 export type ScheduleCandidateStatus =
   | "ready"
   | "overlap"
   | "existing"
   | "unavailable"
-  | "closed_period";
+  | "closed_period"
+  | "holiday";
 
 export interface SchedulePreviewItem {
   employeeRef: ScheduleEmployeeRef;
@@ -104,6 +121,8 @@ export interface SchedulePreviewItem {
   endsAt: string;
   outcome: SchedulePreviewOutcome;
   status: ScheduleCandidateStatus;
+  dayMark?: "holiday" | "rest" | null;
+  calendarVersionId?: string | null;
 }
 
 export interface SchedulePreview {

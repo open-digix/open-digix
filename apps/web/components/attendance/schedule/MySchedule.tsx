@@ -34,7 +34,13 @@ import type { DailyShift } from "@/lib/attendance/schedule/types";
 type Mode = "tuan" | "thang";
 
 /** Lịch của tôi: chỉ dữ liệu của chính người đăng nhập; điện thoại mặc định xem tuần. */
-export default function MySchedule({ appId, today }: { appId: string; today: string }) {
+export default function MySchedule({
+  appId,
+  today,
+}: {
+  appId: string;
+  today: string;
+}) {
   const [mode, setMode] = useState<Mode>("thang");
   const [anchor, setAnchor] = useState(today);
   const [loaded, setLoaded] = useState<{
@@ -45,13 +51,17 @@ export default function MySchedule({ appId, today }: { appId: string; today: str
 
   useEffect(() => {
     // Điện thoại mặc định xem tuần; chỉ biết sau khi chạy trên trình duyệt.
-    if (typeof window !== "undefined" && window.matchMedia?.("(max-width: 640px)").matches) {
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(max-width: 640px)").matches
+    ) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setMode("tuan");
     }
   }, []);
 
-  const range = mode === "tuan" ? weekRangeOf(anchor) : monthRangeOf(anchor.slice(0, 7));
+  const range =
+    mode === "tuan" ? weekRangeOf(anchor) : monthRangeOf(anchor.slice(0, 7));
   const requestKey = `${appId}|${range.fromDate}|${range.toDate}`;
   const current = loaded?.key === requestKey ? loaded : null;
   const items = current ? current.items : null;
@@ -76,12 +86,16 @@ export default function MySchedule({ appId, today }: { appId: string; today: str
     if (mode === "tuan") setAnchor(addDays(anchor, direction * 7));
     else {
       const [y, m] = anchor.split("-").map(Number);
-      const next = new Date(Date.UTC(y, m - 1 + direction, 1)).toISOString().slice(0, 10);
+      const next = new Date(Date.UTC(y, m - 1 + direction, 1))
+        .toISOString()
+        .slice(0, 10);
       setAnchor(next);
     }
   }
 
-  const sorted = (items ?? []).slice().sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const sorted = (items ?? [])
+    .slice()
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 
   return (
     <section className={styles.card} aria-labelledby="lich-cua-toi-title">
@@ -102,17 +116,29 @@ export default function MySchedule({ appId, today }: { appId: string; today: str
             </a>
           ))}
         </div>
-        <button type="button" className="button secondary" onClick={() => shift(-1)}>
+        <button
+          type="button"
+          className="button secondary"
+          onClick={() => shift(-1)}
+        >
           ← Trước
         </button>
         <span>
           {range.fromDate} → {range.toDate}
         </span>
-        <button type="button" className="button secondary" onClick={() => shift(1)}>
+        <button
+          type="button"
+          className="button secondary"
+          onClick={() => shift(1)}
+        >
           Sau →
         </button>
       </div>
-      {error && <p role="alert" className={`${styles.notice} ${styles.error}`}>{error}</p>}
+      {error && (
+        <p role="alert" className={`${styles.notice} ${styles.error}`}>
+          {error}
+        </p>
+      )}
       {items === null && <p className={styles.hint}>Đang tải lịch…</p>}
       {items !== null && !error && sorted.length === 0 && (
         <p className={styles.notice}>Bạn chưa có ca nào trong khoảng này.</p>
@@ -123,21 +149,31 @@ export default function MySchedule({ appId, today }: { appId: string; today: str
             <li key={item.id} className={styles.myItem}>
               <span>
                 <strong>
-                  {WEEKDAY_LABELS[isoWeekday(item.localStartDate) - 1]} {item.localStartDate}
+                  {WEEKDAY_LABELS[isoWeekday(item.localStartDate) - 1]}{" "}
+                  {item.localStartDate}
                 </strong>
                 <span className={styles.mark}>{item.templateName ?? "Ca"}</span>
               </span>
               <span>
                 {shiftTimeLabel(item)}
                 <span className={styles.mark}>{shiftStatusLabel(item)}</span>
+                {(item.relatedRequests ?? []).map((request) => (
+                  <span className={styles.mark} key={request.id}>
+                    <Link href={`/app/${appId}/cham-cong/requests`}>
+                      Đơn {request.type} · {request.status}
+                    </Link>
+                  </span>
+                ))}
               </span>
             </li>
           ))}
         </ul>
       )}
       <p className={styles.hint}>
-        Chấm công tại <Link href={`/app/${appId}/cham-cong/events`}>Bảng chấm công</Link>; xin nghỉ hoặc điều
-        chỉnh tại <Link href={`/app/${appId}/cham-cong/requests`}>Đơn chấm công</Link>.
+        Chấm công tại{" "}
+        <Link href={`/app/${appId}/cham-cong/events`}>Bảng chấm công</Link>; xin
+        nghỉ hoặc điều chỉnh tại{" "}
+        <Link href={`/app/${appId}/cham-cong/requests`}>Đơn chấm công</Link>.
       </p>
     </section>
   );

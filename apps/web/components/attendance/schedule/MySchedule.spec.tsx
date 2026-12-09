@@ -14,13 +14,22 @@
  * limitations under the License.
  */
 
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import MySchedule from "./MySchedule";
 import AttendanceSchedule from "./AttendanceSchedule";
-import { listMySchedule, listSchedule, listShiftTemplates } from "@/lib/attendance/schedule/actions";
-import { FIXTURE_APP_ID, FIXTURE_EMPLOYEES, FIXTURE_SHIFTS } from "@/lib/attendance/schedule/fixtures";
+import {
+  listMySchedule,
+  listSchedule,
+  listScheduleTeams,
+  listShiftTemplates,
+} from "@/lib/attendance/schedule/actions";
+import {
+  FIXTURE_APP_ID,
+  FIXTURE_EMPLOYEES,
+  FIXTURE_SHIFTS,
+} from "@/lib/attendance/schedule/fixtures";
 
 const replace = vi.fn();
 let search = "";
@@ -33,24 +42,40 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/attendance/schedule/actions", () => ({
   listMySchedule: vi.fn(),
   listSchedule: vi.fn(),
+  listScheduleTeams: vi.fn(),
   listShiftTemplates: vi.fn(),
   previewSchedule: vi.fn(),
   applySchedule: vi.fn(),
-  getDailyShift: vi.fn().mockResolvedValue({ ok: false, status: 404, code: "X", message: "Không tìm thấy lịch ca được phép xem." }),
+  getDailyShift: vi
+    .fn()
+    .mockResolvedValue({
+      ok: false,
+      status: 404,
+      code: "X",
+      message: "Không tìm thấy lịch ca được phép xem.",
+    }),
 }));
 
 const mine = vi.mocked(listMySchedule);
 const team = vi.mocked(listSchedule);
+const assignedTeams = vi.mocked(listScheduleTeams);
 const templates = vi.mocked(listShiftTemplates);
 
 describe("MySchedule — lịch của tôi", () => {
   beforeEach(() => mine.mockReset());
 
   it("chỉ gọi API /me theo tháng và liệt kê ca của chính mình", async () => {
-    mine.mockResolvedValue({ ok: true, data: { items: FIXTURE_SHIFTS.slice(0, 2) } });
+    mine.mockResolvedValue({
+      ok: true,
+      data: { items: FIXTURE_SHIFTS.slice(0, 2) },
+    });
     render(<MySchedule appId={FIXTURE_APP_ID} today="2026-12-09" />);
     expect(await screen.findAllByRole("listitem")).toHaveLength(2);
-    expect(mine).toHaveBeenCalledWith(FIXTURE_APP_ID, "2026-12-01", "2026-12-31");
+    expect(mine).toHaveBeenCalledWith(
+      FIXTURE_APP_ID,
+      "2026-12-01",
+      "2026-12-31",
+    );
     expect(screen.getByRole("link", { name: "Đơn chấm công" })).toHaveAttribute(
       "href",
       `/app/${FIXTURE_APP_ID}/cham-cong/requests`,
@@ -62,7 +87,11 @@ describe("MySchedule — lịch của tôi", () => {
     render(<MySchedule appId={FIXTURE_APP_ID} today="2026-12-09" />);
     await userEvent.setup().click(screen.getByText("Tuần"));
     expect(await screen.findByText(/chưa có ca nào/)).toBeInTheDocument();
-    expect(mine).toHaveBeenLastCalledWith(FIXTURE_APP_ID, "2026-12-07", "2026-12-13");
+    expect(mine).toHaveBeenLastCalledWith(
+      FIXTURE_APP_ID,
+      "2026-12-07",
+      "2026-12-13",
+    );
   });
 });
 
@@ -70,6 +99,7 @@ describe("AttendanceSchedule — lịch của đội", () => {
   beforeEach(() => {
     team.mockReset();
     templates.mockReset().mockResolvedValue({ ok: true, data: [] });
+    assignedTeams.mockReset().mockResolvedValue({ ok: true, data: [] });
     replace.mockReset();
     search = "";
   });
@@ -77,30 +107,114 @@ describe("AttendanceSchedule — lịch của đội", () => {
   it("chỉ tải khoảng đang nhìn thấy và hiện lưới", async () => {
     team.mockResolvedValue({
       ok: true,
-      data: { items: FIXTURE_SHIFTS, employees: FIXTURE_EMPLOYEES, nextCursor: null },
+      data: {
+        items: FIXTURE_SHIFTS,
+        employees: FIXTURE_EMPLOYEES,
+        nextCursor: null,
+      },
     });
-    render(<AttendanceSchedule appId={FIXTURE_APP_ID} today="2026-12-09" canPlan={false} canChange={false} />);
+    render(
+      <AttendanceSchedule
+        appId={FIXTURE_APP_ID}
+        today="2026-12-09"
+        canPlan={false}
+        canChange={false}
+      />,
+    );
     expect(await screen.findByRole("grid")).toBeInTheDocument();
-    expect(team).toHaveBeenCalledWith(FIXTURE_APP_ID, "2026-12-01", "2026-12-31");
+    expect(team).toHaveBeenCalledWith(
+      FIXTURE_APP_ID,
+      "2026-12-01",
+      "2026-12-31",
+      undefined,
+    );
     expect(screen.queryByText("Phân lịch theo mẫu ca")).not.toBeInTheDocument();
   });
 
   it("mất quyền (403) thì không giữ dữ liệu cũ", async () => {
-    team.mockResolvedValue({ ok: false, status: 403, code: "FORBIDDEN", message: "Bạn không có quyền xem hoặc thao tác lịch ca này." });
-    render(<AttendanceSchedule appId={FIXTURE_APP_ID} today="2026-12-09" canPlan canChange />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("không có quyền");
+    team.mockResolvedValue({
+      ok: false,
+      status: 403,
+      code: "FORBIDDEN",
+      message: "Bạn không có quyền xem hoặc thao tác lịch ca này.",
+    });
+    render(
+      <AttendanceSchedule
+        appId={FIXTURE_APP_ID}
+        today="2026-12-09"
+        canPlan
+        canChange
+      />,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "không có quyền",
+    );
     expect(screen.queryByRole("grid")).not.toBeInTheDocument();
   });
 
   it("đổi bộ lọc danh sách ghi vào URL", async () => {
-    team.mockResolvedValue({ ok: true, data: { items: FIXTURE_SHIFTS, employees: FIXTURE_EMPLOYEES, nextCursor: null } });
+    team.mockResolvedValue({
+      ok: true,
+      data: {
+        items: FIXTURE_SHIFTS,
+        employees: FIXTURE_EMPLOYEES,
+        nextCursor: null,
+      },
+    });
     search = "view=danh-sach";
-    render(<AttendanceSchedule appId={FIXTURE_APP_ID} today="2026-12-09" canPlan={false} canChange={false} />);
+    render(
+      <AttendanceSchedule
+        appId={FIXTURE_APP_ID}
+        today="2026-12-09"
+        canPlan={false}
+        canChange={false}
+      />,
+    );
     await screen.findByText(/6 ca/);
-    await userEvent.setup().selectOptions(screen.getByLabelText("Trạng thái"), "cancelled");
+    await userEvent
+      .setup()
+      .selectOptions(screen.getByLabelText("Trạng thái"), "cancelled");
     expect(replace).toHaveBeenLastCalledWith(
       expect.stringContaining("trang-thai=cancelled"),
       { scroll: false },
     );
+  });
+
+  it("chỉ chọn nhóm được cấp và tải lại lịch theo nhóm", async () => {
+    assignedTeams.mockResolvedValue({
+      ok: true,
+      data: [{ teamId: "dept-1", sourceAppId: FIXTURE_APP_ID }],
+    });
+    team.mockResolvedValue({
+      ok: true,
+      data: {
+        items: FIXTURE_SHIFTS,
+        employees: FIXTURE_EMPLOYEES,
+        nextCursor: null,
+      },
+    });
+    render(
+      <AttendanceSchedule
+        appId={FIXTURE_APP_ID}
+        today="2026-12-09"
+        canPlan={false}
+        canChange={false}
+      />,
+    );
+    await screen.findByRole("option", { name: "dept-1" });
+    await userEvent
+      .setup()
+      .selectOptions(screen.getByLabelText("Nhóm/đơn vị được giao"), "dept-1");
+    await waitFor(() =>
+      expect(team).toHaveBeenLastCalledWith(
+        FIXTURE_APP_ID,
+        "2026-12-01",
+        "2026-12-31",
+        "dept-1",
+      ),
+    );
+    expect(
+      screen.queryByRole("option", { name: "dept-2" }),
+    ).not.toBeInTheDocument();
   });
 });

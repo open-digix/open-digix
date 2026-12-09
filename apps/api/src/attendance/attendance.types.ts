@@ -30,6 +30,7 @@ export interface EmployeeProjection {
   effectiveTo: string | null;
   sourceVersion: number;
   grantId: string;
+  departmentRef?: string | null;
 }
 
 export interface Shift {
@@ -77,6 +78,13 @@ export interface DailyShift {
   status: 'active' | 'cancelled';
   lockVersion: number;
   ruleVersion: null;
+  calendarVersionId?: string | null;
+  holidayOverrideReason?: string | null;
+  relatedRequests?: {
+    id: string;
+    type: 'correction' | 'leave' | 'overtime';
+    status: 'draft' | 'submitted' | 'approved' | 'rejected';
+  }[];
 }
 
 export interface Assignment {
