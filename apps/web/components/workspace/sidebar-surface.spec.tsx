@@ -110,7 +110,10 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
       expect(screen.getByText("Yêu cầu mua")).toBeInTheDocument();
     });
 
-    expect(screen.queryByText("Trợ lý AI")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Trợ lý AI" })).toHaveAttribute(
+      "href",
+      `/app/${APP_ID}/tro-ly`,
+    );
 
     const backLink = screen.getByText("Về trang quản lý").closest("a");
     expect(backLink).toHaveAttribute("href", "http://localhost:3000/apps");
@@ -164,7 +167,10 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
     await waitFor(() => {
       expect(screen.getByText("Yêu cầu mua")).toBeInTheDocument();
     });
-    expect(screen.queryByText("Trợ lý AI")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Trợ lý AI" })).toHaveAttribute(
+      "href",
+      `/app/${APP_ID}/tro-ly`,
+    );
   });
 
   it("groups attendance resource pages under the Chấm công entry", async () => {
