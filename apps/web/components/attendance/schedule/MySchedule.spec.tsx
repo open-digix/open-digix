@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import MySchedule from "./MySchedule";
@@ -64,18 +64,42 @@ const templates = vi.mocked(listShiftTemplates);
 describe("MySchedule — lịch của tôi", () => {
   beforeEach(() => mine.mockReset());
 
-  it("chỉ gọi API /me theo tháng và liệt kê ca của chính mình", async () => {
+  it("mặc định là lịch tháng dạng ô T2–CN, đánh dấu hôm nay, chỉ gọi API /me", async () => {
     mine.mockResolvedValue({
       ok: true,
       data: { items: FIXTURE_SHIFTS.slice(0, 2) },
     });
     render(<MySchedule appId={FIXTURE_APP_ID} today="2026-12-09" />);
-    expect(await screen.findAllByRole("listitem")).toHaveLength(2);
-    expect(mine).toHaveBeenCalledWith(
-      FIXTURE_APP_ID,
-      "2026-12-01",
-      "2026-12-31",
+    const calendar = await screen.findByRole("table", { name: "Lịch tháng 12/2026" });
+    expect(mine).toHaveBeenCalledWith(FIXTURE_APP_ID, "2026-12-01", "2026-12-31");
+    // Tháng 12/2026 bắt đầu thứ Ba: 5 tuần, cột đầu là T2.
+    expect(within(calendar).getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
+      "T2", "T3", "T4", "T5", "T6", "T7", "CN",
+    ]);
+    expect(within(calendar).getAllByRole("row")).toHaveLength(6);
+    expect(within(calendar).getAllByRole("button")).toHaveLength(31);
+    expect(screen.getByRole("button", { name: /^T4 09\/12/ })).toHaveAttribute("aria-current", "date");
+    expect(screen.getByRole("button", { name: /^T3 01\/12: 08:00–17:00/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^T5 03\/12: không có ca/ })).toBeInTheDocument();
+  });
+
+  it("bấm vào ngày để xem ca; đơn liên quan hiện bằng tiếng Việt", async () => {
+    const withRequest = {
+      ...FIXTURE_SHIFTS[0],
+      relatedRequests: [{ id: "req-1", type: "leave", status: "submitted" }],
+    } as (typeof FIXTURE_SHIFTS)[number];
+    mine.mockResolvedValue({ ok: true, data: { items: [withRequest] } });
+    render(<MySchedule appId={FIXTURE_APP_ID} today="2026-12-09" />);
+    const day = await screen.findByRole("button", { name: /^T3 01\/12/ });
+    expect(within(day).getByText("Có đơn")).toBeInTheDocument();
+    await userEvent.setup().click(day);
+    expect(day).toHaveAttribute("aria-pressed", "true");
+    const detail = screen.getByRole("region", { name: "Ca ngày T3 01/12" });
+    expect(within(detail).getByRole("link", { name: /Nghỉ phép.*Chờ duyệt/ })).toHaveAttribute(
+      "href",
+      `/app/${FIXTURE_APP_ID}/cham-cong/requests`,
     );
+    expect(detail).not.toHaveTextContent(/leave|submitted/);
     expect(screen.getByRole("link", { name: "Đơn chấm công" })).toHaveAttribute(
       "href",
       `/app/${FIXTURE_APP_ID}/cham-cong/requests`,

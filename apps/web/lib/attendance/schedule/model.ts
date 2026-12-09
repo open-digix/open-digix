@@ -84,6 +84,22 @@ export function daysBetween(fromDate: string, toDate: string): string[] {
   return days;
 }
 
+/**
+ * Lưới lịch tháng: các tuần T2–CN phủ trọn tháng (ngày đầu/cuối có thể thuộc
+ * tháng trước/sau để đủ 7 cột).
+ */
+export function monthCalendarWeeks(month: string): string[][] {
+  const { fromDate, toDate } = monthRangeOf(month);
+  const start = addDays(fromDate, 1 - isoWeekday(fromDate));
+  const end = addDays(toDate, 7 - isoWeekday(toDate));
+  const days = daysBetween(start, end);
+  const weeks: string[][] = [];
+  for (let index = 0; index < days.length; index += 7) {
+    weeks.push(days.slice(index, index + 7));
+  }
+  return weeks;
+}
+
 export function monthRangeOf(month: string): {
   fromDate: string;
   toDate: string;

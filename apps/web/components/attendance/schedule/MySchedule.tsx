@@ -24,16 +24,52 @@ import {
   WEEKDAY_LABELS,
   addDays,
   isoWeekday,
+  monthCalendarWeeks,
   monthRangeOf,
   shiftStatusLabel,
   shiftTimeLabel,
   weekRangeOf,
 } from "@/lib/attendance/schedule/model";
+import {
+  attendanceRequestStatusLabel,
+  attendanceRequestTypeLabel,
+} from "@/lib/attendance/display";
 import type { DailyShift } from "@/lib/attendance/schedule/types";
 
 type Mode = "tuan" | "thang";
 
-/** Lịch của tôi: chỉ dữ liệu của chính người đăng nhập; điện thoại mặc định xem tuần. */
+function dayLabel(day: string): string {
+  const [, month, date] = day.split("-");
+  return `${WEEKDAY_LABELS[isoWeekday(day) - 1]} ${date}/${month}`;
+}
+
+function MyShiftItem({ appId, item }: { appId: string; item: DailyShift }) {
+  return (
+    <li className={styles.myItem}>
+      <span>
+        <strong>{dayLabel(item.localStartDate)}</strong>
+        <span className={styles.mark}>{item.templateName ?? "Ca"}</span>
+      </span>
+      <span>
+        {shiftTimeLabel(item)}
+        <span className={styles.mark}>{shiftStatusLabel(item)}</span>
+        {(item.relatedRequests ?? []).map((request) => (
+          <span className={styles.mark} key={request.id}>
+            <Link href={`/app/${appId}/cham-cong/requests`}>
+              {attendanceRequestTypeLabel(request.type)} ·{" "}
+              {attendanceRequestStatusLabel(request.status)}
+            </Link>
+          </span>
+        ))}
+      </span>
+    </li>
+  );
+}
+
+/**
+ * Lịch của tôi: chỉ dữ liệu của chính người đăng nhập.
+ * Máy tính mặc định xem lịch tháng dạng ô (T2–CN); điện thoại mặc định xem tuần dạng danh sách.
+ */
 export default function MySchedule({
   appId,
   today,
@@ -43,6 +79,7 @@ export default function MySchedule({
 }) {
   const [mode, setMode] = useState<Mode>("thang");
   const [anchor, setAnchor] = useState(today);
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<{
     key: string;
     items: DailyShift[];
@@ -60,8 +97,8 @@ export default function MySchedule({
     }
   }, []);
 
-  const range =
-    mode === "tuan" ? weekRangeOf(anchor) : monthRangeOf(anchor.slice(0, 7));
+  const month = anchor.slice(0, 7);
+  const range = mode === "tuan" ? weekRangeOf(anchor) : monthRangeOf(month);
   const requestKey = `${appId}|${range.fromDate}|${range.toDate}`;
   const current = loaded?.key === requestKey ? loaded : null;
   const items = current ? current.items : null;
@@ -83,6 +120,7 @@ export default function MySchedule({
   }, [appId, range.fromDate, range.toDate, requestKey]);
 
   function shift(direction: -1 | 1) {
+    setSelectedDay(null);
     if (mode === "tuan") setAnchor(addDays(anchor, direction * 7));
     else {
       const [y, m] = anchor.split("-").map(Number);
@@ -96,6 +134,14 @@ export default function MySchedule({
   const sorted = (items ?? [])
     .slice()
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const byDay = new Map<string, DailyShift[]>();
+  for (const item of sorted) {
+    const list = byDay.get(item.localStartDate) ?? [];
+    list.push(item);
+    byDay.set(item.localStartDate, list);
+  }
+  const selectedShifts = selectedDay ? (byDay.get(selectedDay) ?? []) : [];
+  const [year, monthNumber] = month.split("-");
 
   return (
     <section className={styles.card} aria-labelledby="lich-cua-toi-title">
@@ -109,6 +155,7 @@ export default function MySchedule({
               aria-current={mode === value ? "page" : undefined}
               onClick={(event) => {
                 event.preventDefault();
+                setSelectedDay(null);
                 setMode(value);
               }}
             >
@@ -123,8 +170,10 @@ export default function MySchedule({
         >
           ← Trước
         </button>
-        <span>
-          {range.fromDate} → {range.toDate}
+        <span aria-live="polite">
+          {mode === "thang"
+            ? `Tháng ${Number(monthNumber)}/${year}`
+            : `${dayLabel(range.fromDate)} → ${dayLabel(range.toDate)}`}
         </span>
         <button
           type="button"
@@ -133,6 +182,18 @@ export default function MySchedule({
         >
           Sau →
         </button>
+        {anchor.slice(0, 7) !== today.slice(0, 7) || mode === "tuan" ? (
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => {
+              setSelectedDay(null);
+              setAnchor(today);
+            }}
+          >
+            Hôm nay
+          </button>
+        ) : null}
       </div>
       {error && (
         <p role="alert" className={`${styles.notice} ${styles.error}`}>
@@ -143,29 +204,91 @@ export default function MySchedule({
       {items !== null && !error && sorted.length === 0 && (
         <p className={styles.notice}>Bạn chưa có ca nào trong khoảng này.</p>
       )}
-      {sorted.length > 0 && (
+
+      {mode === "thang" && items !== null && !error && (
+        <div className={styles.tableWrap}>
+          <table className={styles.calendar} aria-label={`Lịch tháng ${Number(monthNumber)}/${year}`}>
+            <thead>
+              <tr>
+                {WEEKDAY_LABELS.map((label, index) => (
+                  <th key={label} scope="col" className={index >= 5 ? styles.weekend : undefined}>
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {monthCalendarWeeks(month).map((week) => (
+                <tr key={week[0]}>
+                  {week.map((day) => {
+                    const inMonth = day.startsWith(month);
+                    const shifts = inMonth ? (byDay.get(day) ?? []) : [];
+                    const hasRequest = shifts.some(
+                      (item) => (item.relatedRequests ?? []).length > 0,
+                    );
+                    const label = `${dayLabel(day)}: ${
+                      shifts.length
+                        ? shifts.map((item) => shiftTimeLabel(item)).join(", ")
+                        : "không có ca"
+                    }`;
+                    return (
+                      <td
+                        key={day}
+                        className={`${styles.calendarCell} ${inMonth ? "" : styles.calendarOut} ${
+                          day === today ? styles.calendarToday : ""
+                        }`}
+                      >
+                        {inMonth && (
+                          <button
+                            type="button"
+                            className={styles.calendarDay}
+                            aria-label={label}
+                            aria-current={day === today ? "date" : undefined}
+                            aria-pressed={selectedDay === day}
+                            onClick={() => setSelectedDay(selectedDay === day ? null : day)}
+                          >
+                            <span className={styles.calendarDate}>{Number(day.slice(8))}</span>
+                            {shifts.map((item) => (
+                              <span
+                                key={item.id}
+                                className={`${styles.pill} ${
+                                  item.status === "cancelled" ? styles.pillCancelled : ""
+                                }`}
+                              >
+                                {shiftTimeLabel(item)}
+                              </span>
+                            ))}
+                            {hasRequest && <span className={styles.mark}>Có đơn</span>}
+                          </button>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {mode === "thang" && selectedDay && (
+        <div className={styles.notice} role="region" aria-label={`Ca ngày ${dayLabel(selectedDay)}`}>
+          {selectedShifts.length === 0 ? (
+            <p>{dayLabel(selectedDay)}: không có ca.</p>
+          ) : (
+            <ul className={styles.myList}>
+              {selectedShifts.map((item) => (
+                <MyShiftItem key={item.id} appId={appId} item={item} />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {mode === "tuan" && sorted.length > 0 && (
         <ul className={styles.myList}>
           {sorted.map((item) => (
-            <li key={item.id} className={styles.myItem}>
-              <span>
-                <strong>
-                  {WEEKDAY_LABELS[isoWeekday(item.localStartDate) - 1]}{" "}
-                  {item.localStartDate}
-                </strong>
-                <span className={styles.mark}>{item.templateName ?? "Ca"}</span>
-              </span>
-              <span>
-                {shiftTimeLabel(item)}
-                <span className={styles.mark}>{shiftStatusLabel(item)}</span>
-                {(item.relatedRequests ?? []).map((request) => (
-                  <span className={styles.mark} key={request.id}>
-                    <Link href={`/app/${appId}/cham-cong/requests`}>
-                      Đơn {request.type} · {request.status}
-                    </Link>
-                  </span>
-                ))}
-              </span>
-            </li>
+            <MyShiftItem key={item.id} appId={appId} item={item} />
           ))}
         </ul>
       )}
