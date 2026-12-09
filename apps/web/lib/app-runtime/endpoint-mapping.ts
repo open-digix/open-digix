@@ -893,7 +893,31 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
       };
     },
   },
-  // 32. HR Employees - Provision account and link
+  // 32. HR Employees - Soft delete
+  {
+    featureId: "hr.employees",
+    resource: "employees",
+    operation: "action",
+    actionName: "soft_delete",
+    build: ({ appId, id, payload, idempotencyKey, expectedVersion }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "appId");
+      const cleanId = validateAndEncodePathId(id, "employeeId");
+      const raw = payload || {};
+      const body = {
+        reason: String(raw.reason || "").trim(),
+        expectedVersion: Number(expectedVersion ?? raw.expectedVersion ?? raw.lockVersion),
+      };
+      const headers: Record<string, string> = {};
+      if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+      return {
+        path: `/v1/apps/${cleanAppId}/employees/${cleanId}/actions/delete`,
+        method: "POST",
+        headers,
+        body,
+      };
+    },
+  },
+  // 33. HR Employees - Provision account and link
   {
     featureId: "hr.employees",
     resource: "employees",

@@ -57,6 +57,11 @@ export interface LinkEmployeeAccountBody {
   readonly expectedVersion: number;
 }
 
+export interface DeleteEmployeeBody {
+  readonly reason: string;
+  readonly expectedVersion: number;
+}
+
 export interface ProvisionEmployeeAccountBody {
   readonly username: string;
   readonly roleCode: string;
@@ -142,6 +147,36 @@ export function parseLinkEmployeeAccountBody(
   if (issues.length > 0) throw invalidInput(issues);
   return {
     membershipId: membershipId!,
+    expectedVersion: expectedVersion as number,
+  };
+}
+
+export function parseDeleteEmployeeBody(body: unknown): DeleteEmployeeBody {
+  const value = asRecord(body);
+  const issues: InputIssue[] = [];
+  for (const key of Object.keys(value)) {
+    if (!['reason', 'expectedVersion'].includes(key)) {
+      issues.push({
+        path: `/${key}`,
+        message: 'Trường dữ liệu không được phép.',
+      });
+    }
+  }
+  const reason = requiredString(value, 'reason', 500, issues);
+  const expectedVersion = value.expectedVersion;
+  if (
+    typeof expectedVersion !== 'number' ||
+    !Number.isSafeInteger(expectedVersion) ||
+    expectedVersion < 1
+  ) {
+    issues.push({
+      path: '/expectedVersion',
+      message: 'Phiên bản dữ liệu phải là số nguyên dương.',
+    });
+  }
+  if (issues.length > 0) throw invalidInput(issues);
+  return {
+    reason: reason!,
     expectedVersion: expectedVersion as number,
   };
 }

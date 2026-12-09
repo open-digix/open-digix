@@ -84,6 +84,8 @@ describe("classifyClientAiIntent (Enter chung hỏi + thêm)", () => {
 
   it("labels tools in Vietnamese and flags second-approver tools", () => {
     expect(aiWriteToolLabelVi("employees.create")).toBe("Tạo nhân viên");
+    expect(aiWriteToolLabelVi("employees.soft_delete")).toBe("Xóa nhân viên");
+    expect(aiWriteToolRequiresSecondApprover("employees.soft_delete")).toBe(true);
     expect(aiWriteToolLabelVi("customers.create")).toBe("Tạo khách hàng");
     expect(aiWriteToolLabelVi("payroll.create_period")).toBe("Tạo kỳ lương");
     expect(aiWriteToolRequiresSecondApprover("payroll.create_period")).toBe(true);

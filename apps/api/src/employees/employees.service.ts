@@ -61,6 +61,7 @@ import {
 } from './employee-view';
 import type {
   CreateEmployeeBody,
+  DeleteEmployeeBody,
   LinkEmployeeAccountBody,
   ListEmployeesQuery,
   ProvisionEmployeeAccountBody,
@@ -205,6 +206,40 @@ export class EmployeesService {
       });
     }
     return this.readResponse(employee, input);
+  }
+
+  async getByCode(input: {
+    tenantId: string;
+    applicationId: string;
+    employeeCode: string;
+    actorMembershipId: string;
+  }): Promise<EmployeeRecord> {
+    await this.requireFeature(input.tenantId, input.applicationId);
+    if (!this.authorization) {
+      throw new ForbiddenException('Employee authorization is unavailable.');
+    }
+    await this.authorization.requirePermission(
+      {
+        tenantId: input.tenantId,
+        applicationId: input.applicationId,
+        membershipId: input.actorMembershipId,
+      },
+      'hr.employees.employees.update',
+    );
+    const employee = await this.repository.findByCode(
+      input.tenantId,
+      input.applicationId,
+      input.employeeCode,
+    );
+    if (!employee) {
+      throw new NotFoundException({
+        error: {
+          code: 'EMPLOYEE_NOT_FOUND',
+          message: 'Không tìm thấy nhân viên trong ứng dụng này.',
+        },
+      });
+    }
+    return employee;
   }
 
   async history(input: {
@@ -353,6 +388,131 @@ export class EmployeesService {
           lockVersion: employee.lockVersion,
           employmentStatus: employee.employmentStatus,
           hasAccount: employee.accountMembershipId !== null,
+        },
+      });
+      await this.idempotency.complete(scope, payload, 200, employee);
+      return employee;
+    } catch (error) {
+      const normalized = normalizeEmployeeError(error);
+      await this.completeFailure(scope, payload, normalized);
+      throw normalized;
+    }
+  }
+
+  /**
+   * Soft-delete an employee. There is no hard delete: the row is kept with
+   * `deleted_at` set and excluded from reads. Optimistic locking and
+   * idempotency follow the same pattern as update.
+   */
+  async softDelete(input: {
+    tenantId: string;
+    applicationId: string;
+    actorMembershipId: string;
+    employeeId: string;
+    idempotencyKey: string;
+    body: DeleteEmployeeBody;
+  }): Promise<EmployeeRecord> {
+    await this.requireFeature(input.tenantId, input.applicationId);
+    const scope = this.scope(
+      input,
+      'hr.employees.employees.delete',
+      input.idempotencyKey,
+    );
+    const payload = {
+      applicationId: input.applicationId,
+      employeeId: input.employeeId,
+      ...input.body,
+    };
+    const claim = await this.idempotency.claim(scope, payload);
+    if (claim.kind === 'replay') {
+      return replayIdempotencyClaim<EmployeeRecord>(claim);
+    }
+
+    try {
+      const employee = await this.optimisticVersion.update({
+        expectedVersion: input.body.expectedVersion,
+        updateIfVersionMatches: (expectedVersion) =>
+          this.repository.softDeleteIfVersionMatches({
+            tenantId: input.tenantId,
+            applicationId: input.applicationId,
+            employeeId: input.employeeId,
+            expectedVersion,
+            deletedByMembershipId: input.actorMembershipId,
+          }),
+        getCurrentVersion: () =>
+          this.repository.currentVersion(
+            input.tenantId,
+            input.applicationId,
+            input.employeeId,
+          ),
+      });
+      await this.recordAudit({
+        tenantId: input.tenantId,
+        actorMembershipId: input.actorMembershipId,
+        action: AuditAction.EMPLOYEE_DELETED,
+        resourceId: input.employeeId,
+        metadata: {
+          applicationId: input.applicationId,
+          employeeCode: employee.employeeCode,
+          lockVersion: employee.lockVersion,
+          reason: input.body.reason,
+        },
+      });
+      await this.idempotency.complete(scope, payload, 200, employee);
+      return employee;
+    } catch (error) {
+      const normalized = normalizeEmployeeError(error);
+      await this.completeFailure(scope, payload, normalized);
+      throw normalized;
+    }
+  }
+
+  /** Restore a soft-deleted employee (AI undo within the restore window). */
+  async restore(input: {
+    tenantId: string;
+    applicationId: string;
+    actorMembershipId: string;
+    employeeId: string;
+    idempotencyKey: string;
+  }): Promise<EmployeeRecord> {
+    await this.requireFeature(input.tenantId, input.applicationId);
+    const scope = this.scope(
+      input,
+      'hr.employees.employees.delete',
+      input.idempotencyKey,
+    );
+    const payload = {
+      applicationId: input.applicationId,
+      employeeId: input.employeeId,
+    };
+    const claim = await this.idempotency.claim(scope, payload);
+    if (claim.kind === 'replay') {
+      return replayIdempotencyClaim<EmployeeRecord>(claim);
+    }
+
+    try {
+      const employee = await this.repository.restoreIfDeleted({
+        tenantId: input.tenantId,
+        applicationId: input.applicationId,
+        employeeId: input.employeeId,
+      });
+      if (!employee) {
+        throw new NotFoundException({
+          error: {
+            code: 'EMPLOYEE_NOT_FOUND',
+            message: 'Không tìm thấy nhân viên đã bị xóa trong ứng dụng này.',
+          },
+        });
+      }
+      await this.recordAudit({
+        tenantId: input.tenantId,
+        actorMembershipId: input.actorMembershipId,
+        action: AuditAction.EMPLOYEE_RESTORED,
+        resourceId: input.employeeId,
+        metadata: {
+          applicationId: input.applicationId,
+          employeeCode: employee.employeeCode,
+          lockVersion: employee.lockVersion,
         },
       });
       await this.idempotency.complete(scope, payload, 200, employee);

@@ -45,6 +45,37 @@ describe('EmployeesController.provisionAccount', () => {
     },
   };
 
+  it('parses a scoped delete request and requires an idempotency key', async () => {
+    const softDelete = jest.fn();
+    const controller = new EmployeesController({
+      softDelete,
+    } as unknown as EmployeesService);
+    await controller.delete(
+      applicationId.toUpperCase(),
+      employeeId.toUpperCase(),
+      'delete-1',
+      { reason: '  Đã nghỉ việc  ', expectedVersion: 2 },
+      context,
+    );
+    expect(softDelete).toHaveBeenCalledWith({
+      tenantId,
+      applicationId,
+      actorMembershipId,
+      employeeId,
+      idempotencyKey: 'delete-1',
+      body: { reason: 'Đã nghỉ việc', expectedVersion: 2 },
+    });
+    expect(() =>
+      controller.delete(
+        applicationId,
+        employeeId,
+        undefined,
+        { reason: 'Đã nghỉ việc', expectedVersion: 2 },
+        context,
+      ),
+    ).toThrow();
+  });
+
   it('passes only server-scoped identifiers and parsed provisioning input to the service', async () => {
     const provisionAccount = jest.fn().mockResolvedValue({
       employee: { id: employeeId },

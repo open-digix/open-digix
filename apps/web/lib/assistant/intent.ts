@@ -38,6 +38,7 @@ export type ClientAiWriteToolId =
   | "opportunities.advance"
   | "employees.create"
   | "employees.update"
+  | "employees.soft_delete"
   | "purchase_requests.create_draft"
   | "receipts.receive"
   | "attendance.create_request"
@@ -185,6 +186,7 @@ const TOOL_LABELS_VI: Record<ClientAiWriteToolId, string> = {
   "opportunities.advance": "Chuyển giai đoạn cơ hội",
   "employees.create": "Tạo nhân viên",
   "employees.update": "Sửa thông tin nhân viên",
+  "employees.soft_delete": "Xóa nhân viên",
   "purchase_requests.create_draft": "Tạo yêu cầu mua (nháp)",
   "receipts.receive": "Nhập kho",
   "attendance.create_request": "Tạo đơn chấm công / xin nghỉ",
@@ -206,6 +208,7 @@ const MISSING_FIELDS_HINTS: Record<string, string> = {
   "opportunities.advance": "mã cơ hội, giai đoạn cần chuyển và phiên bản hiện tại",
   "employees.create": "mã và tên nhân viên",
   "employees.update": "mã nhân viên và thông tin liên hệ mới",
+  "employees.soft_delete": "mã nhân viên và lý do xóa",
   "purchase_requests.create_draft": "mã vật tư và số lượng cần mua",
   "receipts.receive": "mã yêu cầu mua đã duyệt và phiên bản hiện tại",
   "attendance.create_request": "loại đơn, thời gian và lý do",
@@ -225,6 +228,7 @@ export function aiWriteToolMissingFieldsHint(tool: string): string {
 const SECOND_APPROVER_TOOLS: ReadonlySet<string> = new Set([
   "materials.soft_delete",
   "customers.soft_delete",
+  "employees.soft_delete",
   "receipts.receive",
   "attendance.create_request",
   "payroll.create_period",

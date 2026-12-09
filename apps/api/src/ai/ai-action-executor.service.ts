@@ -505,6 +505,16 @@ export class AiActionExecutorService {
         }
         break;
       }
+      case 'employees.soft_delete': {
+        await this.employees.restore({
+          tenantId,
+          applicationId,
+          actorMembershipId: membershipId,
+          employeeId: proposal.targetId as string,
+          idempotencyKey,
+        });
+        break;
+      }
       default:
         throw new BadRequestException({
           error: {
@@ -786,6 +796,16 @@ export class AiActionExecutorService {
           employeeId: plan.targetId as string,
           idempotencyKey,
           body: plan.payload as unknown as UpdateEmployeeBody,
+        });
+      case 'employees.soft_delete':
+        return this.employees.softDelete({
+          ...actor,
+          employeeId: plan.targetId as string,
+          idempotencyKey,
+          body: {
+            expectedVersion: plan.expectedVersion as number,
+            reason: String((plan.payload as { reason: string }).reason),
+          },
         });
       case 'purchase_requests.create_draft':
         // PurchaseRequestsService.create creates the request in `draft`;

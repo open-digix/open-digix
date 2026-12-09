@@ -73,6 +73,7 @@ export type AiWriteToolId =
   | 'opportunities.advance'
   | 'employees.create'
   | 'employees.update'
+  | 'employees.soft_delete'
   | 'purchase_requests.create_draft'
   | 'receipts.receive'
   | 'attendance.create_request'
@@ -202,6 +203,14 @@ export const AI_WRITE_TOOLS: readonly AiWriteToolDefinition[] = [
     aiPermission: 'ai.write.update',
     domainPermission: 'hr.employees.employees.update',
     requiresSecondApprover: false,
+  },
+  {
+    tool: 'employees.soft_delete',
+    domain: 'employees',
+    operation: 'delete',
+    aiPermission: 'ai.write.delete',
+    domainPermission: 'hr.employees.employees.delete',
+    requiresSecondApprover: true,
   },
   {
     tool: 'purchase_requests.create_draft',
@@ -341,7 +350,8 @@ export function buildAiWritePreview(
   delete payload.expectedVersion;
   if (
     plan.tool === 'materials.soft_delete' ||
-    plan.tool === 'customers.soft_delete'
+    plan.tool === 'customers.soft_delete' ||
+    plan.tool === 'employees.soft_delete'
   ) {
     return {
       before: before ?? {},
@@ -461,8 +471,12 @@ export function validateAiWritePlan(raw: unknown): AiWritePlan {
       };
     }
     case 'materials.soft_delete':
-    case 'customers.soft_delete': {
-      const targetId = requireUuid(value.targetId);
+    case 'customers.soft_delete':
+    case 'employees.soft_delete': {
+      const targetId =
+        tool === 'employees.soft_delete'
+          ? parseEmployeeId(requireUuid(value.targetId))
+          : requireUuid(value.targetId);
       const expectedVersion = requirePositiveVersion(value.expectedVersion);
       if (Object.keys(payload).some((key) => key !== 'reason'))
         throw invalidPlan('payload');

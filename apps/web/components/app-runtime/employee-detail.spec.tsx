@@ -16,11 +16,12 @@
 
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { AppRole, DataSource } from "@/lib/app-runtime/types";
 import RecordDetailView from "./RecordDetailView";
 import { listEmployeeApproversAction, listEmployeeRolesAction } from "@/lib/employees/actions";
 import { resetTenantMemberPasswordAction } from "@/lib/tenant-members/actions";
+import { subscribeEmployeeRecordsChanged } from "@/lib/employees/records-changed";
 
 vi.mock("@/lib/tenant-members/actions", () => ({
   resetTenantMemberPasswordAction: vi.fn(),
@@ -36,6 +37,39 @@ vi.mock("next/navigation", () => ({
 }));
 
 describe("Employee detail", () => {
+  it("xóa mềm chỉ khi có quyền, lý do và phiên bản; thông báo bảng cập nhật", async () => {
+    const appId = "22222222-2222-4222-8222-222222222222";
+    const employee = { id: "11111111-1111-4111-8111-111111111111", employeeCode: "EMP-001", fullName: "Nguyễn A", lockVersion: 3 };
+    const runAction = vi.fn().mockResolvedValue({ success: true, data: employee });
+    const dataSource = { get: vi.fn().mockResolvedValue(employee), runAction, list: vi.fn() } as unknown as DataSource;
+    const props = { appId, pageId: "employees", recordId: employee.id, resource: "employees", featureId: "hr.employees", dataSource };
+    const noPermission = render(<RecordDetailView {...props} currentRole={{ id: "employee", permissions: [] }} />);
+    await screen.findByText("EMP-001");
+    expect(screen.queryByTestId("employee-delete-panel")).toBeNull();
+    noPermission.unmount();
+
+    const onChange = vi.fn();
+    const unsubscribe = subscribeEmployeeRecordsChanged(onChange);
+    try {
+      render(<RecordDetailView {...props} currentRole={{ id: "hr_manager", permissions: ["hr.employees.employees.delete"] }} />);
+      const panel = await screen.findByTestId("employee-delete-panel");
+      fireEvent.click(within(panel).getByRole("button", { name: "Xóa nhân viên" }));
+      fireEvent.click(within(panel).getByRole("button", { name: "Xác nhận xóa" }));
+      expect(await within(panel).findByRole("alert")).toHaveTextContent("Vui lòng nhập lý do");
+      expect(runAction.mock.calls.filter((call) => call[1] === "soft_delete")).toHaveLength(0);
+      fireEvent.change(within(panel).getByLabelText("Lý do xóa *"), { target: { value: "Đã nghỉ việc" } });
+      fireEvent.click(within(panel).getByRole("button", { name: "Xác nhận xóa" }));
+      await waitFor(() => expect(runAction).toHaveBeenCalledWith(
+        "employees", "soft_delete",
+        { id: employee.id, reason: "Đã nghỉ việc", expectedVersion: 3 },
+        expect.objectContaining({ expectedVersion: 3, featureId: "hr.employees", idempotencyKey: expect.any(String) }),
+      ));
+      await waitFor(() => expect(onChange).toHaveBeenCalled());
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("giu muc mat khau tam sau khi tai lai va cap lai mat khau theo luong quan tri", async () => {
     const membershipId = "44444444-4444-4444-8444-444444444444";
     const employee = { id: "11111111-1111-4111-8111-111111111111", employeeCode: "EMP-001", fullName: "Nguyễn A", accountMembershipId: membershipId, employmentStatus: "active", lockVersion: 1 };

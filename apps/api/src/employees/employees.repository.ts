@@ -281,6 +281,7 @@ export class EmployeesRepository {
          AND account.id = e.account_membership_id
         WHERE e.tenant_id = $1
           AND e.application_id = $2
+          AND e.deleted_at IS NULL
           ${statusClause}
           ${cursorClause}
           ${viewerClause}
@@ -316,9 +317,34 @@ export class EmployeesRepository {
         LEFT JOIN tenant_memberships account
           ON account.tenant_id = e.tenant_id
          AND account.id = e.account_membership_id
-        WHERE e.tenant_id = $1 AND e.application_id = $2 AND e.id = $3
+        WHERE e.tenant_id = $1
+          AND e.application_id = $2
+          AND e.id = $3
+          AND e.deleted_at IS NULL
       `,
       [tenantId, applicationId, employeeId],
+    );
+    return result.rows[0] ? toEmployee(result.rows[0]) : null;
+  }
+
+  async findByCode(
+    tenantId: string,
+    applicationId: string,
+    employeeCode: string,
+  ): Promise<EmployeeRecord | null> {
+    const result = await this.pool.query<EmployeeRow>(
+      `
+        SELECT ${EMPLOYEE_COLUMNS}
+        FROM employee_records e
+        LEFT JOIN tenant_memberships account
+          ON account.tenant_id = e.tenant_id
+         AND account.id = e.account_membership_id
+        WHERE e.tenant_id = $1
+          AND e.application_id = $2
+          AND e.employee_code = $3
+          AND e.deleted_at IS NULL
+      `,
+      [tenantId, applicationId, employeeCode],
     );
     return result.rows[0] ? toEmployee(result.rows[0]) : null;
   }
@@ -349,7 +375,10 @@ export class EmployeesRepository {
                  department_ref, position_ref, effective_from, effective_to,
                  lock_version
           FROM employee_records
-          WHERE tenant_id = $1 AND application_id = $2 AND id = $3
+          WHERE tenant_id = $1
+            AND application_id = $2
+            AND id = $3
+            AND deleted_at IS NULL
           FOR UPDATE
         `,
         [input.tenantId, input.applicationId, input.employeeId],
@@ -415,6 +444,7 @@ export class EmployeesRepository {
             AND application_id = $2
             AND id = $3
             AND lock_version = $15
+            AND deleted_at IS NULL
           RETURNING id
         `,
         [
@@ -504,10 +534,85 @@ export class EmployeesRepository {
         SELECT lock_version
         FROM employee_records
         WHERE tenant_id = $1 AND application_id = $2 AND id = $3
+          AND deleted_at IS NULL
       `,
       [tenantId, applicationId, employeeId],
     );
     return result.rows[0]?.lock_version ?? null;
+  }
+
+  /**
+   * Soft-delete a live employee at the expected version. The row stays in
+   * the table so it can be restored by an AI undo; reads exclude it.
+   */
+  async softDeleteIfVersionMatches(input: {
+    tenantId: string;
+    applicationId: string;
+    employeeId: string;
+    expectedVersion: number;
+    deletedByMembershipId: string;
+  }): Promise<EmployeeRecord | null> {
+    const result = await this.pool.query<EmployeeRow>(
+      `
+        WITH deleted AS (
+          UPDATE employee_records
+          SET deleted_at = now(),
+              deleted_by_membership_id = $4,
+              lock_version = lock_version + 1,
+              updated_at = now()
+          WHERE tenant_id = $1
+            AND application_id = $2
+            AND id = $3
+            AND lock_version = $5
+            AND deleted_at IS NULL
+          RETURNING *
+        )
+        SELECT ${EMPLOYEE_COLUMNS}
+        FROM deleted e
+        LEFT JOIN tenant_memberships account
+          ON account.tenant_id = e.tenant_id
+         AND account.id = e.account_membership_id
+      `,
+      [
+        input.tenantId,
+        input.applicationId,
+        input.employeeId,
+        input.deletedByMembershipId,
+        input.expectedVersion,
+      ],
+    );
+    return result.rows[0] ? toEmployee(result.rows[0]) : null;
+  }
+
+  /** Restore a soft-deleted employee (AI undo within the restore window). */
+  async restoreIfDeleted(input: {
+    tenantId: string;
+    applicationId: string;
+    employeeId: string;
+  }): Promise<EmployeeRecord | null> {
+    const result = await this.pool.query<EmployeeRow>(
+      `
+        WITH restored AS (
+          UPDATE employee_records
+          SET deleted_at = NULL,
+              deleted_by_membership_id = NULL,
+              lock_version = lock_version + 1,
+              updated_at = now()
+          WHERE tenant_id = $1
+            AND application_id = $2
+            AND id = $3
+            AND deleted_at IS NOT NULL
+          RETURNING *
+        )
+        SELECT ${EMPLOYEE_COLUMNS}
+        FROM restored e
+        LEFT JOIN tenant_memberships account
+          ON account.tenant_id = e.tenant_id
+         AND account.id = e.account_membership_id
+      `,
+      [input.tenantId, input.applicationId, input.employeeId],
+    );
+    return result.rows[0] ? toEmployee(result.rows[0]) : null;
   }
 
   async history(
@@ -602,6 +707,7 @@ export class EmployeesRepository {
           WHERE tenant_id = $1
             AND application_id = $2
             AND id = $3
+            AND deleted_at IS NULL
           FOR UPDATE
         `,
         [input.tenantId, input.applicationId, input.employeeId],

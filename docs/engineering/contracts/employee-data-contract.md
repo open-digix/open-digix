@@ -102,3 +102,16 @@ publish version mới không làm mất hồ sơ nhân viên cũ.
 Các luồng chia sẻ Employee sang Chấm công hoặc Tiền lương vẫn phải đi qua
 `EmployeeContractService` và grant riêng; module này không tự cấp quyền chia sẻ
 và không tự thực hiện tính công/tính lương.
+
+## Xóa mềm hồ sơ nhân viên
+
+- Migration `0023_employee_soft_delete` thêm `deleted_at` và `deleted_by_membership_id`.
+- `POST /v1/apps/:appId/employees/:employeeId/actions/delete` yêu cầu
+  `Idempotency-Key`, `{ "reason": "...", "expectedVersion": 1 }` và quyền
+  `hr.employees.employees.delete`; xóa tăng `lock_version` và ghi audit.
+- Hồ sơ đã xóa không xuất hiện trong API danh sách, chi tiết, tra cứu theo mã
+  hoặc lịch sử; không thể sửa hoặc liên kết tài khoản. Bản ghi vẫn được lưu để
+  có thể khôi phục qua AI restore trong cửa sổ cho phép.
+- AI chỉ được xóa qua plan `employees.soft_delete` đã kiểm tra và phê duyệt
+  bởi người thứ hai; câu chat chứa lệnh xóa đơn thuần không tạo đề xuất.
+  Thao tác này không thay đổi contract chia sẻ chỉ-đọc ở trên.

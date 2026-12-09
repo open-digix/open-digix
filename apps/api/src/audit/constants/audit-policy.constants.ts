@@ -69,6 +69,8 @@ export const AuditAction = {
   EMPLOYEE_CREATED: 'employee.created',
   EMPLOYEE_UPDATED: 'employee.updated',
   EMPLOYEE_ACCOUNT_LINKED: 'employee.account_linked',
+  EMPLOYEE_DELETED: 'employee.deleted',
+  EMPLOYEE_RESTORED: 'employee.restored',
 } as const;
 
 export type AuditActionType = (typeof AuditAction)[keyof typeof AuditAction];
@@ -187,6 +189,17 @@ export const METADATA_ALLOWLIST: Record<string, readonly string[]> = {
   [AuditAction.EMPLOYEE_ACCOUNT_LINKED]: [
     'applicationId',
     'membershipId',
+    'lockVersion',
+  ],
+  [AuditAction.EMPLOYEE_DELETED]: [
+    'applicationId',
+    'employeeCode',
+    'lockVersion',
+    'reason',
+  ],
+  [AuditAction.EMPLOYEE_RESTORED]: [
+    'applicationId',
+    'employeeCode',
     'lockVersion',
   ],
   // Chỉ lưu thông tin nhà cung cấp đăng nhập và ngữ cảnh cần thiết.

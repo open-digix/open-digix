@@ -118,6 +118,13 @@ function setup(writeEnabled = true) {
   };
   const crm = { customer: jest.fn(), opportunity: jest.fn() };
   const employees = {
+    getByCode: jest.fn(() =>
+      Promise.resolve({
+        id: EMPLOYEE_ID,
+        employeeCode: 'NV-TEST-02',
+        lockVersion: 5,
+      }),
+    ),
     get: jest.fn(() =>
       Promise.resolve({
         id: EMPLOYEE_ID,
@@ -173,6 +180,138 @@ function setup(writeEnabled = true) {
 }
 
 describe('AiActionPlannerService', () => {
+  it('previews a validated employee delete without executing it', async () => {
+    const { planner, employees } = setup();
+    const view = await planner.propose(TENANT, APP, MEMBER, {
+      plan: {
+        tool: 'employees.soft_delete',
+        targetId: EMPLOYEE_ID,
+        payload: { reason: 'Đã nghỉ việc' },
+        expectedVersion: 5,
+      },
+    });
+    expect(view.preview.after).toMatchObject({
+      employeeCode: 'NV-1',
+      deleted: true,
+    });
+    expect(view.preview.diff).toContainEqual({
+      field: 'deleted',
+      before: false,
+      after: true,
+    });
+    expect(employees.get).toHaveBeenCalledWith({
+      tenantId: TENANT,
+      applicationId: APP,
+      employeeId: EMPLOYEE_ID,
+    });
+    expect(employees.update).not.toHaveBeenCalled();
+  });
+
+  it('proposes a contact update by employee code using the live id and version', async () => {
+    const { planner, model, employees, authorization, proposals } = setup();
+    model.generate.mockResolvedValue(
+      JSON.stringify({
+        tool: 'employees.update',
+        employeeCode: 'NV-TEST-02',
+        payload: { workPhone: '0909999999' },
+      }),
+    );
+    const view = await planner.propose(TENANT, APP, MEMBER, {
+      question: 'đổi số điện thoại của nhân viên NV-TEST-02 thành 0909999999',
+    });
+    expect(employees.getByCode).toHaveBeenCalledWith({
+      tenantId: TENANT,
+      applicationId: APP,
+      employeeCode: 'NV-TEST-02',
+      actorMembershipId: MEMBER,
+    });
+    expect(authorization.requirePermission).toHaveBeenCalledWith(
+      { tenantId: TENANT, applicationId: APP, membershipId: MEMBER },
+      'hr.employees.employees.update',
+    );
+    expect(view.targetId).toBe(EMPLOYEE_ID);
+    expect(view.expectedVersion).toBe(5);
+    expect(view.preview.diff).toContainEqual({
+      field: 'workPhone',
+      before: '0900000000',
+      after: '0909999999',
+    });
+    expect(proposals.create).toHaveBeenCalledTimes(1);
+    expect(employees.update).not.toHaveBeenCalled();
+    expect(model.generate).not.toHaveBeenCalled();
+  });
+
+  it('resolves an employee code returned by the model for other wording', async () => {
+    const { planner, model, employees } = setup();
+    model.generate.mockResolvedValue(
+      JSON.stringify({
+        tool: 'employees.update',
+        employeeCode: 'NV-TEST-02',
+        payload: { workPhone: '0909999999' },
+      }),
+    );
+    const view = await planner.propose(TENANT, APP, MEMBER, {
+      question:
+        'cập nhật số điện thoại của nhân viên NV-TEST-02 thành 0909999999',
+    });
+    expect(model.generate).toHaveBeenCalledTimes(1);
+    expect(employees.getByCode).toHaveBeenCalledTimes(1);
+    expect(view.targetId).toBe(EMPLOYEE_ID);
+  });
+
+  it('does not resolve an employee code absent from the question', async () => {
+    const { planner, model, employees } = setup();
+    model.generate.mockResolvedValue(
+      JSON.stringify({
+        tool: 'employees.update',
+        employeeCode: 'NV-TEST-02',
+        payload: { workPhone: '0909999999' },
+      }),
+    );
+    await expect(
+      planner.propose(TENANT, APP, MEMBER, {
+        question: 'cập nhật số điện thoại của nhân viên thành 0909999999',
+      }),
+    ).rejects.toMatchObject({
+      response: { error: { code: 'AI_WRITE_MISSING_FIELDS' } },
+    });
+    expect(employees.getByCode).not.toHaveBeenCalled();
+  });
+
+  it('does not look up a guessed substring or an unauthorized employee', async () => {
+    const { planner, model, employees, authorization } = setup();
+    model.generate.mockResolvedValue(
+      JSON.stringify({
+        tool: 'employees.update',
+        employeeCode: 'NV-TEST-02',
+        payload: { workPhone: '0909999999' },
+      }),
+    );
+    await expect(
+      planner.propose(TENANT, APP, MEMBER, {
+        question:
+          'cập nhật số điện thoại của nhân viên NV-TEST-020 thành 0909999999',
+      }),
+    ).rejects.toMatchObject({
+      response: { error: { code: 'AI_WRITE_MISSING_FIELDS' } },
+    });
+    expect(employees.getByCode).not.toHaveBeenCalled();
+
+    authorization.requirePermission.mockImplementation(
+      (_scope: unknown, permission: string) =>
+        permission === 'hr.employees.employees.update'
+          ? Promise.reject(new Error('permission denied'))
+          : Promise.resolve(),
+    );
+    await expect(
+      planner.propose(TENANT, APP, MEMBER, {
+        question:
+          'cập nhật số điện thoại của nhân viên NV-TEST-02 thành 0909999999',
+      }),
+    ).rejects.toThrow('permission denied');
+    expect(employees.getByCode).not.toHaveBeenCalled();
+  });
+
   it('creates a materials.create proposal with checksum, TTL and audit', async () => {
     const { planner, proposals, audit, egressPolicy } = setup();
     const before = Date.now();

@@ -34,6 +34,7 @@ const TECHNICAL_LABELS: readonly [string, string][] = [
   ['hr.employees.employees.read', 'xem nhân viên'],
   ['hr.employees.employees.create', 'tạo nhân viên'],
   ['hr.employees.employees.update', 'cập nhật nhân viên'],
+  ['hr.employees.employees.delete', 'xóa nhân viên'],
   ['erp.materials', 'quản lý vật tư'],
   ['erp.purchase_requests', 'yêu cầu mua hàng'],
   ['erp.inventory', 'quản lý kho và nhập hàng'],

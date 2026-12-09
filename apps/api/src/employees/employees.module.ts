@@ -54,6 +54,7 @@ export class EmployeesModule implements OnModuleInit {
         'hr.employees.employees.read',
         'hr.employees.employees.update',
         'hr.employees.employees.link_account',
+        'hr.employees.employees.delete',
       ],
       metric: 'hr.employees.count',
       handler: () =>

@@ -20,6 +20,7 @@ import {
 } from '@nestjs/common';
 import {
   parseCreateEmployeeBody,
+  parseDeleteEmployeeBody,
   parseListEmployeesQuery,
   parseProvisionEmployeeAccountBody,
   parseUpdateEmployeeBody,
@@ -104,6 +105,22 @@ describe('employees input', () => {
     expect(requireEmployeeIdempotencyKey(' employee-create-1 ')).toBe(
       'employee-create-1',
     );
+  });
+
+  it('requires a reason and positive version for employee deletion', () => {
+    expect(
+      parseDeleteEmployeeBody({
+        reason: '  Đã nghỉ việc  ',
+        expectedVersion: 2,
+      }),
+    ).toEqual({ reason: 'Đã nghỉ việc', expectedVersion: 2 });
+    for (const body of [
+      { reason: '', expectedVersion: 1 },
+      { reason: 'Đã nghỉ việc', expectedVersion: 0 },
+      { reason: 'Đã nghỉ việc', expectedVersion: 1, employeeCode: 'NV-1' },
+    ]) {
+      expect(() => parseDeleteEmployeeBody(body)).toThrow(BadRequestException);
+    }
   });
 
   it('parses and normalizes account provisioning input', () => {

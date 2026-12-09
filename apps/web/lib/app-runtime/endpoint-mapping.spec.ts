@@ -713,6 +713,22 @@ describe("Endpoint Mapping for CRM (B08 Contract)", () => {
             expectedVersion: 3,
           },
         });
+        expect(resolveEndpoint({
+          appId,
+          featureId: "hr.employees",
+          resource: "employees",
+          operation: "action",
+          actionName: "soft_delete",
+          id: employeeId,
+          expectedVersion: 2,
+          idempotencyKey: "employee-delete-1",
+          payload: { reason: "Đã nghỉ việc" },
+        })).toMatchObject({
+          path: `/v1/apps/${appId}/employees/${employeeId}/actions/delete`,
+          method: "POST",
+          headers: { "Idempotency-Key": "employee-delete-1" },
+          body: { reason: "Đã nghỉ việc", expectedVersion: 2 },
+        });
         expect(inferFeatureId("employees")).toBe("hr.employees");
       });
     });

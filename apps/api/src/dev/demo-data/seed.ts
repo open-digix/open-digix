@@ -310,6 +310,7 @@ const HR_DEFINITION: DemoAppDefinition = {
         'hr.employees.employees.create',
         'hr.employees.employees.read',
         'hr.employees.employees.update',
+        'hr.employees.employees.delete',
         'hr.employees.employees.link_account',
         'hr.payroll.rules.read',
         'hr.payroll.rules.create',

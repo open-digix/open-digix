@@ -323,6 +323,32 @@ describe('AI write tool registry', () => {
     expect(
       aiWriteToolDefinition('customers.soft_delete').requiresSecondApprover,
     ).toBe(true);
+    expect(aiWriteToolDefinition('employees.soft_delete')).toMatchObject({
+      aiPermission: 'ai.write.delete',
+      domainPermission: 'hr.employees.employees.delete',
+      requiresSecondApprover: true,
+    });
+    const employeeDelete = validateAiWritePlan({
+      tool: 'employees.soft_delete',
+      targetId: '11111111-1111-4111-8111-111111111111',
+      payload: { reason: 'Đã nghỉ việc' },
+      expectedVersion: 2,
+    });
+    expect(employeeDelete).toMatchObject({
+      operation: 'delete',
+      expectedVersion: 2,
+      payload: { reason: 'Đã nghỉ việc' },
+    });
+    expect(
+      planErrorCode(() =>
+        validateAiWritePlan({
+          tool: 'employees.soft_delete',
+          targetId: '11111111-1111-4111-8111-111111111111',
+          payload: {},
+          expectedVersion: 2,
+        }),
+      ),
+    ).toBe('INVALID_AI_WRITE_PLAN');
     expect(
       aiWriteToolDefinition('materials.create').requiresSecondApprover,
     ).toBe(false);
