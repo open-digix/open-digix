@@ -373,6 +373,7 @@ export default function AttendanceWorkspace({
               canAssignShift={canAssignShift}
               canReadShifts={readable.shifts}
               canReadAssignments={readable.assignments}
+              showAssignmentList={!myEmployee || canAssignShift}
               loading={loading}
               refresh={refresh}
             />
