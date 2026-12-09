@@ -97,6 +97,36 @@ describe("buildDefaultAppLayout", () => {
     );
   });
 
+  it("quyền lịch ca theo phạm vi và lịch nghỉ/lễ không sinh nút hay trang mặc định", () => {
+    const act = (resource: string, action: string) => ({
+      resource,
+      action,
+      permission: `hr.attendance.${resource}.${action}`,
+    });
+    const attendance: CatalogFeature = {
+      id: "hr.attendance",
+      version: 1,
+      domain: "hr",
+      resources: ["assignments", "calendar"],
+      actions: [
+        act("assignments", "read"),
+        act("assignments", "read_self"),
+        act("assignments", "read_team"),
+        act("assignments", "change"),
+        act("calendar", "manage"),
+      ],
+      permissions: [],
+      components: ["table", "action"],
+      dependencies: [],
+      status: "supported",
+    };
+    const { pages } = buildDefaultAppLayout([attendance]);
+    const components = pages.flatMap((page) => page.components);
+    expect(components.some((c) => c.resource === "calendar")).toBe(false);
+    expect(components.some((c) => c.action === "read_self" || c.action === "read_team")).toBe(false);
+    expect(pages.find((page) => page.id === "phan-ca")).toBeTruthy();
+  });
+
   it("ERP: tao san buyer, approver, warehouse voi quyen mau va Dung tro ly AI", () => {
     const { roles } = buildDefaultAppLayout(ERP);
     expect(roles.map((r) => r.id)).toEqual(["buyer", "approver", "warehouse"]);

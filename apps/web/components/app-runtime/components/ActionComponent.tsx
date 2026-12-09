@@ -40,6 +40,10 @@ const ACTION_LABELS: Record<string, string> = {
   advance: "Chuyển giai đoạn",
   update_note: "Cập nhật ghi chú",
   update: "Cập nhật thông tin",
+  link_account: "Liên kết tài khoản",
+  delete: "Xóa mềm",
+  restore: "Khôi phục",
+  create: "Tạo mới",
 };
 
 const RESOURCE_LABELS: Record<string, string> = {

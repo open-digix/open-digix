@@ -520,4 +520,26 @@ describe("components", () => {
       expect(screen.getByText("THEP-H150")).toBeDefined();
     });
   });
+
+  it("ActionComponent hiển thị nhãn tiếng Việt cho link_account thay vì mã kỹ thuật", () => {
+    const dataSource = {
+      isMock: false,
+      list: vi.fn(),
+    } as unknown as import("@/lib/app-runtime/types").DataSource;
+    const comp: NormalizedComponent = {
+      id: "emp_link_action",
+      type: "action",
+      componentVersion: 1,
+      featureId: "hr.employees",
+      resource: "employees",
+      action: "link_account",
+      zone: "main",
+      order: 0,
+      hidden: false,
+    };
+
+    render(<ActionComponent component={comp} dataSource={dataSource} />);
+    expect(screen.getByText("Liên kết tài khoản")).toBeInTheDocument();
+    expect(screen.queryByText(/link_account/i)).toBeNull();
+  });
 });
