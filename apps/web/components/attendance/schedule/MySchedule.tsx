@@ -146,7 +146,7 @@ export default function MySchedule({
   return (
     <section className={styles.card} aria-labelledby="lich-cua-toi-title">
       <h2 id="lich-cua-toi-title">Lịch của tôi</h2>
-      <div className={styles.toolbar}>
+      <div className={`${styles.toolbar} ${styles.myToolbar}`}>
         <div className={styles.viewSwitch} role="group" aria-label="Kiểu xem">
           {(["tuan", "thang"] as const).map((value) => (
             <a
@@ -163,25 +163,32 @@ export default function MySchedule({
             </a>
           ))}
         </div>
-        <button
-          type="button"
-          className="button secondary"
-          onClick={() => shift(-1)}
-        >
-          ← Trước
-        </button>
-        <span aria-live="polite">
-          {mode === "thang"
-            ? `Tháng ${Number(monthNumber)}/${year}`
-            : `${dayLabel(range.fromDate)} → ${dayLabel(range.toDate)}`}
-        </span>
-        <button
-          type="button"
-          className="button secondary"
-          onClick={() => shift(1)}
-        >
-          Sau →
-        </button>
+        <div className={styles.periodNav} role="group" aria-label="Điều hướng lịch">
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => shift(-1)}
+          >
+            ← Trước
+          </button>
+          <span className={styles.periodLabel} aria-live="polite">
+            {mode === "thang" ? (
+              <>
+                <span className={styles.periodFull}>Tháng {Number(monthNumber)} năm {year}</span>
+                <span className={styles.periodShort}>{Number(monthNumber)}/{year}</span>
+              </>
+            ) : (
+              `${dayLabel(range.fromDate)} → ${dayLabel(range.toDate)}`
+            )}
+          </span>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => shift(1)}
+          >
+            Sau →
+          </button>
+        </div>
         {anchor.slice(0, 7) !== today.slice(0, 7) || mode === "tuan" ? (
           <button
             type="button"
@@ -292,12 +299,17 @@ export default function MySchedule({
           ))}
         </ul>
       )}
-      <p className={styles.hint}>
-        Chấm công tại{" "}
-        <Link href={`/app/${appId}/cham-cong/events`}>Bảng chấm công</Link>; xin
-        nghỉ hoặc điều chỉnh tại{" "}
-        <Link href={`/app/${appId}/cham-cong/requests`}>Đơn chấm công</Link>.
-      </p>
+      <div className={styles.myNextSteps}>
+        <p className={styles.hint}>Chấm công, xin nghỉ hoặc điều chỉnh công tại các trang sau:</p>
+        <div className={styles.myNextLinks}>
+          <Link className={styles.myNextLink} href={`/app/${appId}/cham-cong/events`}>
+            Xem bảng chấm công →
+          </Link>
+          <Link className={styles.myNextLink} href={`/app/${appId}/cham-cong/requests`}>
+            Xem đơn chấm công →
+          </Link>
+        </div>
+      </div>
     </section>
   );
 }

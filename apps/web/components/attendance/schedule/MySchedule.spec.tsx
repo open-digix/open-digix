@@ -71,6 +71,9 @@ describe("MySchedule — lịch của tôi", () => {
     });
     render(<MySchedule appId={FIXTURE_APP_ID} today="2026-12-09" />);
     const calendar = await screen.findByRole("table", { name: "Lịch tháng 12/2026" });
+    const navigation = screen.getByRole("group", { name: "Điều hướng lịch" });
+    expect(within(navigation).getByText("Tháng 12 năm 2026")).toBeInTheDocument();
+    expect(within(navigation).getByText("12/2026")).toBeInTheDocument();
     expect(mine).toHaveBeenCalledWith(FIXTURE_APP_ID, "2026-12-01", "2026-12-31");
     // Tháng 12/2026 bắt đầu thứ Ba: 5 tuần, cột đầu là T2.
     expect(within(calendar).getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
@@ -100,7 +103,11 @@ describe("MySchedule — lịch của tôi", () => {
       `/app/${FIXTURE_APP_ID}/cham-cong/requests`,
     );
     expect(detail).not.toHaveTextContent(/leave|submitted/);
-    expect(screen.getByRole("link", { name: "Đơn chấm công" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Xem bảng chấm công →" })).toHaveAttribute(
+      "href",
+      `/app/${FIXTURE_APP_ID}/cham-cong/events`,
+    );
+    expect(screen.getByRole("link", { name: "Xem đơn chấm công →" })).toHaveAttribute(
       "href",
       `/app/${FIXTURE_APP_ID}/cham-cong/requests`,
     );

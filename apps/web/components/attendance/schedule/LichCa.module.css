@@ -406,6 +406,62 @@
 }
 
 /* ---- Lịch của tôi ---- */
+.myToolbar {
+  align-items: center;
+}
+
+.periodNav {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.periodLabel {
+  min-width: 190px;
+  color: var(--ws-text);
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.periodShort {
+  display: none;
+}
+
+.myNextSteps {
+  display: grid;
+  gap: 8px;
+}
+
+.myNextLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.myNextLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--ws-accent);
+  border-radius: 8px;
+  color: var(--ws-accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.myNextLink:hover {
+  background: var(--ws-bg-soft);
+  text-decoration: underline;
+}
+
+.myNextLink:focus-visible {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 2px;
+}
+
 .myList {
   display: grid;
   gap: 8px;
@@ -434,6 +490,28 @@
 @media (max-width: 640px) {
   .grid .nameCol {
     min-width: 120px;
+  }
+
+  .myToolbar {
+    align-items: flex-start;
+  }
+
+  .periodNav {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .periodLabel {
+    min-width: 0;
+    font-size: 14px;
+  }
+
+  .periodFull {
+    display: none;
+  }
+
+  .periodShort {
+    display: inline;
   }
 }
 
