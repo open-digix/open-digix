@@ -53,8 +53,11 @@ describe('EmployeesService', () => {
     create: jest.Mock;
     list: jest.Mock;
     findById: jest.Mock;
+    findByCode: jest.Mock;
     history: jest.Mock;
     updateIfVersionMatches: jest.Mock;
+    softDeleteIfVersionMatches: jest.Mock;
+    restoreIfDeleted: jest.Mock;
     currentVersion: jest.Mock;
     linkExistingMembership: jest.Mock;
   };
@@ -72,10 +75,13 @@ describe('EmployeesService', () => {
         .fn()
         .mockResolvedValue({ items: [employee], nextCursor: null }),
       findById: jest.fn().mockResolvedValue(employee),
+      findByCode: jest.fn().mockResolvedValue(employee),
       history: jest
         .fn()
         .mockResolvedValue({ assignments: [], membershipLinks: [] }),
       updateIfVersionMatches: jest.fn().mockResolvedValue(employee),
+      softDeleteIfVersionMatches: jest.fn().mockResolvedValue(employee),
+      restoreIfDeleted: jest.fn().mockResolvedValue(employee),
       currentVersion: jest.fn().mockResolvedValue(1),
       linkExistingMembership: jest.fn().mockResolvedValue(employee),
     };
@@ -118,6 +124,48 @@ describe('EmployeesService', () => {
       }),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(repository.list).not.toHaveBeenCalled();
+  });
+
+  it('looks up an employee code only after checking update permission', async () => {
+    const requirePermission = jest.fn().mockResolvedValue(undefined);
+    const authorizedService = new EmployeesService(
+      repository as unknown as EmployeesRepository,
+      idempotency as unknown as IdempotencyService,
+      optimisticVersion,
+      { requirePermission } as never,
+    );
+    const input = {
+      tenantId: employee.tenantId,
+      applicationId: employee.applicationId,
+      employeeCode: employee.employeeCode,
+      actorMembershipId: employee.createdByMembershipId,
+    };
+    await expect(authorizedService.getByCode(input)).resolves.toBe(employee);
+    expect(requirePermission).toHaveBeenCalledWith(
+      {
+        tenantId: input.tenantId,
+        applicationId: input.applicationId,
+        membershipId: input.actorMembershipId,
+      },
+      'hr.employees.employees.update',
+    );
+    expect(repository.findByCode).toHaveBeenCalledWith(
+      input.tenantId,
+      input.applicationId,
+      input.employeeCode,
+    );
+
+    repository.findByCode.mockClear();
+    requirePermission.mockRejectedValueOnce(new Error('permission denied'));
+    await expect(authorizedService.getByCode(input)).rejects.toThrow(
+      'permission denied',
+    );
+    expect(repository.findByCode).not.toHaveBeenCalled();
+    requirePermission.mockResolvedValue(undefined);
+    repository.findByCode.mockResolvedValueOnce(null);
+    await expect(authorizedService.getByCode(input)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 
   it('creates with tenant and application idempotency scope', async () => {
@@ -320,6 +368,87 @@ describe('EmployeesService', () => {
       expect.any(Object),
       200,
       employee,
+    );
+  });
+
+  it('soft-deletes with optimistic locking, idempotency and scoped audit', async () => {
+    const input = {
+      tenantId: employee.tenantId,
+      applicationId: employee.applicationId,
+      actorMembershipId: employee.createdByMembershipId,
+      employeeId: employee.id,
+      idempotencyKey: 'employee-delete-1',
+      body: { reason: 'Đã nghỉ việc', expectedVersion: 1 },
+    };
+    await expect(service.softDelete(input)).resolves.toBe(employee);
+    expect(optimisticVersion.update).toHaveBeenCalledWith(
+      expect.objectContaining({ expectedVersion: 1 }),
+    );
+    const updateCalls: unknown = optimisticVersion.update.mock.calls;
+    const update = (
+      updateCalls as Array<
+        [
+          {
+            updateIfVersionMatches: (
+              version: number,
+            ) => Promise<EmployeeRecord | null>;
+          },
+        ]
+      >
+    )[0][0];
+    await update.updateIfVersionMatches(1);
+    expect(repository.softDeleteIfVersionMatches).toHaveBeenCalledWith({
+      tenantId: employee.tenantId,
+      applicationId: employee.applicationId,
+      employeeId: employee.id,
+      expectedVersion: 1,
+      deletedByMembershipId: employee.createdByMembershipId,
+    });
+    expect(idempotency.complete).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'hr.employees.employees.delete' }),
+      expect.objectContaining({ reason: 'Đã nghỉ việc' }),
+      200,
+      employee,
+    );
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'employee.deleted',
+        resourceId: employee.id,
+        metadata: expect.objectContaining({
+          reason: 'Đã nghỉ việc',
+        }) as unknown,
+      }),
+    );
+    idempotency.claim.mockResolvedValueOnce({
+      kind: 'replay',
+      status: 'completed',
+      responseStatus: 200,
+      responseBody: employee,
+    });
+    await expect(service.softDelete(input)).resolves.toBe(employee);
+    expect(optimisticVersion.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores a deleted employee through the scoped repository and audits it', async () => {
+    await expect(
+      service.restore({
+        tenantId: employee.tenantId,
+        applicationId: employee.applicationId,
+        actorMembershipId: employee.createdByMembershipId,
+        employeeId: employee.id,
+        idempotencyKey: 'employee-restore-1',
+      }),
+    ).resolves.toBe(employee);
+    expect(repository.restoreIfDeleted).toHaveBeenCalledWith({
+      tenantId: employee.tenantId,
+      applicationId: employee.applicationId,
+      employeeId: employee.id,
+    });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'employee.restored',
+        resourceId: employee.id,
+      }),
     );
   });
 

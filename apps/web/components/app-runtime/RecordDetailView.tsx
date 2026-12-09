@@ -34,6 +34,7 @@ import {
 import ContextAssistantCard from "./components/ContextAssistantCard";
 import { listEmployeeApproversAction, listEmployeeRolesAction } from "@/lib/employees/actions";
 import { employeeErrorVi } from "@/lib/employees/errors";
+import { notifyEmployeeRecordsChanged } from "@/lib/employees/records-changed";
 import { ROLE_LABELS } from "@/lib/tenant/types";
 import { resetTenantMemberPasswordAction } from "@/lib/tenant-members/actions";
 
@@ -171,6 +172,10 @@ export default function RecordDetailView({
   } | null>(null);
   const [resettingEmployeePassword, setResettingEmployeePassword] = useState(false);
   const [confirmEmployeePasswordReset, setConfirmEmployeePasswordReset] = useState(false);
+  const [showDeleteEmployee, setShowDeleteEmployee] = useState(false);
+  const [employeeDeleteReason, setEmployeeDeleteReason] = useState("");
+  const [deletingEmployee, setDeletingEmployee] = useState(false);
+  const [employeeDeleteError, setEmployeeDeleteError] = useState<string | null>(null);
 
   // ERP: History timeline state
   const [auditHistory, setAuditHistory] = useState<Record<string, unknown>[]>([]);
@@ -773,7 +778,11 @@ export default function RecordDetailView({
     event.preventDefault();
     if (!employeeForm || !record || submittingEmployee) return;
 
-    const expectedVersion = Number(record.lockVersion ?? record.lock_version ?? 1);
+    const expectedVersion = Number(record.lockVersion ?? record.lock_version);
+    if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+      setEmployeeDeleteError("Không xác định được phiên bản nhân viên. Vui lòng tải lại bản ghi.");
+      return;
+    }
     setSubmittingEmployee(true);
     setAdvanceConflict(null);
     setActionSuccess(null);
@@ -928,6 +937,57 @@ export default function RecordDetailView({
     }
   };
 
+  // HR: Soft-delete employee. The row is kept server-side (soft delete);
+  // the table is refreshed through the employee records event so the list
+  // drops it without reloading the page.
+  const handleDeleteEmployee = async () => {
+    if (!record || deletingEmployee) return;
+    const reason = employeeDeleteReason.trim();
+    if (!reason) {
+      setEmployeeDeleteError("Vui lòng nhập lý do xóa nhân viên.");
+      return;
+    }
+
+    const expectedVersion = Number(record.lockVersion ?? record.lock_version ?? 1);
+    setDeletingEmployee(true);
+    setAdvanceConflict(null);
+    setActionSuccess(null);
+    setErrorMessage(null);
+    setEmployeeDeleteError(null);
+
+    const idempotencyKey =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `employee-delete-${Date.now()}`;
+
+    try {
+      const res = await dataSource.runAction(
+        "employees",
+        "soft_delete",
+        { id: recordId, reason, expectedVersion },
+        { idempotencyKey, expectedVersion, featureId: "hr.employees" },
+      );
+
+      if (res.success) {
+        setShowDeleteEmployee(false);
+        setEmployeeDeleteReason("");
+        setActionSuccess("Đã xóa nhân viên.");
+        notifyEmployeeRecordsChanged({ appId });
+        handleBack();
+      } else if (res.status === 409 || res.code === "VERSION_CONFLICT") {
+        setAdvanceConflict(
+          employeeErrorVi(res.code, "Dữ liệu nhân viên đã thay đổi. Vui lòng tải lại bản ghi trước khi xóa."),
+        );
+      } else {
+        setEmployeeDeleteError(employeeErrorVi(res.code, "Không thể xóa nhân viên."));
+      }
+    } catch (err: unknown) {
+      setEmployeeDeleteError(employeeErrorVi((err as { code?: string }).code, "Không thể xóa nhân viên."));
+    } finally {
+      setDeletingEmployee(false);
+    }
+  };
+
   // 1. Loading Skeleton State
   if (loading) {
     return (
@@ -1062,6 +1122,11 @@ export default function RecordDetailView({
     featureId: "hr.employees",
     resource: "employees",
     action: "link_account",
+  });
+  const hasEmployeeDeletePerm = hasPermission(currentRole, {
+    featureId: "hr.employees",
+    resource: "employees",
+    action: "delete",
   });
   // Runtime B11 không trả app roles nên currentRole có thể là role ảo chỉ gồm
   // các quyền của component đang hiển thị. Tenant admin vẫn cần thấy luồng
@@ -2271,6 +2336,70 @@ export default function RecordDetailView({
                 </button>
               </div>
             </form>
+          )}
+        </div>
+      )}
+
+      {isEmployeeResource && hasEmployeeDeletePerm && (
+        <div className="panel" style={{ padding: 20, marginBottom: 20 }} data-testid="employee-delete-panel">
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
+            <div>
+              <h4 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Xóa nhân viên</h4>
+              <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--ws-muted)" }}>
+                Hồ sơ được xóa mềm: nhân viên biến mất khỏi danh sách nhưng dữ liệu vẫn có thể khôi phục.
+              </p>
+            </div>
+            {!showDeleteEmployee && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDeleteEmployee(true);
+                  setEmployeeDeleteReason("");
+                  setEmployeeDeleteError(null);
+                }}
+                className="button secondary"
+                style={{ padding: "4px 10px", fontSize: 12, height: "auto" }}
+              >
+                Xóa nhân viên
+              </button>
+            )}
+          </div>
+          {showDeleteEmployee && (
+            <div style={{ display: "grid", gap: 12 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 600 }}>
+                Lý do xóa *
+                <input
+                  className="input"
+                  value={employeeDeleteReason}
+                  onChange={(event) => setEmployeeDeleteReason(event.target.value)}
+                  placeholder="Ví dụ: nhân viên đã nghỉ việc"
+                  disabled={deletingEmployee}
+                />
+              </label>
+              {employeeDeleteError && <p role="alert" style={{ margin: 0 }}>{employeeDeleteError}</p>}
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => {
+                    setShowDeleteEmployee(false);
+                    setEmployeeDeleteReason("");
+                    setEmployeeDeleteError(null);
+                  }}
+                  disabled={deletingEmployee}
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  className="button primary"
+                  onClick={handleDeleteEmployee}
+                  disabled={deletingEmployee}
+                >
+                  {deletingEmployee ? "Đang xóa..." : "Xác nhận xóa"}
+                </button>
+              </div>
+            </div>
           )}
         </div>
       )}

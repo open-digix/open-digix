@@ -35,6 +35,7 @@ import {
 } from '../identity/tenant-context.decorator';
 import {
   parseCreateEmployeeBody,
+  parseDeleteEmployeeBody,
   parseEmployeeId,
   parseLinkEmployeeAccountBody,
   parseProvisionEmployeeAccountBody,
@@ -147,6 +148,27 @@ export class EmployeesController {
       employeeId: parseEmployeeId(employeeId),
       idempotencyKey: requireEmployeeIdempotencyKey(idempotencyKey),
       body: parseUpdateEmployeeBody(body),
+    });
+  }
+
+  @Post(':employeeId/actions/delete')
+  @TenantScoped()
+  @HttpCode(HttpStatus.OK)
+  @RequireAppPermission('hr.employees.employees.delete')
+  delete(
+    @Param('appId') appId: string,
+    @Param('employeeId') employeeId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() body: unknown,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.employees.softDelete({
+      tenantId: context.membership.tenant.id,
+      applicationId: parseAppId(appId),
+      actorMembershipId: context.membership.id,
+      employeeId: parseEmployeeId(employeeId),
+      idempotencyKey: requireEmployeeIdempotencyKey(idempotencyKey),
+      body: parseDeleteEmployeeBody(body),
     });
   }
 

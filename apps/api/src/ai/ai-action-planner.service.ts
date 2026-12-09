@@ -63,7 +63,8 @@ Allowed tools and payloads:
 - "opportunities.create" payload {"customerId","name","assigneeId?"}
 - "opportunities.advance" with "targetId" = opportunity UUID, payload {"expectedStage","reason?"}, "expectedVersion"
 - "employees.create" payload {"employeeCode","fullName","workEmail?","workPhone?","departmentRef?","positionRef?"} (never account, approver, status or dates)
-- "employees.update" with "targetId" = employee UUID, payload {"workEmail?","workPhone?"}, "expectedVersion"
+- "employees.update" with "employeeCode" = the exact employee code in the user's request, payload {"workEmail?","workPhone?"}. Do not provide targetId or expectedVersion; the server looks up the employee and current version.
+- "employees.soft_delete" with "targetId" = employee UUID, payload {"reason"}, "expectedVersion"
 - "purchase_requests.create_draft" payload {"businessRecordId?","lines":[{"materialId","quantity"}]}
 - "receipts.receive" with "targetId" = purchase request UUID, payload {}, "expectedVersion"
 - "attendance.create_request" payload {"type":"correction"|"leave"|"overtime","startsAt","endsAt","reason"}
@@ -164,7 +165,12 @@ export class AiActionPlannerService {
       this.scope(tenantId, applicationId, membershipId),
       'ai.write.propose',
     );
-    const plans = await this.resolvePlans(input);
+    const plans = await this.resolvePlans(
+      input,
+      tenantId,
+      applicationId,
+      membershipId,
+    );
     const first = plans[0];
     for (const plan of plans) {
       if (plan.domain === 'attendance' && !this.attendance) {
@@ -304,11 +310,16 @@ export class AiActionPlannerService {
     return proposals.map(toAiActionProposalView);
   }
 
-  private async resolvePlans(input: {
-    question?: string;
-    plan?: unknown;
-    batch?: unknown;
-  }): Promise<AiWritePlan[]> {
+  private async resolvePlans(
+    input: {
+      question?: string;
+      plan?: unknown;
+      batch?: unknown;
+    },
+    tenantId: string,
+    applicationId: string,
+    membershipId: string,
+  ): Promise<AiWritePlan[]> {
     if (input.batch !== undefined) return validateAiWriteBatch(input.batch);
     if (input.plan !== undefined) return [validateAiWritePlan(input.plan)];
     const question =
@@ -331,6 +342,24 @@ export class AiActionPlannerService {
             'The request does not clearly ask for a supported AI write action.',
         },
       });
+    }
+    const phoneUpdate =
+      classified.tool === 'employees.update'
+        ? question.match(
+            /^đổi\s+số\s+điện\s+thoại\s+của\s+nhân\s+viên\s+([a-z0-9][a-z0-9._-]{0,63})\s+thành\s+([+0-9(). -]{5,32})$/i,
+          )
+        : null;
+    if (phoneUpdate) {
+      return [
+        await this.resolveEmployeeCodePlan(
+          tenantId,
+          applicationId,
+          membershipId,
+          question,
+          phoneUpdate[1],
+          { workPhone: phoneUpdate[2].trim() },
+        ),
+      ];
     }
     let raw: string;
     try {
@@ -378,7 +407,79 @@ export class AiActionPlannerService {
         },
       });
     }
+    if (
+      classified.tool === 'employees.update' &&
+      (parsed as { tool?: unknown }).tool === 'employees.update'
+    ) {
+      const answer = parsed as Record<string, unknown>;
+      if (typeof answer.employeeCode === 'string') {
+        if (
+          Object.keys(answer).some(
+            (key) => !['tool', 'employeeCode', 'payload'].includes(key),
+          )
+        ) {
+          throw new BadRequestException({
+            error: {
+              code: 'INVALID_AI_WRITE_PLAN',
+              message: 'The employee update plan contains unexpected fields.',
+            },
+          });
+        }
+        return [
+          await this.resolveEmployeeCodePlan(
+            tenantId,
+            applicationId,
+            membershipId,
+            question,
+            answer.employeeCode,
+            answer.payload,
+          ),
+        ];
+      }
+    }
     return [validateAiWritePlan(parsed)];
+  }
+
+  private async resolveEmployeeCodePlan(
+    tenantId: string,
+    applicationId: string,
+    membershipId: string,
+    question: string,
+    employeeCode: string,
+    payload: unknown,
+  ): Promise<AiWritePlan> {
+    const code = employeeCode.trim();
+    const escaped = code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (
+      !code ||
+      !new RegExp(
+        `(?<![\\p{L}\\p{N}_-])${escaped}(?![\\p{L}\\p{N}_-])`,
+        'iu',
+      ).test(question)
+    ) {
+      throw new BadRequestException({
+        error: {
+          code: 'AI_WRITE_MISSING_FIELDS',
+          message: 'The employee code must be present in the request.',
+        },
+      });
+    }
+    await this.authorization.requirePermission(
+      this.scope(tenantId, applicationId, membershipId),
+      'hr.employees.employees.update',
+    );
+    const employee = await this.employees.getByCode({
+      tenantId,
+      applicationId,
+      employeeCode: code,
+      actorMembershipId: membershipId,
+    });
+    return validateAiWritePlan({
+      tool: 'employees.update',
+      targetId: employee.id,
+      expectedVersion: employee.lockVersion,
+      payload,
+    });
   }
 
   /**
@@ -492,6 +593,19 @@ export class AiActionPlannerService {
           });
           this.checkVersion(plan, record.lockVersion);
           return record as unknown as Record<string, unknown>;
+        }
+        case 'employees.soft_delete': {
+          const record = await this.employees.get({
+            tenantId,
+            applicationId,
+            employeeId: plan.targetId as string,
+          });
+          this.checkVersion(plan, record.lockVersion);
+          return {
+            employeeCode: record.employeeCode,
+            fullName: record.fullName,
+            lockVersion: record.lockVersion,
+          };
         }
         case 'receipts.receive': {
           const record = await this.purchaseRequests.get({

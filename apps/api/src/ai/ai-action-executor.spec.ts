@@ -24,6 +24,7 @@ const APP = '20000000-0000-4000-8000-000000000002';
 const MEMBER = '30000000-0000-4000-8000-000000000003';
 const APPROVER = '40000000-0000-4000-8000-000000000004';
 const MATERIAL_ID = '50000000-0000-4000-8000-000000000005';
+const EMPLOYEE_ID = '70000000-0000-4000-8000-000000000007';
 
 function proposal(overrides: Partial<AiActionProposal> = {}): AiActionProposal {
   const payload = { sku: 'SKU-1', name: 'Vật tư A', unit: 'cái' };
@@ -127,6 +128,7 @@ function setup() {
     advance: jest.fn(),
   };
   const employees = {
+    get: jest.fn(() => Promise.resolve({ id: EMPLOYEE_ID, lockVersion: 3 })),
     create: jest.fn(() =>
       Promise.resolve({
         id: '70000000-0000-4000-8000-000000000007',
@@ -134,6 +136,12 @@ function setup() {
       }),
     ),
     update: jest.fn(),
+    softDelete: jest.fn(() =>
+      Promise.resolve({ id: EMPLOYEE_ID, lockVersion: 4 }),
+    ),
+    restore: jest.fn(() =>
+      Promise.resolve({ id: EMPLOYEE_ID, lockVersion: 5 }),
+    ),
   };
   const purchaseRequests = { create: jest.fn() };
   const inventory = { receive: jest.fn() };
@@ -372,6 +380,54 @@ describe('AiActionExecutorService', () => {
       response: { error: { code: 'VERSION_CONFLICT' } },
     });
     expect(materials.updateNote).not.toHaveBeenCalled();
+  });
+
+  it('requires another approver before executing employee deletion, then supports restore', async () => {
+    const { executor, employees, current } = setup();
+    current.value = proposal({
+      tool: 'employees.soft_delete',
+      domain: 'employees',
+      operation: 'delete',
+      targetId: EMPLOYEE_ID,
+      payload: { reason: 'Đã nghỉ việc' },
+      expectedVersion: 3,
+      proposalChecksum: computeAiWriteProposalChecksum({
+        tool: 'employees.soft_delete',
+        targetId: EMPLOYEE_ID,
+        payload: { reason: 'Đã nghỉ việc' },
+        expectedVersion: 3,
+      }),
+    });
+    const pending = await executor.confirm(
+      TENANT,
+      APP,
+      MEMBER,
+      current.value.id,
+      {
+        proposalChecksum: current.value.proposalChecksum,
+      },
+    );
+    expect(pending.status).toBe('pending_approval');
+    expect(employees.softDelete).not.toHaveBeenCalled();
+    const executed = await executor.approve(
+      TENANT,
+      APP,
+      APPROVER,
+      current.value.id,
+    );
+    expect(executed.status).toBe('executed');
+    expect(employees.softDelete).toHaveBeenCalledWith(
+      expect.objectContaining({
+        employeeId: EMPLOYEE_ID,
+        body: { reason: 'Đã nghỉ việc', expectedVersion: 3 },
+      }),
+    );
+    await executor.restore(TENANT, APP, MEMBER, current.value.id);
+    expect(employees.restore).toHaveBeenCalledWith(
+      expect.objectContaining({
+        employeeId: EMPLOYEE_ID,
+      }),
+    );
   });
 
   it('moves a soft-delete proposal to pending_approval instead of executing', async () => {

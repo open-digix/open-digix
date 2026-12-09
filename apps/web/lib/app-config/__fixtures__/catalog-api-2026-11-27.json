@@ -281,6 +281,11 @@
                 "resource": "employees",
                 "action": "update",
                 "permission": "hr.employees.employees.update"
+              },
+              {
+                "resource": "employees",
+                "action": "delete",
+                "permission": "hr.employees.employees.delete"
               }
             ],
             "dependencies": [],
@@ -294,7 +299,8 @@
             "permissions": [
               "hr.employees.employees.create",
               "hr.employees.employees.read",
-              "hr.employees.employees.update"
+              "hr.employees.employees.update",
+              "hr.employees.employees.delete"
             ]
           }
         ]

@@ -42,6 +42,24 @@ const row = {
 };
 
 describe('EmployeesRepository', () => {
+  it('finds an active employee by code within the tenant and application', async () => {
+    const query = jest.fn().mockResolvedValue({ rows: [row] });
+    const repository = new EmployeesRepository({ query } as unknown as Pool);
+    const employee = await repository.findByCode(
+      row.tenant_id,
+      row.application_id,
+      row.employee_code,
+    );
+    expect(employee?.id).toBe(row.id);
+    expect(employee?.lockVersion).toBe(1);
+    expect(query).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /e\.tenant_id = \$1[\s\S]*e\.application_id = \$2[\s\S]*e\.employee_code = \$3[\s\S]*e\.deleted_at IS NULL/,
+      ),
+      [row.tenant_id, row.application_id, row.employee_code],
+    );
+  });
+
   it('rolls back and releases the connection after a duplicate code insert', async () => {
     const release = jest.fn();
     const query = jest.fn((sql: string) => {
@@ -183,11 +201,45 @@ describe('EmployeesRepository', () => {
     const sql = firstCall[0];
     expect(sql).toContain('e.tenant_id = $1');
     expect(sql).toContain('e.application_id = $2');
+    expect(sql).toContain('e.deleted_at IS NULL');
     expect(sql).not.toContain('e.application_version_id =');
     expect(result.items[0]).toMatchObject({
       employeeCode: 'EMP-001',
       applicationVersionId: row.application_version_id,
     });
+  });
+
+  it('soft-deletes only a live row at the expected version and restores only deleted rows', async () => {
+    const query = jest.fn().mockResolvedValue({ rows: [row] });
+    const repository = new EmployeesRepository({ query } as unknown as Pool);
+    await expect(
+      repository.softDeleteIfVersionMatches({
+        tenantId: row.tenant_id,
+        applicationId: row.application_id,
+        employeeId: row.id,
+        expectedVersion: 1,
+        deletedByMembershipId: row.created_by_membership_id,
+      }),
+    ).resolves.toMatchObject({ id: row.id });
+    expect(query).toHaveBeenCalledWith(
+      expect.stringMatching(/deleted_at IS NULL/),
+      [
+        row.tenant_id,
+        row.application_id,
+        row.id,
+        row.created_by_membership_id,
+        1,
+      ],
+    );
+    await repository.restoreIfDeleted({
+      tenantId: row.tenant_id,
+      applicationId: row.application_id,
+      employeeId: row.id,
+    });
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('deleted_at IS NOT NULL'),
+      [row.tenant_id, row.application_id, row.id],
+    );
   });
 
   it('checks the latest published feature gate by tenant and application', async () => {
