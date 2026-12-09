@@ -19,6 +19,7 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { getRuntimeDetailed } from "@/lib/app-config/client";
 import {
+  listAttendance,
   listAttendanceApprovalInbox,
   listAttendancePeriods,
 } from "@/lib/attendance/actions";
@@ -80,7 +81,15 @@ export const loadHrOverview = cache(async function loadHrOverview(
   const employeePage = app?.pages.find((page) =>
     page.components.some((component) => component.featureId === "hr.employees"),
   );
-  const [inbox, attendancePeriods, access] = await Promise.all([
+  // Tháng hiện tại theo giờ Việt Nam, dùng cho bước Chấm công ở thẻ P.
+  const now = new Date(Date.now() + 7 * 3_600_000);
+  const monthFrom = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, -7),
+  ).toISOString();
+  const monthTo = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, -7),
+  ).toISOString();
+  const [inbox, attendancePeriods, access, attendanceMonth] = await Promise.all([
     attendanceDomainCandidate
       ? listAttendanceApprovalInbox(appId)
       : Promise.resolve(null),
@@ -89,6 +98,9 @@ export const loadHrOverview = cache(async function loadHrOverview(
       : Promise.resolve(null),
     payrollDomainCandidate
       ? getPayrollAccessAction(appId)
+      : Promise.resolve(null),
+    attendanceFeature
+      ? listAttendance(appId, monthFrom, monthTo)
       : Promise.resolve(null),
   ]);
   const attendance =
@@ -193,6 +205,7 @@ export const loadHrOverview = cache(async function loadHrOverview(
     canReadRuns,
     canReadInputs,
     ruleSets,
+    attendanceMonth,
     canReviewPayroll,
     canReviewAttendance,
     periods,

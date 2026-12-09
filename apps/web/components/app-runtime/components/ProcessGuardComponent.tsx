@@ -65,6 +65,7 @@ export default function ProcessGuardComponent({
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span
             className="badge"
+            data-zone-badge=""
             style={{
               background: "var(--ws-bg-soft)",
               color: "var(--ws-teal)",
@@ -79,11 +80,9 @@ export default function ProcessGuardComponent({
             {component.label || "Quy trình & Kiểm soát điều kiện"}
           </h3>
         </div>
-        <span style={{ fontSize: 11, color: "var(--ws-muted)" }}>Luồng áp dụng theo bản ghi</span>
       </div>
 
       <div>
-        <span style={{ fontSize: 12, color: "var(--ws-muted)" }}>Các bước chuẩn (bước hiện tại và điều kiện cụ thể xem tại bản ghi):</span>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           {stages.map((stage, index) => (
             <div
@@ -105,16 +104,14 @@ export default function ProcessGuardComponent({
         </div>
       </div>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ws-text)" }}>
-          Điều kiện cần kiểm tra tại bản ghi:
-        </span>
+      <details className="hpdi-guards">
+        <summary>Điều kiện kiểm soát ({guards.length})</summary>
         <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "var(--ws-muted)" }}>
           {guards.map((g) => (
             <li key={g}>{g}</li>
           ))}
         </ul>
-      </div>
+      </details>
     </section>
   );
 }

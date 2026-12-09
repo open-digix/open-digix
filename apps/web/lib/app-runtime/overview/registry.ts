@@ -143,6 +143,10 @@ export const OVERVIEW_REGISTRY: readonly OverviewRegistryEntry[] = [
     title: "Quy trình & Kiểm soát nhân sự",
     requiredFeatures: ["hr.attendance", "hr.payroll"],
     requiredPermissions: [
+      "hr.attendance.shifts.read",
+      "hr.attendance.assignments.read",
+      "hr.attendance.events.read",
+      "hr.attendance.requests.read",
       "hr.attendance.requests.approve",
       "hr.attendance.periods.read",
       "hr.payroll.rules.read",

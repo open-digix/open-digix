@@ -253,6 +253,7 @@ function GenericMyTasksComponent({
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span
             className="badge"
+            data-zone-badge=""
             style={{
               background: "var(--ws-bg-soft)",
               color: "var(--ws-accent)",

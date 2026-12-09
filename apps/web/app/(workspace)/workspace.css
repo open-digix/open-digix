@@ -282,6 +282,16 @@
   transition: transform 180ms ease-out;
 }
 
+.ws-root .nav-app-name {
+  padding: 18px 16px 4px;
+  color: var(--ws-sidebar-text);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .ws-root .nav-group-label {
   padding: 25px 16px 8px;
   color: var(--ws-sidebar-text);
@@ -2426,8 +2436,15 @@
     border-top: 1px solid var(--ws-sidebar-border);
   }
   .ws-root.mini .nav-group-label:first-child,
-  .ws-root:not(.pinned):not(.peek) .nav-group-label:first-child {
+  .ws-root:not(.pinned):not(.peek) .nav-group-label:first-child,
+  .ws-root.mini .nav-app-name + .nav-group-label,
+  .ws-root:not(.pinned):not(.peek) .nav-app-name + .nav-group-label {
     border-top: 0;
+  }
+  /* Sidebar thu nhỏ chỉ có icon: ẩn tên app. */
+  .ws-root.mini .nav-app-name,
+  .ws-root:not(.pinned):not(.peek) .nav-app-name {
+    display: none;
   }
   .ws-root.mini .nav-link,
   .ws-root:not(.pinned):not(.peek) .nav-link {
@@ -5935,4 +5952,91 @@
   .issue-focus {
     animation: none;
   }
+}
+
+/* ---- Tổng quan HPDI: mỗi vùng là một hàng, thẻ xếp lưới đều ---- */
+.ws-root .hpdi-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ws-root .hpdi-zone-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ws-root .hpdi-zone-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ws-root .hpdi-zone-key {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--ws-bg-soft);
+  border: 1px solid var(--ws-border);
+  color: var(--ws-accent);
+  font-size: 12px;
+  font-weight: 800;
+  align-self: center;
+}
+
+.ws-root .hpdi-zone-name {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ws-ink);
+}
+
+.ws-root .hpdi-zone-hint {
+  font-size: 12px;
+  color: var(--ws-muted);
+}
+
+.ws-root .hpdi-zone-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.ws-root .hpdi-zone-grid.is-mobile {
+  grid-template-columns: 1fr;
+}
+
+/* Tiêu đề hàng đã ghi vùng -> ẩn nhãn vùng lặp lại trên từng thẻ. */
+.ws-root .hpdi-zone-grid [data-zone-badge] {
+  display: none;
+}
+
+/* Thẻ nhiều nội dung (vd. Quy trình nhân sự) chiếm trọn hàng. */
+.ws-root .hpdi-zone-grid > .hpdi-card-wide {
+  grid-column: 1 / -1;
+}
+
+.ws-root .hpdi-card-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px 16px;
+  align-items: start;
+}
+
+.ws-root .hpdi-guards summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ws-text);
+}
+
+.ws-root .hpdi-guards ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
 }

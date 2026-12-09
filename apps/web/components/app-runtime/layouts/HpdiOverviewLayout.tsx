@@ -230,41 +230,49 @@ export default function HpdiOverviewLayout({
 
   const isMobile = viewport === "375";
 
+  // Mỗi vùng H/P/D/I là một hàng có tiêu đề; thẻ trong hàng xếp lưới đều
+  // (thay cho 4 cột dọc cao thấp lệch nhau, để lại nhiều khoảng trống).
+  const zoneRow = (zoneKey: HpdiZone, children: React.ReactNode) => (
+    <section
+      key={zoneKey}
+      className="hpdi-zone-row"
+      aria-label={`${zoneKey} · ${ZONE_META[zoneKey].name}`}
+    >
+      <div className="hpdi-zone-head">
+        <span className="hpdi-zone-key" aria-hidden="true">
+          {zoneKey}
+        </span>
+        <span className="hpdi-zone-name">{ZONE_META[zoneKey].name}</span>
+        <span className="hpdi-zone-hint">{ZONE_META[zoneKey].hint}</span>
+      </div>
+      <div
+        className={`hpdi-zone-grid${isMobile ? " is-mobile" : ""}`}
+        data-testid={`hpdi-zone-${zoneKey}`}
+      >
+        {children}
+      </div>
+    </section>
+  );
+
   return (
     <div
+      className="hpdi-overview"
       data-testid="hpdi-overview-layout"
       data-viewport={viewport}
-      style={{
-        display: "grid",
-        gridTemplateColumns: isMobile ? "1fr" : "repeat(auto-fit, minmax(min(100%, 360px), 1fr))",
-        gap: 16,
-        alignItems: "stretch",
-      }}
     >
       {(["H", "P", "D", "I"] as const).map((zoneKey) => {
         if (composedOverview) {
           const cards = composedOverview.zones[zoneKey];
           const rendered = cards.map(renderComposedCard).filter(Boolean);
           if (rendered.length === 0) return null;
-          return (
-            <div
-              key={zoneKey}
-              data-testid={`hpdi-zone-${zoneKey}`}
-              style={{ display: "flex", flexDirection: "column", gap: 12 }}
-            >
-              {rendered}
-            </div>
-          );
+          return zoneRow(zoneKey, rendered);
         }
         const list = zones[zoneKey];
         const addon = zoneAddons?.[zoneKey];
         if (list.length === 0 && !addon) return null;
-        return (
-          <div
-            key={zoneKey}
-            data-testid={`hpdi-zone-${zoneKey}`}
-            style={{ display: "flex", flexDirection: "column", gap: 12 }}
-          >
+        return zoneRow(
+          zoneKey,
+          <>
             {addon}
             {list.map((comp) => (
               <RenderDynamicComponent
@@ -281,9 +289,16 @@ export default function HpdiOverviewLayout({
                  resourcePagePaths={resourcePagePaths}
               />
             ))}
-          </div>
+          </>,
         );
       })}
     </div>
   );
 }
+
+const ZONE_META: Record<HpdiZone, { name: string; hint: string }> = {
+  H: { name: "Con người", hint: "Việc của bạn và việc chờ bạn xử lý" },
+  P: { name: "Quy trình", hint: "Các bước và điều kiện kiểm soát" },
+  D: { name: "Dữ liệu", hint: "Số liệu chính và lối vào nhanh" },
+  I: { name: "Trí tuệ", hint: "Trợ lý AI theo ngữ cảnh" },
+};

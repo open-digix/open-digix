@@ -339,6 +339,14 @@ export default function Sidebar({
         {/* Nhóm ứng dụng hiện tại (nếu đang trong /app/[appId]) */}
         {currentAppId && currentApp && (
           <div className="nav-app-group">
+            {/* Tên app đang mở, để người dùng biết menu bên dưới thuộc app nào. */}
+            <div
+              className="nav-app-name"
+              title={currentApp.name}
+              data-testid="sidebar-app-name"
+            >
+              {currentApp.name}
+            </div>
             {(() => {
               const normalized = normalizeApp(ensureOverviewPage(currentApp));
               const hasHr = currentApp.features?.some((feature) =>
