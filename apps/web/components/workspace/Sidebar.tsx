@@ -16,7 +16,7 @@
 
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -88,6 +88,10 @@ export default function Sidebar({
     runtimeMeta?.attendanceEnabled !== false &&
     currentApp?.features?.some((f) => f.id === "hr.attendance"),
   );
+  const isAttendanceChildActive = Boolean(
+    currentAppId &&
+    pathname.startsWith(`/app/${currentAppId}/cham-cong/`),
+  );
   const isAppPayrollActive = Boolean(
     currentAppId &&
     (pathname === `/app/${currentAppId}/tien-luong` ||
@@ -98,6 +102,11 @@ export default function Sidebar({
 
   const [isSpinning, setIsSpinning] = useState(false);
   const markRef = useRef<SVGSVGElement | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
+  const [activeIconPosition, setActiveIconPosition] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
   const isExpanded = Boolean(isPinned || isPeek || isOpen);
   const wasExpandedRef = useRef<boolean>(isExpanded);
 
@@ -117,6 +126,44 @@ export default function Sidebar({
     }
     wasExpandedRef.current = isExpanded;
   }, [isExpanded]);
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const selectedIcon = nav.querySelector<SVGSVGElement>(
+      '.nav-link[aria-current="page"] svg',
+    );
+    const icon =
+      selectedIcon?.getBoundingClientRect().width
+        ? selectedIcon
+        : pathname.includes("/cham-cong/")
+          ? nav.querySelector<SVGSVGElement>(
+              `a[href="/app/${currentAppId}/cham-cong"] svg`,
+            )
+          : selectedIcon;
+    if (!icon) {
+      setActiveIconPosition(null);
+      return;
+    }
+    const updatePosition = () => {
+      const navRect = nav.getBoundingClientRect();
+      const iconRect = icon.getBoundingClientRect();
+      const x = iconRect.left - navRect.left + iconRect.width / 2 - 17;
+      const y = iconRect.top - navRect.top + iconRect.height / 2 - 17;
+      setActiveIconPosition((previous) =>
+        previous?.x === x && previous.y === y ? previous : { x, y },
+      );
+    };
+    updatePosition();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", updatePosition);
+      return () => window.removeEventListener("resize", updatePosition);
+    }
+    const observer = new ResizeObserver(updatePosition);
+    observer.observe(nav);
+    observer.observe(icon);
+    return () => observer.disconnect();
+  }, [pathname, currentApp, currentAppId, isExpanded, surface]);
 
   const isActive = (path: string) => {
     return pathname === path || pathname.startsWith(path + "/");
@@ -225,7 +272,16 @@ export default function Sidebar({
         </button>
       </div>
 
-      <nav className="side-nav" id="side-nav">
+      <nav className="side-nav" id="side-nav" ref={navRef}>
+        {activeIconPosition && (
+          <span
+            className="nav-active-indicator"
+            aria-hidden="true"
+            style={{
+              transform: `translate(${activeIconPosition.x}px, ${activeIconPosition.y}px)`,
+            }}
+          />
+        )}
         {/* Nhóm ứng dụng hiện tại (nếu đang trong /app/[appId]) */}
         {currentAppId && currentApp && (
           <div className="nav-app-group">
@@ -323,7 +379,7 @@ export default function Sidebar({
               <>
                 <Link
                   href={`/app/${currentAppId}/cham-cong`}
-                   className={`nav-link ${pathname === `/app/${currentAppId}/cham-cong` ? "active" : ""}`}
+                   className={`nav-link ${pathname === `/app/${currentAppId}/cham-cong` ? "active" : ""} ${isAttendanceChildActive ? "has-active-child" : ""}`}
                    aria-current={
                      pathname === `/app/${currentAppId}/cham-cong`
                       ? "page"
