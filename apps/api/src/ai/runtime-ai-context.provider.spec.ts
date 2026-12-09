@@ -107,6 +107,82 @@ describe('RuntimeAiContextProvider', () => {
     expect(query.mock.calls[1][0]).toContain('LIMIT 25');
   });
 
+  it('filters unlinked employees before the row limit and describes their account status', async () => {
+    query
+      .mockResolvedValueOnce({
+        rows: [
+          { version: 2, definition: { features: [{ id: 'hr.employees' }] } },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            employee_code: 'EMP-006',
+            full_name: 'Nhân viên chưa liên kết',
+            work_email: 'employee@example.test',
+            department_ref: null,
+            position_ref: null,
+            employment_status: 'active',
+            account_membership_id: null,
+            effective_from: new Date('2026-12-01T00:00:00.000Z'),
+            effective_to: null,
+          },
+        ],
+      });
+
+    const result = await provider.resolve(
+      scope,
+      'Nhân viên nào chưa liên kết tài khoản?',
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.content).toContain('EMP-006: Nhân viên chưa liên kết;');
+    expect(result[0]?.content).toContain('tài khoản chưa liên kết');
+    expect(query.mock.calls[1][0]).toMatch(
+      /e\.account_membership_id IS NULL[\s\S]*LIMIT 25/,
+    );
+    expect(query.mock.calls[1][1]).toEqual([
+      'tenant-id',
+      'application-id',
+      'membership-id',
+    ]);
+    expect(
+      isRuntimeDataQuestion('Nhân viên nào chưa liên kết tài khoản?'),
+    ).toBe(true);
+  });
+
+  it('describes linked accounts in the general employee list without exposing account IDs', async () => {
+    query
+      .mockResolvedValueOnce({
+        rows: [
+          { version: 2, definition: { features: [{ id: 'hr.employees' }] } },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            employee_code: 'EMP-001',
+            full_name: 'Nhân viên đã liên kết',
+            work_email: null,
+            department_ref: null,
+            position_ref: null,
+            employment_status: 'active',
+            account_membership_id: 'linked-membership-id',
+            effective_from: new Date('2026-12-01T00:00:00.000Z'),
+            effective_to: null,
+          },
+        ],
+      });
+
+    const result = await provider.resolve(scope, 'Danh sách nhân viên');
+
+    expect(result[0]?.content).toContain('tài khoản đã liên kết');
+    expect(result[0]?.content).not.toContain('linked-membership-id');
+    expect(query.mock.calls[1][0]).not.toContain(
+      'e.account_membership_id IS NULL',
+    );
+  });
+
   it('separates live-data intent from conceptual questions', () => {
     expect(isRuntimeDataQuestion('Tồn kho hiện tại bao nhiêu?')).toBe(true);
     expect(isRuntimeDataQuestion('Tồn kho tính thế nào?')).toBe(false);

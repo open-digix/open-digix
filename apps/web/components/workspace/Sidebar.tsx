@@ -530,16 +530,17 @@ export default function Sidebar({
                 onBlur={onHideTip}
               >
                 <svg
-                  viewBox="0 0 24 24"
+                  viewBox="106 106 300 300"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
+                  strokeWidth="16"
                   strokeLinejoin="round"
                   aria-hidden="true"
                 >
-                  <path d="M12 3l1.8 4.4L18 9.2l-4.2 1.8L12 15.4l-1.8-4.4L6 9.2l4.2-1.8L12 3z" />
-                  <path d="M18 14.5l.9 2.2 2.1.8-2.1.8-.9 2.2-.9-2.2-2.1-.8 2.1-.8.9-2.2z" />
+                  <path d="M136 120H200L240 200V232H208L136 160Z" />
+                  <path d="M376 120V184L296 240H264V208L336 120Z" />
+                  <path d="M376 392H312L272 312V280H304L376 352Z" />
+                  <path d="M136 392V328L216 272H248V304L176 392Z" />
                 </svg>
                 <span className="lbl">Trợ lý AI</span>
               </Link>

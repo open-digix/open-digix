@@ -5625,6 +5625,19 @@
   margin-top: 8px;
 }
 
+/* Mark DigiX dạng outline: nét mảnh hơn icon 24px nên cần stroke rộng theo viewBox 300. */
+.ws-root .nav-assistant-link svg {
+  width: 20px;
+  height: 20px;
+  color: var(--ws-accent);
+  stroke-width: 16;
+}
+
+.ws-root .nav-assistant-link:hover svg,
+.ws-root .nav-assistant-link.active svg {
+  color: inherit;
+}
+
 .ws-root .nav-attendance-pages .nav-link {
   font-size: 12px;
 }
