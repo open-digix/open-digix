@@ -790,7 +790,7 @@ export default function AppDesignerV25({
           data-testid="published-readonly-banner"
         >
           <span>
-            <strong>Phiên bản {draft.version} đã xuất bản.</strong> Chế độ chỉ xem để bảo toàn ứng dụng đang chạy.
+            <strong>Ứng dụng đang chạy bản v{draft.version}.</strong> Tạo bản nháp mới nếu cần chỉnh sửa.
           </span>
           {canEdit && (
             <button

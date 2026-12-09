@@ -57,12 +57,8 @@ describe("buildDefaultAppLayout", () => {
       status: "supported",
     };
     const { pages } = buildDefaultAppLayout([attendance]);
-    const tasks = pages
-      .flatMap((page) => page.components)
-      .find((component) => component.id === "attendance_my_tasks");
-    expect(tasks?.type).toBe("my_tasks");
-    expect(tasks?.visibleToRoles).toContain("approver");
-    expect(tasks?.visibleToRoles).not.toContain("employee");
+    expect(pages[0].id).toBe("tong-quan");
+    expect(pages[0].layout).toBe("hpdi_overview");
     expect(pages.find((page) => page.id === "don-cham-cong")?.label).toBe(
       "Đơn chấm công",
     );

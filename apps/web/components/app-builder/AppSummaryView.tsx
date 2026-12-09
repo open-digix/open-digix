@@ -274,7 +274,7 @@ export default function AppSummaryView({
       <header className="page-header" style={{ marginBottom: 24, padding: "0 24px" }}>
         <div>
           <div className="eyebrow" style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <span>QUẢN TRỊ BẢN NHÁP v2.5</span>
+            <span>THIẾT KẾ ỨNG DỤNG</span>
             <span className="badge" style={{ fontSize: 11, background: "var(--ws-bg-soft)", color: "var(--ws-accent)", border: "1px solid var(--ws-border)" }}>
               Khóa: v{lockVersion}
             </span>

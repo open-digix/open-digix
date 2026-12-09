@@ -58,9 +58,9 @@ describe("LandingExperience", () => {
     expect(screen.getByRole("heading", { name: /Một nền tảng — nhiều ứng dụng vận hành độc lập/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Sẵn sàng cấu hình không gian làm việc/i })).toBeInTheDocument();
 
-    expect(screen.getByText("erp-a-app-v2.5")).toBeInTheDocument();
-    expect(screen.getByText("crm-a-app-v2.5")).toBeInTheDocument();
-    expect(screen.getByText("hybrid-app-v2.5")).toBeInTheDocument();
+    expect(screen.getByText("erp-mua-hang")).toBeInTheDocument();
+    expect(screen.getByText("crm-kinh-doanh")).toBeInTheDocument();
+    expect(screen.getByText("ung-dung-tich-hop")).toBeInTheDocument();
   });
 
   it("navigates to tenant registration from the contact CTA", () => {

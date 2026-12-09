@@ -19,7 +19,7 @@
 import React from "react";
 import ReloginButton from "./ReloginButton";
 import type { ApiErrorKind, ApiIssue } from "../../lib/api/errors";
-import { getFieldLabel } from "../../lib/api/errors";
+import { formatHttpErrorVi, getFieldLabel } from "../../lib/api/errors";
 
 export interface ApiErrorStateProps {
   error?: {
@@ -347,8 +347,10 @@ export default function ApiErrorState({
         }}
       >
         {customMessage ??
-          error?.message ??
-          "Không thể kết nối đến máy chủ hoặc dịch vụ đang bảo trì. Vui lòng thử lại sau."}
+          formatHttpErrorVi(
+            error,
+            "Không thể kết nối đến máy chủ hoặc dịch vụ đang bảo trì. Vui lòng thử lại sau.",
+          )}
       </p>
       {onRetry && (
         <button type="button" className="button secondary" onClick={onRetry}>

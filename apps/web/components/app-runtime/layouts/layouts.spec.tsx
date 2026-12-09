@@ -83,3 +83,28 @@ describe("layouts", () => {
     ).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe("HpdiOverviewLayout – thẻ góp từ phân hệ khác", () => {
+  it("đặt thẻ góp ở đầu đúng vùng H/D và vẫn hiện khi trang không có thành phần", async () => {
+    const { default: HpdiOverviewLayout } = await import("./HpdiOverviewLayout");
+    render(
+      <HpdiOverviewLayout
+        components={[]}
+        dataSource={new MockDataSource()}
+        zoneAddons={{
+          H: <section data-testid="addon-h">Việc nhân sự MẪU THỬ</section>,
+          D: <section data-testid="addon-d">Nhân sự MẪU THỬ</section>,
+        }}
+      />,
+    );
+
+    expect(screen.queryByTestId("empty-page-state")).toBeNull();
+    expect(screen.getByTestId("hpdi-zone-H").firstElementChild).toBe(
+      screen.getByTestId("addon-h"),
+    );
+    expect(screen.getByTestId("hpdi-zone-D").firstElementChild).toBe(
+      screen.getByTestId("addon-d"),
+    );
+    expect(screen.queryByTestId("hpdi-zone-P")).toBeNull();
+  });
+});

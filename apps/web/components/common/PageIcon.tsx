@@ -35,6 +35,28 @@ const paths: Record<PageIconName, React.ReactNode> = {
       <path d="M3 20v-2a6 6 0 0 1 12 0v2H3zm14-15a3 3 0 0 1 0 6m1 3a5 5 0 0 1 3 5v1h-3" />
     </>
   ),
+  "id-card": (
+    <>
+      <rect x="2" y="5" width="20" height="14" rx="2" />
+      <circle cx="8" cy="11" r="2" />
+      <path d="M5 16a3 3 0 0 1 6 0M14 10h5m-5 4h3" />
+    </>
+  ),
+  dashboard: (
+    <>
+      <rect x="3" y="3" width="8" height="9" rx="1.5" />
+      <rect x="13" y="3" width="8" height="5" rx="1.5" />
+      <rect x="13" y="10" width="8" height="11" rx="1.5" />
+      <rect x="3" y="14" width="8" height="7" rx="1.5" />
+    </>
+  ),
+  inbox: (
+    <>
+      <path d="M3 13h5l1.5 3h5L16 13h5" />
+      <path d="M5.5 5h13L21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-6z" />
+      <path d="M12 3v7m-3-3 3 3 3-3" />
+    </>
+  ),
   handshake: (
     <>
       <path d="m2 9 4-4 4 1 2 2 2-2 4-1 4 4-4 4-4 5a2 2 0 0 1-3 0l-5-5-4-4z" />
@@ -87,10 +109,19 @@ const paths: Record<PageIconName, React.ReactNode> = {
       <path d="M7 3v4m10-4v4M3 10h18M8 15h3m3 0h3" />
     </>
   ),
+  // Phân ca: người + mũi tên giao ca (khác hẳn icon lịch của Ca làm việc).
   assignment: (
     <>
-      <rect x="3" y="4" width="18" height="17" rx="2" />
-      <path d="M7 2v4m10-4v4M3 9h18m-13 5h3m3 0h3m-9 4h3" />
+      <circle cx="9" cy="7" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+      <path d="M16 12h6m-2.5-2.5L22 12l-2.5 2.5" />
+    </>
+  ),
+  // Chấm công (mục cha): đồng hồ bấm giờ, khác Bảng chấm công (đồng hồ).
+  timer: (
+    <>
+      <circle cx="12" cy="14" r="8" />
+      <path d="M12 10v4l2.5 1.5M10 2h4m-2 0v4m7.5 1.5 1.5-1.5" />
     </>
   ),
   clock: (
@@ -108,7 +139,8 @@ const paths: Record<PageIconName, React.ReactNode> = {
   "calendar-check": (
     <>
       <rect x="3" y="5" width="18" height="16" rx="2" />
-      <path d="M7 3v4m10-4v4M3 10h18m5 5 2 2 4-4" />
+      {/* Dấu tích nằm trong lịch (trước đây vẽ lệch ra ngoài khung). */}
+      <path d="M7 3v4m10-4v4M3 10h18M9 15.5l2 2 4-4" />
     </>
   ),
   sliders: (

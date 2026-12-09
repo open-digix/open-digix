@@ -241,7 +241,7 @@ export function buildDefaultPages(
       "P",
       "erp.purchase_requests",
       "requests",
-      "Tiến trình mua sắm & Poka-yoke",
+      "Quy trình & Kiểm soát mua hàng",
       "erp.purchase_requests.requests.read",
     );
     addOverviewBlock(
@@ -373,22 +373,29 @@ export function buildDefaultPages(
       );
     }
   }
-  if (features.some((feature) => feature.id === "hr.attendance")) {
-    addOverviewBlock(
-      "attendance_my_tasks",
-      "my_tasks",
-      "H",
-      "hr.attendance",
-      "requests",
-      "Hộp việc duyệt Chấm công",
-      "hr.attendance.requests.approve",
-    );
+  if (features.some((feature) => feature.id.startsWith("hr."))) {
+    const hrFeature = features.find((f) => f.id.startsWith("hr."))!;
+    const hrReadPerm =
+      hrFeature.actions.find((a) => a.action === "read")?.permission ??
+      hrFeature.permissions[0];
+    if (hrReadPerm) {
+      addOverviewBlock(
+        "hr_overview_ai",
+        "context_assistant",
+        "I",
+        hrFeature.id,
+        hrFeature.resources[0] || "employees",
+        "Trợ lý ngữ cảnh Nhân sự",
+        hrReadPerm,
+      );
+    }
   }
 
-  if (overviewComponents.length > 0) {
-    const overviewRoles = [
-      ...new Set(overviewComponents.flatMap((c) => c.visibleToRoles ?? [])),
-    ];
+  if (overviewComponents.length > 0 || features.length > 0) {
+    const overviewRoles =
+      overviewComponents.length > 0
+        ? [...new Set(overviewComponents.flatMap((c) => c.visibleToRoles ?? []))]
+        : roles.map((r) => r.id);
     usedPageIds.add("tong-quan");
     pages.push({
       id: "tong-quan",

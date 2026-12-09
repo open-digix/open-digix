@@ -22,7 +22,7 @@ import "../register/register.css";
 
 export const metadata: Metadata = {
   title: "Điều khoản · DigiX",
-  description: "Bản nháp quy định sử dụng và chính sách bảo vệ dữ liệu trên nền tảng DigiX theo kiến trúc v2.5.",
+  description: "Bản nháp quy định sử dụng và chính sách bảo vệ dữ liệu trên nền tảng DigiX.",
 };
 
 export default function DieuKhoanPage() {
@@ -121,7 +121,7 @@ export default function DieuKhoanPage() {
                 }}
               >
                 <p>
-                  • <b>Ứng dụng nghiệp vụ v2.5:</b> Nền tảng DigiX hỗ trợ doanh nghiệp ghép nối các ứng dụng nghiệp vụ (ERP, CRM) từ các khối tính năng sẵn có. Mỗi ứng dụng vận hành theo luồng quy trình độc lập và phục vụ mục tiêu chuyên biệt.
+                  • <b>Ứng dụng nghiệp vụ:</b> Nền tảng DigiX hỗ trợ doanh nghiệp ghép nối các ứng dụng nghiệp vụ (ERP, CRM) từ các khối tính năng sẵn có. Mỗi ứng dụng vận hành theo luồng quy trình độc lập và phục vụ mục tiêu chuyên biệt.
                 </p>
                 <p>
                   • <b>Dữ liệu tách theo ứng dụng:</b> Mọi dữ liệu, hồ sơ và tài liệu phát sinh trong từng ứng dụng được phân vùng độc lập, bảo đảm an toàn dữ liệu và ngăn ngừa xung đột giữa các nghiệp vụ khác nhau.

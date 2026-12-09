@@ -17,6 +17,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import HrOverview from "./page";
+import { HrOverviewBody } from "./HrOverviewBody";
+import { HrModulesCard, HrTasksCard } from "./HrOverviewCards";
 
 const mocks = vi.hoisted(() => ({
   runtime: vi.fn(),
@@ -40,13 +42,11 @@ vi.mock("@/lib/payroll/actions", () => ({
 }));
 
 const APP_ID = "11111111-1111-4111-8111-111111111111";
-const page = (period?: string) => {
-  const boundary = HrOverview({
-    params: Promise.resolve({ appId: APP_ID }),
-    searchParams: Promise.resolve({ period }),
+const page = async (period?: string) => {
+  return HrOverviewBody({
+    appId: APP_ID,
+    requestedPeriod: period,
   });
-  const content = boundary.props.children;
-  return content.type(content.props);
 };
 
 describe("HR overview", () => {
@@ -55,14 +55,13 @@ describe("HR overview", () => {
     mocks.attendancePeriods.mockResolvedValue({ ok: false, status: 403 });
   });
 
-  it("uses a workspace skeleton while the overview route is loading", () => {
-    const boundary = HrOverview({
-      params: Promise.resolve({ appId: APP_ID }),
-      searchParams: Promise.resolve({}),
-    });
-    render(boundary.props.fallback);
-    expect(screen.getByTestId("workspace-loading-skeleton")).toHaveAttribute("aria-busy", "true");
-    expect(screen.queryByText("Đang tải tổng quan nhân sự...")).toBeNull();
+  it("redirects /nhan-su/tong-quan to the unified /tong-quan route", async () => {
+    await expect(
+      HrOverview({
+        params: Promise.resolve({ appId: APP_ID }),
+        searchParams: Promise.resolve({}),
+      }),
+    ).rejects.toThrow(`NEXT_REDIRECT: /app/${APP_ID}/tong-quan`);
   });
 
   it("offers only the employee's own payslips even without runtime pages", async () => {
@@ -284,5 +283,54 @@ describe("HR overview", () => {
     expect(screen.getByRole("link", { name: "Mở hồ sơ" }))
       .toHaveAttribute("href", `/app/${APP_ID}/employees`);
     expect(screen.queryByText("Xem hồ sơ trong phạm vi được cấp quyền.")).toBeNull();
+  });
+
+  it("adds HPDI cards to a shared overview: tasks in H, modules in D", async () => {
+    mocks.runtime.mockResolvedValue({
+      ok: true,
+      app: {
+        name: "App trộn MẪU THỬ",
+        features: [{ id: "erp.materials" }, { id: "hr.employees" }, { id: "hr.attendance" }],
+        effectivePermissions: [],
+        pages: [{
+          id: "employees",
+          path: "employees",
+          components: [{ featureId: "hr.employees" }],
+        }],
+      },
+    });
+    mocks.inbox.mockResolvedValue({ ok: true, data: [{ id: "r1" }, { id: "r2" }] });
+    mocks.payrollAccess.mockResolvedValue({ ok: false, status: 403 });
+
+    render(<>{await HrTasksCard({ appId: APP_ID })}{await HrModulesCard({ appId: APP_ID })}</>);
+
+    expect(screen.getByTestId("hpdi-h-hr-tasks")).toHaveTextContent("2 đơn chấm công chờ duyệt");
+    expect(screen.getByRole("link", { name: "Duyệt đơn" }))
+      .toHaveAttribute("href", `/app/${APP_ID}/cham-cong/approvals`);
+    expect(screen.getByTestId("hpdi-d-hr-modules")).toHaveTextContent("Hồ sơ nhân viên");
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+
+  it("does not repeat the attendance inbox when the page already has that H card", async () => {
+    mocks.runtime.mockResolvedValue({
+      ok: true,
+      app: { name: "App trộn MẪU THỬ", features: [{ id: "hr.attendance" }], effectivePermissions: [], pages: [] },
+    });
+    mocks.inbox.mockResolvedValue({ ok: true, data: [{ id: "r1" }] });
+    mocks.payrollAccess.mockResolvedValue({ ok: false, status: 403 });
+
+    expect(await HrTasksCard({ appId: APP_ID, skipAttendanceInbox: true })).toBeNull();
+  });
+
+  it("renders no HR cards when the member has no HR access", async () => {
+    mocks.runtime.mockResolvedValue({
+      ok: true,
+      app: { name: "ERP MẪU THỬ", features: [{ id: "erp.materials" }], pages: [] },
+    });
+    mocks.payrollAccess.mockResolvedValue({ ok: false, status: 403 });
+    mocks.inbox.mockResolvedValue({ ok: false, status: 403 });
+
+    expect(await HrTasksCard({ appId: APP_ID })).toBeNull();
+    expect(await HrModulesCard({ appId: APP_ID })).toBeNull();
   });
 });

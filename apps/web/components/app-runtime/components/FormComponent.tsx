@@ -19,6 +19,7 @@
 import React, { useState, useEffect } from "react";
 import type { NormalizedComponent, DataSource } from "@/lib/app-runtime/types";
 import { employeeErrorVi } from "@/lib/employees/errors";
+import { formatHttpErrorVi } from "@/lib/api/errors";
 
 export interface FormComponentProps {
   component: NormalizedComponent;
@@ -390,12 +391,23 @@ export default function FormComponent({
         } else {
           setFeedbackType("error");
         }
-        setFeedback(isEmployeeResource ? employeeErrorVi(res.code) : res.code === "MATERIAL_SKU_TAKEN" ? "Mã SKU đã tồn tại trong ứng dụng này." : res.message || "Lỗi khi lưu bản ghi.");
+        setFeedback(
+          isEmployeeResource
+            ? employeeErrorVi(res.code)
+            : res.code === "MATERIAL_SKU_TAKEN"
+              ? "Mã SKU đã tồn tại trong ứng dụng này."
+              : formatHttpErrorVi(res, "Lỗi khi lưu bản ghi."),
+        );
       }
     } catch (err: unknown) {
       setFeedbackType("error");
-      const msg = err instanceof Error ? err.message : "Lỗi không xác định khi lưu.";
-      setFeedback(isEmployeeResource ? employeeErrorVi((err as { code?: string }).code) : (err as { code?: string }).code === "MATERIAL_SKU_TAKEN" ? "Mã SKU đã tồn tại trong ứng dụng này." : msg);
+      setFeedback(
+        isEmployeeResource
+          ? employeeErrorVi((err as { code?: string }).code)
+          : (err as { code?: string }).code === "MATERIAL_SKU_TAKEN"
+            ? "Mã SKU đã tồn tại trong ứng dụng này."
+            : formatHttpErrorVi(err, "Lỗi không xác định khi lưu."),
+      );
     } finally {
       setIsSubmitting(false);
     }

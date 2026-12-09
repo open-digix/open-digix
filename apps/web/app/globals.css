@@ -99,6 +99,7 @@ body {
   --ws-intro-bg: var(--ws-bg-soft);
   --ws-intro-pill-border: var(--ws-border);
   --ws-theme-accent: var(--ws-accent);
+  --ws-nav-hover: rgb(255 255 255 / 5%);
 
   --ws-line: var(--ws-border);
   --ws-surface: var(--ws-bg-surface);
@@ -182,6 +183,7 @@ body {
   --ws-intro-bg: var(--ws-bg-soft);
   --ws-intro-pill-border: var(--ws-border);
   --ws-theme-accent: var(--ws-accent);
+  --ws-nav-hover: rgb(255 255 255 / 5%);
 
   --ws-line: var(--ws-border);
   --ws-surface: var(--ws-bg-surface);
@@ -268,6 +270,7 @@ body {
   --ws-intro-bg: var(--ws-bg-soft);
   --ws-intro-pill-border: var(--ws-border);
   --ws-theme-accent: var(--ws-accent);
+  --ws-nav-hover: rgb(255 255 255 / 5%);
 
   --ws-line: var(--ws-border);
   --ws-surface: var(--ws-bg-surface);
@@ -350,6 +353,7 @@ body {
   --ws-intro-bg: var(--ws-bg-soft);
   --ws-intro-pill-border: var(--ws-border);
   --ws-theme-accent: var(--ws-accent);
+  --ws-nav-hover: rgb(255 255 255 / 5%);
 
   --ws-line: var(--ws-border);
   --ws-surface: var(--ws-bg-surface);

@@ -26,31 +26,40 @@ export interface ProcessGuardComponentProps {
 
 export default function ProcessGuardComponent({
   component,
-  dataSource: _dataSource,
 }: ProcessGuardComponentProps) {
-  const isErp = component.resource === "requests" || component.featureId.startsWith("erp.");
-  const stages = isErp
-    ? ["Nháp", "Chờ duyệt", "Đã duyệt", "Nhập kho"]
-    : ["Tiếp nhận", "Thẩm định", "Đề xuất", "Chốt thắng"];
+  const isHr = component.featureId.startsWith("hr.");
+  const isErp =
+    component.resource === "requests" || component.featureId.startsWith("erp.");
+  const stages = isHr
+    ? ["Chốt kỳ công", "Tính lương", "Gửi duyệt", "Phê duyệt"]
+    : isErp
+      ? ["Nháp", "Chờ duyệt", "Đã duyệt", "Nhập kho"]
+      : ["Tiếp nhận", "Thẩm định", "Đề xuất", "Chốt thắng"];
 
-  const guards = isErp
+  const guards = isHr
     ? [
-        "Bắt buộc chọn vật tư và số lượng > 0 trước khi gửi duyệt",
-        "Chặn tự duyệt yêu cầu mua của chính mình",
-        "Chỉ cho phép nhập kho từ yêu cầu đã được phê duyệt",
+        "Chặn tự duyệt đơn chấm công hoặc bảng lương của chính mình",
+        "Kiểm tra kỳ công đã chốt trước khi đồng bộ đầu vào lương",
+        "Khóa kỳ lương sau khi phê duyệt lần tính hợp lệ",
       ]
-    : [
-        "Chuyển giai đoạn tuần tự (Tiếp nhận → Thẩm định → Đề xuất → Chốt thắng)",
-        "Kiểm tra khách hàng có liên hệ chính trước khi sang Đề xuất / Chốt",
-        "Ghi nhận lịch sử chuyển bước kèm phiên bản khóa lạc quan (lock_version)",
-      ];
+    : isErp
+      ? [
+          "Bắt buộc chọn vật tư và số lượng > 0 trước khi gửi duyệt",
+          "Chặn tự duyệt yêu cầu mua của chính mình",
+          "Chỉ cho phép nhập kho từ yêu cầu đã được phê duyệt",
+        ]
+      : [
+          "Chuyển giai đoạn tuần tự (Tiếp nhận → Thẩm định → Đề xuất → Chốt thắng)",
+          "Kiểm tra khách hàng có liên hệ chính trước khi sang Đề xuất / Chốt",
+          "Lưu lịch sử chuyển bước và chống sửa đè dữ liệu đồng thời",
+        ];
 
   return (
     <section
       className="panel"
       style={{ padding: 20, display: "flex", flexDirection: "column", gap: 12 }}
       data-testid={`hpdi-p-${component.id}`}
-      aria-label={component.label || "P · Quy trình & Rào chắn Poka-yoke"}
+      aria-label={component.label || "Quy trình & Kiểm soát điều kiện"}
     >
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -64,10 +73,10 @@ export default function ProcessGuardComponent({
               fontSize: 11,
             }}
           >
-            P · Quy trình
+            Quy trình
           </span>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: "var(--ws-ink)" }}>
-            {component.label || "Tiến trình & Rào chắn Poka-yoke"}
+            {component.label || "Quy trình & Kiểm soát điều kiện"}
           </h3>
         </div>
         <span style={{ fontSize: 11, color: "var(--ws-muted)" }}>Luồng áp dụng theo bản ghi</span>

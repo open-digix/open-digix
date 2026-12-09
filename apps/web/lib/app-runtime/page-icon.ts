@@ -20,9 +20,12 @@ export const PAGE_ICONS = [
   ["file", "Trang chung"],
   ["coins", "Tiền lương"],
   ["users", "Nhân sự"],
+  ["id-card", "Hồ sơ nhân viên"],
+  ["dashboard", "Tổng quan"],
   ["handshake", "Khách hàng"],
   ["cart", "Mua hàng"],
   ["package", "Kho hàng"],
+  ["inbox", "Phiếu nhập kho"],
   ["toolbox", "Vật tư"],
   ["trending", "Cơ hội"],
   ["chart", "Báo cáo"],
@@ -30,7 +33,8 @@ export const PAGE_ICONS = [
   ["form", "Biểu mẫu"],
   ["calendar", "Lịch ca"],
   ["assignment", "Phân ca"],
-  ["clock", "Chấm công"],
+  ["clock", "Bảng chấm công"],
+  ["timer", "Chấm công"],
   ["clipboard", "Đơn chấm công"],
   ["calendar-check", "Kỳ công"],
   ["sliders", "Bộ quy tắc lương"],
@@ -54,12 +58,15 @@ const LEGACY_EMOJI: Record<string, PageIconName> = {
 
 const ICON_RULES: Array<[RegExp, PageIconName]> = [
   [/payroll|salary|payslip|luong|phieu_luong/i, "coins"],
-  [/employee|staff|nhan_vien|nhansu|nhan_su/i, "users"],
+  [/employee|staff|nhan_vien/i, "id-card"],
+  [/nhansu|nhan_su/i, "users"],
+  // Co hoi phai dung truoc khach hang: trang co hoi cung chua "crm".
+  [/opportunit|deal|co_hoi/i, "trending"],
   [/customer|crm|khach_hang/i, "handshake"],
   [/purchase|request|yeu_cau_mua/i, "cart"],
+  [/receipt|phieu_nhap|nhap_kho/i, "inbox"],
   [/inventory|stock|warehouse|kho|ton_kho/i, "package"],
   [/material|product|vat_tu|san_pham/i, "toolbox"],
-  [/opportunit|deal|co_hoi/i, "trending"],
   [/report|analytics|bao_cao|thong_ke/i, "chart"],
   [/task|workflow|cong_viec/i, "check"],
   [/form|bieu_mau/i, "form"],
@@ -85,6 +92,18 @@ export function getPageIcon(page: PageConfig): PageIconName {
     if (resource === "events") return "clock";
     if (resource === "requests") return "clipboard";
     if (resource === "periods") return "calendar-check";
+  }
+  const inventoryComponents = page.components.filter(
+    (component) => component.featureId === "erp.inventory",
+  );
+  if (
+    inventoryComponents.length > 0 &&
+    inventoryComponents.length === page.components.length
+  ) {
+    if (inventoryComponents.every((c) => c.resource === "receipts"))
+      return "inbox";
+    if (inventoryComponents.every((c) => c.resource === "stock"))
+      return "package";
   }
   const payrollComponents = page.components.filter(
     (component) => component.featureId === "hr.payroll",

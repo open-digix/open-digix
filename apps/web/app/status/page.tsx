@@ -42,8 +42,8 @@ async function HealthStatus() {
   return (
     <p role="status">
       {health?.status === "ok" && health.database === "ok"
-        ? "API and database: connected"
-        : "API or database: unavailable"}
+        ? "API và cơ sở dữ liệu: đã kết nối"
+        : "API hoặc cơ sở dữ liệu: chưa sẵn sàng"}
     </p>
   );
 }
@@ -57,8 +57,8 @@ export default async function Home() {
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center gap-6 p-8">
       <h1 className="text-4xl font-semibold">DigiX</h1>
-      <p>Environment smoke test: Web → API → PostgreSQL</p>
-      <Suspense fallback={<p role="status">Checking API and database…</p>}>
+      <p>Kiểm tra kết nối hệ thống: Web → API → PostgreSQL</p>
+      <Suspense fallback={<p role="status">Đang kiểm tra API và cơ sở dữ liệu…</p>}>
         <HealthStatus />
       </Suspense>
     </main>

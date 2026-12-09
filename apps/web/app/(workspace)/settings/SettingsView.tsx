@@ -33,7 +33,11 @@ export default function SettingsView({
         <div>
           <div className="eyebrow">QUẢN TRỊ DOANH NGHIỆP</div>
           <h1>Thiết lập không gian làm việc</h1>
-          <p>Xem các chính sách và quy tắc vận hành áp dụng cho quy trình nội bộ</p>
+          <p>
+            {isTenantAdmin
+              ? "Quản lý thành viên doanh nghiệp và xem các quy tắc vận hành nội bộ."
+              : "Xem thông tin tài khoản và các quy tắc vận hành nội bộ."}
+          </p>
         </div>
       </header>
 
@@ -62,7 +66,7 @@ export default function SettingsView({
         <div className="panel-body">
           <div className="setting-row">
             <div>
-              <strong>Nguyên tắc Không tự duyệt (No Self-Approval)</strong>
+              <strong>Nguyên tắc Không tự duyệt</strong>
               <small>
                 Người tạo hồ sơ không thể tự phê duyệt đề nghị của chính mình
               </small>
@@ -81,7 +85,7 @@ export default function SettingsView({
           <div className="setting-row">
             <div>
               <strong>Thời hạn xử lý mặc định</strong>
-              <small>Áp dụng khi quy trình không chỉ định SLA cụ thể</small>
+              <small>Áp dụng khi quy trình không chỉ định thời hạn cụ thể</small>
             </div>
             <strong>48 giờ làm việc</strong>
           </div>

@@ -329,12 +329,10 @@ describe("AppDesignerV25 (F05 Trinh thiet ke & Xem truoc)", () => {
       expect(screen.getByTestId("preview-stage")).toHaveAttribute("data-viewport", "mobile");
     });
 
-    // Lỗi 1: trong xem trước không có link <a href="/app/..."> nào để lọt điều hướng, nhưng ô tìm kiếm vẫn dùng được
+    // Lỗi 1: trong xem trước không có link <a href="/app/..."> nào để lọt điều hướng, và luôn có Tổng quan HPDI
     const previewStage = screen.getByTestId("preview-stage");
     expect(previewStage.querySelectorAll('a[href^="/app/"]').length).toBe(0);
-    const searchInput = previewStage.querySelector('input[type="text"]') as HTMLInputElement | null;
-    expect(searchInput).not.toBeNull();
-    expect(searchInput?.disabled).toBe(false);
+    expect(screen.getByTestId("hpdi-overview-layout")).toBeInTheDocument();
   });
 
   it("Loi 2: tat chuc nang dang duoc dung mo hop xac nhan, dong y tu go quyen va giu thanh phan", () => {

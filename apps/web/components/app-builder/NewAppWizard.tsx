@@ -513,7 +513,14 @@ export default function NewAppWizard({
               onClick={() => handleSelectStartingPoint("hr")}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-                <span aria-hidden="true" style={{ color: "var(--ws-accent)", fontSize: 22 }}>♙</span>
+                <span aria-hidden="true" style={{ color: "var(--ws-accent)", display: "inline-flex" }}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="22" height="22">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                  </svg>
+                </span>
                 <h3 style={{ margin: 0, fontSize: 18 }}>Bắt đầu với HR</h3>
               </div>
               <p style={{ fontSize: 14, color: "var(--ws-muted)", marginBottom: 16 }}>
@@ -679,7 +686,6 @@ export default function NewAppWizard({
                               >
                                 {feat.label || getFeatureLabel(feat.id)}
                               </label>
-                              <code style={{ fontSize: 12, color: "var(--ws-muted)" }}>{feat.id}</code>
                               {!isSupported && (
                                 <span className="badge warning" style={{ fontSize: 11 }}>
                                   {feat.status}
@@ -765,7 +771,7 @@ export default function NewAppWizard({
             <div>
               <div className="eyebrow">BƯỚC 03 / 03</div>
               <h2 id="step3-heading">Thông tin ứng dụng</h2>
-              <p>Hoàn tất đặt tên và mã định danh để khởi tạo bản nháp v2.5</p>
+              <p>Hoàn tất đặt tên và mã ứng dụng để khởi tạo ứng dụng mới.</p>
             </div>
           </header>
 
@@ -855,7 +861,7 @@ export default function NewAppWizard({
             {/* Mã ứng dụng (appKey) */}
             <div>
               <label htmlFor="app-key-input" style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
-                Mã định danh ứng dụng (appKey) <span style={{ color: "var(--ws-danger)" }}>*</span>
+                Mã ứng dụng <span style={{ color: "var(--ws-danger)" }}>*</span>
               </label>
               <input
                 id="app-key-input"

@@ -30,6 +30,31 @@ export interface MetricComponentProps {
   resourcePagePaths?: Record<string, string>;
 }
 
+function resourceLabelVi(resource: string): string {
+  switch (resource) {
+    case "requests":
+      return "Yêu cầu mua hàng";
+    case "stock":
+      return "Tồn kho";
+    case "materials":
+      return "Vật tư";
+    case "receipts":
+      return "Phiếu nhập kho";
+    case "opportunities":
+      return "Cơ hội bán hàng";
+    case "customers":
+      return "Khách hàng";
+    case "employees":
+      return "Hồ sơ nhân viên";
+    case "attendance":
+      return "Chấm công";
+    case "payroll":
+      return "Tiền lương";
+    default:
+      return resource;
+  }
+}
+
 function defaultDefinition(resource: string): string {
   switch (resource) {
     case "requests":
@@ -41,7 +66,7 @@ function defaultDefinition(resource: string): string {
     case "customers":
       return "Tổng số khách hàng thuộc ứng dụng trong phạm vi quyền.";
     default:
-      return `Tổng số bản ghi từ nguồn ${resource}.`;
+      return `Tổng số bản ghi ${resourceLabelVi(resource).toLowerCase()}.`;
   }
 }
 
@@ -49,7 +74,6 @@ export default function MetricComponent({
   component,
   dataSource,
   appId,
-  pageId,
   readOnlyPreview,
   resourcePagePaths,
 }: MetricComponentProps) {
@@ -61,7 +85,8 @@ export default function MetricComponent({
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [filterQuery, setFilterQuery] = useState<Record<string, unknown>>({});
 
-  const displayTitle = label || `Chỉ số: ${resource}`;
+  const resourceLabel = resourceLabelVi(resource);
+  const displayTitle = label || `Chỉ số: ${resourceLabel}`;
 
   useEffect(() => {
     let isMounted = true;
@@ -194,7 +219,7 @@ export default function MetricComponent({
         <span>{definition}</span>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
           <span data-testid={`metric-lineage-${component.id}`}>
-            Nguồn: <strong>{resource}</strong> · Cập nhật: {formattedTime}
+            Nguồn: <strong>{resourceLabel}</strong> · Cập nhật: {formattedTime}
           </span>
           {!readOnlyPreview && appId && resourcePagePaths?.[resource] && metricValue !== "—" && (
             <button

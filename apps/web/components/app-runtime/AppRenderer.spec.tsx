@@ -75,7 +75,7 @@ describe("AppRenderer", () => {
       />,
     );
 
-    const stockTab = screen.getByText("Tồn kho");
+    const stockTab = screen.getByRole("tab", { name: "Tồn kho" });
     fireEvent.click(stockTab);
 
     expect(stockTab.getAttribute("aria-current")).toBe("page");
@@ -139,6 +139,26 @@ describe("AppRenderer", () => {
       ...FIXTURE_ERP_A,
       features: [...FIXTURE_ERP_A.features, { id: "hr.employees", version: 1 }],
       pages: [
+        // Trang Tổng quan cũ không có dữ liệu ERP/CRM -> thay bằng Tổng quan nhân sự.
+        { ...FIXTURE_ERP_A.pages[0], id: "overview", path: "tong-quan", label: "Tổng quan", components: [] },
+        { ...FIXTURE_ERP_A.pages[0], id: "employees", path: "nhan-su", label: "Hồ sơ nhân viên" },
+      ],
+    };
+    render(
+      <AppRenderer app={app} dataSource={dataSource} activePageId="employees" skipClientRoleFilter />,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Tổng quan" }));
+
+    expect(routerPush).toHaveBeenCalledWith(`/app/${app.appId}/tong-quan`);
+  });
+
+  it("keeps an ERP/CRM overview of a mixed HR app on its own route", () => {
+    routerPush.mockClear();
+    const app = {
+      ...FIXTURE_ERP_A,
+      features: [...FIXTURE_ERP_A.features, { id: "hr.employees", version: 1 }],
+      pages: [
         { ...FIXTURE_ERP_A.pages[0], id: "overview", path: "tong-quan", label: "Tổng quan" },
         { ...FIXTURE_ERP_A.pages[0], id: "employees", path: "nhan-su", label: "Hồ sơ nhân viên" },
       ],
@@ -149,7 +169,7 @@ describe("AppRenderer", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Tổng quan" }));
 
-    expect(routerPush).toHaveBeenCalledWith(`/app/${app.appId}/nhan-su/tong-quan`);
+    expect(routerPush).toHaveBeenCalledWith(`/app/${app.appId}/tong-quan`);
   });
 
   it("keeps non-HR overview tabs on their published route", () => {

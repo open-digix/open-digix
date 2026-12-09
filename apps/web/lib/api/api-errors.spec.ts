@@ -15,7 +15,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { determineErrorKind } from "./errors";
+import { determineErrorKind, formatHttpErrorVi } from "./errors";
 import { ApiError } from "./server";
 
 describe("API Error Standardization (v2.5 §3)", () => {
@@ -62,5 +62,23 @@ describe("API Error Standardization (v2.5 §3)", () => {
       "unavailable",
     );
     expect(customErr.kind).toBe("unavailable");
+  });
+
+  it("formats HTTP errors in Vietnamese without leaking Internal Server Error", () => {
+    expect(formatHttpErrorVi({ status: 403, message: "Forbidden" })).toBe(
+      "Bạn không có quyền thực hiện thao tác này.",
+    );
+    expect(formatHttpErrorVi({ status: 404, message: "Not Found" })).toBe(
+      "Không tìm thấy dữ liệu yêu cầu.",
+    );
+    expect(formatHttpErrorVi({ status: 409, message: "Conflict" })).toBe(
+      "Dữ liệu đã bị thay đổi ở nơi khác. Vui lòng tải lại.",
+    );
+    expect(
+      formatHttpErrorVi({ status: 500, message: "Internal Server Error" }),
+    ).toBe("Hệ thống đang gặp sự cố. Vui lòng thử lại sau.");
+    expect(formatHttpErrorVi(new Error("Internal Server Error"))).toBe(
+      "Hệ thống đang gặp sự cố. Vui lòng thử lại sau.",
+    );
   });
 });

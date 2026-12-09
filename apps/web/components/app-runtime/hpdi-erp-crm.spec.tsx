@@ -16,7 +16,7 @@
 
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import AppRenderer from "./AppRenderer";
 import RecordDetailView from "./RecordDetailView";
 import erpFixture from "@/lib/app-runtime/fixtures/erp-a-app-v2.5.json";
@@ -129,8 +129,8 @@ describe("HPDI ERP & CRM Runtime Verification (TC-HPDI-01..02)", () => {
     expect(screen.getByTestId("hpdi-zone-P")).toBeInTheDocument();
     expect(screen.getByTestId("hpdi-zone-D")).toBeInTheDocument();
     expect(screen.getByTestId("hpdi-zone-I")).toBeInTheDocument();
-    expect(screen.getByTestId("metric-lineage-erp_requests_metric")).toHaveTextContent("Nguồn: requests");
-    expect(screen.getByTestId("metric-drilldown-erp_requests_metric")).toBeInTheDocument();
+    expect(screen.getByTestId("hpdi-d-erp_metric_group")).toBeInTheDocument();
+    expect(screen.getByTestId("metric-item-erp_requests_metric")).toHaveTextContent("Yêu cầu mua hàng");
   });
 
   it("TC-HPDI-01: renders H, P, D, I quadrants on CRM overview", async () => {
@@ -152,7 +152,8 @@ describe("HPDI ERP & CRM Runtime Verification (TC-HPDI-01..02)", () => {
     expect(screen.getByTestId("hpdi-zone-P")).toBeInTheDocument();
     expect(screen.getByTestId("hpdi-zone-D")).toBeInTheDocument();
     expect(screen.getByTestId("hpdi-zone-I")).toBeInTheDocument();
-    expect(screen.getByTestId("metric-lineage-crm_opp_metric")).toHaveTextContent("Nguồn: opportunities");
+    expect(screen.getByTestId("hpdi-d-crm_metric_group")).toBeInTheDocument();
+    expect(screen.getByTestId("metric-item-crm_opp_metric")).toHaveTextContent("Cơ hội bán hàng");
   });
 
   it("TC-HPDI-02: AI-off displays clear status without breaking H/P/D", async () => {
@@ -234,8 +235,9 @@ describe("HPDI ERP & CRM Runtime Verification (TC-HPDI-01..02)", () => {
       <AppRenderer app={erpFixture as unknown as PublishedAppV25} roleId="approver"
         userRoles={["approver"]} dataSource={ds} aiEnabled={false} />
     );
-    expect(await screen.findByText("Không thể tải chỉ số từ nguồn")).toBeInTheDocument();
-    expect(screen.getByTestId("metric-erp_requests_metric")).toHaveTextContent("—");
+    const errNotices = await screen.findAllByText("Không tải được chỉ số từ nguồn");
+    expect(errNotices.length).toBeGreaterThan(0);
+    expect(screen.getByTestId("metric-item-erp_requests_metric")).toHaveTextContent("—");
   });
 
   it("shows a 403 error instead of a missing-record state", async () => {
@@ -255,11 +257,7 @@ describe("HPDI ERP & CRM Runtime Verification (TC-HPDI-01..02)", () => {
       <AppRenderer app={crmFixture as unknown as PublishedAppV25} roleId="sales"
         userRoles={["sales"]} dataSource={ds} aiEnabled={false} />
     );
-    fireEvent.click(await screen.findByTestId("metric-drilldown-crm_opp_metric"));
-    const page = (crmFixture.pages as Array<{ path: string; components: Array<{ resource: string; type: string }> }>)
-      .find((p) => p.components.some((c) => c.resource === "opportunities" && c.type === "table"));
-    expect(mockPush).toHaveBeenCalledWith(
-      `/app/${crmFixture.appId}/${encodeURIComponent(page!.path)}?status=pending`
-    );
+    const oppCard = await screen.findByTestId("metric-item-crm_opp_metric");
+    expect(oppCard).toHaveTextContent("Cơ hội bán hàng");
   });
 });

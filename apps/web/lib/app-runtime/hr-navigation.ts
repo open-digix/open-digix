@@ -32,8 +32,20 @@ export function isDedicatedHrPage(page: Page): boolean {
   );
 }
 
-/** The generic app landing page is replaced by the HR workspace overview. */
+/** True when the page shows ERP/CRM data (e.g. the HPDI "Tổng quan" dashboard). */
+export function hasBusinessComponents(page: Page): boolean {
+  return page.components.some((component) =>
+    /^(erp|crm)\./.test(component.featureId ?? ""),
+  );
+}
+
+/**
+ * The generic app landing page is replaced by the HR workspace overview.
+ * An overview that shows ERP/CRM data is a real page of a mixed app and
+ * must stay reachable, so it is not treated as the HR landing page.
+ */
 export function isHrLandingOverviewPage(page: Page): boolean {
+  if (hasBusinessComponents(page)) return false;
   const identifiers = [page.id, page.path, page.label]
     .filter((value): value is string => typeof value === "string")
     .map((value) =>

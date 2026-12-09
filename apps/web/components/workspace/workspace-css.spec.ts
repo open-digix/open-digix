@@ -68,7 +68,7 @@ describe("workspace.css isolation and tokenization", () => {
   });
 
   it("separates subtle hover from the sliding selected icon and respects reduced motion", () => {
-    expect(content).toContain("--ws-nav-hover: rgb(255 255 255 / 5%)");
+    expect(content).toContain("var(--ws-nav-hover)");
     expect(content).toMatch(/\.ws-root \.nav-link\.active \{[^}]*background: transparent;[^}]*font-weight: 500;/);
     expect(content).toMatch(/\.ws-root \.nav-active-indicator \{[^}]*transition: transform 180ms ease-out;/);
     expect(content).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^}]*\.ws-root \.nav-active-indicator \{[^}]*transition: none;/);

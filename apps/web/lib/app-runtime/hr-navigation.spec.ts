@@ -68,4 +68,13 @@ describe("HR workspace routing", () => {
       path: "/overview/",
     })).toBe(true);
   });
+
+  it("keeps an ERP/CRM overview dashboard in a mixed app", () => {
+    expect(isHrLandingOverviewPage({
+      ...page("erp.materials", "materials"),
+      id: "tong-quan",
+      label: "Tổng quan",
+      path: "tong-quan",
+    })).toBe(false);
+  });
 });

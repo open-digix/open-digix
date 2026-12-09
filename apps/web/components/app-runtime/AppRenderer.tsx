@@ -28,9 +28,12 @@ import {
 import { getRoleLabel } from "@/lib/tenant/types";
 import SingleLayout from "./layouts/SingleLayout";
 import TwoColumnsLayout from "./layouts/TwoColumnsLayout";
-import HpdiOverviewLayout from "./layouts/HpdiOverviewLayout";
+import HpdiOverviewLayout, {
+  type HpdiZone,
+} from "./layouts/HpdiOverviewLayout";
 import { RUNTIME_ACCESS_ROLE_ID } from "../../lib/app-runtime/permissions";
-import { isHrLandingOverviewPage } from "@/lib/app-runtime/hr-navigation";
+import { composeOverview, ensureOverviewPage } from "@/lib/app-runtime/overview/compose";
+import { attendanceUiEnabled } from "@/lib/attendance/availability";
 import RecordDetailView from "./RecordDetailView";
 import SharedDataSection from "./SharedDataSection";
 
@@ -52,6 +55,10 @@ export interface AppRendererProps {
   /** Khi chạy API thật, server B11 đã lọc trang & thành phần -> bỏ lọc lại ở client */
   skipClientRoleFilter?: boolean;
   aiEnabled?: boolean;
+  /** Ứng dụng thật đã có sidebar để chọn trang -> ẩn thanh tab trùng lặp. */
+  hidePageTabs?: boolean;
+  /** Thẻ góp thêm vào các vùng H/P/D/I của trang Tổng quan (vd. Nhân sự). */
+  overviewZoneAddons?: Partial<Record<HpdiZone, React.ReactNode>>;
 }
 
 export default function AppRenderer({
@@ -69,14 +76,41 @@ export default function AppRenderer({
   initialIncomingShares,
   skipClientRoleFilter = false,
   aiEnabled = true,
+  hidePageTabs = false,
+  overviewZoneAddons,
 }: AppRendererProps) {
-  const normalizedApp = useMemo(() => normalizeApp(app), [app]);
+  const normalizedApp = useMemo(
+    () => normalizeApp(ensureOverviewPage(app)),
+    [app],
+  );
 
   // Tìm role hiện tại
   const currentRole = useMemo(() => {
     if (!roleId) return undefined;
     return (normalizedApp.roles || []).find((r) => r.id === roleId);
   }, [normalizedApp.roles, roleId]);
+
+  const effectiveOverviewPermissions = useMemo(() => {
+    if (readOnlyPreview && currentRole) {
+      return currentRole.permissions ?? [];
+    }
+    if (Array.isArray(normalizedApp.effectivePermissions)) {
+      return normalizedApp.effectivePermissions;
+    }
+    if (currentRole) {
+      return currentRole.permissions ?? [];
+    }
+    return (normalizedApp.roles || []).flatMap((r) => r.permissions ?? []);
+  }, [currentRole, normalizedApp.effectivePermissions, normalizedApp.roles, readOnlyPreview]);
+
+  const composedOverview = useMemo(
+    () =>
+      composeOverview(normalizedApp, effectiveOverviewPermissions, {
+        aiEnabled,
+        attendanceEnabled: attendanceUiEnabled(),
+      }),
+    [normalizedApp, effectiveOverviewPermissions, aiEnabled],
+  );
 
   // Các trang được phép hiển thị trên menu (API B11 đã lọc sẵn)
   const visiblePages = useMemo(() => {
@@ -151,17 +185,6 @@ export default function AppRenderer({
 
   const handleSelectPage = (pageId: string) => {
     const target = visiblePages.find((p) => p.id === pageId);
-    if (
-      !readOnlyPreview &&
-      target &&
-      normalizedApp.features.some((feature) =>
-        ["hr.employees", "hr.attendance", "hr.payroll"].includes(feature.id),
-      ) &&
-      isHrLandingOverviewPage(target)
-    ) {
-      router.push(`/app/${normalizedApp.appId}/nhan-su/tong-quan`);
-      return;
-    }
     setPageSelection({ sourceControlled: controlledPageId, pageId });
     onPageChange?.(pageId);
     if (!readOnlyPreview) {
@@ -389,7 +412,8 @@ export default function AppRenderer({
       <header className="page-header app-runtime-header">
         <div>
           <div className="eyebrow">
-            {normalizedApp.features.some((feature) => feature.id.startsWith("hr."))
+            {normalizedApp.features.length > 0 &&
+            normalizedApp.features.every((feature) => feature.id.startsWith("hr."))
               ? "NHÂN SỰ"
               : "ỨNG DỤNG"}
           </div>
@@ -397,6 +421,17 @@ export default function AppRenderer({
           <p>Các trang và dữ liệu được cấp quyền trong ứng dụng này.</p>
         </div>
         <div className="page-header-actions" aria-label="Thông tin ứng dụng">
+          {hidePageTabs && showSharedDataTab && (
+            <button
+              type="button"
+              className={`button ${isSharedDataTab ? "primary" : "secondary"}`}
+              aria-current={isSharedDataTab ? "page" : undefined}
+              onClick={() => handleSelectPage(SHARED_DATA_TAB_ID)}
+              data-testid="tab-shared-data"
+            >
+              Dữ liệu được chia sẻ
+            </button>
+          )}
           {roleId && roleId !== RUNTIME_ACCESS_ROLE_ID && roleId !== "runtime-effective-access" && (
             <span
               className="badge"
@@ -426,7 +461,7 @@ export default function AppRenderer({
       </header>
 
       {/* Thanh tab trang của hệ thống */}
-      {(visiblePages.length > 0 || showSharedDataTab) && (
+      {!hidePageTabs && (visiblePages.length > 0 || showSharedDataTab) && (
         <div
           ref={tabsNavRef}
           role="tablist"
@@ -499,9 +534,11 @@ export default function AppRenderer({
               ? `panel-${activePage.id}`
               : undefined
         }
-        role="tabpanel"
+        role={hidePageTabs ? undefined : "tabpanel"}
         aria-labelledby={
-          isSharedDataTab
+          hidePageTabs
+            ? undefined
+            : isSharedDataTab
             ? "tab-shared-data"
             : activePage
               ? `tab-${activePage.id}`
@@ -517,6 +554,11 @@ export default function AppRenderer({
             <p style={{ margin: 0, color: "var(--ws-muted)", fontSize: 14 }}>
               Không có trang nào phù hợp với vai trò hiện tại.
             </p>
+            {userRoles?.includes("tenant_admin") && (
+              <p style={{ margin: "10px 0 0", color: "var(--ws-muted)", fontSize: 13 }}>
+                Vào <strong>Thiết kế ứng dụng → Thành viên</strong> để gán vai trò phù hợp.
+              </p>
+            )}
           </div>
         ) : recordId ? (
           <RecordDetailView
@@ -574,6 +616,8 @@ export default function AppRenderer({
                   ]),
               ),
             )}
+            zoneAddons={overviewZoneAddons}
+            composedOverview={composedOverview}
           />
         ) : activePage.layout === "two_columns" ? (
           <TwoColumnsLayout
