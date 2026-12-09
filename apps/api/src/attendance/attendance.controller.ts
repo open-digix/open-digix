@@ -33,6 +33,7 @@ import {
   employeeRef,
   adjustmentBody,
   eventBody,
+  eventDecisionBody,
   eventPageQuery,
   eventKey,
   periodBody,
@@ -403,6 +404,42 @@ export class AttendanceController {
     return this.attendance.reviewPeriod(
       this.scope(appId, context),
       uuid(periodId, 'periodId'),
+    );
+  }
+
+  @Post('periods/:periodId/events/:eventId/exclude')
+  @RequireAppPermission('hr.attendance.periods.confirm')
+  excludeEvent(
+    @Param('appId') appId: string,
+    @Param('periodId') periodId: string,
+    @Param('eventId') eventId: string,
+    @CurrentTenantContext() context: TenantContext,
+    @Body() body: unknown,
+  ) {
+    return this.attendance.decideUnscheduledEvent(
+      this.scope(appId, context),
+      uuid(periodId, 'periodId'),
+      uuid(eventId, 'eventId'),
+      'exclude',
+      eventDecisionBody(body).reason,
+    );
+  }
+
+  @Post('periods/:periodId/events/:eventId/restore')
+  @RequireAppPermission('hr.attendance.periods.confirm')
+  restoreEvent(
+    @Param('appId') appId: string,
+    @Param('periodId') periodId: string,
+    @Param('eventId') eventId: string,
+    @CurrentTenantContext() context: TenantContext,
+    @Body() body: unknown,
+  ) {
+    return this.attendance.decideUnscheduledEvent(
+      this.scope(appId, context),
+      uuid(periodId, 'periodId'),
+      uuid(eventId, 'eventId'),
+      'restore',
+      eventDecisionBody(body).reason,
     );
   }
 

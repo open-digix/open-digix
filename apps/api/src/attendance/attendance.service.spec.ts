@@ -112,6 +112,8 @@ function setup() {
     }),
     employeeAssignments: jest.fn().mockResolvedValue([assignment]),
     events: jest.fn().mockResolvedValue(events),
+    eventDecisions: jest.fn().mockResolvedValue([]),
+    recordEventDecision: jest.fn().mockResolvedValue(undefined),
     getEvent: jest.fn().mockResolvedValue(events[0]),
     eventPage: jest.fn().mockResolvedValue({ items: events, nextCursor: null }),
     requests: jest.fn().mockResolvedValue([]),
@@ -173,6 +175,106 @@ function setup() {
   );
   return { service, repo, source };
 }
+
+describe('Attendance event exclusion', () => {
+  const stray = {
+    ...events[0],
+    id: 'stray-punch',
+    eventAt: '2026-12-05T20:00:00Z',
+  };
+  const decision = {
+    id: 'decision-a',
+    eventId: stray.id,
+    action: 'exclude' as const,
+    reason: 'Chấm nhầm ngoài ca',
+    actorMembershipId: actor.actorMembershipId,
+    createdAt: '2026-12-06T00:00:00Z',
+  };
+
+  function withStray() {
+    const context = setup();
+    context.repo.period.mockResolvedValue({
+      id: 'period-a',
+      starts_at: new Date('2026-12-05T00:00:00Z'),
+      ends_at: new Date('2026-12-06T00:00:00Z'),
+      rule_version: 'approved-v1',
+      late_grace_minutes: 0,
+    });
+    context.repo.events.mockResolvedValue([...events, stray]);
+    context.repo.getEvent.mockResolvedValue(stray);
+    return context;
+  }
+
+  it('ties an unscheduled exception to its source and keeps excluded evidence in the snapshot', async () => {
+    const { service, repo } = withStray();
+    const before = await service.reviewPeriod(actor, 'period-a');
+    expect(before.exceptions).toContainEqual(
+      expect.objectContaining({ code: 'UNSCHEDULED', eventId: stray.id }),
+    );
+    await service.decideUnscheduledEvent(
+      actor,
+      'period-a',
+      stray.id,
+      'exclude',
+      decision.reason,
+    );
+    expect(repo.recordEventDecision).toHaveBeenCalledWith(
+      actor,
+      stray.id,
+      'exclude',
+      decision.reason,
+      expect.anything(),
+    );
+    repo.eventDecisions.mockResolvedValue([decision]);
+    const after = await service.reviewPeriod(actor, 'period-a');
+    expect(after.exceptions).toEqual([]);
+    expect(after.excludedEvents).toEqual([{ event: stray, decision }]);
+    const confirmed = await service.confirmPeriod(actor, 'period-a');
+    expect(confirmed.snapshot.excludedEventIds).toEqual([stray.id]);
+    expect(confirmed.snapshot.excludedDecisionIds).toEqual(['decision-a']);
+    expect(confirmed.snapshot.sourceEventIds).toEqual([
+      'event-in',
+      'event-out',
+    ]);
+  });
+
+  it('rejects excluding a scheduled punch and restores excluded evidence', async () => {
+    const { service, repo } = withStray();
+    repo.getEvent.mockResolvedValue(events[0]);
+    await expect(
+      service.decideUnscheduledEvent(
+        actor,
+        'period-a',
+        events[0].id,
+        'exclude',
+        decision.reason,
+      ),
+    ).rejects.toThrow();
+    expect(repo.recordEventDecision).not.toHaveBeenCalled();
+    repo.getEvent.mockResolvedValue(stray);
+    repo.eventDecisions.mockResolvedValue([decision]);
+    await service.decideUnscheduledEvent(
+      actor,
+      'period-a',
+      stray.id,
+      'restore',
+      'Khôi phục lượt chấm',
+    );
+    expect(repo.recordEventDecision).toHaveBeenCalledWith(
+      actor,
+      stray.id,
+      'restore',
+      'Khôi phục lượt chấm',
+      expect.anything(),
+    );
+    repo.eventDecisions.mockResolvedValue([{ ...decision, action: 'restore' }]);
+    expect(
+      (await service.reviewPeriod(actor, 'period-a')).exceptions,
+    ).toContainEqual(
+      expect.objectContaining({ code: 'UNSCHEDULED', eventId: stray.id }),
+    );
+  });
+});
 
 describe('AttendanceService daily scheduling', () => {
   it('rejects a month-long legacy shift before persisting it', async () => {
@@ -760,6 +862,29 @@ describe('AttendanceService source and state guards', () => {
     await expect(
       service.timesheetMatrix(actor, 'period-a', { limit: 20, offset: 0 }),
     ).rejects.toThrow(UnprocessableEntityException);
+  });
+
+  it('loads a matrix when an employee became active after the period began', async () => {
+    const { service, repo, source } = setup();
+    repo.period.mockResolvedValue({
+      starts_at: new Date('2026-12-01T00:00:00Z'),
+      ends_at: new Date('2027-01-01T00:00:00Z'),
+      time_zone: 'Asia/Ho_Chi_Minh',
+      rule_version: 'approved-v1',
+      late_grace_minutes: 0,
+    });
+    source.resolve.mockResolvedValue({
+      ...projection,
+      effectiveFrom: '2026-12-05T00:00:00Z',
+    });
+    const matrix = await service.timesheetMatrix(actor, 'period-a', {
+      limit: 20,
+      offset: 0,
+    });
+    expect(matrix.rows[0].totals.shiftCount).toBe(1);
+    expect(source.resolve).toHaveBeenCalledWith(
+      expect.objectContaining({ at: assignment.startsAt }),
+    );
   });
 
   it('rejects a matrix page when an employee source is truncated or revoked', async () => {

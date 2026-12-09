@@ -148,6 +148,19 @@ export interface Review {
     code: string;
     employee: EmployeeRef;
     assignmentId?: string;
+    eventId?: string;
+    event?: Event;
+  }>;
+  excludedEvents?: Array<{
+    event: Event;
+    decision: {
+      id: string;
+      eventId: string;
+      action: "exclude";
+      reason: string;
+      actorMembershipId: string;
+      createdAt: string;
+    };
   }>;
 }
 export interface TimesheetPage {

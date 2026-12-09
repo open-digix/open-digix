@@ -327,7 +327,11 @@ export function reconcile(
               event.kind === 'out')),
       )
     ) {
-      exceptions.push({ code: 'UNSCHEDULED', employee: event.employee });
+      exceptions.push({
+        code: 'UNSCHEDULED',
+        employee: event.employee,
+        eventId: event.id,
+      });
     }
   }
   for (const adjustment of adjustments) {
@@ -344,7 +348,7 @@ export function reconcile(
     exceptions: [
       ...new Map(
         exceptions.map((issue) => [
-          `${issue.code}:${issue.assignmentId ?? issue.employee.employeeId}`,
+          `${issue.code}:${issue.assignmentId ?? issue.eventId ?? issue.employee.employeeId}`,
           issue,
         ]),
       ).values(),
@@ -375,6 +379,8 @@ export function confirmSnapshot(
   requests: readonly AttendanceRequest[],
   graceMinutes?: number,
   adjustments: readonly AttendanceAdjustment[] = [],
+  excludedEventIds: readonly string[] = [],
+  excludedDecisionIds: readonly string[] = [],
 ): { snapshot: AttendanceSnapshot; checksum: string } {
   if (assignments.length === 0) {
     invalid('No assignments exist in this period.');
@@ -406,6 +412,12 @@ export function confirmSnapshot(
             ...new Set(lines.flatMap((line) => line.adjustmentIds ?? [])),
           ].sort(),
         }
+      : {}),
+    ...(excludedEventIds.length
+      ? { excludedEventIds: [...excludedEventIds].sort() }
+      : {}),
+    ...(excludedDecisionIds.length
+      ? { excludedDecisionIds: [...excludedDecisionIds].sort() }
       : {}),
   };
   const checksum = attendanceChecksum(snapshot);

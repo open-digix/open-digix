@@ -528,6 +528,21 @@ export async function reviewAttendancePeriod(
   );
 }
 
+export async function decideAttendanceEvent(
+  appId: string,
+  periodId: string,
+  eventId: string,
+  action: "exclude" | "restore",
+  reason: string,
+): Promise<ActionResult<{ eventId: string; action: string }>> {
+  return run(() =>
+    apiCall<{ eventId: string; action: string }>(
+      `${base(appId)}/periods/${id(periodId)}/events/${id(eventId)}/${action}`,
+      { method: "POST", body: { reason } },
+    ),
+  );
+}
+
 export async function getAttendanceTimesheetPage(
   appId: string,
   periodId: string,

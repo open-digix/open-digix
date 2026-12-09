@@ -41,6 +41,7 @@ import { attendanceCalendarMigration } from '../attendance/attendance-calendar.m
 import { attendanceGraceMigration } from '../attendance/attendance-grace.migration';
 import { attendanceCorrectionMigration } from '../attendance/attendance-correction.migration';
 import { attendanceSelfReadMigration } from '../attendance/attendance-self-read.migration';
+import { attendanceExclusionMigration } from '../attendance/attendance-exclusion.migration';
 import { attendanceEmployeeShareMigration } from '../app-shares/hr-employee-read.migration';
 import { hrEmployeePayrollFieldsMigration } from '../app-shares/hr-employee-payroll-fields.migration';
 import { employeeAssignmentsAndMembershipLinksMigration } from './migrations/0020-employee-assignments-and-membership-links';
@@ -89,5 +90,6 @@ export const migrations: readonly Migration[] = [
   ...(attendanceRuntimeEnabled() ? [attendanceGraceMigration] : []),
   ...(attendanceRuntimeEnabled() ? [attendanceCorrectionMigration] : []),
   ...(attendanceRuntimeEnabled() ? [attendanceSelfReadMigration] : []),
+  ...(attendanceRuntimeEnabled() ? [attendanceExclusionMigration] : []),
   ...(attendanceRuntimeEnabled() ? [hrEmployeePayrollFieldsMigration] : []),
 ];

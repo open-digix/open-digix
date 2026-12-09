@@ -16,7 +16,10 @@
 
 .workspace {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
+  min-width: 0;
+  box-sizing: border-box;
   padding: clamp(16px, 2.5vw, 32px);
   color: var(--ws-text);
 }
@@ -401,6 +404,7 @@
 
 .card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   min-width: 0;
 }
@@ -413,6 +417,569 @@
 .card h3 {
   font-size: 16px;
   margin: 0 0 12px;
+}
+
+.periodHeader {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--ws-border);
+}
+
+.periodHeader p {
+  margin: 8px 0 0;
+  color: var(--ws-text-muted);
+  font-size: 14px;
+}
+
+.periodHeader .periodEyebrow {
+  margin: 0 0 8px;
+  color: var(--ws-accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .1em;
+}
+
+.periodCreate {
+  padding: 12px 16px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--ws-bg-soft);
+}
+
+.periodCreate summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.periodCreate form {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+}
+
+.periodOverview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.periodOverview > div {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--ws-bg-soft);
+}
+
+.periodOverviewLabel {
+  color: var(--ws-text-muted);
+  font-size: 12px;
+}
+
+.periodOverview strong {
+  font-size: 15px;
+}
+
+.periodActions,
+.periodViews {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.periodActions {
+  padding: 16px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+}
+
+.periodActionHint {
+  color: var(--ws-text-muted);
+  font-size: 13px;
+}
+
+.periodActionError {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-basis: 100%;
+  color: var(--ws-warning);
+  font-size: 14px;
+}
+
+.periodActionError svg {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+}
+
+.periodReconcile {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.periodViews {
+  gap: 4px;
+  border-bottom: 1px solid var(--ws-border);
+}
+
+.periodViews button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ws-text-muted);
+  font-weight: 600;
+}
+
+.periodViews button[aria-current="page"] {
+  border-bottom-color: var(--ws-accent);
+  color: var(--ws-text);
+}
+
+.periodPagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid var(--ws-border);
+}
+
+.periodPageBadge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 999px;
+  background: var(--ws-bg-soft);
+  color: var(--ws-text);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.periodPaginationActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.periodPaginationActions button {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 8px;
+  background: var(--ws-bg-surface);
+  color: var(--ws-text);
+  font-weight: 500;
+}
+
+.periodPaginationActions button:hover:not(:disabled) {
+  background: var(--ws-bg-soft);
+}
+
+.periodReview {
+  display: grid;
+  gap: 18px;
+}
+
+.periodExceptionHelp {
+  color: var(--ws-text-muted);
+  line-height: 1.6;
+}
+
+.periodExceptionHelp a {
+  color: var(--ws-accent);
+  text-decoration: underline;
+}
+
+.periodReviewWarning,
+.periodReviewReady {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--ws-warning);
+}
+
+.periodReviewWarning svg,
+.periodReviewReady svg,
+.periodReviewFootnote svg,
+.periodExceptions li > svg {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+}
+
+.periodReviewWarning > div,
+.periodReviewReady > div {
+  display: grid;
+  gap: 4px;
+}
+
+.periodReviewReady {
+  color: var(--ws-success);
+}
+
+.periodReviewWarning span,
+.periodReviewReady span {
+  color: inherit;
+  font-size: 14px;
+}
+
+.periodReviewStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.periodReviewStats > div {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--ws-bg-surface-2);
+}
+
+.periodReviewStats strong {
+  font-size: 23px;
+  font-variant-numeric: tabular-nums;
+}
+
+.periodReviewStats span,
+.periodReviewFootnote {
+  color: var(--ws-text-muted);
+  font-size: 13px;
+}
+
+.periodReviewFootnote {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: -8px 0 0;
+  color: var(--ws-info);
+  line-height: 1.5;
+}
+
+.periodReviewFootnote svg {
+  width: 18px;
+  height: 18px;
+  flex-basis: 18px;
+}
+
+.periodReview h3 {
+  margin: 0 0 10px;
+}
+
+.periodExceptions {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.periodExceptions li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--ws-border);
+}
+
+.periodExceptions li > svg {
+  width: 20px;
+  height: 20px;
+  color: var(--ws-warning);
+}
+
+.periodExceptionText {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.periodExceptions li strong {
+  color: var(--ws-warning);
+}
+
+.periodExceptions li span {
+  font-size: 14px;
+}
+
+.periodExceptionLinks {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.periodExceptionReferences {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 14px;
+}
+
+.periodExceptionReferences a {
+  color: var(--ws-info);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 700px) {
+  .periodExceptionLinks {
+    grid-column: 2 / -1;
+    align-items: flex-start;
+  }
+
+  .periodExceptionReferences {
+    justify-content: flex-start;
+  }
+}
+
+.periodEmployeeSummary > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+}
+
+.periodEmployeeSummary span {
+  color: var(--ws-text-muted);
+  font-size: 13px;
+}
+
+.periodEmployeeTable .tableScroll {
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+}
+
+.periodSources {
+  padding: 12px 16px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+}
+
+.periodSources > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.periodDataNotice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--ws-accent);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.periodDataNotice svg {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  color: var(--ws-accent);
+}
+
+.matrixNotes {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--ws-border);
+  color: var(--ws-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.matrixNotes strong {
+  margin-right: 8px;
+  color: var(--ws-text);
+}
+
+.matrixRule {
+  color: var(--ws-info);
+}
+
+.matrixLayout {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.matrixLayout > .tableScroll {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.matrixDetail {
+  flex: 0 0 min(380px, 40%);
+  max-height: 65vh;
+  overflow: auto;
+  padding: 18px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--ws-bg-soft);
+}
+
+.matrixDetailHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.matrixDetailHeader span,
+.matrixShiftSources h5 {
+  color: var(--ws-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.matrixDetailHeader h4 {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.matrixDetail .matrixDetailHeader button,
+.matrixDetail .periodSourceRow button {
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 1px solid var(--ws-border-strong);
+  background: transparent;
+  color: var(--ws-info);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.matrixDetail .matrixDetailHeader button:hover:not(:disabled),
+.matrixDetail .periodSourceRow button:hover:not(:disabled) {
+  background: var(--ws-bg-surface-2);
+}
+
+.matrixShift {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ws-border);
+}
+
+.matrixShiftSummary {
+  display: grid;
+  gap: 6px;
+}
+
+.matrixShiftSummary p,
+.matrixShiftExceptions,
+.matrixDetail .periodSourceRow {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.matrixShiftSummary strong {
+  font-size: 18px;
+}
+
+.matrixShiftExceptions {
+  color: var(--ws-text-muted);
+  font-size: 13px;
+}
+
+.matrixShiftSources h5 {
+  margin: 0 0 8px;
+}
+
+.matrixDetail .periodSourceRow {
+  padding: 10px 0;
+  border-top: 1px solid var(--ws-border);
+}
+
+.matrixDetail .periodSourceRow [role="status"] {
+  display: block;
+  margin-top: 0;
+  color: var(--ws-text-muted);
+  font-size: 13px;
+}
+
+.periodSourceRow {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  gap: 10px 12px;
+  max-width: 520px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ws-border);
+  line-height: 1.5;
+  white-space: normal;
+}
+
+.periodSourceRow button {
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid var(--ws-border-strong);
+  background: transparent;
+  color: var(--ws-info);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.periodSourceRow button:hover:not(:disabled) {
+  background: var(--ws-bg-soft);
+}
+
+.periodSourceRow [role="status"] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ws-text-muted);
+  font-size: 13px;
+}
+
+@media (max-width: 480px) {
+  .periodSourceRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .periodOverview {
+    grid-template-columns: 1fr;
+  }
+
+  .periodReviewStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .matrixLayout {
+    flex-direction: column;
+  }
+
+  .matrixDetail {
+    flex: none;
+    width: 100%;
+    box-sizing: border-box;
+  }
 }
 
 .eventCount {

@@ -880,8 +880,14 @@ export class AttendanceService {
   async reviewPeriod(scope: ActorScope, id: string) {
     const period = await this.repository.period(scope, id);
     if (!period) throw new NotFoundException('Period not found.');
-    const { assignments, events, requests, adjustments } =
-      await this.periodSources(scope, period);
+    const {
+      assignments,
+      events,
+      sourceEvents,
+      requests,
+      adjustments,
+      excludedEvents,
+    } = await this.periodSources(scope, period);
     const result = reconcile(
       assignments,
       events,
@@ -891,6 +897,13 @@ export class AttendanceService {
     );
     return {
       ...result,
+      exceptions: result.exceptions.map((issue) => ({
+        ...issue,
+        ...(issue.eventId
+          ? { event: sourceEvents.find((item) => item.id === issue.eventId) }
+          : {}),
+      })),
+      excludedEvents,
       summary: {
         lineCount: result.lines.length,
         observedMinutes: result.lines.reduce(
@@ -916,6 +929,53 @@ export class AttendanceService {
         // No payable/workday amount is inferred from observed minutes.
       },
     };
+  }
+
+  async decideUnscheduledEvent(
+    scope: ActorScope,
+    periodId: string,
+    eventId: string,
+    action: 'exclude' | 'restore',
+    reason: string,
+  ) {
+    return this.repository.transaction(async (client) => {
+      await this.repository.lockApp(client, scope);
+      const period = await this.repository.period(scope, periodId, client);
+      if (!period) throw new NotFoundException('Period not found.');
+      const sources = await this.periodSources(scope, period, client);
+      const event = await this.repository.getEvent(scope, eventId, client);
+      if (!event || !sources.sourceEvents.some((item) => item.id === eventId)) {
+        throw new NotFoundException('Event not found in this period.');
+      }
+      const excluded = sources.excludedEvents.some(
+        (item) => item.event.id === eventId,
+      );
+      if (action === 'exclude') {
+        if (excluded)
+          conflict('EVENT_ALREADY_EXCLUDED', 'Event already excluded.');
+        const issues = reconcile(sources.assignments, [event], []).exceptions;
+        if (
+          !issues.some(
+            (item) => item.code === 'UNSCHEDULED' && item.eventId === eventId,
+          )
+        ) {
+          conflict(
+            'EVENT_IS_SCHEDULED',
+            'Only an unscheduled event may be excluded.',
+          );
+        }
+      } else if (!excluded) {
+        conflict('EVENT_NOT_EXCLUDED', 'Event is not excluded.');
+      }
+      await this.repository.recordEventDecision(
+        scope,
+        eventId,
+        action,
+        reason,
+        client,
+      );
+      return { eventId, action };
+    });
   }
 
   async timesheetPage(
@@ -976,7 +1036,6 @@ export class AttendanceService {
     this.assertCompleteSourceSet(prior.length, 0, 0);
     const rows = await Promise.all(
       page.items.map(async (employee) => {
-        await this.employee(scope, employee, from);
         const assignments = await this.repository.periodAssignments(
           scope,
           from,
@@ -986,6 +1045,12 @@ export class AttendanceService {
         );
         this.assertCompleteSourceSet(assignments.length, 0, 0);
         this.assertAssignmentsWithinPeriod(assignments, from, to);
+        if (!assignments.length) {
+          conflict(
+            'PERIOD_SOURCES_CHANGED',
+            'Matrix source changed; reload period.',
+          );
+        }
         const lines = await Promise.all(
           assignments.map((assignment) =>
             this.timesheetRow(
@@ -1028,9 +1093,18 @@ export class AttendanceService {
               belongsToShift(item.employee, instant(item.eventAt), item.kind),
             ),
         );
+        const decisions = await this.repository.eventDecisions(
+          scope,
+          ownPunches.map((item) => item.id),
+        );
+        const excludedIds = new Set(
+          decisions
+            .filter((item) => item.action === 'exclude')
+            .map((item) => item.eventId),
+        );
         const unscheduledEventCount = reconcile(
           assignments,
-          ownPunches,
+          ownPunches.filter((item) => !excludedIds.has(item.id)),
           [],
         ).exceptions.filter((item) => item.code === 'UNSCHEDULED').length;
         const hasAdjustments = lines.some(
@@ -1084,9 +1158,18 @@ export class AttendanceService {
       [...sources.events, ...sources.adjustments],
       sources.requests,
     );
+    const decisions = await this.repository.eventDecisions(
+      scope,
+      sources.events.map((item) => item.id),
+    );
+    const excludedIds = new Set(
+      decisions
+        .filter((item) => item.action === 'exclude')
+        .map((item) => item.eventId),
+    );
     const review = reconcile(
       [assignment],
-      sources.events,
+      sources.events.filter((item) => !excludedIds.has(item.id)),
       sources.requests,
       graceMinutes,
       sources.adjustments,
@@ -1117,7 +1200,7 @@ export class AttendanceService {
         );
       }
       const previous = await this.repository.latestSnapshot(client, scope, id);
-      const { assignments, events, requests, adjustments } =
+      const { assignments, events, requests, adjustments, excludedEvents } =
         await this.periodSources(scope, period, client);
       if (assignments.some((item) => instant(item.endsAt) > Date.now())) {
         conflict(
@@ -1134,6 +1217,8 @@ export class AttendanceService {
         requests,
         period.late_grace_minutes ?? 0,
         adjustments,
+        excludedEvents.map((item) => item.event.id),
+        excludedEvents.map((item) => item.decision.id),
       );
       if (previous) {
         const unchanged = confirmSnapshot(
@@ -1145,6 +1230,8 @@ export class AttendanceService {
           requests,
           period.late_grace_minutes ?? 0,
           adjustments,
+          excludedEvents.map((item) => item.event.id),
+          excludedEvents.map((item) => item.decision.id),
         );
         if (unchanged.checksum === previous.checksum) {
           return {
@@ -1194,7 +1281,7 @@ export class AttendanceService {
           'Expected confirmed revision does not match.',
         );
       }
-      const { assignments, events, requests, adjustments } =
+      const { assignments, events, requests, adjustments, excludedEvents } =
         await this.periodSources(scope, period, client);
       const { snapshot, checksum } = confirmSnapshot(
         id,
@@ -1205,6 +1292,8 @@ export class AttendanceService {
         requests,
         period.late_grace_minutes ?? 0,
         adjustments,
+        excludedEvents.map((item) => item.event.id),
+        excludedEvents.map((item) => item.decision.id),
       );
       const oldShape = { ...snapshot, revision: previous.revision };
       const oldHash = attendanceChecksum(oldShape);
@@ -1283,7 +1372,21 @@ export class AttendanceService {
         assignments.some(match) || (at < instant(to) && !prior.some(match))
       );
     };
-    const events = allEvents.filter(ownsPunch);
+    const sourceEvents = allEvents.filter(ownsPunch);
+    const decisions = await this.repository.eventDecisions(
+      scope,
+      sourceEvents.map((item) => item.id),
+      client,
+    );
+    const exclusions = new Map(
+      decisions
+        .filter((item) => item.action === 'exclude')
+        .map((item) => [item.eventId, item]),
+    );
+    const excludedEvents = sourceEvents
+      .filter((item) => exclusions.has(item.id))
+      .map((event) => ({ event, decision: exclusions.get(event.id)! }));
+    const events = sourceEvents.filter((item) => !exclusions.has(item.id));
     const adjustments = allAdjustments.filter(ownsPunch);
     const requests = allRequests.filter((request) => {
       const matches = (shift: Assignment) =>
@@ -1297,9 +1400,16 @@ export class AttendanceService {
     });
     // A source revoke or employee status change must block review and *new*
     // confirmations.
-    await this.requireSources(scope, assignments, events, requests);
+    await this.requireSources(scope, assignments, sourceEvents, requests);
     await this.requireSources(scope, [], adjustments, []);
-    return { assignments, events, requests, adjustments };
+    return {
+      assignments,
+      events,
+      sourceEvents,
+      excludedEvents,
+      requests,
+      adjustments,
+    };
   }
 
   private assertCompleteSourceSet(
