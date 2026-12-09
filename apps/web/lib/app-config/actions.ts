@@ -39,6 +39,7 @@ import {
 import type { PublishedAppV25 } from "../app-runtime/types";
 import { buildDefaultAppLayout, type DefaultAppLayout } from "./default-layout";
 import { attendanceUiEnabled } from "../attendance/availability";
+import { attendanceScheduleUiEnabled } from "../attendance/schedule/availability";
 import type {
   AppDraftDefinitionV25,
   AppSummary,
@@ -951,7 +952,15 @@ export async function getRuntimeAction(
 
 export async function getRuntimeMetaAction(
   appId: string,
-): Promise<{ app: PublishedAppV25 | null; attendanceEnabled: boolean }> {
+): Promise<{
+  app: PublishedAppV25 | null;
+  attendanceEnabled: boolean;
+  attendanceScheduleEnabled: boolean;
+}> {
   const app = await getRuntime(appId);
-  return { app, attendanceEnabled: attendanceUiEnabled() };
+  return {
+    app,
+    attendanceEnabled: attendanceUiEnabled(),
+    attendanceScheduleEnabled: attendanceScheduleUiEnabled(),
+  };
 }

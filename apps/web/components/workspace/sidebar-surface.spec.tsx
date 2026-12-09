@@ -296,6 +296,41 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
     },
   );
 
+  it("hiện Lịch ca / Lịch của tôi dưới Chấm công khi server bật cờ lịch ca", async () => {
+    mockUsePathname.mockReturnValue(`/app/${APP_ID}/cham-cong/lich-ca`);
+    const app = {
+      ...BASE_APP,
+      features: [{ id: "hr.attendance", version: 1 }],
+      effectivePermissions: ["hr.attendance.assignments.read", "hr.attendance.events.record_self"],
+    };
+    mockGetRuntimeMetaAction.mockResolvedValue({ app, attendanceEnabled: true, attendanceScheduleEnabled: true });
+    const view = render(
+      <SurfaceProvider config={{
+        surface: "app", controlUrl: "http://localhost:3000", appUrl: "http://localhost:3002",
+      }}>
+        <Sidebar roles={["admin"]} isOpen={true} onClose={() => {}} />
+      </SurfaceProvider>,
+    );
+    const schedule = await screen.findByRole("link", { name: "Lịch ca" });
+    expect(schedule).toHaveAttribute("href", `/app/${APP_ID}/cham-cong/lich-ca`);
+    expect(schedule).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Lịch của tôi" }))
+      .toHaveAttribute("href", `/app/${APP_ID}/cham-cong/lich-cua-toi`);
+    expect(screen.getByRole("link", { name: "Chấm công" })).toHaveClass("has-active-child");
+    view.unmount();
+
+    mockGetRuntimeMetaAction.mockResolvedValue({ app, attendanceEnabled: true, attendanceScheduleEnabled: false });
+    render(
+      <SurfaceProvider config={{
+        surface: "app", controlUrl: "http://localhost:3000", appUrl: "http://localhost:3002",
+      }}>
+        <Sidebar roles={["admin"]} isOpen={true} onClose={() => {}} />
+      </SurfaceProvider>,
+    );
+    await screen.findByRole("link", { name: "Chấm công" });
+    expect(screen.queryByRole("link", { name: "Lịch ca" })).not.toBeInTheDocument();
+  });
+
   it("groups HR pages and removes duplicate generic payroll links", async () => {
     mockUsePathname.mockReturnValue(`/app/${APP_ID}/tien-luong`);
     mockGetRuntimeMetaAction.mockResolvedValue({
