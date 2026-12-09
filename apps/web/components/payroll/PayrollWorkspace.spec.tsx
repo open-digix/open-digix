@@ -92,10 +92,10 @@ describe("Payroll workspace navigation and permissions", () => {
     );
   });
 
-  it("shows a workspace skeleton while access is pending and gates tabs until access succeeds", async () => {
+  it("shows a workspace skeleton while access is pending and gates views until access succeeds", async () => {
     let resolveAccess!: (value: unknown) => void;
     mocks.access.mockReturnValue(new Promise((resolve) => { resolveAccess = resolve; }));
-    render(<PayrollWorkspace appId="app-a" appName="Nhân sự" hasPayrollFeature />);
+    render(<PayrollWorkspace appId="app-a" appName="Nhân sự" hasPayrollFeature initialTab="periods" />);
 
     expect(screen.getByTestId("workspace-loading-skeleton")).toHaveAttribute("aria-busy", "true");
     expect(screen.queryByText("Đang tải quyền truy cập")).toBeNull();
@@ -107,6 +107,34 @@ describe("Payroll workspace navigation and permissions", () => {
     } });
     expect(await screen.findByText("Kỳ lương đã mở")).toBeTruthy();
     expect(screen.queryByRole("tablist")).toBeNull();
+  });
+
+  it("renders the dedicated overview on /tien-luong instead of falling back to Kỳ lương", async () => {
+    render(<PayrollWorkspace appId="app-a" appName="Nhân sự MẪU THỬ" hasPayrollFeature hasAttendanceFeature />);
+    expect(await screen.findByText(/Kiểm soát áp dụng:/)).toBeTruthy();
+    expect(screen.getAllByText(/công lấy từ kỳ công đã xác nhận/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("region", { name: "Bộ quy tắc" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Kỳ lương" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Tính & duyệt" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Phiếu của tôi" })).toBeTruthy();
+    expect(screen.queryByText("Kỳ lương đã mở")).toBeNull();
+    expect(document.title).toBe("Tiền lương · Nhân sự MẪU THỬ · DigiX");
+  });
+
+  it("shows only Phiếu của tôi card on /tien-luong for payslip-only members", async () => {
+    mocks.access.mockResolvedValue({
+      ok: true,
+      data: { membershipId: "member-emp", permissions: ["hr.payroll.payslips.read"] },
+    });
+    mocks.periods.mockResolvedValue({ ok: false, status: 403 });
+    mocks.rules.mockResolvedValue({ ok: false, status: 403 });
+
+    render(<PayrollWorkspace appId="app-a" appName="Nhân sự MẪU THỬ" hasPayrollFeature />);
+    expect(await screen.findByRole("region", { name: "Phiếu của tôi" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Bộ quy tắc" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Kỳ lương" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Đầu vào lương" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Tính & duyệt" })).toBeNull();
   });
 
   it("does not display a run from a different period under a forged link", async () => {

@@ -17,6 +17,7 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getRuntimeDetailed } from "../../../../../../lib/app-config/client";
+import { attendanceUiEnabled } from "../../../../../../lib/attendance/availability";
 import { payrollTabFromView } from "../../../../../../lib/payroll/navigation";
 import PayrollWorkspace from "../../../../../../components/payroll/PayrollWorkspace";
 import AttendanceLoadingSkeleton from "../../../../../../components/attendance/AttendanceLoadingSkeleton";
@@ -36,12 +37,16 @@ async function AppPayrollViewContent({ params, searchParams }: AppPayrollViewPag
 
   let appName = "Ứng dụng";
   let hasPayrollFeature = false;
+  let hasAttendanceFeature = false;
 
   try {
     const runtimeRes = await getRuntimeDetailed(trimmedAppId);
     if (runtimeRes.ok) {
       appName = runtimeRes.app.name || "Ứng dụng";
       hasPayrollFeature = true;
+      hasAttendanceFeature =
+        attendanceUiEnabled() &&
+        runtimeRes.app.features.some((f) => f.id === "hr.attendance");
     } else if (runtimeRes.reason === "forbidden") {
       hasPayrollFeature = true;
     }
@@ -55,6 +60,7 @@ async function AppPayrollViewContent({ params, searchParams }: AppPayrollViewPag
       appId={trimmedAppId}
       appName={appName}
       hasPayrollFeature={hasPayrollFeature}
+      hasAttendanceFeature={hasAttendanceFeature}
       initialTab={effectiveTab}
       initialPeriodId={period}
       initialRunId={run}
