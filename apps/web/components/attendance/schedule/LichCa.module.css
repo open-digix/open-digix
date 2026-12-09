@@ -436,3 +436,70 @@
     min-width: 120px;
   }
 }
+
+/* Lịch của tôi: lịch tháng dạng ô (T2–CN). */
+.calendar {
+  width: 100%;
+  min-width: 560px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12px;
+}
+
+.calendar th {
+  padding: 6px 4px;
+  text-align: center;
+  font-weight: 600;
+  border-bottom: 1px solid var(--ws-border);
+}
+
+.calendarCell {
+  height: 88px;
+  padding: 0;
+  vertical-align: top;
+  border-right: 1px solid var(--ws-border);
+  border-bottom: 1px solid var(--ws-border);
+  background: var(--ws-bg-surface);
+}
+
+.calendarOut {
+  background: var(--ws-bg-soft);
+}
+
+.calendarToday {
+  box-shadow: inset 0 0 0 2px var(--ws-accent);
+}
+
+.calendarDay {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ws-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.calendarDay:hover {
+  background: var(--ws-bg-soft);
+}
+
+.calendarDay:focus-visible {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: -2px;
+}
+
+.calendarDay[aria-pressed="true"] {
+  background: var(--ws-bg-soft);
+}
+
+.calendarDate {
+  font-weight: 600;
+}

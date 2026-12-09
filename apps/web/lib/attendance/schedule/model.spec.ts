@@ -28,6 +28,7 @@ import {
   shiftTimeLabel,
   visibleRange,
   weekRangeOf,
+  monthCalendarWeeks,
 } from "./model";
 import { attendanceScheduleUiEnabled } from "./availability";
 import { FIXTURE_EMPLOYEES, FIXTURE_SHIFTS, fixtureEmployee, fixtureShift } from "./fixtures";
@@ -138,5 +139,18 @@ describe("lịch ca — cờ bật", () => {
     expect(
       attendanceScheduleUiEnabled({ APP_ENV: "development", ATTENDANCE_SCHEDULE_UI_ENABLED: "true" }),
     ).toBe(false);
+  });
+});
+
+describe("lịch tháng dạng ô", () => {
+  it("phủ trọn tháng theo tuần T2–CN, kể cả tháng 2 năm nhuận", () => {
+    const december = monthCalendarWeeks("2026-12");
+    expect(december).toHaveLength(5);
+    expect(december[0][0]).toBe("2026-11-30");
+    expect(december.at(-1)?.at(-1)).toBe("2027-01-03");
+    expect(december.every((week) => week.length === 7)).toBe(true);
+    const leap = monthCalendarWeeks("2028-02");
+    expect(leap.flat()).toContain("2028-02-29");
+    expect(leap[0][0]).toBe("2028-01-31");
   });
 });
