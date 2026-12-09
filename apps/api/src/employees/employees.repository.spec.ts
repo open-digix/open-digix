@@ -189,6 +189,60 @@ describe('EmployeesRepository', () => {
     expect(update?.[1]?.[9]).toBe(accountId);
     expect(result?.accountMembershipId).toBe(accountId);
   });
+
+  it('does not create an assignment when only the phone changes', async () => {
+    const effectiveFrom = new Date('2026-12-09T07:30:00.000Z');
+    const effectiveTo = new Date('2027-01-01T08:00:00.000Z');
+    const query = jest.fn((sql: string) => {
+      if (sql.includes('SELECT id, account_membership_id')) {
+        return Promise.resolve({
+          rows: [
+            {
+              id: row.id,
+              account_membership_id: null,
+              approver_membership_id: null,
+              department_ref: 'dept-1',
+              position_ref: 'role-1',
+              effective_from: effectiveFrom,
+              effective_to: effectiveTo,
+              lock_version: 1,
+            },
+          ],
+        });
+      }
+      if (sql.includes('UPDATE employee_records'))
+        return Promise.resolve({ rows: [{ id: row.id }] });
+      return Promise.resolve({ rows: [] });
+    });
+    const repository = new EmployeesRepository({
+      connect: jest.fn().mockResolvedValue({ query, release: jest.fn() }),
+      query: jest.fn().mockResolvedValue({ rows: [row] }),
+    } as unknown as Pool);
+    await repository.updateIfVersionMatches({
+      tenantId: row.tenant_id,
+      applicationId: row.application_id,
+      employeeId: row.id,
+      updatedByMembershipId: row.created_by_membership_id,
+      body: {
+        employeeCode: row.employee_code,
+        fullName: row.full_name,
+        workEmail: row.work_email,
+        workPhone: '0909999999',
+        departmentRef: 'dept-1',
+        positionRef: 'role-1',
+        approverMembershipId: null,
+        employmentStatus: 'active',
+        effectiveFrom: effectiveFrom.toISOString(),
+        effectiveTo: effectiveTo.toISOString(),
+        expectedVersion: 1,
+      },
+    });
+    expect(
+      query.mock.calls.some(([sql]) =>
+        sql.includes('INSERT INTO employee_assignments'),
+      ),
+    ).toBe(false);
+  });
   it('lists records by tenant and application without pinning reads to a version', async () => {
     const query = jest.fn().mockResolvedValue({ rows: [row] });
     const repository = new EmployeesRepository({ query } as unknown as Pool);
