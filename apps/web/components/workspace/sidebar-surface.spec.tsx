@@ -117,6 +117,9 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
 
     const backLink = screen.getByText("Về trang quản lý").closest("a");
     expect(backLink).toHaveAttribute("href", "http://localhost:3000/apps");
+    // HỆ THỐNG nằm ngoài vùng cuộn, trong dock ghim đáy sidebar.
+    expect(backLink?.closest(".side-dock")).not.toBeNull();
+    expect(backLink?.closest(".side-nav")).toBeNull();
     expect(screen.queryByText("Thiết kế ứng dụng")).not.toBeInTheDocument();
   });
 
