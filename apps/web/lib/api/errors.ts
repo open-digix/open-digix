@@ -113,9 +113,12 @@ export function formatApiErrorVi(error?: {
   }
 
   const code = error.code ?? "";
+  const isRawInternal = Boolean(
+    error.message && /internal server error/i.test(error.message),
+  );
   const title =
     ERROR_CODE_MESSAGES[code] ||
-    error.message ||
+    (isRawInternal ? "Hệ thống đang gặp sự cố. Vui lòng thử lại sau." : error.message) ||
     "Đã xảy ra lỗi khi xử lý yêu cầu.";
 
   const formattedIssues = (error.issues ?? []).map((iss) => ({
@@ -125,11 +128,50 @@ export function formatApiErrorVi(error?: {
   }));
 
   const rawMessage =
-    error.message && error.message !== title ? error.message : undefined;
+    error.message && !isRawInternal && error.message !== title ? error.message : undefined;
 
   return {
     title,
     issues: formattedIssues,
     rawMessage,
   };
+}
+
+export function formatHttpErrorVi(err: unknown, fallback?: string): string {
+  const errObj = (err && typeof err === "object" ? err : {}) as {
+    status?: number;
+    code?: string;
+    message?: string;
+  };
+  const status = errObj.status;
+  const code = errObj.code ?? "";
+  const rawMessage =
+    err instanceof Error
+      ? err.message
+      : typeof errObj.message === "string"
+        ? errObj.message
+        : "";
+
+  if (code && ERROR_CODE_MESSAGES[code]) {
+    return ERROR_CODE_MESSAGES[code];
+  }
+  if (status === 401) {
+    return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
+  }
+  if (status === 403) {
+    return "Bạn không có quyền thực hiện thao tác này.";
+  }
+  if (status === 404) {
+    return "Không tìm thấy dữ liệu yêu cầu.";
+  }
+  if (status === 409) {
+    return "Dữ liệu đã bị thay đổi ở nơi khác. Vui lòng tải lại.";
+  }
+  if (
+    (status !== undefined && status >= 500) ||
+    /internal server error|fetch failed/i.test(rawMessage)
+  ) {
+    return "Hệ thống đang gặp sự cố. Vui lòng thử lại sau.";
+  }
+  return rawMessage || fallback || "Đã xảy ra lỗi khi xử lý yêu cầu.";
 }
