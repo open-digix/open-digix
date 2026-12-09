@@ -140,8 +140,8 @@ describe("WEB-F07 App Framework & Navigation", () => {
         />
       );
 
-      // Nhãn nhóm "HỆ THỐNG" đã bỏ khỏi sidebar.
-      expect(screen.queryByText("HỆ THỐNG")).not.toBeInTheDocument();
+      // Nhãn nhóm "HỆ THỐNG" đứng trên Ứng dụng/Thiết kế ứng dụng/Cài đặt.
+      expect(screen.getByText("HỆ THỐNG")).toHaveClass("nav-group-label");
       expect(screen.getByText("Ứng dụng")).toBeInTheDocument();
       // Trợ lý AI nằm trong từng ứng dụng (#194), không còn mục "Trợ lý" chung (#199)
       expect(screen.queryByText("Trợ lý")).not.toBeInTheDocument();

@@ -475,7 +475,8 @@ describe("Attendance Web → synthetic HTTP API (no production runtime)", () => 
     activeRole = "manager";
     const user = userEvent.setup();
     render(<AttendanceWorkspace appId={appId} view="approvals" canApprove />);
-    await user.click(await screen.findByRole("button", { name: "Duyệt đơn" }));
+    await user.click(await screen.findByRole("button", { name: "Phê duyệt" }));
+    await user.click(await screen.findByRole("button", { name: "Xác nhận duyệt" }));
     await waitFor(() => {
       expect(approvalPending).toBe(false);
       expect(screen.getByText("Không có đơn đang chờ bạn duyệt.")).toBeTruthy();
