@@ -2,7 +2,9 @@
 
 The canonical field/identity/period contract for UI and reconciliation is
 [DailyShift C0](attendance-daily-shift-c0.md). This document covers HTTP payloads
-and current implementation limits.
+and current implementation limits. The post-C0 business decisions are in
+[Attendance rules v1](quy-tac-cham-cong-v1.md); they do not describe endpoints
+that are already implemented.
 
 Base: `/v1/apps/:appId/attendance`. All requests require the app permission shown below. The API derives tenant/actor from the session, resolves employee sharing on the server, and never trusts a client-side HR list as authorization.
 
@@ -51,6 +53,6 @@ Candidate statuses: `ready`, `overlap`, `existing` (another shift on the same st
 
 `DailyShift` is defined in [C0](attendance-daily-shift-c0.md). The existing templates have no version; the fingerprint pins their content. The break is reference-only, never deducted from observed minutes. Shared legacy shifts are read through the legacy assignment API, not as `DailyShift` records.
 
-Invalid input returns `422` (`INVALID_DAILY_SCHEDULE` or `INVALID_SHIFT_SCHEDULE`); invalid IDs return `400`; inaccessible records return `403` or `404`. `teamId` is rejected (`422`) pending an authoritative team source; there is no bulk-team selection, holiday calendar or edit/replace endpoint yet. Until the business rules are approved, same-day multi-shifts, crossing a period, and modifying a shift with evidence remain blocked.
+Invalid input returns `422` (`INVALID_DAILY_SCHEDULE` or `INVALID_SHIFT_SCHEDULE`); invalid IDs return `400`; inaccessible records return `403` or `404`. `teamId` is rejected (`422`) pending an authoritative team source; there is no bulk-team selection, holiday calendar or edit/replace endpoint yet. C0 still blocks same-day multi-shifts, periods crossed by shifts, and modifying a shift with evidence. Rules v1 approve non-overlapping same-day shifts and assigning a cross-month shift wholly to its start-date period, but these changes require implementation and tests (#284/#285); evidence-backed changes remain blocked.
 
 **Integration pending:** unit/service tests cover preview, leap day, overnight, stale source, overlaps, replay and cancellation guards. Run a dedicated PostgreSQL + gateway E2E before treating the API as released; the existing legacy endpoint still lacks that DB E2E.
