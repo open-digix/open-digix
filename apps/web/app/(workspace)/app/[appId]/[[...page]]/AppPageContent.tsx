@@ -28,8 +28,8 @@ import {
 } from "@/lib/app-runtime/attendance-pages";
 import {
   isDedicatedHrPage,
-  isHrLandingOverviewPage,
 } from "@/lib/app-runtime/hr-navigation";
+import { ensureOverviewPage } from "@/lib/app-runtime/overview/compose";
 import { getPayrollAccessAction } from "@/lib/payroll/actions";
 import { listAttendanceApprovalInbox, listAttendancePeriods } from "@/lib/attendance/actions";
 import { attendanceUiEnabled } from "@/lib/attendance/availability";
@@ -145,27 +145,6 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
   );
 
   const runtimeRes = await getRuntimeDetailed(appId);
-
-  // B11 filters features to visible generic pages. A domain-only role can
-  // therefore receive a valid runtime with no pages and no feature entries.
-  if (runtimeRes.ok && !page?.length && runtimeRes.app.pages.length === 0) {
-    const permissions = runtimeRes.app.effectivePermissions ?? [];
-    if (permissions.some((permission) => [
-      "hr.payroll.payslips.read", "hr.payroll.periods.read",
-      "hr.payroll.rules.read", "hr.payroll.runs.read",
-    ].includes(permission))) {
-      const payrollAccess = await getPayrollAccessAction(appId);
-      if (payrollAccess.ok) redirect(`/app/${appId}/nhan-su/tong-quan`);
-    }
-    if (attendanceUiEnabled() && permissions.some((permission) => [
-      "hr.attendance.requests.approve", "hr.attendance.periods.read",
-    ].includes(permission))) {
-      const inbox = await listAttendanceApprovalInbox(appId);
-      if (inbox.ok || (await listAttendancePeriods(appId)).ok) {
-        redirect(`/app/${appId}/nhan-su/tong-quan`);
-      }
-    }
-  }
 
   if (!runtimeRes.ok) {
     // Domain-only members can have no readable generic runtime page.
@@ -307,31 +286,18 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
     );
   }
 
-  // B11 không trả roles: dựng vai trò ảo từ các thành phần được phép để màn chi tiết bật đúng nút
-  const runtimeApp = runtimeRes.app;
-  const hasHrWorkspace = runtimeApp.features.some((feature) =>
-    ["hr.employees", "hr.attendance", "hr.payroll"].includes(feature.id),
-  );
+  // Mọi app (kể cả app HR hoặc app đã xuất bản trước đây) đều có một trang Tổng quan chung HPDI ở đầu.
+  const runtimeApp = ensureOverviewPage(runtimeRes.app);
+  const hasHrWorkspace =
+    runtimeApp.features.some((feature) =>
+      ["hr.employees", "hr.attendance", "hr.payroll"].includes(feature.id),
+    ) ||
+    Boolean(
+      runtimeApp.effectivePermissions?.some((permission) =>
+        permission.startsWith("hr."),
+      ),
+    );
   const requestedPageSlug = page?.[0];
-  const legacyOverview = requestedPageSlug
-    ? runtimeApp.pages.find(
-        (runtimePage) =>
-          (runtimePage.path === requestedPageSlug ||
-            runtimePage.id === requestedPageSlug) &&
-          isHrLandingOverviewPage(runtimePage),
-      )
-    : undefined;
-  // App trộn HR với ERP/CRM vẫn mở trang chung đầu tiên; chỉ app thuần HR
-  // mới vào thẳng Tổng quan nhân sự.
-  const hasBusinessFeature = runtimeApp.features.some((feature) =>
-    /^(erp|crm)\./.test(feature.id),
-  );
-  if (
-    hasHrWorkspace &&
-    ((!requestedPageSlug && !hasBusinessFeature) || legacyOverview)
-  ) {
-    redirect(`/app/${appId}/nhan-su/tong-quan`);
-  }
   // B11 resolves permissions from the current application membership. Use
   // that server-authorized set as the runtime role; the published role
   // definitions are intentionally not returned by B11.
@@ -494,18 +460,11 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
       ? matchedPage.id
       : visiblePages[0]?.id;
 
-  if (!requestedPageSlug && !visiblePages.length) {
-    if (runtimeApp.features.some((feature) => feature.id === "hr.attendance" || feature.id === "hr.payroll")) {
-      redirect(`/app/${appId}/nhan-su/tong-quan`);
-    }
-  }
-
-  // App trộn ERP/CRM + Nhân sự: trang Tổng quan chung hiện thêm khối Nhân sự
-  // (chỉ tải dữ liệu nhân sự khi đang mở đúng trang Tổng quan).
+  // Mọi app có phân hệ Nhân sự (thuần HR hoặc trộn ERP/CRM) đều nhúng thẻ Nhân sự
+  // vào trang Tổng quan HPDI chung khi đang ở trang Tổng quan.
   const activePage = visiblePages.find((item) => item.id === activePageId);
   const showHrOnOverview =
     hasHrWorkspace &&
-    hasBusinessFeature &&
     !recordId &&
     activePage?.layout === "hpdi_overview";
   // Thẻ Nhân sự theo HPDI: việc cần xử lý vào vùng H, phân hệ vào vùng D.
@@ -513,14 +472,7 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
     ? {
         H: (
           <Suspense fallback={null}>
-            <HrTasksCard
-              appId={appId}
-              skipAttendanceInbox={activePage.components.some(
-                (component) =>
-                  component.featureId === "hr.attendance" &&
-                  component.type === "my_tasks",
-              )}
-            />
+            <HrTasksCard appId={appId} />
           </Suspense>
         ),
         D: (

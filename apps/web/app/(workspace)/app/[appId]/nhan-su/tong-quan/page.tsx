@@ -14,44 +14,14 @@
  * limitations under the License.
  */
 
-import { Suspense } from "react";
-import { HrOverviewBody } from "./HrOverviewBody";
+import { redirect } from "next/navigation";
 
-export default function HrOverview({
+export default async function HrOverview({
   params,
-  searchParams,
 }: {
   params: Promise<{ appId: string }>;
-  searchParams: Promise<{ period?: string }>;
-}) {
-  return (
-    <Suspense
-      fallback={
-        <main className="page" style={{ display: "grid", gap: 16 }}>
-          <header className="page-header">
-            <div>
-              <div className="eyebrow">NHÂN SỰ</div>
-              <h1>Nhân sự</h1>
-              <p>Công việc và kỳ đang vận hành trong ứng dụng này.</p>
-            </div>
-          </header>
-          <p role="status">Đang tải tổng quan nhân sự...</p>
-        </main>
-      }
-    >
-      <HrOverviewContent params={params} searchParams={searchParams} />
-    </Suspense>
-  );
-}
-
-async function HrOverviewContent({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ appId: string }>;
-  searchParams: Promise<{ period?: string }>;
+  searchParams?: Promise<{ period?: string }>;
 }) {
   const { appId } = await params;
-  const { period: requestedPeriod } = await searchParams;
-  return <HrOverviewBody appId={appId} requestedPeriod={requestedPeriod} />;
+  redirect(`/app/${appId}/tong-quan`);
 }

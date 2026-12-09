@@ -31,8 +31,8 @@ import { attendancePageView } from "../../lib/app-runtime/attendance-pages";
 import {
   isDedicatedHrPage,
   isEmployeePage,
-  isHrLandingOverviewPage,
 } from "../../lib/app-runtime/hr-navigation";
+import { ensureOverviewPage } from "../../lib/app-runtime/overview/compose";
 
 interface SidebarProps {
   roles: string[];
@@ -111,10 +111,6 @@ export default function Sidebar({
   const runtimeMeta = useRuntimeMeta(currentAppId);
   const currentApp = runtimeMeta?.app ?? null;
 
-  const hasSharedOverview = Boolean(
-    currentApp?.features?.some((f) => /^(erp|crm)\./.test(f.id)) &&
-      currentApp?.pages?.some((page) => page.layout === "hpdi_overview"),
-  );
   const hasPayrollFeature = Boolean(
     currentApp?.features?.some((f) => f.id === "hr.payroll"),
   );
@@ -344,15 +340,12 @@ export default function Sidebar({
         {currentAppId && currentApp && (
           <div className="nav-app-group">
             {(() => {
-              const normalized = normalizeApp(currentApp);
+              const normalized = normalizeApp(ensureOverviewPage(currentApp));
               const hasHr = currentApp.features?.some((feature) =>
                 ["hr.employees", "hr.attendance", "hr.payroll"].includes(feature.id),
               );
-              // Server B11 lọc quyền; HR workspace thay trang landing chung.
               const menuPages = normalized.pages.filter(
-                (page) =>
-                  !isDedicatedHrPage(page) &&
-                  !(hasHr && isHrLandingOverviewPage(page)),
+                (page) => !isDedicatedHrPage(page),
               );
               const employeePages = hasHr
                 ? menuPages.filter(isEmployeePage)
@@ -400,29 +393,12 @@ export default function Sidebar({
             })()}
             {(hasAttendanceFeature || hasPayrollFeature ||
               currentApp.features?.some((feature) => feature.id === "hr.employees")) && (
-              <>
-                <div className="nav-group-label">NHÂN SỰ</div>
-                {/* App trộn đã có Tổng quan chung (gồm khối Nhân sự) ở đầu menu. */}
-                {!hasSharedOverview && (
-                <Link
-                  href={`/app/${currentAppId}/nhan-su/tong-quan`}
-                  className={`nav-link ${pathname === `/app/${currentAppId}/nhan-su/tong-quan` ? "active" : ""}`}
-                  aria-current={pathname === `/app/${currentAppId}/nhan-su/tong-quan` ? "page" : undefined}
-                  onClick={onClose}
-                >
-                  <PageIcon name="dashboard" />
-                  <span className="lbl">Tổng quan nhân sự</span>
-                </Link>
-                )}
-              </>
+              <div className="nav-group-label">NHÂN SỰ</div>
             )}
-            {normalizeApp(currentApp).pages
+            {normalizeApp(ensureOverviewPage(currentApp)).pages
               .filter((page) =>
                 isEmployeePage(page) &&
-                !isDedicatedHrPage(page) &&
-                !(currentApp.features?.some((feature) =>
-                  ["hr.employees", "hr.attendance", "hr.payroll"].includes(feature.id),
-                ) && isHrLandingOverviewPage(page)),
+                !isDedicatedHrPage(page),
               )
               .map((page) => {
                 const href = `/app/${currentAppId}/${page.path || page.id}`;
