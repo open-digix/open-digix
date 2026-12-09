@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
-import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { AttendanceDailyService } from './attendance-daily.service';
 import type { AttendanceDailyRepository } from './attendance-daily.repository';
 import type { AttendanceRepository } from './attendance.repository';
@@ -316,7 +320,9 @@ describe('daily schedule preview and apply', () => {
     expect(await service.list(scope, query)).toMatchObject({
       items: [{ id: shift.id }],
     });
-    expect(await service.detail(scope, shift.id)).toMatchObject({ id: shift.id });
+    expect(await service.detail(scope, shift.id)).toMatchObject({
+      id: shift.id,
+    });
     expect(repo.hasTeamScope).not.toHaveBeenCalled();
     expect(repo.history).toHaveBeenCalledWith(scope, shift.id);
 
@@ -331,7 +337,10 @@ describe('daily schedule preview and apply', () => {
       departmentRef: 'dept-1',
       approverMembershipId: null,
     });
-    expect(await service.list(scope, query)).toEqual({ items: [], nextCursor: null });
+    expect(await service.list(scope, query)).toEqual({
+      items: [],
+      nextCursor: null,
+    });
     source.source.resolve.mockResolvedValue({
       ref: employee,
       status: 'active',
@@ -342,7 +351,9 @@ describe('daily schedule preview and apply', () => {
       departmentRef: 'dept-1',
       approverMembershipId: null,
     });
-    await expect(service.detail(scope, shift.id)).rejects.toThrow(NotFoundException);
+    await expect(service.detail(scope, shift.id)).rejects.toThrow(
+      NotFoundException,
+    );
   });
 
   it('does not let the approver relation bypass employee sharing or the self endpoint', async () => {
@@ -365,10 +376,17 @@ describe('daily schedule preview and apply', () => {
       departmentRef: 'dept-1',
       approverMembershipId: scope.actorMembershipId,
     });
-    expect(await service.list(scope, {
-      fromDate: '2028-02-01', toDate: '2028-02-29', limit: 50, cursor: null,
-    })).toEqual({ items: [], nextCursor: null });
-    await expect(service.detail(scope, shift.id)).rejects.toThrow(ForbiddenException);
+    expect(
+      await service.list(scope, {
+        fromDate: '2028-02-01',
+        toDate: '2028-02-29',
+        limit: 50,
+        cursor: null,
+      }),
+    ).toEqual({ items: [], nextCursor: null });
+    await expect(service.detail(scope, shift.id)).rejects.toThrow(
+      ForbiddenException,
+    );
 
     source.source.resolve.mockResolvedValue({
       ref: employee,
@@ -380,8 +398,13 @@ describe('daily schedule preview and apply', () => {
       departmentRef: 'dept-1',
       approverMembershipId: scope.actorMembershipId,
     });
-    source.source.selfEmployeeRef.mockResolvedValue({ ...employee, employeeId: 'self' });
-    await expect(service.detail(scope, shift.id, true)).rejects.toThrow(NotFoundException);
+    source.source.selfEmployeeRef.mockResolvedValue({
+      ...employee,
+      employeeId: 'self',
+    });
+    await expect(service.detail(scope, shift.id, true)).rejects.toThrow(
+      NotFoundException,
+    );
   });
 
   it('returns related requests for the self employee only', async () => {

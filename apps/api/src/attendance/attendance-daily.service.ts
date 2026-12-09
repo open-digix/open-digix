@@ -333,14 +333,19 @@ export class AttendanceDailyService {
     shift: DailyShift,
     projection: EmployeeProjection,
   ): Promise<boolean> {
-    if (scope.isTenantAdmin || projection.approverMembershipId === scope.actorMembershipId)
+    if (
+      scope.isTenantAdmin ||
+      projection.approverMembershipId === scope.actorMembershipId
+    )
       return true;
-    return !!projection.departmentRef &&
+    return (
+      !!projection.departmentRef &&
       (await this.repo.hasTeamScope(
         scope,
         shift.employeeRef.sourceAppId,
         projection.departmentRef,
-      ));
+      ))
+    );
   }
 
   async createCalendar(
