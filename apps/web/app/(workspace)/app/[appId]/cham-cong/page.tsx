@@ -28,7 +28,7 @@ export default function AttendancePage({
   searchParams: Promise<{ view?: string; period?: string }>;
 }) {
   return (
-    <Suspense fallback={<p role="status">Đang tải phân hệ Chấm công...</p>}>
+    <Suspense fallback={<AttendanceLoadingSkeleton fullPage />}>
       <AttendanceContent params={params} searchParams={searchParams} />
     </Suspense>
   );

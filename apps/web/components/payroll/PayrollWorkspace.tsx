@@ -30,6 +30,7 @@ import {
   listRuleSetsAction,
 } from "../../lib/payroll/actions";
 import { PAYROLL_DEMO_NOTICE } from "../../lib/payroll/format";
+import WorkspaceLoadingSkeleton from "../workspace/WorkspaceLoadingSkeleton";
 import type {
   PayrollAccess,
   PayrollPayslip,
@@ -358,6 +359,10 @@ export default function PayrollWorkspace({
     );
   }
 
+  if (access === null && !globalError) {
+    return <WorkspaceLoadingSkeleton label="Đang tải Tiền lương" />;
+  }
+
   return (
     <div className="page" style={{ display: "grid", gap: 16 }}>
       <header className="page-header">
@@ -390,10 +395,6 @@ export default function PayrollWorkspace({
           </button>
         ))}
       </div>
-
-      {access === null && !globalError && (
-        <p style={{ margin: 0, color: "var(--ws-muted)" }}>Đang tải quyền truy cập...</p>
-      )}
 
       {access !== null && !TABS.some((t) => canPayroll(access, t.permission)) &&
         !canPayroll(access, "runs.read") && (

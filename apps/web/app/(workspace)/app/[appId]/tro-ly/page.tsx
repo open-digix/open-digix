@@ -15,15 +15,10 @@
  */
 
 import { Suspense } from "react";
-import type { Metadata } from "next";
 import { getMeCached } from "../../../../../lib/api/server";
 import { listRuntimeApps } from "../../../../../lib/app-config/client";
 import type { AiAppOption } from "../../../../../lib/assistant/types";
 import AssistantView from "../../../../../components/assistant/AssistantView";
-
-export const metadata: Metadata = {
-  title: "Digi · DigiX",
-};
 
 interface AppAssistantPageProps {
   params: Promise<{ appId: string }>;

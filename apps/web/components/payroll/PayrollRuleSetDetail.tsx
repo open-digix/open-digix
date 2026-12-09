@@ -17,6 +17,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import WorkspaceLoadingSkeleton from "../workspace/WorkspaceLoadingSkeleton";
 import Link from "next/link";
 import { canPayroll } from "../../lib/payroll/access";
 import {
@@ -161,15 +162,7 @@ export default function PayrollRuleSetDetail({
   const backHref = `/app/${appId}/tien-luong?tab=rule_sets`;
 
   if (loading) {
-    return (
-      <div className="page" style={{ padding: 24 }}>
-        <div className="panel" style={{ padding: 32, textAlign: "center" }}>
-          <p style={{ margin: 0, color: "var(--ws-muted)" }}>
-            Đang tải chi tiết bộ quy tắc...
-          </p>
-        </div>
-      </div>
-    );
+    return <WorkspaceLoadingSkeleton label="Đang tải chi tiết bộ quy tắc" />;
   }
 
   if (errorMsg || !ruleSet) {

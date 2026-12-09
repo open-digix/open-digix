@@ -23,6 +23,7 @@ import {
   formatVndAmount,
 } from "../../lib/payroll/format";
 import type { PayrollPayslip } from "../../lib/payroll/types";
+import WorkspaceLoadingSkeleton from "../workspace/WorkspaceLoadingSkeleton";
 
 interface PayrollMyPayslipsTabProps {
   payslips: PayrollPayslip[];
@@ -46,13 +47,7 @@ export default function PayrollMyPayslipsTab({
   }, [selectedRunId]);
 
   if (loading) {
-    return (
-      <div className="panel" style={{ padding: 24 }}>
-        <p style={{ margin: 0, color: "var(--ws-muted)" }}>
-          Đang tải phiếu lương của bạn...
-        </p>
-      </div>
-    );
+    return <WorkspaceLoadingSkeleton label="Đang tải phiếu lương của bạn" fullPage={false} variant="table" rows={4} />;
   }
 
   if (error) {
