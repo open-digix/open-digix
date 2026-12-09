@@ -141,9 +141,24 @@ export default function PayrollCompleteSourceForm({
                   }}
                 />
                 {name === "work_days" && (
-                  <small style={{ color: "var(--ws-muted)" }}>
-                    Ngày công hưởng lương theo chính sách; không lấy tổng phút chấm công chia 8.
-                  </small>
+                  <>
+                    {line.values.observed_shift_days && (
+                      <span style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                        <button type="button" className="button secondary"
+                          onClick={() => updateValue(
+                            line.employeeRecordId, name, line.values.observed_shift_days,
+                          )}>
+                          Dùng {line.values.observed_shift_days} ngày có ca ghi nhận
+                        </button>
+                        <small style={{ color: "var(--ws-muted)" }}>
+                          Gợi ý từ kỳ công đã xác nhận; kiểm tra ngày nghỉ hưởng lương trước khi dùng.
+                        </small>
+                      </span>
+                    )}
+                    <small style={{ color: "var(--ws-muted)" }}>
+                      Ngày công hưởng lương theo chính sách; không lấy tổng phút chấm công chia 8.
+                    </small>
+                  </>
                 )}
                 {name === "standard_days" && (
                   <small style={{ color: "var(--ws-muted)" }}>

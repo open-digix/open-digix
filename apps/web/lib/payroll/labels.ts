@@ -31,7 +31,11 @@ export const PAYROLL_INPUT_CATALOG: ReadonlyArray<{ code: string; label: string 
   { code: "other_deduction", label: "Khấu trừ khác" },
 ];
 
-const INPUT_LABELS = new Map(PAYROLL_INPUT_CATALOG.map((i) => [i.code, i.label]));
+const INPUT_LABELS = new Map([
+  ...PAYROLL_INPUT_CATALOG.map((i) => [i.code, i.label] as const),
+  ["observed_shift_days", "Ngày có ca ghi nhận"] as const,
+  ["observed_minutes", "Phút chấm công"] as const,
+]);
 
 /** Mã đầu vào lạ (bộ quy tắc cũ) → chữ thường dễ đọc, không hiện dấu gạch dưới. */
 export function inputLabel(code: string): string {

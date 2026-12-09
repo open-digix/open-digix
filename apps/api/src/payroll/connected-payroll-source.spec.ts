@@ -134,7 +134,29 @@ describe('ConnectedPayrollSource', () => {
             employeeId,
           },
           assignmentId: 'assignment-1',
-          observedMinutes: 960,
+          observedMinutes: 480,
+          eventIds: ['event-1'],
+          approvedRequestIds: [],
+        },
+        {
+          employee: {
+            tenantId: scope.tenantId,
+            sourceAppId: scope.appId,
+            employeeId,
+          },
+          assignmentId: 'assignment-2',
+          observedMinutes: 240,
+          eventIds: ['event-1'],
+          approvedRequestIds: [],
+        },
+        {
+          employee: {
+            tenantId: scope.tenantId,
+            sourceAppId: scope.appId,
+            employeeId,
+          },
+          assignmentId: 'assignment-3',
+          observedMinutes: 240,
           eventIds: ['event-1'],
           approvedRequestIds: [],
         },
@@ -180,6 +202,29 @@ describe('ConnectedPayrollSource', () => {
             },
           ],
         });
+      if (sql.includes('FROM attendance_assignments a'))
+        return Promise.resolve({
+          rows: [
+            {
+              id: 'assignment-1',
+              employee_id: employeeId,
+              source_application_id: scope.appId,
+              local_date: '2026-12-01',
+            },
+            {
+              id: 'assignment-2',
+              employee_id: employeeId,
+              source_application_id: scope.appId,
+              local_date: '2026-12-01',
+            },
+            {
+              id: 'assignment-3',
+              employee_id: employeeId,
+              source_application_id: scope.appId,
+              local_date: '2026-12-02',
+            },
+          ],
+        });
       return Promise.resolve({ rows: [] });
     }, true);
     const result = await makeSource(pool, [
@@ -192,7 +237,10 @@ describe('ConnectedPayrollSource', () => {
       sourceRef: `attendance:${scope.appId}:snapshot:snapshot-1`,
       sourceRevision: '1',
       lines: [
-        { employeeRecordId: employeeId, values: { observed_minutes: '960' } },
+        {
+          employeeRecordId: employeeId,
+          values: { observed_minutes: '960', observed_shift_days: '2' },
+        },
       ],
     });
     expect(

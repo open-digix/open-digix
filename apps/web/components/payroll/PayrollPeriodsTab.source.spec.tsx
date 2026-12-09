@@ -271,7 +271,7 @@ it("fills missing rule inputs without submitting changes to attendance values", 
     ok: true, data: { ...sourceBatch, lines: [{
       employeeRecordId: employeeId, employeeCode: "NV01",
       fullName: "Nhân viên A", membershipId: null,
-      values: { observed_minutes: "2400" },
+      values: { observed_minutes: "2400", observed_shift_days: "5" },
     }] },
   });
   mocks.complete.mockResolvedValue({ ok: true, data: { id: completedId } });
@@ -292,7 +292,9 @@ it("fills missing rule inputs without submitting changes to attendance values", 
   await user.type(screen.getByLabelText(/base_salary/), "12000000");
   expect(screen.getByLabelText(/base_salary/)).toHaveValue("12.000.000");
   expect(screen.getByText(/không lấy tổng phút chấm công chia 8/)).toBeTruthy();
-  await user.type(screen.getByLabelText(/work_days/), "5");
+  await user.click(screen.getByRole("button", { name: "Dùng 5 ngày có ca ghi nhận" }));
+  expect(screen.getByLabelText(/work_days/)).toHaveValue("5");
+  expect(screen.getByLabelText(/standard_days/)).toHaveValue("");
   await user.type(screen.getByLabelText(/standard_days/), "22");
   await user.click(screen.getByRole("button", { name: "Lưu lô đã bổ sung" }));
   await waitFor(() => expect(mocks.complete).toHaveBeenCalledWith(
