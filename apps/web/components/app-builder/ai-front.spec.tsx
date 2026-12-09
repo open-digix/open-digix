@@ -98,6 +98,27 @@ describe("RolesTab – Quyền hệ thống", () => {
     expect(
       (screen.getByTestId("sysperm-buyer-ai.ask") as HTMLInputElement).disabled,
     ).toBe(true);
+    expect(screen.queryByTestId("btn-select-all-system-perms")).toBeNull();
+  });
+
+  it("chọn tất cả và bỏ chọn tất cả quyền hệ thống", () => {
+    const onChangeRoles = vi.fn();
+    render(
+      <RolesTab
+        roles={[{ id: "buyer", permissions: ["erp.materials.read"] }]}
+        enabledFeatures={[]}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
+        pages={[]}
+        canEdit
+        onChangeRoles={onChangeRoles}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("btn-select-all-system-perms"));
+    expect(onChangeRoles).toHaveBeenCalledTimes(1);
+    const updatedPerms: string[] = onChangeRoles.mock.calls[0][0][0].permissions;
+    expect(updatedPerms).toContain("erp.materials.read");
+    expect(updatedPerms).toContain("ai.ask");
+    expect(updatedPerms).toContain("share.manage");
   });
 });
 

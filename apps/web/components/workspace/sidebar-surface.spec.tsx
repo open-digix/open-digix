@@ -303,7 +303,7 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
     const app = {
       ...BASE_APP,
       features: [{ id: "hr.attendance", version: 1 }],
-      effectivePermissions: ["hr.attendance.assignments.read", "hr.attendance.events.record_self"],
+      effectivePermissions: ["hr.attendance.assignments.read_team", "hr.attendance.assignments.read_self"],
     };
     mockGetRuntimeMetaAction.mockResolvedValue({ app, attendanceEnabled: true, attendanceScheduleEnabled: true });
     const view = render(

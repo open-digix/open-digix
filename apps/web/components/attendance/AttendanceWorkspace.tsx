@@ -38,10 +38,7 @@ import AttendanceShifts from "./AttendanceShifts";
 import AttendanceEvents from "./AttendanceEvents";
 import AttendanceApprovals from "./AttendanceApprovals";
 import WorkspaceLoadingSkeleton from "../workspace/WorkspaceLoadingSkeleton";
-import {
-  attendancePolicyVersionLabel,
-  attendanceTimeZoneLabel,
-} from "@/lib/attendance/display";
+import { attendancePolicyVersionLabel } from "@/lib/attendance/display";
 
 function monthRange(year: number, month: number) {
   const from = new Date(Date.UTC(year, month - 1, 1, -7)).toISOString();
@@ -238,35 +235,30 @@ export default function AttendanceWorkspace({
           </div>
           <div className={styles.policyGrid}>
             <div className={styles.policyItem}>
-              <span className={styles.policyLabel}>Kỳ &amp; múi giờ</span>
+              <span className={styles.policyLabel}>Kỳ công</span>
+              <span>Tính theo từng tháng.</span>
+            </div>
+            <div className={styles.policyItem}>
+              <span className={styles.policyLabel}>Giờ hành chính</span>
               <span>
-                Kỳ tháng theo {attendanceTimeZoneLabel(policy.timeZone)}
+                {policy.officeShift.startsAt}–{policy.officeShift.endsAt}, nghỉ trưa{" "}
+                {policy.officeShift.breakStartsAt}–{policy.officeShift.breakEndsAt}. Đi muộn hoặc
+                về sớm không quá {policy.lateGraceMinutes} phút được ghi là trong mức cho phép
+                (khi kỳ công dùng quy tắc này); không tự trừ công hay lương.
               </span>
             </div>
             <div className={styles.policyItem}>
-              <span className={styles.policyLabel}>Ca mẫu &amp; ân hạn</span>
+              <span className={styles.policyLabel}>Hạn bổ sung công</span>
               <span>
-                {policy.officeShift.startsAt}–{policy.officeShift.endsAt} (nghỉ{" "}
-                {policy.officeShift.breakStartsAt}–
-                {policy.officeShift.breakEndsAt}) · Ân hạn{" "}
-                {policy.lateGraceMinutes} phút (áp dụng khi kỳ dùng phiên bản
-                này; không tự trừ công/lương)
+                Đến 17:00 ngày làm việc thứ {policy.cutoffWorkingDays} sau khi hết tháng (không
+                tính T7, CN; ngày lễ do HR kiểm tra). Sau hạn mới xác nhận được kỳ công.
               </span>
             </div>
             <div className={styles.policyItem}>
-              <span className={styles.policyLabel}>Hạn bổ sung</span>
+              <span className={styles.policyLabel}>Cần duyệt</span>
               <span>
-                17:00 ngày làm việc thứ {policy.cutoffWorkingDays} sau kỳ
-                (T2–T6; HR kiểm tra ngày lễ)
-              </span>
-            </div>
-            <div className={styles.policyItem}>
-              <span className={styles.policyLabel}>
-                Phê duyệt &amp; ngoại lệ
-              </span>
-              <span>
-                Nghỉ, làm thêm và điều chỉnh phải duyệt; thiếu chấm công là
-                ngoại lệ, không tự tính lương.
+                Đơn nghỉ, làm thêm, điều chỉnh giờ phải được người khác duyệt. Thiếu lượt chấm
+                công sẽ được đánh dấu để HR xử lý, không tự trừ lương.
               </span>
             </div>
           </div>

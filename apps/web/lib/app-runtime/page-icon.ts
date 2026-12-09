@@ -81,6 +81,14 @@ export function getPageIcon(page: PageConfig): PageIconName {
     if (PAGE_ICONS.some(([name]) => name === choice))
       return choice as PageIconName;
   }
+  if (
+    page.layout === "hpdi_overview" ||
+    page.id === "tong-quan" ||
+    page.path === "/tong-quan" ||
+    page.path === "tong-quan"
+  ) {
+    return "dashboard";
+  }
   const attendanceComponents = page.components.filter(
     (component) => component.featureId === "hr.attendance",
   );
