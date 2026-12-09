@@ -192,6 +192,7 @@ export const CATALOG_FEATURES = Object.freeze([
             action('hr.attendance', 'assignments', 'change'),
             action('hr.attendance', 'calendar', 'manage'),
             action('hr.attendance', 'events', 'record_self'),
+            action('hr.attendance', 'events', 'read_self'),
             action('hr.attendance', 'events', 'read'),
             action('hr.attendance', 'requests', 'create_self'),
             action('hr.attendance', 'requests', 'read'),

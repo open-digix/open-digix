@@ -201,7 +201,7 @@ export class AttendanceController {
   }
 
   @Get('events/me/page')
-  @RequireAppPermission('hr.attendance.events.record_self')
+  @RequireAppPermission('hr.attendance.events.read_self')
   myEventPage(
     @Param('appId') appId: string,
     @CurrentTenantContext() context: TenantContext,
@@ -215,7 +215,7 @@ export class AttendanceController {
   }
 
   @Get('events/me/:eventId')
-  @RequireAppPermission('hr.attendance.events.record_self')
+  @RequireAppPermission('hr.attendance.events.read_self')
   myEventDetail(
     @Param('appId') appId: string,
     @Param('eventId') eventId: string,

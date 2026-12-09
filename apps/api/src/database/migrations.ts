@@ -40,6 +40,7 @@ import { attendanceDailyMigration } from '../attendance/attendance-daily.migrati
 import { attendanceCalendarMigration } from '../attendance/attendance-calendar.migration';
 import { attendanceGraceMigration } from '../attendance/attendance-grace.migration';
 import { attendanceCorrectionMigration } from '../attendance/attendance-correction.migration';
+import { attendanceSelfReadMigration } from '../attendance/attendance-self-read.migration';
 import { attendanceEmployeeShareMigration } from '../app-shares/hr-employee-read.migration';
 import { employeeAssignmentsAndMembershipLinksMigration } from './migrations/0020-employee-assignments-and-membership-links';
 import { payrollFoundationMigration } from './migrations/0021-payroll-foundation';
@@ -86,4 +87,5 @@ export const migrations: readonly Migration[] = [
   ...(attendanceRuntimeEnabled() ? [attendanceCalendarMigration] : []),
   ...(attendanceRuntimeEnabled() ? [attendanceGraceMigration] : []),
   ...(attendanceRuntimeEnabled() ? [attendanceCorrectionMigration] : []),
+  ...(attendanceRuntimeEnabled() ? [attendanceSelfReadMigration] : []),
 ];

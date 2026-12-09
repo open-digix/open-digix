@@ -75,6 +75,7 @@ export class AttendanceModule implements OnModuleInit {
         'hr.attendance.assignments.change',
         'hr.attendance.calendar.manage',
         'hr.attendance.events.record_self',
+        'hr.attendance.events.read_self',
         'hr.attendance.events.read',
         'hr.attendance.requests.create_self',
         'hr.attendance.requests.read',

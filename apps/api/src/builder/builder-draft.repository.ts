@@ -1024,13 +1024,26 @@ async function upsertApplicationRoles(
       [input.tenantId, input.applicationId, row.id],
     );
     if (role.permissions.length > 0) {
+      // A saved older definition may still contain the former broad employee
+      // permission; publishing it must not reintroduce cross-employee reads.
+      const permissions =
+        role.id === 'employee' || role.id === 'attendance_employee'
+          ? [
+              ...role.permissions.filter(
+                (permission) => permission !== 'hr.attendance.events.read',
+              ),
+              ...(role.permissions.includes('hr.attendance.events.read')
+                ? ['hr.attendance.events.read_self']
+                : []),
+            ]
+          : role.permissions;
       await client.query(
         `INSERT INTO application_role_permissions
            (tenant_id, application_id, role_id, permission)
          SELECT $1, $2, $3, permission
          FROM unnest($4::text[]) AS permission
          ON CONFLICT DO NOTHING`,
-        [input.tenantId, input.applicationId, row.id, role.permissions],
+        [input.tenantId, input.applicationId, row.id, permissions],
       );
     }
   }
