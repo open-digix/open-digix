@@ -14,10 +14,20 @@
  * limitations under the License.
  */
 
+import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
+import WorkspaceLoadingSkeleton from "../../../components/workspace/WorkspaceLoadingSkeleton";
 
-export default async function DashboardPage() {
+async function DashboardRedirect() {
   await connection();
   redirect("/apps");
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={<WorkspaceLoadingSkeleton />}>
+      <DashboardRedirect />
+    </Suspense>
+  );
 }
