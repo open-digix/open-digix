@@ -21,6 +21,8 @@ import LandingExperience from "./LandingExperience";
 const pushMock = vi.fn();
 const replaceMock = vi.fn();
 const signInMock = vi.fn();
+const stopLandingMock = vi.fn();
+const startLandingMock = vi.fn(() => stopLandingMock);
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -37,46 +39,53 @@ vi.mock("@/components/common/EnforceLightMode", () => ({
   default: () => null,
 }));
 
+vi.mock("./landing/landing-runtime", () => ({
+  startLanding: (root: HTMLElement, opts?: unknown) => {
+    void root;
+    void opts;
+    return startLandingMock();
+  },
+}));
+
 describe("LandingExperience", () => {
   beforeEach(() => {
     pushMock.mockReset();
     replaceMock.mockReset();
     signInMock.mockReset();
+    startLandingMock.mockClear();
+    stopLandingMock.mockClear();
   });
 
-  it("renders hero, product, case studies, contact sections, and footer", () => {
+  it("renders intro, hpdi, dxos, digix, lienhe, footer only in lienhe, and 20 kit tiles", () => {
     const { container } = render(<LandingExperience />);
 
-    expect(container.querySelector("#home")).toBeInTheDocument();
-    expect(container.querySelector("#product")).toBeInTheDocument();
-    expect(container.querySelector("#case-studies")).toBeInTheDocument();
-    expect(container.querySelector("#contact")).toBeInTheDocument();
-    expect(container.querySelector("footer.landing-footer")).toBeInTheDocument();
+    expect(container.querySelector(".dx-landing.js")).toBeInTheDocument();
+    expect(container.querySelector("#intro")).toBeInTheDocument();
+    expect(container.querySelector("#hpdi")).toBeInTheDocument();
+    expect(container.querySelector("#dxos")).toBeInTheDocument();
+    expect(container.querySelector("#digix")).toBeInTheDocument();
+    expect(container.querySelector("#lienhe")).toBeInTheDocument();
 
-    expect(screen.getByRole("heading", { level: 1, name: /Một Nền Tảng/i })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /Lắp ghép ứng dụng ERP\/CRM/i })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /Một nền tảng — nhiều ứng dụng vận hành độc lập/i })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /Sẵn sàng cấu hình không gian làm việc/i })).toBeInTheDocument();
+    const footers = container.querySelectorAll("footer.site-foot");
+    expect(footers).toHaveLength(1);
+    expect(container.querySelector("#lienhe footer.site-foot")).toBeInTheDocument();
 
-    expect(screen.getByText("erp-mua-hang")).toBeInTheDocument();
-    expect(screen.getByText("crm-kinh-doanh")).toBeInTheDocument();
-    expect(screen.getByText("ung-dung-tich-hop")).toBeInTheDocument();
+    const kitTiles = container.querySelectorAll(".kit li");
+    expect(kitTiles).toHaveLength(20);
   });
 
-  it("navigates to tenant registration from the contact CTA", () => {
-    render(<LandingExperience />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Đăng ký doanh nghiệp" }));
-    expect(pushMock).toHaveBeenCalledWith("/register?type=tenant");
-  });
-
-  it("opens and closes the login dialog", () => {
+  it("opens and closes the login dialog via button and Escape", () => {
     render(<LandingExperience />);
 
     fireEvent.click(screen.getByRole("button", { name: "Đăng nhập" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Đăng nhập tài khoản" })).toBeInTheDocument();
 
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Đăng nhập" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
