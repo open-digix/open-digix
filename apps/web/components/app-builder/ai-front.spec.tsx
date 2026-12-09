@@ -56,6 +56,51 @@ const PUBLISHER_ROLE_ID = "a1000000-0000-4000-8000-000000000003";
 const erpFull = CATALOG_FIXTURE_FEATURES.filter((f) => f.domain === "erp");
 
 describe("RolesTab – Quyền hệ thống", () => {
+  it("hiển thị giải thích tiếng Việt cho quyền catalog và vẫn tra cứu được mã", () => {
+    const employees = CATALOG_FIXTURE_FEATURES.find((feature) => feature.id === "hr.employees")!;
+    render(
+      <RolesTab
+        roles={[{ id: "hr_manager", permissions: [] }]}
+        enabledFeatures={[{ id: employees.id, version: employees.version }]}
+        catalogFeatures={CATALOG_FIXTURE_FEATURES}
+        pages={[]}
+        canEdit
+        onChangeRoles={vi.fn()}
+      />,
+    );
+
+    const permission = screen.getByTestId("perm-hr_manager-hr.employees.employees.read").closest("label")!;
+    expect(permission).toHaveTextContent("Cho phép xem nhân viên.");
+    expect(permission).not.toHaveTextContent("hr.employees.employees.read");
+    expect(permission.querySelector("small")).toHaveAttribute(
+      "title",
+      "Mã quyền: hr.employees.employees.read",
+    );
+  });
+
+  it("giữ mã cho quyền catalog chưa có nhãn tiếng Việt", () => {
+    const employees = CATALOG_FIXTURE_FEATURES.find((feature) => feature.id === "hr.employees")!;
+    const unknownPermission = "hr.employees.employees.archive";
+    render(
+      <RolesTab
+        roles={[{ id: "hr_manager", permissions: [] }]}
+        enabledFeatures={[{ id: employees.id, version: employees.version }]}
+        catalogFeatures={[
+          {
+            ...employees,
+            actions: [{ resource: "employees", action: "archive", permission: unknownPermission }],
+          },
+        ]}
+        pages={[]}
+        canEdit
+        onChangeRoles={vi.fn()}
+      />,
+    );
+
+    const permission = screen.getByTestId(`perm-hr_manager-${unknownPermission}`).closest("label")!;
+    expect(permission.querySelector("small")).toHaveTextContent(unknownPermission);
+  });
+
   it("bật Dùng trợ lý AI cho vai trò mẫu đang tự động, không coi là quyền mồ côi", () => {
     const onChangeRoles = vi.fn();
     const role = {
