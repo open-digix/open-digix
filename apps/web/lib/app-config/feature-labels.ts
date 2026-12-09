@@ -142,6 +142,8 @@ export const ACTION_LABELS: Record<string, string> = {
   close: "đóng",
   reopen: "mở lại",
   link_account: "liên kết tài khoản",
+  provision_account: "tạo tài khoản đăng nhập",
+  sync: "đồng bộ",
   record_self: "ghi nhận công của mình",
   create_self: "tạo đơn của mình",
   review: "đối soát",

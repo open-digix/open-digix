@@ -156,6 +156,32 @@ const EXPLICIT_PRESET_PAIRS: Record<string, ReadonlySet<string>> = {
   ]),
 };
 
+/**
+ * Vai trò mẫu chỉ lấy quyền trong các chức năng thuộc nghiệp vụ của nó.
+ * Nhiều module dùng chung tên tài nguyên (`requests`, `periods`), nên nếu chỉ
+ * so cặp tài nguyên:hành động thì vd. Quản lý chấm công sẽ nhận nhầm quyền kỳ
+ * lương (`hr.payroll.periods.*`). `manager`/`viewer` áp dụng mọi chức năng.
+ */
+const PRESET_FEATURE_PREFIXES: Record<string, readonly string[]> = {
+  buyer: ["erp."],
+  warehouse: ["erp."],
+  sales: ["crm.", "erp.materials"],
+  approver: ["erp.", "hr.attendance"],
+  payroll_maker: ["hr.payroll"],
+  payroll_approver: ["hr.payroll"],
+  employee: ["hr.payroll", "hr.attendance"],
+  hr_manager: ["hr.employees"],
+  attendance_manager: ["hr.attendance"],
+};
+
+function presetCoversFeature(roleId: string, featureId: string): boolean {
+  const prefixes = PRESET_FEATURE_PREFIXES[roleId];
+  if (!prefixes) return true;
+  return prefixes.some((prefix) =>
+    prefix.endsWith(".") ? featureId.startsWith(prefix) : featureId === prefix,
+  );
+}
+
 export function isPresetRoleId(roleId: string): boolean {
   return PRESET_ROLE_ID_SET.has(roleId);
 }
@@ -188,6 +214,7 @@ export function presetPermissions(
   const result: string[] = [];
   const seen = new Set<string>();
   for (const feature of enabledFeatures) {
+    if (!presetCoversFeature(roleId, feature.id)) continue;
     for (const act of feature.actions || []) {
       if (matchesPresetAction(roleId, act) && !seen.has(act.permission)) {
         seen.add(act.permission);

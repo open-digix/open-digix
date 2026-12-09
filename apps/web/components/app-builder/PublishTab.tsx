@@ -55,6 +55,11 @@ export interface PublishTabProps {
   canEdit: boolean;
   canPublish: boolean;
   isTenantAdmin?: boolean;
+  /**
+   * Hiện nút "Mở ứng dụng" / "Tạo bản nháp mới" trong khung đã xuất bản.
+   * Builder tắt vì header đã có đúng 2 nút này (tránh lặp nút sau khi xuất bản).
+   */
+  showPublishedActions?: boolean;
   initialMissingPublisherRole?: boolean;
   onPublisherRoleGranted?: () => void;
   isCreatingNewDraft: boolean;
@@ -119,6 +124,7 @@ export default function PublishTab({
   canEdit,
   canPublish,
   isTenantAdmin = false,
+  showPublishedActions = true,
   initialMissingPublisherRole = false,
   onPublisherRoleGranted,
   isCreatingNewDraft,
@@ -356,7 +362,7 @@ export default function PublishTab({
               Ứng dụng đang chạy bản v{publishResult?.version ?? draft.version}.
             </p>
           </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {showPublishedActions && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <a
               href={buildSurfaceUrl(appUrl, `/app/${draft.appId}`)}
               className="button primary"
@@ -377,7 +383,7 @@ export default function PublishTab({
                   : "Tạo bản nháp mới để sửa"}
               </button>
             )}
-          </div>
+          </div>}
         </div>
       )}
 

@@ -17,6 +17,7 @@
 "use client";
 
 import { useState } from "react";
+import { startingPointLabel as startingPointText } from "@/lib/app-config/starting-point";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type {
@@ -191,14 +192,7 @@ export default function AppSummaryView({
     }
   };
 
-  const startingPointLabel =
-    draft.startingPoint === "erp"
-      ? "Bắt đầu với ERP"
-      : draft.startingPoint === "crm"
-        ? "Bắt đầu với CRM"
-        : draft.startingPoint === "blank"
-          ? "Tạo từ trống"
-          : "Không ghi nhận lối vào";
+  const startingPointLabel = startingPointText(draft.startingPoint);
 
   return (
     <div className="page app-summary-view">
