@@ -18,6 +18,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AttendanceWorkspace from "./AttendanceWorkspace";
+import { listShiftTemplates, createShiftTemplate, scheduleShiftTemplate } from "@/lib/attendance/scheduling-actions";
 import {
   assignAttendanceShift,
   decideAttendanceRequest,
@@ -43,12 +44,20 @@ vi.mock("@/lib/attendance/actions", () => ({
   confirmAttendancePeriod: vi.fn(),
   reconcileAttendancePeriod: vi.fn(),
 }));
+vi.mock("@/lib/attendance/scheduling-actions", () => ({
+  listShiftTemplates: vi.fn(),
+  createShiftTemplate: vi.fn(),
+  scheduleShiftTemplate: vi.fn(),
+}));
 
 const list = vi.mocked(listAttendance);
 const inbox = vi.mocked(listAttendanceApprovalInbox);
 const decide = vi.mocked(decideAttendanceRequest);
 const employees = vi.mocked(listAttendanceEmployees);
 const assign = vi.mocked(assignAttendanceShift);
+const templates = vi.mocked(listShiftTemplates);
+const createTemplate = vi.mocked(createShiftTemplate);
+const scheduleTemplate = vi.mocked(scheduleShiftTemplate);
 const readable = {
   shifts: true, assignments: true, events: true, requests: true, periods: true,
 };
@@ -61,6 +70,10 @@ describe("AttendanceWorkspace", () => {
     employees.mockReset();
     employees.mockResolvedValue({ ok: true, data: [] });
     assign.mockReset();
+    templates.mockReset();
+    templates.mockResolvedValue({ ok: true, data: [] });
+    createTemplate.mockReset();
+    scheduleTemplate.mockReset();
     vi.mocked(reviewAttendancePeriod).mockReset();
     vi.mocked(confirmAttendancePeriod).mockReset();
     vi.mocked(reconcileAttendancePeriod).mockReset();
@@ -173,15 +186,52 @@ describe("AttendanceWorkspace", () => {
     });
     const creator = render(<AttendanceWorkspace appId="app-a" view="shifts" canCreateShift />);
     await screen.findByText(/Ca sáng/);
-    expect(screen.getByText("Tạo ca", { selector: "summary" })).toBeTruthy();
+    expect(screen.getByText("Tạo mẫu ca", { selector: "summary" })).toBeTruthy();
     expect(screen.queryByText("Phân ca", { selector: "summary" })).toBeNull();
     expect(employees).not.toHaveBeenCalled();
     creator.unmount();
 
     render(<AttendanceWorkspace appId="app-a" view="assignments" canAssignShift />);
-    expect(await screen.findByText("Phân ca", { selector: "summary" })).toBeTruthy();
-    expect(screen.queryByText("Tạo ca", { selector: "summary" })).toBeNull();
+    expect(await screen.findByText("Phân lịch", { selector: "summary" })).toBeTruthy();
+    expect(screen.queryByText("Tạo mẫu ca", { selector: "summary" })).toBeNull();
     await waitFor(() => expect(employees).toHaveBeenCalledWith("app-a"));
+  });
+
+  it("previews weekdays and requires confirmation before scheduling daily shifts", async () => {
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [], requests: [], periods: [],
+    } });
+    templates.mockResolvedValue({ ok: true, data: [{
+      id: "template-a", name: "Ca hành chính", startsAt: "08:00",
+      endsAt: "17:00", timeZone: "Asia/Ho_Chi_Minh",
+      breakStartsAt: "12:00", breakEndsAt: "13:00",
+    }] });
+    employees.mockResolvedValue({ ok: true, data: [
+      { id: "employee-a", employeeCode: "A", fullName: "Nhân viên A" },
+    ] });
+    scheduleTemplate.mockResolvedValue({ ok: true, data: { count: 4, assignments: [] } });
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="assignments" canAssignShift />);
+    await screen.findByRole("option", { name: /Ca hành chính/ });
+    await user.click(screen.getByText("Phân lịch", { selector: "summary" }));
+    await user.selectOptions(screen.getByLabelText("Mẫu ca"), "template-a");
+    await user.selectOptions(screen.getByLabelText("Nhân viên"), "employee-a");
+    await user.type(screen.getByLabelText("Từ ngày"), "2026-12-01");
+    await user.type(screen.getByLabelText("Đến ngày"), "2026-12-07");
+    expect(screen.getByLabelText("Thứ Hai")).toBeChecked();
+    expect(screen.getByLabelText("Thứ Bảy")).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Phân lịch 5 ngày" })).toBeDisabled();
+    await user.type(screen.getByLabelText(/Ngày loại trừ/), "2026-12-03");
+    expect(screen.getByRole("button", { name: "Phân lịch 4 ngày" })).toBeDisabled();
+    await user.click(screen.getByLabelText(/Tôi đã kiểm tra/));
+    await user.click(screen.getByRole("button", { name: "Phân lịch 4 ngày" }));
+    await waitFor(() => expect(scheduleTemplate).toHaveBeenCalledWith(
+      "app-a", "template-a", {
+        employee: { sourceAppId: "app-a", employeeId: "employee-a" },
+        fromDate: "2026-12-01", toDate: "2026-12-07",
+        weekdays: [1, 2, 3, 4, 5], excludedDates: ["2026-12-03"],
+      },
+    ));
   });
 
   it("shows period creation without requiring confirmation permission", async () => {
@@ -295,12 +345,12 @@ describe("AttendanceWorkspace", () => {
     assign.mockResolvedValue({ ok: true, data: {} as never });
     const user = userEvent.setup();
     render(<AttendanceWorkspace appId="app-a" view="assignments" canAssignShift />);
-    await user.click(await screen.findByText("Phân ca", { selector: "summary" }));
+    await user.click(await screen.findByText("Phân lịch", { selector: "summary" }));
     await screen.findByRole("option", { name: "NV001 · Nguyễn Văn A" });
     expect(screen.queryByLabelText(/App nhân viên/)).toBeNull();
-    await user.selectOptions(screen.getByLabelText("Ca"), "shift-a");
+    await user.selectOptions(screen.getByLabelText("Ca có sẵn"), "shift-a");
     await user.selectOptions(screen.getByLabelText("Nhân viên"), "employee-a");
-    await user.click(screen.getByRole("button", { name: "Phân ca" }));
+    await user.click(screen.getByRole("button", { name: "Gán ca đơn lẻ cho nhân viên đã chọn" }));
     await waitFor(() =>
       expect(assign).toHaveBeenCalledWith("app-a", "shift-a", {
         sourceAppId: "app-a",
@@ -478,7 +528,7 @@ describe("AttendanceWorkspace", () => {
     ] });
     const user = userEvent.setup();
     render(<AttendanceWorkspace appId="app-a" view="assignments" canAssignShift />);
-    await user.click(await screen.findByText("Phân ca", { selector: "summary" }));
+    await user.click(await screen.findByText("Phân lịch", { selector: "summary" }));
     expect(await screen.findByRole("option", { name: "NV001 · Nguyễn Văn A" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Tải lại" }));
     await waitFor(() => {
