@@ -21,6 +21,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { listRuntimeAppsAction } from "@/lib/app-config/actions";
 import type { RuntimeAppSummary } from "@/lib/app-config/types";
 import { getAppInitials } from "@/lib/app-runtime/initials";
+import { appUrlSegment } from "@/lib/app-runtime/app-url";
 import { useSurface } from "@/components/workspace/SurfaceProvider";
 import { buildSurfaceUrl } from "@/lib/surface";
 import WorkspaceLoadingSkeleton from "@/components/workspace/WorkspaceLoadingSkeleton";
@@ -120,7 +121,7 @@ export default function AppsView() {
               <div className="app-card-foot">
                 <span>v{app.version}</span>
                 <a
-                  href={buildSurfaceUrl(appUrl, `/app/${app.appId}`)}
+                  href={buildSurfaceUrl(appUrl, `/app/${appUrlSegment(app.appId, app.appKey)}`)}
                   className="button secondary"
                 >
                   <span>Mở ứng dụng</span>

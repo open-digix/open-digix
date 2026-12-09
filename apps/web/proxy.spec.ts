@@ -105,6 +105,17 @@ describe("proxy surface routing", () => {
     expect(resBuilder.status).toBe(200);
   });
 
+  it("rewrites an id--slug deep link to its UUID route without exposing a different URL", async () => {
+    process.env.DIGIX_SURFACE = "all";
+    const id = "11111111-1111-4111-8111-111111111111";
+    const res = await proxy(makeRequest(`http://localhost:3000/app/${id}--nhan-su/employees?tab=1`));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-middleware-rewrite")).toBe(
+      `http://localhost:3000/app/${id}/employees?tab=1`,
+    );
+    expect(mockAuth).toHaveBeenCalledTimes(1);
+  });
+
   it("/api/auth/* khong bi chuyen huong tren ca hai be mat", async () => {
     process.env.DIGIX_SURFACE = "app";
     const res = await proxy(makeRequest("http://localhost:3002/api/auth/session"));

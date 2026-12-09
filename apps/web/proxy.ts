@@ -18,6 +18,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { auth } from "./auth";
+import { appIdFromUrlSegment } from "./lib/app-runtime/app-url";
 import {
   buildSurfaceUrl,
   getAppUrl,
@@ -142,7 +143,14 @@ export async function proxy(request: NextRequest) {
     requestHeaders.set("cookie", updatedCookieString);
   }
 
-  const response = NextResponse.next({
+  const segment = pathname.match(/^\/app\/([^/]+)/)?.[1];
+  const appId = segment ? appIdFromUrlSegment(segment) : null;
+  const destination = appId && appId !== segment
+    ? new URL(`/app/${appId}${pathname.slice(`/app/${segment}`.length)}${search}`, request.url)
+    : null;
+  const response = destination ? NextResponse.rewrite(destination, {
+    request: { headers: requestHeaders },
+  }) : NextResponse.next({
     request: {
       headers: requestHeaders,
     },

@@ -23,6 +23,7 @@ describe('RuntimeRepository', () => {
       rows: [
         {
           application_id: 'app-a',
+          app_key: 'nhan-su',
           version: 2,
           schema_version: '2.5',
           pinned_catalog_version: 'catalog-v1',
@@ -38,6 +39,7 @@ describe('RuntimeRepository', () => {
     ).resolves.toEqual([
       {
         applicationId: 'app-a',
+        appKey: 'nhan-su',
         version: 2,
         schemaVersion: '2.5',
         pinnedCatalogVersion: 'catalog-v1',
@@ -49,6 +51,7 @@ describe('RuntimeRepository', () => {
     const [queryText, parameters] = query.mock.calls[0] as [string, unknown[]];
     expect(queryText).toContain("v.status = 'published'");
     expect(queryText).toContain("tm.status = 'active'");
+    expect(queryText).toContain('a.app_key');
     expect(queryText).not.toContain('app.draft.read');
     expect(parameters).toEqual(['tenant-a', 'membership-a']);
   });

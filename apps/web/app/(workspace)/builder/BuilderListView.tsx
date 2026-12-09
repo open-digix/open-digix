@@ -30,6 +30,7 @@ import {
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { useToast } from "@/components/workspace/Toast";
 import { getAppInitials } from "@/lib/app-runtime/initials";
+import { appUrlSegment } from "@/lib/app-runtime/app-url";
 import { useSurface } from "@/components/workspace/SurfaceProvider";
 import { buildSurfaceUrl } from "@/lib/surface";
 import WorkspaceLoadingSkeleton from "@/components/workspace/WorkspaceLoadingSkeleton";
@@ -270,7 +271,7 @@ export default function BuilderListView() {
           )}
           {app.published && (
             <a
-              href={buildSurfaceUrl(appUrl, `/app/${app.appId}`)}
+              href={buildSurfaceUrl(appUrl, `/app/${appUrlSegment(app.appId, app.appKey)}`)}
               className="button primary"
               data-testid={`btn-open-app-${app.appKey}`}
             >

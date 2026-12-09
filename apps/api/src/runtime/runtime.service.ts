@@ -196,6 +196,7 @@ export class RuntimeService {
         }
         items.push({
           appId: runtime.appId,
+          ...(record.appKey ? { appKey: record.appKey } : {}),
           version: runtime.version,
           schemaVersion: runtime.schemaVersion,
           name: runtime.name,

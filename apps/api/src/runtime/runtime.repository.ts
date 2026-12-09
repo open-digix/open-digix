@@ -20,6 +20,7 @@ import { DATABASE_POOL } from '../database/database.module';
 
 export interface PublishedRuntimeRecord {
   readonly applicationId: string;
+  readonly appKey?: string;
   readonly version: number;
   readonly schemaVersion: string;
   readonly pinnedCatalogVersion: string | null;
@@ -31,6 +32,7 @@ export type AccessiblePublishedRuntimeRecord = PublishedRuntimeRecord;
 
 interface PublishedRuntimeRow {
   application_id: string;
+  app_key?: string;
   version: number;
   schema_version: string;
   pinned_catalog_version: string | null;
@@ -41,6 +43,7 @@ interface PublishedRuntimeRow {
 const LIST_ACCESSIBLE_PUBLISHED_QUERY = `
   SELECT
     latest.application_id,
+    latest.app_key,
     latest.version,
     latest.schema_version,
     latest.pinned_catalog_version,
@@ -49,6 +52,7 @@ const LIST_ACCESSIBLE_PUBLISHED_QUERY = `
   FROM (
     SELECT DISTINCT ON (v.application_id)
       v.application_id,
+      a.app_key,
       v.version,
       v.schema_version,
       v.pinned_catalog_version,
@@ -93,6 +97,7 @@ export class RuntimeRepository {
 
     return result.rows.map((row) => ({
       applicationId: row.application_id,
+      appKey: row.app_key,
       version: row.version,
       schemaVersion: row.schema_version,
       pinnedCatalogVersion: row.pinned_catalog_version,

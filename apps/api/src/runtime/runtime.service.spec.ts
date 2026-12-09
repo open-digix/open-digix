@@ -133,6 +133,7 @@ describe('RuntimeService', () => {
     repository.listAccessiblePublished.mockResolvedValue([
       {
         applicationId: 'app-b',
+        appKey: 'nhan-su',
         version: 1,
         schemaVersion: '2.5',
         pinnedCatalogVersion: '2026-11-demo-1',
@@ -152,7 +153,7 @@ describe('RuntimeService', () => {
     await expect(
       service.listRuntimeApplications(tenantId, membershipId),
     ).resolves.toEqual([
-      expect.objectContaining({ appId: 'app-b', name: 'CRM app', version: 1 }),
+      expect.objectContaining({ appId: 'app-b', appKey: 'nhan-su', name: 'CRM app', version: 1 }),
       expect.objectContaining({ appId: 'app-a', name: 'ERP app', version: 2 }),
     ]);
   });

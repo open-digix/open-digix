@@ -19,6 +19,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { getRuntimeMetaAction } from "@/lib/app-config/actions";
+import { appIdFromUrlSegment } from "@/lib/app-runtime/app-url";
 
 type RuntimeMeta = Awaited<ReturnType<typeof getRuntimeMetaAction>>;
 type RuntimeState = { appId: string; key: string; meta: RuntimeMeta | null };
@@ -35,7 +36,8 @@ export function RuntimeMetaProvider({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const appId = pathname.match(/^\/app\/([^/]+)/)?.[1] ?? null;
+  const segment = pathname.match(/^\/app\/([^/]+)/)?.[1];
+  const appId = segment ? appIdFromUrlSegment(segment) : null;
   const key = `${userId}:${tenantId ?? ""}:${appId ?? ""}`;
   const [state, setState] = useState<RuntimeState | null>(null);
   const request = useRef<{ key: string; promise: Promise<RuntimeMeta> } | null>(null);
@@ -66,17 +68,18 @@ export function RuntimeMetaProvider({
 export function useRuntimeMeta(appId: string | null): RuntimeMeta | null {
   const shared = useContext(RuntimeMetaContext);
   const [local, setLocal] = useState<RuntimeState | null>(null);
+  const targetAppId = appId ? appIdFromUrlSegment(appId) : null;
 
   useEffect(() => {
     // Standalone previews/tests can still load metadata without the app shell.
-    if (shared || !appId) return;
+    if (shared || !targetAppId) return;
     let active = true;
-    getRuntimeMetaAction(appId)
-      .then((meta) => { if (active) setLocal({ appId, key: appId, meta }); })
-      .catch(() => { if (active) setLocal({ appId, key: appId, meta: null }); });
+    getRuntimeMetaAction(targetAppId)
+      .then((meta) => { if (active) setLocal({ appId: targetAppId, key: targetAppId, meta }); })
+      .catch(() => { if (active) setLocal({ appId: targetAppId, key: targetAppId, meta: null }); });
     return () => { active = false; };
-  }, [appId, shared]);
+  }, [targetAppId, shared]);
 
   const state = shared ?? local;
-  return state?.appId === appId ? state.meta : null;
+  return state?.appId === targetAppId ? state.meta : null;
 }

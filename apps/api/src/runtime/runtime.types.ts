@@ -58,6 +58,7 @@ export interface PublishedRuntimeSnapshot {
 }
 
 export interface RuntimeApplicationSummary {
+  readonly appKey?: string;
   readonly appId: string;
   readonly version: number;
   readonly schemaVersion: string;

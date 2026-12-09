@@ -25,6 +25,7 @@ import {
   isErpSeedSlug,
 } from "../../lib/app-runtime/target-app-id";
 import { clearAppScopedState } from "../../lib/app-runtime/app-switch";
+import { appIdFromUrlSegment, appUrlSegment } from "../../lib/app-runtime/app-url";
 import { confirmDiscardChanges } from "../../lib/tenant/useUnsavedChangesGuard";
 
 interface AppSelectProps {
@@ -33,7 +34,7 @@ interface AppSelectProps {
 
 function matchesAppSlug(app: RuntimeAppSummary, slug: string | null): boolean {
   if (!slug) return false;
-  if (app.appId === slug || app.appKey === slug) return true;
+  if (app.appId === appIdFromUrlSegment(slug) || app.appKey === slug) return true;
   if (
     isErpSeedSlug(slug) &&
     (app.appId === "11111111-1111-4111-8111-111111111111" ||
@@ -57,6 +58,7 @@ export default function AppSelect({ currentTenantId }: AppSelectProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [apps, setApps] = useState<RuntimeAppSummary[]>([]);
+  const [loadedTenantId, setLoadedTenantId] = useState<string | null | undefined>();
   const [loading, setLoading] = useState(true);
   const request = useRef<{
     tenantId: string | null | undefined;
@@ -76,10 +78,14 @@ export default function AppSelect({ currentTenantId }: AppSelectProps) {
       .then((data) => {
         if (!isMounted) return;
         setApps(data);
+        setLoadedTenantId(currentTenantId);
       })
       .catch(() => {
         // Ẩn bộ chọn một cách an toàn khi không tải được danh sách
-        if (isMounted) setApps([]);
+        if (isMounted) {
+          setApps([]);
+          setLoadedTenantId(currentTenantId);
+        }
       })
       .finally(() => {
         if (isMounted) setLoading(false);
@@ -92,9 +98,9 @@ export default function AppSelect({ currentTenantId }: AppSelectProps) {
 
   // Nhận diện app hiện tại qua URL: /app/[appId]...
   const match = pathname.match(/^\/app\/([^/]+)/);
-  const currentAppId = match ? match[1] : null;
+  const currentAppId = match ? appIdFromUrlSegment(match[1]) : null;
 
-  if (loading && apps.length === 0) {
+  if ((loading && apps.length === 0) || loadedTenantId !== currentTenantId) {
     return null;
   }
 
@@ -132,7 +138,8 @@ export default function AppSelect({ currentTenantId }: AppSelectProps) {
           }
 
           clearAppScopedState(currentApp?.appId ?? currentAppId);
-          router.push(`/app/${nextId}`);
+          const nextApp = apps.find((app) => app.appId === nextId);
+          router.push(`/app/${appUrlSegment(nextId, nextApp?.appKey)}`);
         }}
       >
         {!currentApp && <option value="">Chọn ứng dụng...</option>}
