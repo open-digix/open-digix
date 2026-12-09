@@ -73,6 +73,7 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
       </SurfaceProvider>,
     );
 
+    expect(screen.getByText("HỆ THỐNG")).toHaveClass("nav-group-label");
     expect(screen.getByText("Ứng dụng")).toBeInTheDocument();
     expect(screen.getByText("Thiết kế ứng dụng")).toBeInTheDocument();
     expect(screen.getByText("Cài đặt")).toBeInTheDocument();
@@ -120,6 +121,7 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
     // HỆ THỐNG nằm ngoài vùng cuộn, trong dock ghim đáy sidebar.
     expect(backLink?.closest(".side-dock")).not.toBeNull();
     expect(backLink?.closest(".side-nav")).toBeNull();
+    expect(screen.queryByText("HỆ THỐNG")).not.toBeInTheDocument();
     expect(screen.queryByText("Thiết kế ứng dụng")).not.toBeInTheDocument();
   });
 

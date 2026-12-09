@@ -501,6 +501,7 @@ export default function Sidebar({
 
         {surface !== "app" && (
           <>
+            <div className="nav-group-label">HỆ THỐNG</div>
             <Link
               href="/apps"
               className={`nav-link ${isAppsActive ? "active" : isInsideApp ? "in-app" : ""}`}
