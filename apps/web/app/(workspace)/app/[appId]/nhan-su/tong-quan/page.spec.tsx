@@ -78,7 +78,7 @@ describe("HR overview", () => {
     render(await page());
 
     expect(screen.getByRole("link", { name: "Phiếu của tôi" }))
-      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong?tab=my_payslips`);
+      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong/phieu-cua-toi`);
     expect(screen.queryByText(/kỳ lương được phép xem/)).toBeNull();
     expect(mocks.periods).not.toHaveBeenCalled();
     expect(mocks.inbox).toHaveBeenCalledWith(APP_ID);
@@ -110,7 +110,7 @@ describe("HR overview", () => {
     });
     render(await page());
     expect(screen.getByRole("link", { name: "Mở lần tính theo mã" }))
-      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong?tab=run_detail`);
+      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong/ky-luong?tab=run_detail`);
     expect(mocks.periods).not.toHaveBeenCalled();
     expect(mocks.detail).not.toHaveBeenCalled();
   });
@@ -170,7 +170,7 @@ describe("HR overview", () => {
     expect(screen.getByRole("heading", { name: "Chấm công" })).toBeTruthy();
     expect(screen.getByText(/1 kỳ công đã có phiên xác nhận/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Rà soát lần tính đang chờ duyệt" }))
-      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong?tab=run_detail&period=period-a&run=run-a`);
+      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong/ky-luong?tab=run_detail&period=period-a&run=run-a`);
     expect(mocks.detail).toHaveBeenCalledWith(APP_ID, "period-a");
   });
 
@@ -222,7 +222,7 @@ describe("HR overview", () => {
     expect(screen.getByRole("link", { name: /Kỳ từ 1\/12\/2026/ }))
       .toHaveAttribute("href", `/app/${APP_ID}/cham-cong/periods?period=attendance-a`);
     expect(screen.getByRole("link", { name: "Tháng 12 · lần #2 →" }))
-      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong?tab=run_detail&period=period-a&run=run-a`);
+      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong/ky-luong?tab=run_detail&period=period-a&run=run-a`);
     expect(screen.queryByRole("link", { name: /Tháng 11 · lần/ })).toBeNull();
     expect(mocks.detail).toHaveBeenCalledWith(APP_ID, "period-a");
     expect(mocks.detail).toHaveBeenCalledWith(APP_ID, "period-b");
@@ -385,11 +385,11 @@ describe("HR overview", () => {
     // Mọi bước dùng cùng nút "Mở" để các dòng đều nhau.
     const links = screen.getAllByRole("link", { name: "Mở" }).map((link) => link.getAttribute("href"));
     expect(links).toEqual([
-      `/app/${APP_ID}/tien-luong?tab=rule_sets`,
-      `/app/${APP_ID}/tien-luong?tab=periods&period=p1`,
-      `/app/${APP_ID}/tien-luong?tab=manual_input&period=p1`,
-      `/app/${APP_ID}/tien-luong?tab=run_detail&period=p1&run=r1`,
-      `/app/${APP_ID}/tien-luong?tab=my_payslips&period=p1`,
+      `/app/${APP_ID}/tien-luong/bo-quy-tac`,
+      `/app/${APP_ID}/tien-luong/ky-luong?period=p1`,
+      `/app/${APP_ID}/tien-luong/nhap-thu-cong?period=p1`,
+      `/app/${APP_ID}/tien-luong/ky-luong?tab=run_detail&period=p1&run=r1`,
+      `/app/${APP_ID}/tien-luong/phieu-cua-toi?period=p1`,
     ]);
   });
 
