@@ -50,6 +50,92 @@ export const REQUEST_STATUS_CONFIG: Record<string, { label: string; className: s
   completed: { label: "Hoàn thành", className: "published" },
 };
 
+const RUNTIME_STATUS_LABELS: Record<string, string> = {
+  draft: "Nháp",
+  pending: "Chờ duyệt",
+  submitted: "Chờ duyệt",
+  approved: "Đã duyệt",
+  rejected: "Từ chối",
+  active: "Hoạt động",
+  inactive: "Không hoạt động",
+  open: "Đang mở",
+  closed: "Đã chốt",
+  lead: "Tiềm năng",
+  new: "Mới",
+  qualified: "Đã xác định",
+  proposal: "Đề xuất",
+  won: "Thắng",
+  negotiation: "Đàm phán",
+  qualification: "Đánh giá",
+  completed: "Hoàn thành",
+  blocked: "Bị chặn",
+  failed: "Thất bại",
+  error: "Lỗi",
+  superseded: "Đã thay thế",
+};
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** Returns a human label for runtime enum values without leaking backend codes. */
+export function formatRuntimeStatusVi(value: unknown, fallback = "Đang xử lý"): string {
+  const key = String(value ?? "").trim().toLowerCase();
+  return key ? RUNTIME_STATUS_LABELS[key] ?? fallback : fallback;
+}
+
+/** Hides UUID-like identifiers while preserving business codes such as PR-001 or NV-001. */
+export function formatRuntimeIdentifier(value: unknown, fallback = "—"): string {
+  const text = String(value ?? "").trim();
+  if (!text || UUID_PATTERN.test(text)) return fallback;
+  return text;
+}
+
+/** Picks a safe title for generic runtime cards and task lists. */
+export function formatRuntimeRecordTitle(
+  item: Record<string, unknown>,
+  resource: string,
+): string {
+  const candidates = [
+    item.fullName,
+    item.full_name,
+    item.name,
+    item.title,
+    item.customerName,
+    item.customer_name,
+    item.customer_code,
+    item.sku,
+    item.code,
+    item.businessRecordId,
+    item.business_record_id,
+  ];
+  for (const candidate of candidates) {
+    const display = formatRuntimeIdentifier(candidate, "");
+    if (display) return display;
+  }
+  if (resource === "requests" || resource === "purchase-requests" || resource === "purchase_requests") {
+    return "Yêu cầu mua";
+  }
+  if (resource === "receipts") return "Phiếu nhập kho";
+  if (resource === "tasks" || resource === "workflow_tasks" || resource === "workflow-tasks") {
+    return "Công việc cần xử lý";
+  }
+  if (resource === "opportunities" || resource === "deals") return "Cơ hội bán hàng";
+  return "Bản ghi";
+}
+
+export function formatRuntimeRoleVi(value: unknown): string {
+  const labels: Record<string, string> = {
+    buyer: "Người mua hàng",
+    approver: "Người duyệt",
+    warehouse: "Thủ kho",
+    sales: "Nhân viên kinh doanh",
+    manager: "Quản lý",
+    hr_manager: "Quản lý nhân sự",
+    payroll_maker: "Người lập lương",
+    payroll_approver: "Người duyệt lương",
+  };
+  return labels[String(value ?? "").trim().toLowerCase()] ?? "Người xử lý";
+}
+
 export const COLUMN_LABELS: Record<string, string> = {
   employeeCode: "Mã nhân viên",
   employee_code: "Mã nhân viên",
@@ -107,6 +193,9 @@ export const COLUMN_LABELS: Record<string, string> = {
   assignee_membership_id: "Người xử lý",
   dueAt: "Hạn xử lý",
   due_at: "Hạn xử lý",
+  taskId: "Công việc",
+  roleCode: "Vai trò xử lý",
+  requestStatus: "Trạng thái yêu cầu",
   rejectionReason: "Lý do từ chối",
   rejection_reason: "Lý do từ chối",
   title: "Tiêu đề",

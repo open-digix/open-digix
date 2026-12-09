@@ -19,9 +19,13 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { NormalizedComponent, DataSource } from "@/lib/app-runtime/types";
-import { getRoleLabel } from "@/lib/tenant/types";
 import { RUNTIME_ACCESS_ROLE_ID } from "@/lib/app-runtime/permissions";
 import AttendanceTasks from "@/components/attendance/AttendanceTasks";
+import {
+  formatRuntimeRecordTitle,
+  formatRuntimeRoleVi,
+  formatRuntimeStatusVi,
+} from "@/lib/app-runtime/display";
 
 export interface MyTasksComponentProps {
   component: NormalizedComponent;
@@ -37,14 +41,7 @@ function getRecordTitle(
   item: Record<string, unknown>,
   resource: string,
 ): string {
-  return (
-    (item.name as string) ||
-    (item.title as string) ||
-    (item.customer_code as string) ||
-    (item.sku as string) ||
-    (item.business_record_id as string) ||
-    `${resource} #${String(item.id || "").slice(0, 8)}`
-  );
+  return formatRuntimeRecordTitle(item, resource);
 }
 
 function getRecordStageLabel(
@@ -52,37 +49,22 @@ function getRecordStageLabel(
   resource: string,
 ): string {
   if (resource === "requests") {
-    const status = String(item.status || "draft");
-    switch (status) {
-      case "draft":
-        return "Nháp (cần gửi)";
-      case "pending":
-      case "submitted":
-        return "Chờ duyệt";
-      case "approved":
-        return "Đã duyệt (chờ nhập kho)";
-      case "rejected":
-        return "Từ chối";
-      default:
-        return status;
-    }
+    const status = String(item.status || "draft").toLowerCase();
+    if (status === "approved") return "Đã duyệt (chờ nhập kho)";
+    if (status === "draft") return "Nháp (cần gửi)";
+    if (status === "pending" || status === "submitted") return "Chờ duyệt";
+    if (status === "rejected") return "Từ chối";
+    return formatRuntimeStatusVi(status);
   }
   if (resource === "opportunities") {
-    const stage = String(item.stage || "new");
-    switch (stage) {
-      case "new":
-        return "Tiếp nhận";
-      case "qualified":
-        return "Thẩm định";
-      case "proposal":
-        return "Đề xuất";
-      case "won":
-        return "Chốt thắng";
-      default:
-        return stage;
-    }
+    const stage = String(item.stage || "new").toLowerCase();
+    if (stage === "new") return "Tiếp nhận";
+    if (stage === "qualified") return "Thẩm định";
+    if (stage === "proposal") return "Đề xuất";
+    if (stage === "won") return "Chốt thắng";
+    return formatRuntimeStatusVi(stage);
   }
-  return String(item.status || "Đang xử lý");
+  return formatRuntimeStatusVi(item.status);
 }
 
 function filterTasksForRole(
@@ -168,7 +150,7 @@ function GenericMyTasksComponent({
     userRoles && userRoles.length > 0 ? userRoles[0] : undefined;
   const roleDisplay =
     primaryRole && primaryRole !== RUNTIME_ACCESS_ROLE_ID
-      ? getRoleLabel(primaryRole)
+      ? formatRuntimeRoleVi(primaryRole)
       : "Thành viên được phân quyền";
 
   useEffect(() => {

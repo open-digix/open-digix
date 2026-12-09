@@ -38,11 +38,23 @@ import AttendanceShifts from "./AttendanceShifts";
 import AttendanceEvents from "./AttendanceEvents";
 import AttendanceApprovals from "./AttendanceApprovals";
 import WorkspaceLoadingSkeleton from "../workspace/WorkspaceLoadingSkeleton";
+import { attendancePolicyVersionLabel, attendanceTimeZoneLabel } from "@/lib/attendance/display";
 
 function monthRange(year: number, month: number) {
   const from = new Date(Date.UTC(year, month - 1, 1, -7)).toISOString();
   const to = new Date(Date.UTC(year, month, 1, -7)).toISOString();
   return { from, to };
+}
+
+function monthLabel(value: string): string {
+  const date = new Date(`${value}-01T00:00:00+07:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  const formatted = new Intl.DateTimeFormat("vi-VN", {
+    month: "long",
+    year: "numeric",
+    timeZone: "Asia/Ho_Chi_Minh",
+  }).format(date);
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
 interface AttendanceWorkspaceProps {
@@ -166,6 +178,10 @@ export default function AttendanceWorkspace({
     return <AttendanceLoadingSkeleton />;
   }
 
+  const selectedMonth = new Date(new Date(range.from).getTime() + 7 * 3_600_000)
+    .toISOString()
+    .slice(0, 7);
+
   return (
     <section aria-label="Chấm công" className={styles.workspace}>
       <header className="page-header">
@@ -190,7 +206,7 @@ export default function AttendanceWorkspace({
       </header>
       {policy && (
         <p className={styles.policy}>
-          Quy tắc {policy.version}: kỳ tháng theo {policy.timeZone}; ca mẫu{" "}
+          Quy tắc {attendancePolicyVersionLabel(policy.version)}: kỳ tháng theo {attendanceTimeZoneLabel(policy.timeZone)}; ca mẫu{" "}
           {policy.officeShift.startsAt}–{policy.officeShift.endsAt}, nghỉ{" "}
           {policy.officeShift.breakStartsAt}–{policy.officeShift.breakEndsAt};
           ân hạn cảnh báo {policy.lateGraceMinutes} phút; hạn bổ sung 17:00 ngày
@@ -202,17 +218,20 @@ export default function AttendanceWorkspace({
       <div className={styles.toolbar}>
         <label>
           Kỳ xem
-          <input
-            type="month"
-            value={new Date(new Date(range.from).getTime() + 7 * 3_600_000)
-              .toISOString()
-              .slice(0, 7)}
-            onChange={(event) => {
-              const [year, month] = event.target.value.split("-").map(Number);
-              if (!year || !month) return;
-              setRange(monthRange(year, month));
-            }}
-          />
+          <div className={styles.monthPicker}>
+            <span aria-hidden="true">{monthLabel(selectedMonth)}</span>
+            <input
+              className={styles.monthPickerInput}
+              type="month"
+              aria-label="Chọn kỳ xem"
+              value={selectedMonth}
+              onChange={(event) => {
+                const [year, month] = event.target.value.split("-").map(Number);
+                if (!year || !month) return;
+                setRange(monthRange(year, month));
+              }}
+            />
+          </div>
         </label>
         <button
           type="button"

@@ -169,6 +169,30 @@
   gap: 12px;
 }
 
+.monthPicker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  min-width: 220px;
+  padding: 8px 10px;
+  color: var(--ws-text);
+  background: var(--ws-bg-surface);
+  border: 1px solid var(--ws-border-strong);
+  border-radius: 8px;
+}
+
+.monthPickerInput {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100%;
+  min-height: 0 !important;
+  padding: 0 !important;
+  opacity: 0;
+  cursor: pointer;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));

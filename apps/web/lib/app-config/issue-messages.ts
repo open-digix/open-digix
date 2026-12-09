@@ -181,7 +181,7 @@ export function formatPermissionLabelVi(
     for (const feat of catalogFeatures) {
       const act = feat.actions.find((a) => a.permission === trimmed);
       if (act) {
-        return `${formatResourceLabel(act.resource)}: ${formatActionLabel(act.action)}`;
+        return `${formatResourceLabel(act.resource, feat.id)}: ${formatActionLabel(act.action)}`;
       }
     }
   }
@@ -190,7 +190,8 @@ export function formatPermissionLabelVi(
   if (parts.length >= 4) {
     const resource = parts[parts.length - 2];
     const action = parts[parts.length - 1];
-    return `${formatResourceLabel(resource)}: ${formatActionLabel(action)}`;
+    const featureId = parts.slice(0, -2).join(".");
+    return `${formatResourceLabel(resource, featureId)}: ${formatActionLabel(action)}`;
   }
   if (trimmed === "share.manage") return "Chia sẻ ứng dụng";
   if (trimmed === "ai.sources.manage") return "Quản lý nguồn tri thức AI";

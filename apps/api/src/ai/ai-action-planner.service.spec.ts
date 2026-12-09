@@ -125,7 +125,7 @@ function setup(writeEnabled = true) {
         lockVersion: 5,
       }),
     ),
-    get: jest.fn(() =>
+    get: jest.fn((): Promise<Record<string, unknown>> =>
       Promise.resolve({
         id: EMPLOYEE_ID,
         employeeCode: 'NV-1',
@@ -424,6 +424,40 @@ describe('AiActionPlannerService', () => {
       field: 'workEmail',
       before: 'old@example.com',
       after: 'new@example.com',
+    });
+  });
+
+  it('preserves assignment timestamps in a contact-only proposal', async () => {
+    const { planner, employees } = setup();
+    employees.get.mockImplementationOnce((): Promise<Record<string, unknown>> =>
+      Promise.resolve({
+        id: EMPLOYEE_ID,
+        employeeCode: 'NV-1',
+        fullName: 'Nguyễn Văn A',
+        workEmail: 'old@example.com',
+        workPhone: '0900000000',
+        departmentRef: 'dept-1',
+        positionRef: 'role-1',
+        accountMembershipId: null,
+        approverMembershipId: null,
+        employmentStatus: 'active',
+        effectiveFrom: new Date('2026-12-09T07:30:00.000Z'),
+        effectiveTo: new Date('2027-01-01T08:00:00.000Z'),
+        lockVersion: 5,
+      }),
+    );
+    const view = await planner.propose(TENANT, APP, MEMBER, {
+      plan: {
+        tool: 'employees.update',
+        targetId: EMPLOYEE_ID,
+        payload: { workPhone: '0909999999' },
+        expectedVersion: 5,
+      },
+    });
+    expect(view.payload).toMatchObject({
+      workPhone: '0909999999',
+      effectiveFrom: '2026-12-09T07:30:00.000Z',
+      effectiveTo: '2027-01-01T08:00:00.000Z',
     });
   });
 

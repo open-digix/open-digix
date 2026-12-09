@@ -32,6 +32,7 @@ import {
   buildAttendanceNavSection,
   buildPayrollNavSection,
 } from "../../lib/workspace/nav-sections";
+import { hasSystemPermission } from "../../lib/app-runtime/permissions";
 import {
   isDedicatedHrPage,
   isEmployeePage,
@@ -121,6 +122,18 @@ export default function Sidebar({
   const hasAttendanceFeature = Boolean(
     runtimeMeta?.attendanceEnabled !== false &&
     currentApp?.features?.some((f) => f.id === "hr.attendance"),
+  );
+  const isAppAssistantActive = Boolean(
+    currentAppId &&
+    (pathname === `/app/${currentAppId}/tro-ly` ||
+      pathname.startsWith(`/app/${currentAppId}/tro-ly/`)),
+  );
+  // B11 không trả roles: coi như được dùng trợ lý (giống nút nổi Trợ lý AI).
+  const canAskAi = Boolean(
+    currentApp &&
+    (!Array.isArray(currentApp.roles) ||
+      currentApp.roles.length === 0 ||
+      currentApp.roles.some((role) => hasSystemPermission(role, "ai.ask"))),
   );
 
   const controlAppsHref = buildSurfaceUrl(controlUrl, "/apps");
@@ -441,36 +454,38 @@ export default function Sidebar({
                 onHideTip={onHideTip}
               />
             )}
+            {canAskAi && (
+              <Link
+                href={`/app/${currentAppId}/tro-ly`}
+                className={`nav-link nav-assistant-link ${isAppAssistantActive ? "active" : ""}`}
+                aria-current={isAppAssistantActive ? "page" : undefined}
+                data-tip="Trợ lý AI"
+                onClick={onClose}
+                onMouseEnter={handleTipEnter("Trợ lý AI")}
+                onMouseLeave={onHideTip}
+                onFocus={handleTipEnter("Trợ lý AI")}
+                onBlur={onHideTip}
+              >
+                <svg
+                  viewBox="106 106 300 300"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="16"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M136 120H200L240 200V232H208L136 160Z" />
+                  <path d="M376 120V184L296 240H264V208L336 120Z" />
+                  <path d="M376 392H312L272 312V280H304L376 352Z" />
+                  <path d="M136 392V328L216 272H248V304L176 392Z" />
+                </svg>
+                <span className="lbl">Trợ lý AI</span>
+              </Link>
+            )}
           </div>
         )}
 
-        {surface === "app" ? (
-          <>
-            <div className="nav-group-label">HỆ THỐNG</div>
-            <a
-              href={controlAppsHref}
-              className="nav-link"
-              data-tip="Về trang quản lý"
-              onClick={onClose}
-              onMouseEnter={handleTipEnter("Về trang quản lý")}
-              onMouseLeave={onHideTip}
-              onFocus={handleTipEnter("Về trang quản lý")}
-              onBlur={onHideTip}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                aria-hidden="true"
-              >
-                <path d="M19 12H5" />
-                <polyline points="12 19 5 12 12 5" />
-              </svg>
-              <span className="lbl">Về trang quản lý</span>
-            </a>
-          </>
-        ) : (
+        {surface !== "app" && (
           <>
             {/* Nhóm HỆ THỐNG */}
             <div className="nav-group-label">HỆ THỐNG</div>
@@ -589,8 +604,38 @@ export default function Sidebar({
         </button>
       </div>
 
-      <div className="side-bottom">
-        <div className="side-foot">DigiX Lab v{packageJson.version}</div>
+      <div className="side-dock">
+        {surface === "app" && (
+          <nav className="side-system-nav" aria-label="Điều hướng hệ thống">
+            <div className="nav-group-label">HỆ THỐNG</div>
+            <a
+              href={controlAppsHref}
+              className="nav-link"
+              data-tip="Về trang quản lý"
+              onClick={onClose}
+              onMouseEnter={handleTipEnter("Về trang quản lý")}
+              onMouseLeave={onHideTip}
+              onFocus={handleTipEnter("Về trang quản lý")}
+              onBlur={onHideTip}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                aria-hidden="true"
+              >
+                <path d="M19 12H5" />
+                <polyline points="12 19 5 12 12 5" />
+              </svg>
+              <span className="lbl">Về trang quản lý</span>
+            </a>
+          </nav>
+        )}
+
+        <div className="side-bottom">
+          <div className="side-foot">DigiX Lab v{packageJson.version}</div>
+        </div>
       </div>
     </aside>
   );

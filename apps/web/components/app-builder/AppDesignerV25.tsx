@@ -40,6 +40,7 @@ import {
 } from "../../lib/app-config/actions";
 import {
   formatIssueMessageVi,
+  formatPermissionLabelVi,
   groupIssuesForDisplay,
   parseIssuePath,
   sanitizeDraftDefinitionV25,
@@ -52,6 +53,7 @@ import { buildDefaultAppLayout } from "../../lib/app-config/default-layout";
 import { suggestAction } from "../../lib/assistant/actions";
 import type { AiCitation } from "../../lib/assistant/types";
 import { useUnsavedChangesGuard } from "../../lib/tenant/useUnsavedChangesGuard";
+import { getRoleLabel } from "../../lib/tenant/types";
 import AiSuggestionModal from "./AiSuggestionModal";
 import FeaturesTab from "./FeaturesTab";
 import PagesTab from "./PagesTab";
@@ -1206,12 +1208,12 @@ export default function AppDesignerV25({
         </div>
         {draft.roles.length > 0 && (
           <div style={{ marginTop: 12, fontSize: 12, color: "var(--ws-muted)" }}>
-            <strong>Mã quyền theo vai trò:</strong>
+            <strong>Quyền theo vai trò:</strong>
             <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
               {draft.roles.map((r) => (
                 <li key={r.id}>
-                  <code>{r.id}</code>:{" "}
-                  <code>{r.permissions.join(", ") || "(chưa có quyền)"}</code>
+                  <code>{getRoleLabel(r.id)}</code>:{" "}
+                  <code>{r.permissions.map((permission) => formatPermissionLabelVi(permission, catalogFeatures)).join(", ") || "(chưa có quyền)"}</code>
                 </li>
               ))}
             </ul>

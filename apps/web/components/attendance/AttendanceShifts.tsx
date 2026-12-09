@@ -21,6 +21,7 @@ import { assignAttendanceShift, createAttendanceShift, listAttendanceEmployees }
 import type { Assignment, Shift } from "@/lib/attendance/types";
 import type { AttendanceView } from "@/lib/app-runtime/attendance-pages";
 import { attendanceDateInput } from "./date-input";
+import { attendanceTimeRangeLabel, attendanceTimeZoneLabel } from "@/lib/attendance/display";
 import styles from "./AttendanceWorkspace.module.css";
 
 interface Props {
@@ -91,7 +92,7 @@ export default function AttendanceShifts({
       {canReadShifts && <ul>
         {shifts.map((shift) => (
           <li key={shift.id}>
-            {shift.name} · {shift.startsAt} → {shift.endsAt} ({shift.timeZone})
+            {shift.name} · {attendanceTimeRangeLabel(shift.startsAt, shift.endsAt, shift.timeZone)} ({attendanceTimeZoneLabel(shift.timeZone)})
           </li>
         ))}
       </ul>}

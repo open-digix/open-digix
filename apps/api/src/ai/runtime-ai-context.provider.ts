@@ -106,6 +106,7 @@ interface EmployeeRow extends QueryResultRow {
   department_ref: string | null;
   position_ref: string | null;
   employment_status: string;
+  account_membership_id: string | null;
   effective_from: Date;
   effective_to: Date | null;
 }
@@ -173,7 +174,12 @@ export class RuntimeAiContextProvider {
       const readAll = await this.canReadPermissions(scope, [
         RUNTIME_DATA_READ_ALL_PERMISSION,
       ]);
-      const content = await this.readDomain(scope, domain, readAll);
+      const content = await this.readDomain(
+        scope,
+        domain,
+        readAll,
+        domain === 'employees' && isUnlinkedEmployeeQuestion(question),
+      );
       if (!content) continue;
       evidence.push({
         id: `runtime-${domain}-${scope.applicationVersionId}`,
@@ -266,6 +272,7 @@ export class RuntimeAiContextProvider {
     scope: AiScope,
     domain: RuntimeAiDomain,
     readAll: boolean,
+    unlinkedOnly: boolean,
   ): Promise<string | null> {
     switch (domain) {
       case 'materials':
@@ -283,7 +290,7 @@ export class RuntimeAiContextProvider {
       case 'opportunities':
         return this.readOpportunities(scope, readAll);
       case 'employees':
-        return this.readEmployees(scope, readAll);
+        return this.readEmployees(scope, readAll, unlinkedOnly);
       case 'builder_records':
         return null;
     }
@@ -454,6 +461,7 @@ export class RuntimeAiContextProvider {
   private async readEmployees(
     scope: AiScope,
     readAll: boolean,
+    unlinkedOnly = false,
   ): Promise<string | null> {
     const params: unknown[] = [scope.tenantId, scope.applicationId];
     const rowScopeClause = readAll
@@ -465,27 +473,31 @@ export class RuntimeAiContextProvider {
                e.full_name,
                e.work_email,
                e.department_ref,
-               e.position_ref,
-               e.employment_status,
-               e.effective_from,
-               e.effective_to
+                e.position_ref,
+                e.employment_status,
+                e.account_membership_id,
+                e.effective_from,
+                e.effective_to
         FROM employee_records e
         WHERE e.tenant_id = $1
           AND e.application_id = $2
-          AND e.effective_from <= now()
-          AND (e.effective_to IS NULL OR e.effective_to >= now())
-          ${rowScopeClause}
-        ORDER BY e.employee_code ASC
+           AND e.effective_from <= now()
+           AND (e.effective_to IS NULL OR e.effective_to >= now())
+           ${rowScopeClause}
+           ${unlinkedOnly ? 'AND e.account_membership_id IS NULL' : ''}
+         ORDER BY e.employee_code ASC
         LIMIT ${MAX_ROWS}
       `,
       params,
     );
     if (!result.rows.length) return null;
     return [
-      'Danh sách nhân viên hiện tại:',
+      unlinkedOnly
+        ? 'Danh sách nhân viên chưa liên kết tài khoản hiện tại:'
+        : 'Danh sách nhân viên hiện tại:',
       ...result.rows.map(
         (row) =>
-          `- ${safe(row.employee_code)}: ${safe(row.full_name)}; phòng ban ${safe(row.department_ref ?? 'chưa có')}; chức danh ${safe(row.position_ref ?? 'chưa có')}; trạng thái ${safe(row.employment_status)}; email công việc ${safe(row.work_email ?? 'chưa có')}`,
+          `- ${safe(row.employee_code)}: ${safe(row.full_name)}; phòng ban ${safe(row.department_ref ?? 'chưa có')}; chức danh ${safe(row.position_ref ?? 'chưa có')}; trạng thái ${safe(row.employment_status)}; email công việc ${safe(row.work_email ?? 'chưa có')}; tài khoản ${row.account_membership_id === null ? 'chưa liên kết' : 'đã liên kết'}`,
       ),
     ].join('\n');
   }
@@ -647,7 +659,11 @@ export function classifyRuntimeDomains(
 }
 
 const RUNTIME_DATA_INTENT =
-  /(dữ liệu|du lieu|bản ghi|ban ghi|hồ sơ|ho so|giao dịch|giao dich|danh sách|danh sach|liệt kê|liet ke|bao nhiêu|bao nhieu|đếm|dem|tổng|tong|hiện có|hien co|gần đây|gan day|record|records|data)/i;
+  /(dữ liệu|du lieu|bản ghi|ban ghi|hồ sơ|ho so|giao dịch|giao dich|danh sách|danh sach|liệt kê|liet ke|bao nhiêu|bao nhieu|đếm|dem|tổng|tong|hiện có|hien co|gần đây|gan day|chưa liên kết tài khoản|chua lien ket tai khoan|record|records|data)/i;
+
+function isUnlinkedEmployeeQuestion(question: string): boolean {
+  return /(chưa liên kết tài khoản|chua lien ket tai khoan)/i.test(question);
+}
 
 /** Distinguishes a request for live records from a conceptual/policy question. */
 export function isRuntimeDataQuestion(question: string): boolean {

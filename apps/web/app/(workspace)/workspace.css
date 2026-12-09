@@ -199,8 +199,24 @@
   display: none;
 }
 
+.ws-root .side-system-nav {
+  flex: none;
+  padding: 0 12px 12px;
+}
+
+/* Ghim khối HỆ THỐNG + phiên bản ở đáy: dù vùng cuộn là .side-nav hay cả sidebar
+   thì nút "Về trang quản lý" vẫn đứng yên, không trôi theo nội dung. */
+.ws-root .side-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  flex: none;
+  background: var(--ws-sidebar-bg);
+}
+
 .ws-root .side-nav-more {
   position: relative;
+  z-index: 3;
   flex: none;
   height: 0;
 }
@@ -5632,6 +5648,23 @@
   margin-left: 16px;
   padding-left: 8px;
   border-left: 1px solid var(--ws-sidebar-border);
+}
+
+.ws-root .nav-assistant-link {
+  margin-top: 8px;
+}
+
+/* Mark DigiX dạng outline: nét mảnh hơn icon 24px nên cần stroke rộng theo viewBox 300. */
+.ws-root .nav-assistant-link svg {
+  width: 20px;
+  height: 20px;
+  color: var(--ws-accent);
+  stroke-width: 16;
+}
+
+.ws-root .nav-assistant-link:hover svg,
+.ws-root .nav-assistant-link.active svg {
+  color: inherit;
 }
 
 .ws-root .nav-attendance-pages .nav-link,

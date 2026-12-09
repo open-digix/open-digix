@@ -88,10 +88,9 @@ function toText(value: unknown): string {
   return '';
 }
 
-function toIsoDate(value: unknown): string {
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
-  const text = toText(value);
-  return text.length >= 10 ? text.slice(0, 10) : text;
+function toIsoTimestamp(value: unknown): string {
+  if (value instanceof Date) return value.toISOString();
+  return toText(value);
 }
 
 function noEvidence(): NotFoundException {
@@ -512,13 +511,13 @@ export class AiActionPlannerService {
         (before.approverMembershipId as string | null) ?? null,
       employmentStatus:
         before.employmentStatus as UpdateEmployeeBody['employmentStatus'],
-      // EmployeeRecord stores dates as Date; the domain body takes ISO
-      // date strings (YYYY-MM-DD).
-      effectiveFrom: toIsoDate(before.effectiveFrom),
+      // Preserve the exact instants: truncating to YYYY-MM-DD would turn
+      // a contact-only update into an earlier assignment change.
+      effectiveFrom: toIsoTimestamp(before.effectiveFrom),
       effectiveTo:
         before.effectiveTo === null || before.effectiveTo === undefined
           ? null
-          : toIsoDate(before.effectiveTo),
+          : toIsoTimestamp(before.effectiveTo),
       expectedVersion: plan.expectedVersion as number,
     };
     return {

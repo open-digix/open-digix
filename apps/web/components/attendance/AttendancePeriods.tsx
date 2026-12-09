@@ -31,6 +31,15 @@ import type {
   Request,
   Review,
 } from "@/lib/attendance/types";
+import {
+  attendanceDateTimeLabel,
+  attendanceEmployeeLabel,
+  attendanceEventKindLabel,
+  attendanceExceptionLabel,
+  attendancePolicyVersionLabel,
+  attendanceRequestStatusLabel,
+  attendanceRequestTypeLabel,
+} from "@/lib/attendance/display";
 import styles from "./AttendanceWorkspace.module.css";
 
 interface Props {
@@ -118,7 +127,7 @@ export default function AttendancePeriods({
             ruleVersion: policy?.version ?? "",
           }), "Đã tạo kỳ công; cần đối soát trước khi xác nhận.");
         }}>
-          <p>Phiên bản quy tắc: {policy?.version ?? "Chưa có cấu hình"}</p>
+          <p>Phiên bản quy tắc: {attendancePolicyVersionLabel(policy?.version)}</p>
           <button disabled={busy || !policy}>Tạo kỳ công</button>
         </form>
       )}
@@ -132,7 +141,7 @@ export default function AttendancePeriods({
           <option value="">Chọn kỳ công</option>
           {periods.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.startsAt} — {item.endsAt}
+              {attendanceDateTimeLabel(item.startsAt)} — {attendanceDateTimeLabel(item.endsAt)}
             </option>
           ))}
         </select>
@@ -168,25 +177,25 @@ export default function AttendancePeriods({
                 {currentReview.lines.map((line) => (
                   <li key={line.assignmentId}>
                     <details>
-                      <summary>Phân ca {line.assignmentId} · {line.observedMinutes} phút ghi nhận</summary>
-                      <p>Nhân viên: {line.employee.employeeId} · Quy tắc: {period.ruleVersion}</p>
+                      <summary>Phân ca · {attendanceEmployeeLabel(line.employee)} · {line.observedMinutes} phút ghi nhận</summary>
+                      <p>Nhân viên: {attendanceEmployeeLabel(line.employee)} · Quy tắc: {attendancePolicyVersionLabel(period.ruleVersion)}</p>
                       <ul>
-                        {line.eventIds.map((id) => {
+                        {line.eventIds.map((id, index) => {
                           const source = events.find((item) => item.id === id);
                           return (
                             <li key={id}>
-                              Sự kiện {id}: {source
-                                ? `${source.kind === "in" ? "vào" : "ra"} lúc ${source.eventAt} (nhận ${source.receivedAt})`
+                              Sự kiện {index + 1}: {source
+                                ? `${attendanceEventKindLabel(source.kind)} lúc ${attendanceDateTimeLabel(source.eventAt)} (nhận ${attendanceDateTimeLabel(source.receivedAt)})`
                                 : "Nguồn không có trong phạm vi hoặc kỳ đang xem"}
                             </li>
                           );
                         })}
-                        {line.approvedRequestIds.map((id) => {
+                        {line.approvedRequestIds.map((id, index) => {
                           const source = requests.find((item) => item.id === id);
                           return (
                             <li key={id}>
-                              Đơn {id}: {source
-                                ? `${source.type}, ${source.status}`
+                              Đơn {index + 1}: {source
+                                ? `${attendanceRequestTypeLabel(source.type)}, ${attendanceRequestStatusLabel(source.status)}`
                                 : "Nguồn không có trong phạm vi hoặc kỳ đang xem"}
                             </li>
                           );
@@ -199,7 +208,7 @@ export default function AttendancePeriods({
               <ul aria-label="Ngoại lệ">
                 {currentReview.exceptions.map((issue, index) => (
                   <li key={`${issue.code}-${issue.assignmentId ?? index}`}>
-                    {issue.code} · {issue.employee.employeeId}
+                    {attendanceExceptionLabel(issue.code)} · {attendanceEmployeeLabel(issue.employee)}
                   </li>
                 ))}
               </ul>
