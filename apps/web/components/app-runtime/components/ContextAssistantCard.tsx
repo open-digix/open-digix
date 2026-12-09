@@ -19,6 +19,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { askAction } from "@/lib/assistant/actions";
+import type { OverviewContextOption } from "@/lib/app-runtime/overview/registry";
 
 export interface ContextAssistantCardProps {
   appId?: string;
@@ -31,6 +32,7 @@ export interface ContextAssistantCardProps {
   isMock?: boolean;
   label?: string;
   testId?: string;
+  contexts?: readonly OverviewContextOption[];
 }
 
 interface AssistantState {
@@ -50,11 +52,20 @@ export default function ContextAssistantCard({
   isMock = false,
   label,
   testId = "hpdi-i-context-assistant",
+  contexts,
 }: ContextAssistantCardProps) {
-  const isCrm = Boolean(
-    featureId?.startsWith("crm.") ||
-    ["customers", "contacts", "opportunities"].includes(resource || ""),
+  const [selectedContextId, setSelectedContextId] = useState<string>(
+    contexts?.[0]?.id ?? "",
   );
+  const activeContext =
+    contexts?.find((c) => c.id === selectedContextId) ?? contexts?.[0];
+  const effectiveFeatureId = activeContext?.featureId ?? featureId;
+  const effectiveResource = activeContext?.resource ?? resource;
+  const isCrm = Boolean(
+    effectiveFeatureId?.startsWith("crm.") ||
+    ["customers", "contacts", "opportunities"].includes(effectiveResource || ""),
+  );
+  const isHr = Boolean(effectiveFeatureId?.startsWith("hr."));
   const [showEvidence, setShowEvidence] = useState(false);
   const [state, setState] = useState<AssistantState>({
     status: "loading",
@@ -94,10 +105,12 @@ export default function ContextAssistantCard({
       });
     }, 15000);
     const question = recordId
-      ? `Tóm tắt ngữ cảnh và điều kiện xử lý cho ${resource || "bản ghi"} ${recordId}`
-      : isCrm
-        ? "Tóm tắt tình hình khách hàng và cơ hội đang mở"
-        : "Tóm tắt yêu cầu mua hàng và tồn kho hiện tại";
+      ? `Tóm tắt ngữ cảnh và điều kiện xử lý cho ${effectiveResource || "bản ghi"} ${recordId}`
+      : isHr
+        ? "Tóm tắt tình hình nhân sự, chấm công và tiền lương hiện tại"
+        : isCrm
+          ? "Tóm tắt tình hình khách hàng và cơ hội đang mở"
+          : "Tóm tắt yêu cầu mua hàng và tồn kho hiện tại";
 
     askAction(appId, question)
       .then((result) => {
@@ -161,7 +174,7 @@ export default function ContextAssistantCard({
       active = false;
       clearTimeout(timeout);
     };
-  }, [aiEnabled, appId, isCrm, isMock, readOnlyPreview, recordId, resource]);
+  }, [aiEnabled, appId, effectiveResource, isCrm, isHr, isMock, readOnlyPreview, recordId]);
 
   const displayState = staticState ?? state;
 
@@ -205,22 +218,47 @@ export default function ContextAssistantCard({
               color: "var(--ws-ink)",
             }}
           >
-            {label || (isCrm ? "Trợ lý ngữ cảnh CRM" : "Trợ lý ngữ cảnh ERP")}
+            {label ||
+              (contexts && contexts.length > 1
+                ? "Trợ lý ngữ cảnh"
+                : isHr
+                  ? "Trợ lý ngữ cảnh Nhân sự"
+                  : isCrm
+                    ? "Trợ lý ngữ cảnh Bán hàng"
+                    : "Trợ lý ngữ cảnh Mua hàng")}
           </h3>
         </div>
-        <span
-          className="badge"
-          style={{ fontSize: 11, border: "1px solid var(--ws-border)" }}
-          data-testid="context-assistant-status"
-        >
-          {displayState.status === "ready"
-            ? "AI-on · Có dẫn nguồn"
-            : displayState.status === "loading"
-              ? "Đang kiểm tra"
-              : displayState.status === "no_source"
-                ? "Chưa có nguồn AI"
-                : "AI-off"}
-        </span>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          {contexts && contexts.length > 1 && (
+            <select
+              className="select"
+              value={activeContext?.id || ""}
+              onChange={(e) => setSelectedContextId(e.target.value)}
+              aria-label="Chọn ngữ cảnh trợ lý"
+              data-testid="context-assistant-selector"
+              style={{ fontSize: 12, padding: "4px 8px", height: "auto" }}
+            >
+              {contexts.map((ctx) => (
+                <option key={ctx.id} value={ctx.id}>
+                  {ctx.label}
+                </option>
+              ))}
+            </select>
+          )}
+          <span
+            className="badge"
+            style={{ fontSize: 11, border: "1px solid var(--ws-border)" }}
+            data-testid="context-assistant-status"
+          >
+            {displayState.status === "ready"
+              ? "AI-on · Có dẫn nguồn"
+              : displayState.status === "loading"
+                ? "Đang kiểm tra"
+                : displayState.status === "no_source"
+                  ? "Chưa có nguồn AI"
+                  : "AI-off"}
+          </span>
+        </div>
       </div>
 
       <p
