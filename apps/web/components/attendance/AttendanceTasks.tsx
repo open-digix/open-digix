@@ -22,6 +22,11 @@ import {
   listAttendanceApprovalInbox,
 } from "@/lib/attendance/actions";
 import type { Request } from "@/lib/attendance/types";
+import {
+  attendanceEmployeeLabel,
+  attendanceRequestTypeLabel,
+  attendanceTimeRangeLabel,
+} from "@/lib/attendance/display";
 import WorkspaceLoadingSkeleton from "../workspace/WorkspaceLoadingSkeleton";
 
 export default function AttendanceTasks({
@@ -99,8 +104,8 @@ export default function AttendanceTasks({
         <ul>
           {current.items.map((request) => (
             <li key={request.id}>
-              {request.type} · {request.employee.employeeId} ·{" "}
-              {request.startsAt} → {request.endsAt}
+              {attendanceRequestTypeLabel(request.type)} · {attendanceEmployeeLabel(request.employee)} ·{" "}
+              {attendanceTimeRangeLabel(request.startsAt, request.endsAt)}
               <button
                 type="button"
                 disabled={busy}

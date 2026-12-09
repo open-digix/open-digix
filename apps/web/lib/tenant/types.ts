@@ -66,6 +66,7 @@ export const ROLE_LABELS: Record<string, string> = {
   hr_manager: "Quản lý nhân sự",
   hr_employee: "Nhân viên",
   attendance_manager: "Quản lý chấm công",
+  attendance_employee: "Nhân viên chấm công",
   viewer: "Người xem",
   payroll_maker: "Người lập lương",
   payroll_approver: "Người duyệt lương",

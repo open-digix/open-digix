@@ -30,6 +30,8 @@ import {
   getNextStage,
   formatHistoryResultVi,
   formatHistoryActionVi,
+  formatRuntimeIdentifier,
+  COLUMN_LABELS,
 } from "@/lib/app-runtime/display";
 import ContextAssistantCard from "./components/ContextAssistantCard";
 import { listEmployeeApproversAction, listEmployeeRolesAction } from "@/lib/employees/actions";
@@ -71,6 +73,20 @@ type EmployeeProvisionForm = {
   roleCode: string;
   email: string;
 };
+
+const TECHNICAL_DETAIL_KEYS = new Set([
+  "id",
+  "tenantId",
+  "tenant_id",
+  "applicationId",
+  "application_id",
+  "applicationVersionId",
+  "application_version_id",
+  "taskId",
+  "roleCode",
+  "sourceAppId",
+  "employeeId",
+]);
 
 function toDateTimeLocal(value: unknown): string {
   if (!value) return "";
@@ -1014,7 +1030,7 @@ export default function RecordDetailView({
           <strong>Không tìm thấy bản ghi</strong>
         </div>
         <p style={{ color: "var(--ws-muted)", marginBottom: 20, fontSize: 14 }}>
-          Bản ghi với mã <code style={{ fontWeight: 600 }}>{recordId}</code> không tồn tại hoặc đã bị xóa.
+          Không tìm thấy bản ghi này hoặc bản ghi đã bị xóa.
         </p>
         <button type="button" onClick={handleBack} className="button secondary">
           ← Quay lại danh sách
@@ -1619,7 +1635,7 @@ export default function RecordDetailView({
             <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
               <div>
                 <span style={{ color: "var(--ws-muted)" }}>Vai trò của tôi: </span>
-                <strong>{currentRole?.id || "Thành viên"}</strong>
+                <strong>{(currentRole?.id && ROLE_LABELS[currentRole.id]) || "Thành viên"}</strong>
               </div>
               {isRequestResource && (
                 <>
@@ -1757,13 +1773,13 @@ export default function RecordDetailView({
                 <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
                   Phòng ban
                 </label>
-                <span style={{ fontSize: 14 }}>{String(record.departmentRef || record.department_ref || "—")}</span>
+                <span style={{ fontSize: 14 }}>{formatRuntimeIdentifier(record.departmentRef || record.department_ref, "Chưa cập nhật")}</span>
               </div>
               <div>
                 <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
                   Chức vụ
                 </label>
-                <span style={{ fontSize: 14 }}>{String(record.positionRef || record.position_ref || "—")}</span>
+                <span style={{ fontSize: 14 }}>{formatRuntimeIdentifier(record.positionRef || record.position_ref, "Chưa cập nhật")}</span>
               </div>
               <div>
                 <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
@@ -1848,7 +1864,7 @@ export default function RecordDetailView({
                 <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
                   Mã khách hàng
                 </label>
-                <span style={{ fontSize: 14 }}>{String(record.customer_id || record.customerId || "—")}</span>
+                <span style={{ fontSize: 14 }}>{formatRuntimeIdentifier(record.customer_id || record.customerId, "Chưa liên kết")}</span>
               </div>
               <div>
                 <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
@@ -1880,7 +1896,7 @@ export default function RecordDetailView({
                   Mã chứng từ
                 </label>
                 <strong style={{ fontSize: 14 }}>
-                  {String(record.businessRecordId || record.business_record_id || record.id)}
+                  {formatRuntimeIdentifier(record.businessRecordId || record.business_record_id || record.id, "Chứng từ")}
                 </strong>
               </div>
               <div>
@@ -1989,14 +2005,14 @@ export default function RecordDetailView({
                 <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
                   Mã phiếu nhập kho
                 </label>
-                <strong style={{ fontSize: 14 }}>{String(record.id || "—")}</strong>
+                <strong style={{ fontSize: 14 }}>{formatRuntimeIdentifier(record.id, "Phiếu nhập kho")}</strong>
               </div>
               <div>
                 <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
                   Mã yêu cầu mua
                 </label>
                 <span style={{ fontSize: 14 }}>
-                  {String(record.purchaseRequestId || record.purchase_request_id || "—")}
+                  {formatRuntimeIdentifier(record.purchaseRequestId || record.purchase_request_id, "Yêu cầu mua")}
                 </span>
               </div>
               <div>
@@ -2024,14 +2040,18 @@ export default function RecordDetailView({
             </>
           ) : (
             Object.entries(record)
-              .filter(([k]) => k !== "history" && k !== "lines")
+              .filter(([k]) => k !== "history" && k !== "lines" && !TECHNICAL_DETAIL_KEYS.has(k))
               .slice(0, 8)
               .map(([key, val]) => (
                 <div key={key}>
                   <label style={{ display: "block", fontSize: 12, color: "var(--ws-muted)", marginBottom: 2 }}>
-                    {key}
+                    {COLUMN_LABELS[key] || "Thông tin"}
                   </label>
-                  <span style={{ fontSize: 14 }}>{String(val ?? "—")}</span>
+                  <span style={{ fontSize: 14 }}>
+                    {typeof val === "object" && val !== null
+                      ? String((val as Record<string, unknown>).name || (val as Record<string, unknown>).title || "—")
+                      : formatRuntimeIdentifier(val)}
+                  </span>
                 </div>
               ))
           )}
@@ -2118,8 +2138,8 @@ export default function RecordDetailView({
                       <tbody>
                         {employeeHistory.assignments.map((assignment, index) => (
                           <tr key={String(assignment.id || index)}>
-                            <td>{String(assignment.departmentRef || "—")}</td>
-                            <td>{String(assignment.positionRef || "—")}</td>
+                            <td>{formatRuntimeIdentifier(assignment.departmentRef, "Chưa cập nhật")}</td>
+                            <td>{formatRuntimeIdentifier(assignment.positionRef, "Chưa cập nhật")}</td>
                             <td>{formatDateVi(assignment.effectiveFrom)}</td>
                             <td>{formatDateVi(assignment.effectiveTo)}</td>
                           </tr>
@@ -2506,7 +2526,7 @@ export default function RecordDetailView({
                   return (
                     <tr key={String(line.id || idx)}>
                       <td>
-                        <strong>{matInfo?.sku || String(line.sku || matId.slice(0, 8))}</strong>
+                        <strong>{matInfo?.sku || String(line.sku || formatRuntimeIdentifier(matId, "Vật tư chưa xác định"))}</strong>
                       </td>
                       <td>{matInfo?.name || String(line.name || line.title || "—")}</td>
                       <td style={{ fontWeight: 600 }}>{Number(line.quantity || 0).toLocaleString("vi-VN")}</td>

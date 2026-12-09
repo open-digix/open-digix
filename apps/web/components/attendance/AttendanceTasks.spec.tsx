@@ -53,7 +53,8 @@ describe("AttendanceTasks", () => {
     decide.mockResolvedValue({ ok: true, data: {} as never });
     const user = userEvent.setup();
     render(<AttendanceTasks appId="app-a" />);
-    expect(await screen.findByText(/employee-a/)).toBeTruthy();
+    expect(await screen.findByText(/Nhân viên liên quan/)).toBeTruthy();
+    expect(screen.queryByText(/employee-a/)).toBeNull();
     const reject = screen.getByRole("button", { name: "Từ chối đơn" });
     expect((reject as HTMLButtonElement).disabled).toBe(true);
     await user.type(

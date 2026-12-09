@@ -21,6 +21,11 @@ import { createAttendanceRequest, decideAttendanceRequest, recordAttendance } fr
 import type { Event, Request } from "@/lib/attendance/types";
 import type { AttendanceView } from "@/lib/app-runtime/attendance-pages";
 import { attendanceDateInput } from "./date-input";
+import {
+  attendanceDateTimeLabel,
+  attendanceRequestStatusLabel,
+  attendanceRequestTypeLabel,
+} from "@/lib/attendance/display";
 import styles from "./AttendanceWorkspace.module.css";
 
 interface Props {
@@ -153,7 +158,7 @@ export default function AttendanceEvents({
         <ul>
           {requests.map((request) => (
             <li key={request.id}>
-              {request.type} · {request.status} · {request.startsAt}
+              {attendanceRequestTypeLabel(request.type)} · {attendanceRequestStatusLabel(request.status)} · {attendanceDateTimeLabel(request.startsAt)}
               {request.status === "draft" && (
                 <button disabled={busy} onClick={() => void mutate(
                   () => decideAttendanceRequest(appId, request.id, "submit", request.lockVersion),

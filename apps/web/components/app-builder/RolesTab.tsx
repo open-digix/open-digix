@@ -648,7 +648,7 @@ export default function RolesTab({
                                   data-testid={`perm-${activeRole.id}-${act.permission}`}
                                 />
                                 <span>
-                                  <strong>{formatResourceLabel(act.resource)}:</strong>{" "}
+                                  <strong>{formatResourceLabel(act.resource, feat.id)}:</strong>{" "}
                                   {formatActionLabel(act.action)}
                                 </span>
                               </label>

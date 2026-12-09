@@ -50,10 +50,10 @@ export interface SharingTabProps {
 }
 
 const FALLBACK_SUGGESTED_TARGET_ROLES = [
-  { code: "sales", label: "Nhân viên kinh doanh (sales)" },
-  { code: "manager", label: "Quản lý (manager)" },
-  { code: "buyer", label: "Người mua hàng (buyer)" },
-  { code: "viewer", label: "Người xem (viewer)" },
+  { code: "sales", label: "Nhân viên kinh doanh" },
+  { code: "manager", label: "Quản lý" },
+  { code: "buyer", label: "Người mua hàng" },
+  { code: "viewer", label: "Người xem" },
 ];
 
 function formatDateTimeVi(iso?: string | null): string {
@@ -204,7 +204,7 @@ export default function SharingTab({
         .filter((r) => !EXCLUDED_TARGET_SHARE_ROLES.has(r.id))
         .map((r) => ({
           code: r.id,
-          label: `${r.name || getRoleLabel(r.id)} (${r.id})`,
+          label: r.name || getRoleLabel(r.id),
         }));
       if (fromTarget.length > 0) return fromTarget;
     }

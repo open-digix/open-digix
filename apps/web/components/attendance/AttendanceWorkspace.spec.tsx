@@ -88,6 +88,8 @@ describe("AttendanceWorkspace", () => {
     render(<AttendanceWorkspace appId="app-a" view="shifts" />);
 
     expect(await screen.findByText(/Ca sáng/)).toBeTruthy();
+    expect(screen.getByText("Tháng 12 năm 2026")).toBeTruthy();
+    expect(screen.queryByText("December 2026")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Tải lại" }));
     expect(screen.getByTestId("workspace-loading-skeleton")).toHaveAttribute("aria-busy", "true");
     expect(screen.getByText(/Ca sáng/)).toBeTruthy();
@@ -338,7 +340,8 @@ describe("AttendanceWorkspace", () => {
     decide.mockResolvedValue({ ok: true, data: {} as never });
     const user = userEvent.setup();
     render(<AttendanceWorkspace appId="app-a" canApprove />);
-    expect(await screen.findByText(/employee-a/)).toBeTruthy();
+    expect(await screen.findByText(/Nhân viên liên quan/)).toBeTruthy();
+    expect(screen.queryByText(/employee-a/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Duyệt đơn" }));
     expect(decide).toHaveBeenCalledWith("app-a", "request-a", "approve", 2);
   });
@@ -383,7 +386,8 @@ describe("AttendanceWorkspace", () => {
       approverMembershipId: "approver-a", lockVersion: 1,
     }] });
     render(<AttendanceWorkspace appId="app-a" view="approvals" canApprove />);
-    expect(await screen.findByText(/employee-a/)).toBeTruthy();
+    expect(await screen.findByText(/Nhân viên liên quan/)).toBeTruthy();
+    expect(screen.queryByText(/employee-a/)).toBeNull();
     expect(list).not.toHaveBeenCalled();
     expect(screen.queryByRole("heading", { name: "Đơn chấm công" })).toBeNull();
   });
@@ -516,7 +520,9 @@ describe("AttendanceWorkspace", () => {
     expect(screen.getByRole("button", { name: "Lập phiên đối soát" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Xác nhận bảng công" })).toBeNull();
     await user.click(screen.getByText(/480 phút ghi nhận/));
-    expect(screen.getByText(/Sự kiện event-a: vào lúc/)).toBeTruthy();
-    expect(screen.getByText(/Quy tắc: v1/)).toBeTruthy();
+    expect(screen.getByText(/Sự kiện 1: Vào ca lúc/)).toBeTruthy();
+    expect(screen.queryByText(/event-a/)).toBeNull();
+    expect(screen.queryByText(/assignment-a/)).toBeNull();
+    expect(screen.getByText(/Quy tắc: Phiên bản đang áp dụng/)).toBeTruthy();
   });
 });

@@ -30,6 +30,10 @@ import {
   formatDateVi,
   renderMembershipText,
   getMaterialsSummary,
+  formatRuntimeIdentifier,
+  formatRuntimeRecordTitle,
+  formatRuntimeRoleVi,
+  formatRuntimeStatusVi,
 } from "@/lib/app-runtime/display";
 
 export interface TableComponentProps {
@@ -172,7 +176,7 @@ export default function TableComponent({
     if (s === "qualification") {
       return <span className="app-badge draft">Đánh giá</span>;
     }
-    return String(val);
+    return <span className="app-badge draft">{formatRuntimeStatusVi(val)}</span>;
   };
 
   const formatDate = (val: unknown): string => {
@@ -250,11 +254,17 @@ export default function TableComponent({
       return true;
     } catch (err: unknown) {
       if (requestId === loadRequestRef.current) {
+        const statusErr = (err as { status?: number }).status ?? 500;
         const errCode = (err as { code?: string }).code;
         setLoadError(
-          resource === "employees"
-            ? employeeErrorVi(errCode, formatHttpErrorVi(err, "Không thể tải danh sách nhân viên."))
-            : formatHttpErrorVi(err, "Lỗi tải dữ liệu từ máy chủ."),
+          statusErr === 403
+            ? "Bạn không có quyền truy cập danh sách này."
+            : resource === "employees"
+              ? employeeErrorVi(
+                  errCode,
+                  formatHttpErrorVi(err, "Không thể tải danh sách nhân viên."),
+                )
+              : formatHttpErrorVi(err, "Lỗi tải dữ liệu từ máy chủ."),
         );
       }
       return false;
@@ -557,19 +567,19 @@ export default function TableComponent({
       }
     }
 
+    if ((val === null || val === undefined) && col === "businessRecordId") {
+      const fallback = formatRuntimeIdentifier(row.businessRecordId || row.id, "Chứng từ");
+      const detailUrl = getRecordDetailUrl(row);
+      return detailUrl ? (
+        <Link href={detailUrl} style={{ color: "var(--ws-accent)", fontWeight: 700, whiteSpace: "nowrap" }}>
+          {fallback}
+        </Link>
+      ) : (
+        <span style={{ whiteSpace: "nowrap" }}>{fallback}</span>
+      );
+    }
+
     if (val === null || val === undefined) {
-      if (col === "businessRecordId") {
-        const fallbackId = String(row.businessRecordId || row.id || "—");
-        const detailUrl = getRecordDetailUrl(row);
-        if (detailUrl && fallbackId !== "—") {
-          return (
-            <Link href={detailUrl} style={{ color: "var(--ws-accent)", fontWeight: 700, whiteSpace: "nowrap" }}>
-              {fallbackId}
-            </Link>
-          );
-        }
-        return <span style={{ whiteSpace: "nowrap" }}>{fallbackId}</span>;
-      }
       if (col === "requesterMembershipId") {
         return renderMembershipCell(row.requesterMembershipId || row.requester || row.createdByMembershipId, row);
       }
@@ -660,6 +670,55 @@ export default function TableComponent({
       }
       return str;
     };
+    const isTechnicalIdentifierColumn =
+      col === "taskId" ||
+      col === "businessRecordId" ||
+      col === "business_record_id" ||
+      col === "purchaseRequestId" ||
+      col === "purchase_request_id" ||
+      col === "id";
+    if (isTechnicalIdentifierColumn) {
+      const fallback =
+        col === "taskId"
+          ? "Công việc cần xử lý"
+          : col === "purchaseRequestId" || col === "purchase_request_id"
+            ? "Yêu cầu mua"
+            : col === "businessRecordId" || col === "business_record_id"
+              ? "Chứng từ"
+              : resource === "receipts"
+                ? "Phiếu nhập kho"
+                : "Bản ghi";
+      const codeCandidate = row.requestCode || row.code;
+      const display =
+        (col === "id" || col === "businessRecordId" || col === "business_record_id") &&
+        typeof codeCandidate === "string" &&
+        codeCandidate.trim()
+          ? codeCandidate.trim()
+          : formatRuntimeIdentifier(val, fallback);
+      if (detailUrl) {
+        return (
+          <Link
+            href={detailUrl}
+            title={String(val)}
+            style={{ color: "var(--ws-accent)", fontWeight: 700, whiteSpace: "nowrap" }}
+          >
+            {display}
+          </Link>
+        );
+      }
+      return (
+        <span
+          aria-disabled={readOnlyPreview ? "true" : undefined}
+          title={String(val)}
+          style={{ color: "var(--ws-accent)", fontWeight: 700, whiteSpace: "nowrap" }}
+        >
+          {display}
+        </span>
+      );
+    }
+    if (col === "roleCode") {
+      return formatRuntimeRoleVi(val);
+    }
     if (
       col === "code" ||
       col === "customer_code" ||
@@ -951,7 +1010,7 @@ export default function TableComponent({
         ) : (
           processedItems.map((row, idx) => {
             const detailUrl = getRecordDetailUrl(row);
-            const code = String(
+            const code = formatRuntimeIdentifier(
               (isEmployeeResource && (row.employeeCode || row.employee_code)) ||
               row.businessRecordId ||
               row.customer_code ||
@@ -963,13 +1022,7 @@ export default function TableComponent({
             );
             const title = isRequestResource
               ? getMaterialsSummary(row, materialsMap)
-              : String(
-                  (isEmployeeResource && (row.fullName || row.full_name)) ||
-                    row.name ||
-                    row.title ||
-                    row.customerName ||
-                    "Bản ghi",
-                );
+              : formatRuntimeRecordTitle(row, resource);
             const statusVal = row.status || row.stage || row.requestStatus;
             const creator = isRequestResource
               ? renderMembershipText(

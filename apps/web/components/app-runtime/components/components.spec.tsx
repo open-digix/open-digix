@@ -22,9 +22,14 @@ import TableComponent from "./TableComponent";
 import ActionComponent from "./ActionComponent";
 import MetricComponent from "./MetricComponent";
 import DetailComponent from "./DetailComponent";
+import MyTasksComponent from "./MyTasksComponent";
 import { MockDataSource } from "@/lib/app-runtime/data-source";
 import type { NormalizedComponent } from "@/lib/app-runtime/types";
 import { notifyEmployeeRecordsChanged } from "@/lib/employees/records-changed";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
 
 describe("components", () => {
   it("refreshes only the matching employee list after a successful import", async () => {
@@ -154,6 +159,133 @@ describe("components", () => {
     expect((await screen.findAllByText("NV-002")).length).toBeGreaterThan(0);
     expect(screen.getByText("Mã nhân viên")).toBeInTheDocument();
     expect(screen.queryByText(employeeId)).toBeNull();
+  });
+
+  it("does not expose workflow task UUIDs or role codes", async () => {
+    const taskId = "33333333-3333-4333-8333-333333333333";
+    const recordId = "44444444-4444-4444-8444-444444444444";
+    const dataSource = {
+      isMock: false,
+      list: vi.fn().mockResolvedValue({
+        items: [
+          {
+            taskId,
+            businessRecordId: recordId,
+            roleCode: "approver",
+            requestStatus: "pending",
+            dueAt: "2026-12-10T09:00:00.000Z",
+          },
+        ],
+        nextCursor: null,
+      }),
+    } as unknown as import("@/lib/app-runtime/types").DataSource;
+    const component: NormalizedComponent = {
+      id: "table_tasks",
+      type: "table",
+      componentVersion: 1,
+      featureId: "erp.purchase_requests",
+      resource: "tasks",
+      zone: "main",
+      order: 0,
+      hidden: false,
+    };
+
+    render(<TableComponent component={component} dataSource={dataSource} appId="app-1" pageId="purchase" />);
+
+    expect(await screen.findByText("Người duyệt")).toBeInTheDocument();
+    expect(screen.getAllByText("Chờ duyệt").length).toBeGreaterThan(0);
+    expect(screen.queryByText(taskId)).toBeNull();
+    expect(screen.queryByText(recordId)).toBeNull();
+  });
+
+  it("does not expose receipt and purchase request UUIDs", async () => {
+    const receiptId = "55555555-5555-4555-8555-555555555555";
+    const purchaseRequestId = "66666666-6666-4666-8666-666666666666";
+    const dataSource = {
+      isMock: false,
+      list: vi.fn().mockResolvedValue({
+        items: [{ id: receiptId, purchaseRequestId, createdAt: "2026-12-09T01:00:00.000Z" }],
+        nextCursor: null,
+      }),
+    } as unknown as import("@/lib/app-runtime/types").DataSource;
+    const component: NormalizedComponent = {
+      id: "table_receipts",
+      type: "table",
+      componentVersion: 1,
+      featureId: "erp.inventory",
+      resource: "receipts",
+      zone: "main",
+      order: 0,
+      hidden: false,
+    };
+
+    render(<TableComponent component={component} dataSource={dataSource} appId="app-1" pageId="nhap-kho" />);
+
+    expect((await screen.findAllByText("Phiếu nhập kho")).length).toBeGreaterThan(0);
+    expect(screen.getByText("Yêu cầu mua")).toBeInTheDocument();
+    expect(screen.queryByText(receiptId)).toBeNull();
+    expect(screen.queryByText(purchaseRequestId)).toBeNull();
+  });
+
+  it("filters technical fields from generic detail output", async () => {
+    const technicalId = "77777777-7777-4777-8777-777777777777";
+    const dataSource = {
+      isMock: false,
+      list: vi.fn().mockResolvedValue({
+        items: [{ id: technicalId, status: "backend_only", name: "Bản ghi mẫu" }],
+      }),
+    } as unknown as import("@/lib/app-runtime/types").DataSource;
+
+    render(
+      <DetailComponent
+        component={{
+          id: "detail_generic",
+          type: "detail",
+          componentVersion: 1,
+          featureId: "erp.materials",
+          resource: "custom-records",
+          zone: "main",
+          order: 0,
+          hidden: false,
+        }}
+        dataSource={dataSource}
+      />,
+    );
+
+    expect(await screen.findByText("Bản ghi mẫu")).toBeInTheDocument();
+    expect(screen.queryByText(technicalId)).toBeNull();
+    expect(screen.getByText("Đang xử lý")).toBeInTheDocument();
+  });
+
+  it("uses a human task title instead of an id fragment", async () => {
+    const taskId = "88888888-8888-4888-8888-888888888888";
+    const dataSource = {
+      isMock: false,
+      list: vi.fn().mockResolvedValue({
+        items: [{ id: taskId, status: "backend_only" }],
+      }),
+    } as unknown as import("@/lib/app-runtime/types").DataSource;
+
+    render(
+      <MyTasksComponent
+        component={{
+          id: "my_tasks",
+          type: "my_tasks",
+          componentVersion: 1,
+          featureId: "erp.purchase_requests",
+          resource: "tasks",
+          zone: "main",
+          order: 0,
+          hidden: false,
+        }}
+        dataSource={dataSource}
+        readOnlyPreview
+      />,
+    );
+
+    expect(await screen.findByText("Công việc cần xử lý")).toBeInTheDocument();
+    expect(screen.getByText(/Trạng thái:/)).toHaveTextContent("Đang xử lý");
+    expect(screen.queryByText(taskId.slice(0, 8))).toBeNull();
   });
 
   it("FormComponent submit dữ liệu và hiển thị thông báo thành công", async () => {

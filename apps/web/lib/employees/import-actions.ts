@@ -48,7 +48,7 @@ function errorVi(error: unknown): string {
     case "APP_PERMISSION_DENIED":
     case "FORBIDDEN": return "Bạn không có quyền nhập nhân viên trong ứng dụng này.";
     case "SERVICE_UNAVAILABLE": return "Không thể kết nối đến API. Vui lòng thử lại.";
-    default: return `Không thể xử lý tệp nhân sự (mã lỗi: ${error.code}).`;
+    default: return "Không thể xử lý tệp nhân sự. Vui lòng thử lại sau.";
   }
 }
 
