@@ -182,6 +182,66 @@ if (
   throw new Error(`Self Employee lookup returned an unexpected shape: ${JSON.stringify(selfEmployee.data)}`);
 }
 
+const template = await api(`${base}/templates`, adminToken, tenantId, {
+  method: "POST",
+  body: {
+    name: "Gateway daily schedule",
+    timeZone: "Asia/Ho_Chi_Minh",
+    startsAt: "08:00",
+    endsAt: "17:00",
+  },
+  expected: 201,
+});
+const scheduleDate = new Date(Date.now() + (1500 + Math.floor(Math.random() * 1000)) * 86_400_000)
+  .toISOString().slice(0, 10);
+const selection = {
+  templateId: template.data.id,
+  employees: [employeeRef],
+  fromDate: scheduleDate,
+  toDate: scheduleDate,
+  weekdays: [0, 1, 2, 3, 4, 5, 6],
+  excludedDates: [],
+};
+const preview = await api(`${base}/schedules/preview`, adminToken, tenantId, {
+  method: "POST", body: selection, expected: 201,
+});
+if (!preview.data?.canApply || preview.data.count !== 1) {
+  throw new Error("Gateway daily preview did not produce one schedulable shift.");
+}
+const scheduled = await api(`${base}/schedules`, adminToken, tenantId, {
+  method: "POST",
+  headers: { "Idempotency-Key": crypto.randomUUID() },
+  body: { ...selection, previewToken: preview.data.previewToken },
+  expected: 201,
+});
+const dailyShift = scheduled.data?.assignments?.[0];
+if (scheduled.data?.count !== 1 || !dailyShift?.id) {
+  throw new Error("Gateway daily apply did not persist one shift.");
+}
+const dailyRange = `fromDate=${scheduleDate}&toDate=${scheduleDate}`;
+const managerSchedule = await api(`${base}/schedule?${dailyRange}`, adminToken, tenantId);
+const mySchedule = await api(`${base}/schedule/me?${dailyRange}`, employeeToken, tenantId);
+if (
+  !managerSchedule.data?.items?.some((item) => item.id === dailyShift.id) ||
+  !mySchedule.data?.items?.some((item) => item.id === dailyShift.id)
+) {
+  throw new Error("Gateway daily shift is missing from manager or self schedule.");
+}
+const detail = await api(`${base}/schedule/${dailyShift.id}`, adminToken, tenantId);
+if (detail.data?.id !== dailyShift.id) throw new Error("Gateway daily detail did not match.");
+const cancellation = await api(`${base}/schedule/${dailyShift.id}/cancel`, adminToken, tenantId, {
+  method: "POST",
+  body: { expectedVersion: dailyShift.lockVersion, reason: "Gateway daily schedule E2E" },
+  expected: 201,
+});
+if (cancellation.data?.status !== "cancelled") {
+  throw new Error("Gateway daily cancellation did not retain a cancelled shift.");
+}
+const cancelledDetail = await api(`${base}/schedule/${dailyShift.id}`, adminToken, tenantId);
+if (cancelledDetail.data?.status !== "cancelled" || cancelledDetail.data?.history?.length !== 1) {
+  throw new Error("Gateway daily cancellation history is missing.");
+}
+
 const deniedGrant = await api(
   `/v1/apps/${employeeAppId}/employee-read-grants`,
   approverToken,
@@ -280,6 +340,8 @@ console.log(JSON.stringify({
     employeeId: selfEmployee.data.employeeId,
   },
   assignmentId: assignment.data.id,
+  dailyShiftId: dailyShift.id,
+  dailyShiftStatus: cancelledDetail.data.status,
   eventId: event.data.id,
   requestId: request.data.id,
   requestStatus: approved.data.status,

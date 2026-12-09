@@ -103,9 +103,10 @@ phút quan sát hay tính công/lương**.
   đổi giờ ca, và công được công nhận **chưa chốt**. C0 fail-closed: không tự
   cấp quyền nhóm, không tự khấu trừ nghỉ, không cho sửa ca có chứng cứ.
 
-**Ranh giới chưa nghiệm thu với Người 3:** “ca thuộc kỳ” theo ngày bắt đầu
-đã được chốt tại [Quy tắc Chấm công v1](quy-tac-cham-cong-v1.md), nhưng
-`review/confirm` hiện vẫn chặn ca cắt qua ranh giới kỳ
-(`ASSIGNMENT_CROSSES_PERIOD`). Chưa thể dùng fixture 31/12 → 01/01 để
-confirm kỳ tháng 12 cho đến khi #284 triển khai cùng quy tắc truy sự kiện,
-đối soát và snapshot. C0 này không tuyên bố pipeline kỳ đã hỗ trợ ca qua kỳ.
+**Tích hợp kỳ (sau C0):** “ca thuộc kỳ” theo ngày bắt đầu đã được chốt tại
+[Quy tắc Chấm công v1](quy-tac-cham-cong-v1.md). Review, confirm và
+reconcile lấy ca theo thời điểm bắt đầu trong kỳ, mở cửa sổ sự kiện tới hết
+ca và loại sự kiện thuộc ca bắt đầu kỳ trước. Ca 31/12 → 01/01 có thể chốt
+vào tháng 12 sau khi ca kết thúc, qua cutoff, đủ nguồn và hết ngoại lệ;
+test PostgreSQL bảo đảm không tính ca đó hai lần ở tháng 01. Nghiệm thu
+gateway vẫn cần chạy với môi trường tích hợp đã seed.

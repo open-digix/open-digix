@@ -71,3 +71,39 @@ jobs:
       - name: Test Web
         if: matrix.app == 'web'
         run: npm test
+
+  attendance-postgres:
+    name: attendance-postgres
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: digix
+          POSTGRES_PASSWORD: integration_test
+          POSTGRES_DB: digix_attendance_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U digix -d digix_attendance_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    defaults:
+      run:
+        working-directory: apps/api
+    env:
+      DB_HOST: localhost
+      DB_PORT: '5432'
+      DB_USER: digix
+      DB_PASSWORD: integration_test
+      DB_NAME: postgres
+      ATTENDANCE_TEST_DB: digix_attendance_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/api/package-lock.json
+      - run: npm ci
+      - name: Test Attendance against PostgreSQL
+        run: npm test -- --runInBand attendance.integration.spec.ts

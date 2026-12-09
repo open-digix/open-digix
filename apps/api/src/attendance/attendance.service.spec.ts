@@ -93,6 +93,8 @@ function setup() {
       timeZone: 'UTC',
     }),
     assignments: jest.fn().mockResolvedValue([assignment]),
+    periodAssignments: jest.fn().mockResolvedValue([assignment]),
+    priorPeriodAssignments: jest.fn().mockResolvedValue([]),
     employeeAssignments: jest.fn().mockResolvedValue([assignment]),
     events: jest.fn().mockResolvedValue(events),
     requests: jest.fn().mockResolvedValue([]),
@@ -168,7 +170,7 @@ describe('AttendanceService daily scheduling', () => {
 
   it('does not review a historical month-long assignment as a workday', async () => {
     const { service, repo } = setup();
-    repo.assignments.mockResolvedValue([
+    repo.periodAssignments.mockResolvedValue([
       {
         ...assignment,
         startsAt: '2026-12-01T08:00:00+07:00',
@@ -220,6 +222,74 @@ describe('AttendanceService Vietnam period cutoff', () => {
       ConflictException,
     );
     expect(repo.saveSnapshot).not.toHaveBeenCalled();
+  });
+});
+
+describe('AttendanceService cross-month period', () => {
+  const night = {
+    ...assignment,
+    startsAt: '2026-12-31T15:00:00.000Z',
+    endsAt: '2026-12-31T23:00:00.000Z',
+  };
+  const periodEnd = '2026-12-31T17:00:00.000Z';
+
+  it('reviews and confirms the full 31/12 night shift in the December period', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2027-01-10T00:00:00Z'));
+    try {
+      const { service, repo } = setup();
+      repo.period.mockResolvedValue({
+        id: 'period-a',
+        starts_at: new Date('2026-11-30T17:00:00.000Z'),
+        ends_at: new Date(periodEnd),
+        rule_version: 'approved-v1',
+      });
+      repo.periodAssignments.mockResolvedValue([night]);
+      repo.events.mockResolvedValue([
+        { ...events[0], eventAt: night.startsAt, receivedAt: night.startsAt },
+        { ...events[1], eventAt: night.endsAt, receivedAt: night.endsAt },
+      ]);
+      await expect(
+        service.reviewPeriod(actor, 'period-a'),
+      ).resolves.toMatchObject({
+        lines: [{ assignmentId: night.id, observedMinutes: 480 }],
+        exceptions: [],
+      });
+      await expect(
+        service.confirmPeriod(actor, 'period-a'),
+      ).resolves.toMatchObject({
+        snapshot: { lines: [{ assignmentId: night.id, observedMinutes: 480 }] },
+      });
+      expect(repo.events).toHaveBeenCalledWith(
+        actor,
+        '2026-11-30T17:00:00.000Z',
+        night.endsAt,
+        expect.anything(),
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('does not confirm a night shift until it has ended', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-31T20:00:00Z'));
+    try {
+      const { service, repo } = setup();
+      repo.period.mockResolvedValue({
+        id: 'period-a',
+        starts_at: new Date('2026-11-30T17:00:00.000Z'),
+        ends_at: new Date(periodEnd),
+        rule_version: 'approved-v1',
+      });
+      repo.periodAssignments.mockResolvedValue([night]);
+      await expect(
+        service.confirmPeriod(actor, 'period-a'),
+      ).rejects.toMatchObject({
+        response: { error: { code: 'PERIOD_SHIFT_PENDING' } },
+      });
+      expect(repo.saveSnapshot).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
 
@@ -393,8 +463,9 @@ describe('AttendanceService source and state guards', () => {
   });
 
   it('prevents empty periods and confirms a sourced snapshot once', async () => {
+    jest.setSystemTime(new Date('2026-12-06T00:00:00Z'));
     const { service, repo } = setup();
-    repo.assignments.mockResolvedValueOnce([]);
+    repo.periodAssignments.mockResolvedValueOnce([]);
     await expect(service.confirmPeriod(actor, 'period-a')).rejects.toThrow(
       UnprocessableEntityException,
     );
@@ -412,6 +483,7 @@ describe('AttendanceService source and state guards', () => {
   });
 
   it('creates a new revision with an explicit reason, preserving the old snapshot', async () => {
+    jest.setSystemTime(new Date('2026-12-06T00:00:00Z'));
     const { service, repo } = setup();
     const old = {
       id: 'snapshot-old',

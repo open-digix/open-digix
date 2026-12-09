@@ -34,6 +34,10 @@ import { DATABASE_POOL } from '../database/database.module';
 import { getDatabaseConfig } from '../database/database.config';
 import { migrateDatabase } from '../database/migration-runner';
 import { attendanceMigration } from './attendance.migration';
+import { attendanceSchedulingMigration } from './attendance-scheduling.migration';
+import { attendanceDailyMigration } from './attendance-daily.migration';
+import { AttendanceDailyRepository } from './attendance-daily.repository';
+import { AttendanceDailyService } from './attendance-daily.service';
 import { attendanceEmployeeShareMigration } from '../app-shares/hr-employee-read.migration';
 import { HrEmployeeReadService } from '../app-shares/hr-employee-read.service';
 import { C2EmployeeProjectionSource } from './attendance.c2-source';
@@ -90,6 +94,8 @@ integration('Attendance PostgreSQL integration', () => {
     // along with all synthetic tenant/app/employee fixtures at suite end.
     await client.query(attendanceMigration.sql);
     await client.query(attendanceEmployeeShareMigration.sql);
+    await client.query(attendanceSchedulingMigration.sql);
+    await client.query(attendanceDailyMigration.sql);
     repository = new AttendanceRepository(pool);
     for (const id of [tenantId, otherTenantId]) {
       await client.query(
@@ -143,6 +149,211 @@ integration('Attendance PostgreSQL integration', () => {
       client.release();
     }
     if (pool) await pool.end();
+  });
+
+  it('executes createShift, template scheduling and preview/apply/list/cancel against PostgreSQL', async () => {
+    const ref = { tenantId, sourceAppId, employeeId: randomUUID() };
+    const grantId = randomUUID();
+    const dailyScope = { ...scope, actorMembershipId: actorId };
+    const testPool = {
+      query: (sql: string, params?: unknown[]) => client.query(sql, params),
+    } as unknown as Pool;
+    class TestRepository extends AttendanceRepository {
+      override async transaction<T>(
+        fn: (connection: PoolClient) => Promise<T>,
+      ): Promise<T> {
+        await client.query('SAVEPOINT daily_integration');
+        try {
+          const value = await fn(client);
+          await client.query('RELEASE SAVEPOINT daily_integration');
+          return value;
+        } catch (error) {
+          await client.query('ROLLBACK TO SAVEPOINT daily_integration');
+          throw error;
+        }
+      }
+    }
+    const attendance = new TestRepository(testPool);
+    const source = {
+      source: {
+        resolve: () =>
+          Promise.resolve({
+            ref,
+            membershipId: actorId,
+            approverMembershipId: approverId,
+            status: 'active' as const,
+            effectiveFrom: '2020-01-01T00:00:00Z',
+            effectiveTo: null,
+            sourceVersion: 1,
+            grantId,
+          }),
+      },
+    } as unknown as EmployeeSourceAdapter;
+    const service = new AttendanceService(attendance, source);
+    const daily = new AttendanceDailyService(
+      new AttendanceDailyRepository(testPool),
+      attendance,
+      source,
+    );
+    const legacy = await service.createShift(dailyScope, {
+      name: 'SQL createShift',
+      timeZone: 'Asia/Ho_Chi_Minh',
+      startsAt: '2030-03-01T01:00:00Z',
+      endsAt: '2030-03-01T02:00:00Z',
+    });
+    expect(legacy.id).toBeTruthy();
+    const template = await client.query<{ id: string }>(
+      `INSERT INTO attendance_shift_templates
+       (tenant_id, application_id, application_version_id, name, time_zone,
+        starts_at, ends_at, created_by_membership_id)
+       VALUES ($1,$2,$3,'Night','Asia/Ho_Chi_Minh','22:00','06:00',$4) RETURNING id`,
+      [tenantId, appId, versionId, actorId],
+    );
+    const templateId = template.rows[0].id;
+    const single = await service.scheduleTemplate(dailyScope, templateId, ref, {
+      fromDate: '2030-03-02',
+      toDate: '2030-03-02',
+      weekdays: [6],
+      excludedDates: [],
+    });
+    expect(single).toMatchObject({ count: 1 });
+    const selection = {
+      templateId,
+      employees: [ref],
+      fromDate: '2030-03-03',
+      toDate: '2030-03-03',
+      weekdays: [0],
+      excludedDates: [],
+    };
+    const preview = await daily.preview(dailyScope, selection);
+    expect(preview).toMatchObject({ canApply: true, count: 1 });
+    const applied = await daily.apply(
+      dailyScope,
+      selection,
+      preview.previewToken,
+      randomUUID(),
+    );
+    expect(applied).toMatchObject({ count: 1, replayed: false });
+    const id = applied.assignments[0].id;
+    expect(
+      (
+        await daily.list(dailyScope, {
+          fromDate: '2030-03-03',
+          toDate: '2030-03-03',
+          limit: 10,
+          cursor: null,
+        })
+      ).items.map((shift) => shift.id),
+    ).toContain(id);
+    expect((await daily.detail(dailyScope, id)).id).toBe(id);
+    const cancelled = await daily.cancel(
+      dailyScope,
+      id,
+      1,
+      'Synthetic cancellation',
+    );
+    expect(cancelled).toMatchObject({
+      id,
+      status: 'cancelled',
+      lockVersion: 2,
+    });
+  });
+
+  it('confirms a December night shift with January punch-out without duplicating it in January', async () => {
+    const ref = { tenantId, sourceAppId, employeeId: randomUUID() };
+    const testPool = {
+      query: (sql: string, params?: unknown[]) => client.query(sql, params),
+    } as unknown as Pool;
+    class TestRepository extends AttendanceRepository {
+      override async transaction<T>(
+        fn: (connection: PoolClient) => Promise<T>,
+      ): Promise<T> {
+        return fn(client);
+      }
+    }
+    const repo = new TestRepository(testPool);
+    const scopeWithActor = { ...scope, actorMembershipId: actorId };
+    const source = {
+      source: {
+        resolve: () =>
+          Promise.resolve({
+            ref,
+            membershipId: actorId,
+            approverMembershipId: approverId,
+            status: 'active' as const,
+            effectiveFrom: '2020-01-01T00:00:00Z',
+            effectiveTo: null,
+            sourceVersion: 1,
+            grantId: randomUUID(),
+          }),
+      },
+    } as unknown as EmployeeSourceAdapter;
+    const service = new AttendanceService(repo, source);
+    const shifts = [
+      ['2025-12-31T15:00:00Z', '2025-12-31T23:00:00Z'],
+      ['2026-01-01T15:00:00Z', '2026-01-01T23:00:00Z'],
+    ];
+    for (const [startsAt, endsAt] of shifts) {
+      const shift = await repo.createShift({
+        ...scopeWithActor,
+        name: 'Night',
+        timeZone: 'Asia/Ho_Chi_Minh',
+        startsAt,
+        endsAt,
+      });
+      if (!shift) throw new Error('Fixture shift missing');
+      await repo.createAssignment(client, {
+        ...scopeWithActor,
+        shift,
+        employee: ref,
+        sourceVersion: 1,
+        sourceGrantId: randomUUID(),
+      });
+      for (const [kind, eventAt] of [
+        ['in', startsAt],
+        ['out', endsAt],
+      ] as const) {
+        await repo.createEvent(client, {
+          ...scopeWithActor,
+          employee: ref,
+          versionId,
+          kind,
+          source: 'web',
+          sourceKey: randomUUID(),
+          eventAt,
+        });
+      }
+    }
+    const ids: string[] = [];
+    for (const [startsAt, endsAt] of [
+      ['2025-11-30T17:00:00Z', '2025-12-31T17:00:00Z'],
+      ['2025-12-31T17:00:00Z', '2026-01-31T17:00:00Z'],
+    ]) {
+      const row = await client.query<{ id: string }>(
+        `INSERT INTO attendance_periods
+          (tenant_id, application_id, application_version_id, starts_at,
+           ends_at, time_zone, rule_version, created_by_membership_id)
+         VALUES ($1,$2,$3,$4,$5,'Asia/Ho_Chi_Minh','approved-v1',$6) RETURNING id`,
+        [tenantId, appId, versionId, startsAt, endsAt, actorId],
+      );
+      ids.push(row.rows[0].id);
+    }
+    const december = await service.reviewPeriod(scopeWithActor, ids[0]);
+    expect(december).toMatchObject({
+      exceptions: [],
+      lines: [{ observedMinutes: 480 }],
+    });
+    const confirmed = await service.confirmPeriod(scopeWithActor, ids[0]);
+    expect(confirmed.snapshot.lines).toHaveLength(1);
+    expect(confirmed.snapshot.lines[0].eventIds).toHaveLength(2);
+    const january = await service.reviewPeriod(scopeWithActor, ids[1]);
+    expect(january).toMatchObject({
+      exceptions: [],
+      lines: [{ observedMinutes: 480 }],
+    });
+    expect(january.lines[0].assignmentId).not.toBe(
+      december.lines[0].assignmentId,
+    );
   });
 
   it('isolates assignments by tenant/app and retains grant lineage', async () => {
@@ -433,11 +644,11 @@ integration('Attendance PostgreSQL integration', () => {
     const httpGrantId = randomUUID();
     let grantActive = true;
     const now = Date.now();
-    const shiftStart = new Date(now - 120_000).toISOString();
-    const checkIn = new Date(now - 60_000).toISOString();
-    const checkOut = new Date(now).toISOString();
-    const shiftEnd = new Date(now + 120_000).toISOString();
-    const periodStart = new Date(now - 180_000).toISOString();
+    const shiftStart = new Date(now - 300_000).toISOString();
+    const checkIn = new Date(now - 240_000).toISOString();
+    const checkOut = new Date(now - 180_000).toISOString();
+    const shiftEnd = new Date(now - 120_000).toISOString();
+    const periodStart = new Date(now - 360_000).toISOString();
     const periodEnd = new Date(now + 180_000).toISOString();
     await client.query(
       `INSERT INTO applications (id, tenant_id, app_key, name, status)
@@ -829,6 +1040,13 @@ integration('Attendance PostgreSQL integration', () => {
       expiresAt: '2099-01-01T00:00:00Z',
     });
     const projection = await source.resolve(resolve);
+    await expect(
+      source.selfEmployeeRef({
+        tenantId,
+        targetAppId: appId,
+        actorMembershipId: actorId,
+      }),
+    ).resolves.toEqual(resolve.employee);
     expect(projection).toMatchObject({
       ref: resolve.employee,
       membershipId: actorId,

@@ -95,6 +95,7 @@ interface PeriodRow extends QueryResultRow {
   starts_at: Date;
   ends_at: Date;
   rule_version: string;
+  late_grace_minutes: number;
   latest_revision?: number;
 }
 
@@ -321,6 +322,43 @@ export class AttendanceRepository {
           AND a.starts_at < $4 AND a.ends_at > $3
         ORDER BY a.starts_at, a.id LIMIT 1000`,
       [scope.tenantId, scope.applicationId, from, to],
+    );
+    return result.rows.map(toAssignment);
+  }
+
+  async periodAssignments(
+    scope: Scope,
+    from: string,
+    to: string,
+    client?: PoolClient,
+  ): Promise<Assignment[]> {
+    const result = await (client ?? this.pool).query<AssignmentRow>(
+      `SELECT a.* FROM attendance_assignments a
+         JOIN attendance_shifts s ON s.tenant_id=a.tenant_id
+           AND s.application_id=a.application_id AND s.id=a.shift_id
+        WHERE a.tenant_id=$1 AND a.application_id=$2
+          AND s.schedule_status='active'
+          AND a.starts_at >= $3 AND a.starts_at < $4
+        ORDER BY a.starts_at, a.id LIMIT 1000`,
+      [scope.tenantId, scope.applicationId, from, to],
+    );
+    return result.rows.map(toAssignment);
+  }
+
+  async priorPeriodAssignments(
+    scope: Scope,
+    from: string,
+    client?: PoolClient,
+  ): Promise<Assignment[]> {
+    const result = await (client ?? this.pool).query<AssignmentRow>(
+      `SELECT a.* FROM attendance_assignments a
+         JOIN attendance_shifts s ON s.tenant_id=a.tenant_id
+           AND s.application_id=a.application_id AND s.id=a.shift_id
+        WHERE a.tenant_id=$1 AND a.application_id=$2
+          AND s.schedule_status='active'
+          AND a.starts_at < $3 AND a.ends_at >= $3
+        ORDER BY a.starts_at, a.id LIMIT 1000`,
+      [scope.tenantId, scope.applicationId, from],
     );
     return result.rows.map(toAssignment);
   }
@@ -579,13 +617,15 @@ export class AttendanceRepository {
       endsAt: string;
       timeZone: string;
       ruleVersion: string;
+      lateGraceMinutes: number;
     },
+    client?: PoolClient,
   ): Promise<PeriodRow> {
-    const result = await this.pool.query<PeriodRow>(
+    const result = await (client ?? this.pool).query<PeriodRow>(
       `INSERT INTO attendance_periods
          (tenant_id, application_id, application_version_id, starts_at, ends_at,
-          time_zone, rule_version, created_by_membership_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+           time_zone, rule_version, created_by_membership_id, late_grace_minutes)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
       [
         scope.tenantId,
         scope.applicationId,
@@ -595,9 +635,24 @@ export class AttendanceRepository {
         scope.timeZone,
         scope.ruleVersion,
         scope.actorMembershipId,
+        scope.lateGraceMinutes,
       ],
     );
     return result.rows[0];
+  }
+
+  async ruleGrace(
+    scope: Scope,
+    ruleVersion: string,
+    client: PoolClient,
+  ): Promise<number | null> {
+    const result = await client.query<{ late_grace_minutes: number }>(
+      `SELECT late_grace_minutes FROM attendance_periods
+       WHERE tenant_id=$1 AND application_id=$2 AND rule_version=$3
+       LIMIT 1`,
+      [scope.tenantId, scope.applicationId, ruleVersion],
+    );
+    return result.rows[0]?.late_grace_minutes ?? null;
   }
 
   async period(
@@ -619,6 +674,7 @@ export class AttendanceRepository {
       startsAt: string;
       endsAt: string;
       ruleVersion: string;
+      lateGraceMinutes: number;
       latestRevision: number;
     }>
   > {
@@ -637,6 +693,7 @@ export class AttendanceRepository {
       startsAt: row.starts_at.toISOString(),
       endsAt: row.ends_at.toISOString(),
       ruleVersion: row.rule_version,
+      lateGraceMinutes: row.late_grace_minutes,
       latestRevision: row.latest_revision ?? 0,
     }));
   }
