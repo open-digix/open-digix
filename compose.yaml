@@ -358,6 +358,7 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-development}
       ATTENDANCE_ENABLED: ${ATTENDANCE_ENABLED:-false}
+      ATTENDANCE_SCHEDULE_UI_ENABLED: ${ATTENDANCE_SCHEDULE_UI_ENABLED:-false}
       GATEWAY_INTERNAL_URL: http://gateway:9080
       API_INTERNAL_URL: http://gateway:9080
       AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env}
@@ -394,6 +395,7 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-development}
       ATTENDANCE_ENABLED: ${ATTENDANCE_ENABLED:-false}
+      ATTENDANCE_SCHEDULE_UI_ENABLED: ${ATTENDANCE_SCHEDULE_UI_ENABLED:-false}
       API_INTERNAL_URL: http://gateway:9080
       AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env}
       AUTH_URL: ${WEB_APP_AUTH_URL:-http://localhost:3002}

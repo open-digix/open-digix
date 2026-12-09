@@ -1,0 +1,438 @@
+/*
+ * Copyright 2026 DigiX Lab
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.page {
+  display: grid;
+  gap: 16px;
+  padding: clamp(16px, 2.5vw, 32px);
+  color: var(--ws-text);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.toolbar label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ws-muted);
+}
+
+.viewSwitch {
+  display: inline-flex;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.viewSwitch a {
+  padding: 7px 12px;
+  font-size: 13px;
+  color: var(--ws-text);
+  text-decoration: none;
+}
+
+.viewSwitch a[aria-current="page"] {
+  background: var(--ws-accent);
+  color: var(--ws-text-on-accent);
+  font-weight: 700;
+}
+
+.hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ws-muted);
+}
+
+.notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ws-border);
+  background: var(--ws-bg-soft);
+  font-size: 13px;
+}
+
+.error {
+  border-color: var(--ws-danger);
+}
+
+.card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--ws-border);
+  border-radius: 12px;
+  background: var(--ws-bg-surface);
+}
+
+.card h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+
+.formGrid label,
+.field {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.weekdays label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--ws-border);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ws-bg-soft);
+  font-size: 12px;
+}
+
+.employeePicker {
+  max-height: 220px;
+  overflow: auto;
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--ws-border);
+  border-radius: 8px;
+}
+
+.employeePicker label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.summary div {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--ws-bg-soft);
+}
+
+.summary dt {
+  font-size: 11px;
+  color: var(--ws-muted);
+}
+
+.summary dd {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tableWrap {
+  overflow: auto;
+  max-width: 100%;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.table th,
+.table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--ws-border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.outcome_create { color: var(--ws-accent); }
+.outcome_exists { color: var(--ws-muted); }
+.outcome_conflict,
+.outcome_invalid { color: var(--ws-danger); font-weight: 600; }
+
+/* ---- Lưới lịch: cố định cột tên và hàng tiêu đề ---- */
+.gridWrap {
+  overflow: auto;
+  max-width: 100%;
+  max-height: 70vh;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+}
+
+.grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12px;
+}
+
+.grid th,
+.grid td {
+  min-width: 64px;
+  padding: 4px;
+  border-right: 1px solid var(--ws-border);
+  border-bottom: 1px solid var(--ws-border);
+  vertical-align: top;
+  background: var(--ws-bg-surface);
+}
+
+.grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  text-align: center;
+  font-weight: 600;
+}
+
+.grid .nameCol {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 180px;
+  text-align: left;
+}
+
+.grid thead .nameCol {
+  z-index: 3;
+}
+
+.weekend {
+  color: var(--ws-muted);
+}
+
+.cell {
+  cursor: pointer;
+  outline: none;
+}
+
+.cell:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ws-accent);
+}
+
+.cellEmpty {
+  color: var(--ws-muted);
+  text-align: center;
+}
+
+.mark {
+  display: block;
+  font-size: 10px;
+  color: var(--ws-muted);
+}
+
+.pill {
+  display: grid;
+  gap: 1px;
+  margin-bottom: 3px;
+  padding: 3px 5px;
+  border-radius: 6px;
+  border-left: 3px solid var(--ws-accent);
+  background: var(--ws-bg-soft);
+  line-height: 1.25;
+}
+
+.pillConflict {
+  border-left-color: var(--ws-danger);
+}
+
+.pillCancelled {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.pillName {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 120px;
+}
+
+.pillFlag {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* ---- Ngày: thanh giờ ---- */
+.dayList {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dayRow {
+  display: grid;
+  grid-template-columns: minmax(140px, 220px) 1fr;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.dayTrack {
+  position: relative;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--ws-bg-soft);
+}
+
+.dayBar {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--ws-accent);
+  color: var(--ws-text-on-accent);
+  font-size: 11px;
+  padding: 0 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* ---- Panel chi tiết ---- */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--ws-modal-backdrop);
+}
+
+.panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 51;
+  width: min(440px, 100vw);
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 20px;
+  background: var(--ws-bg-surface);
+  border-left: 1px solid var(--ws-border);
+}
+
+.panel h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.details dt {
+  color: var(--ws-muted);
+}
+
+.details dd {
+  margin: 0;
+}
+
+.history {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+
+/* ---- Lịch của tôi ---- */
+.myList {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.myItem {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .grid .nameCol {
+    min-width: 120px;
+  }
+}
