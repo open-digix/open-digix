@@ -8,6 +8,20 @@
   <p>English · <a href="README.vi.md">Tiếng Việt</a></p>
 </div>
 
+## Table of contents
+
+- [Overview](#overview)
+  - [The DX-OS Lab three-tier architecture](#the-dx-os-lab-three-tier-architecture)
+  - [H-P-D-I in the running system](#h-p-d-i-in-the-running-system)
+  - [DTI and HPDI: what this README does not claim](#dti-and-hpdi-what-this-readme-does-not-claim)
+- [Quick start](#quick-start)
+  - [Build from source and run outside the source tree](#build-from-source-and-run-outside-the-source-tree)
+- [Development](#development)
+- [Verification and troubleshooting](#verification-and-troubleshooting)
+- [Repository guide](#repository-guide)
+- [Bug tracker and contributing](#bug-tracker-and-contributing)
+- [License](#license)
+
 ## Overview
 
 DigiX Lab is an open-source implementation of the **DX-OS Lab** model from _Hệ điều hành doanh nghiệp số (DX-OS)_. DX-OS is not a computer operating system; it is a lean enterprise architecture that connects four control spaces — **H · P · D · I** — so that each business can assemble **just-enough ERP/CRM applications** on one shared core instead of buying a monolithic ERP.

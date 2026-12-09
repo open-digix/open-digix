@@ -8,6 +8,21 @@
   <p><a href="README.md">English</a> · Tiếng Việt</p>
 </div>
 
+## Mục lục
+
+- [Giới thiệu](#giới-thiệu)
+  - [Kiến trúc DX-OS Lab ba tầng](#kiến-trúc-dx-os-lab-ba-tầng)
+  - [H-P-D-I trong hệ thống đang chạy](#h-p-d-i-trong-hệ-thống-đang-chạy)
+  - [DTI và HPDI: những gì README này không khẳng định](#dti-và-hpdi-những-gì-readme-này-không-khẳng-định)
+- [Bắt đầu nhanh](#bắt-đầu-nhanh)
+  - [Bật trợ lý AI thật (tùy chọn)](#bật-trợ-lý-ai-thật-tùy-chọn)
+  - [Build từ mã nguồn và chạy ngoài thư mục mã nguồn](#build-từ-mã-nguồn-và-chạy-ngoài-thư-mục-mã-nguồn)
+- [Phát triển](#phát-triển)
+- [Kiểm chứng và xử lý lỗi](#kiểm-chứng-và-xử-lý-lỗi)
+- [Cấu trúc repo](#cấu-trúc-repo)
+- [Báo lỗi và đóng góp](#báo-lỗi-và-đóng-góp)
+- [Giấy phép (License)](#giấy-phép-license)
+
 ## Giới thiệu
 
 DigiX Lab là bản triển khai mã nguồn mở của mô hình **DX-OS Lab** trong *Hệ điều hành doanh nghiệp số (DX-OS)*. DX-OS không phải hệ điều hành máy tính; đây là kiến trúc doanh nghiệp tinh gọn, liên kết bốn không gian điều khiển **H · P · D · I**, để mỗi doanh nghiệp lắp ghép **ứng dụng ERP/CRM vừa đủ nhu cầu** trên một lõi dùng chung thay vì mua một ERP nguyên khối.
