@@ -20,9 +20,9 @@ import { canPayroll } from "../../lib/payroll/access";
 import { ruleSetLabel } from "../../lib/payroll/labels";
 import React, { useState } from "react";
 import WorkspaceLoadingSkeleton from "../workspace/WorkspaceLoadingSkeleton";
+import PayrollCreatePeriodForm from "./PayrollCreatePeriodForm";
 import {
   computePayrollRunAction,
-  createPeriodAction,
   syncPeriodInputsAction,
 } from "../../lib/payroll/actions";
 import {
@@ -31,8 +31,6 @@ import {
   formatSourceTypeVi,
   formatVndAmount,
   generateUuid,
-  maskPeriodCode,
-  periodFromCode,
 } from "../../lib/payroll/format";
 import type {
   PayrollAccess,
@@ -78,27 +76,6 @@ export default function PayrollPeriodsTab({
   const canImport = canPayroll(access, "inputs.import");
   const canCompute = canPayroll(access, "runs.compute");
   const [showCreateForm, setShowCreateForm] = useState(false);
-  const [code, setCode] = useState("");
-  const [name, setName] = useState("");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [codeError, setCodeError] = useState<string | null>(null);
-
-  // Chỉ format NĂM-THÁNG và chặn tháng < 1 (00) hoặc > 12 (13..99).
-  const handleCodeChange = (raw: string) => {
-    const next = maskPeriodCode(raw);
-    const twoDigitMonth = /^\d{4}-(\d{2})$/.exec(next);
-    if (twoDigitMonth) {
-      const monthNum = Number(twoDigitMonth[1]);
-      if (monthNum < 1 || monthNum > 12) {
-        setCodeError("Tháng phải từ 01 đến 12.");
-        return;
-      }
-    }
-    setCode(next);
-    setCodeError(null);
-  };
-  const [isCreating, setIsCreating] = useState(false);
 
   const [isSyncing, setIsSyncing] = useState(false);
   const [isComputing, setIsComputing] = useState(false);
@@ -111,45 +88,6 @@ export default function PayrollPeriodsTab({
   } | null>(null);
 
   const isClosed = periodDetail?.status === "closed";
-
-  const handleCreatePeriod = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isCreating) return;
-    setNotice(null);
-    if (!periodFromCode(code)) {
-      setCodeError("Mã kỳ phải theo dạng NĂM-THÁNG (tháng từ 01 đến 12), ví dụ 2026-11.");
-      return;
-    }
-    setIsCreating(true);
-    try {
-      const res = await createPeriodAction(
-        appId,
-        {
-          code: code.trim(),
-          name: name.trim(),
-          startDate: startDate.trim(),
-          endDate: endDate.trim(),
-        },
-        generateUuid(),
-      );
-      if (!res.ok) {
-        setNotice({
-          kind: res.code === "VERSION_CONFLICT" ? "conflict" : "error",
-          text: res.message,
-        });
-        return;
-      }
-      setCode("");
-      setName("");
-      setStartDate("");
-      setEndDate("");
-      setShowCreateForm(false);
-      setNotice({ kind: "success", text: `Đã tạo kỳ lương ${res.data.code}.` });
-      await onRefreshPeriods(res.data.id);
-    } finally {
-      setIsCreating(false);
-    }
-  };
 
   const handleSyncSources = async () => {
     if (!periodDetail || isClosed || isSyncing) return;
@@ -289,86 +227,14 @@ export default function PayrollPeriodsTab({
         </div>
 
         {showCreateForm && canCreatePeriod && (
-          <form
-            onSubmit={handleCreatePeriod}
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-              alignItems: "end",
-              gap: 12,
-              padding: 14,
-              borderRadius: 8,
-              border: "1px solid var(--ws-border)",
-              marginBottom: 16,
+          <PayrollCreatePeriodForm
+            appId={appId}
+            onNotice={setNotice}
+            onCreated={async (createdId) => {
+              setShowCreateForm(false);
+              await onRefreshPeriods(createdId);
             }}
-            data-testid="form-create-period"
-          >
-            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              <span>Mã kỳ *</span>
-              <input
-                className="input"
-                type="text"
-                required
-                placeholder="2026-12"
-                inputMode="numeric"
-                maxLength={7}
-                value={code}
-                onChange={(e) => handleCodeChange(e.target.value)}
-                data-testid="input-period-code"
-              />
-            </label>
-            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              <span>Tên kỳ *</span>
-              <input
-                className="input"
-                type="text"
-                required
-                placeholder="Ví dụ: Kỳ lương tháng 12/2026"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              <span>Từ ngày *</span>
-              <input
-                className="input"
-                type="date"
-                required
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-              />
-            </label>
-            <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-              <span>Đến ngày *</span>
-              <input
-                className="input"
-                type="date"
-                required
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-              />
-            </label>
-            <div style={{ display: "flex", alignItems: "end", gap: 8 }}>
-              <button
-                type="submit"
-                className="button primary"
-                disabled={isCreating}
-              >
-                {isCreating ? "Đang tạo..." : "Tạo kỳ lương"}
-              </button>
-            </div>
-            {codeError && (
-              <div
-                style={{
-                  gridColumn: "1 / -1",
-                  color: "var(--ws-danger)",
-                  fontSize: 12,
-                }}
-              >
-                {codeError}
-              </div>
-            )}
-          </form>
+          />
         )}
 
         {loadingPeriods ? (

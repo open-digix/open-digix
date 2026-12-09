@@ -17,6 +17,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getRuntimeDetailed } from "../../../../../lib/app-config/client";
+import { attendanceUiEnabled } from "../../../../../lib/attendance/availability";
 import { isValidLegacyPayrollTab, payrollHref } from "../../../../../lib/payroll/navigation";
 import PayrollWorkspace from "../../../../../components/payroll/PayrollWorkspace";
 import AttendanceLoadingSkeleton from "../../../../../components/attendance/AttendanceLoadingSkeleton";
@@ -42,6 +43,7 @@ async function AppPayrollPageContent({
 
   let appName = "Ứng dụng";
   let hasPayrollFeature = false;
+  let hasAttendanceFeature = false;
 
   try {
     const runtimeRes = await getRuntimeDetailed(trimmedAppId);
@@ -50,6 +52,9 @@ async function AppPayrollPageContent({
       // Nhân viên (employee) không có quyền đọc bảng nên features trong runtime có thể đã bị lọc;
       // cho phép gọi tiếp trang Tiền lương nếu app tồn tại để /payslips/me tự kiểm tra 404 khi chưa bật hr.payroll.
       hasPayrollFeature = true;
+      hasAttendanceFeature =
+        attendanceUiEnabled() &&
+        runtimeRes.app.features.some((f) => f.id === "hr.attendance");
     } else if (runtimeRes.reason === "forbidden") {
       // Tài khoản thuộc app (ví dụ employee không có quyền trang nào) vẫn có thể mở /payslips/me
       hasPayrollFeature = true;
@@ -64,6 +69,7 @@ async function AppPayrollPageContent({
       appId={trimmedAppId}
       appName={appName}
       hasPayrollFeature={hasPayrollFeature}
+      hasAttendanceFeature={hasAttendanceFeature}
       initialTab={tab}
       initialPeriodId={period}
       initialRunId={run}

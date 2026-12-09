@@ -20,6 +20,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { canPayroll, type PayrollPermission } from "../../lib/payroll/access";
 import { payrollHref, type PayrollTabKey } from "../../lib/payroll/navigation";
+import { selectDefaultPayrollPeriod } from "../../lib/payroll/overview";
 import {
   getPayrollAccessAction,
   getPayrollRunAction,
@@ -42,9 +43,11 @@ import type {
 } from "../../lib/payroll/types";
 import PayrollManualInputTab from "./PayrollManualInputTab";
 import PayrollMyPayslipsTab from "./PayrollMyPayslipsTab";
+import PayrollOverview from "./PayrollOverview";
 import PayrollPeriodsTab from "./PayrollPeriodsTab";
 import PayrollRuleSetsTab from "./PayrollRuleSetsTab";
 import PayrollRunDetailTab from "./PayrollRunDetailTab";
+import styles from "./PayrollWorkspace.module.css";
 
 /** Mỗi tab chỉ hiện với người có quyền đọc tương ứng. */
 const TABS: ReadonlyArray<{
@@ -58,10 +61,13 @@ const TABS: ReadonlyArray<{
   { key: "my_payslips", label: "Phiếu của tôi", permission: "payslips.read" },
 ];
 
+export type PayrollViewMode = "overview" | PayrollTabKey;
+
 export interface PayrollWorkspaceProps {
   appId: string;
   appName: string;
   hasPayrollFeature: boolean;
+  hasAttendanceFeature?: boolean;
   initialTab?: string;
   initialPeriodId?: string;
   initialRunId?: string;
@@ -79,15 +85,16 @@ export default function PayrollWorkspace({
   appId,
   appName,
   hasPayrollFeature,
+  hasAttendanceFeature = false,
   initialTab,
   initialPeriodId,
   initialRunId,
 }: PayrollWorkspaceProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<PayrollTabKey>(
+  const [activeTab, setActiveTab] = useState<PayrollViewMode>(
     initialTab && VALID_TABS.has(initialTab as PayrollTabKey)
       ? (initialTab as PayrollTabKey)
-      : "periods",
+      : "overview",
   );
   const [access, setAccess] = useState<PayrollAccess | null>(null);
 
@@ -134,7 +141,8 @@ export default function PayrollWorkspace({
   );
 
   useEffect(() => {
-    const labelMap: Record<PayrollTabKey, string> = {
+    const labelMap: Record<PayrollViewMode, string> = {
+      overview: "Tiền lương",
       periods: "Kỳ lương",
       manual_input: "Nhập thủ công",
       rule_sets: "Bộ quy tắc",
@@ -142,7 +150,10 @@ export default function PayrollWorkspace({
       run_detail: "Chi tiết lần tính",
     };
     const subTitle = labelMap[activeTab] ?? "Tiền lương";
-    document.title = `${subTitle} · ${appName} · DigiX`;
+    document.title =
+      activeTab === "overview"
+        ? `Tiền lương · ${appName} · DigiX`
+        : `${subTitle} · ${appName} · DigiX`;
   }, [activeTab, appName]);
 
   const loadPeriodDetail = useCallback(
@@ -263,6 +274,7 @@ export default function PayrollWorkspace({
         setAccess(accessRes.data);
         const firstTab = TABS.find((t) => canPayroll(accessRes.data, t.permission));
          setActiveTab((prev) => {
+           if (prev === "overview") return prev;
            const permission = prev === "run_detail"
              ? "runs.read"
              : TABS.find((t) => t.key === prev)?.permission;
@@ -298,9 +310,9 @@ export default function PayrollWorkspace({
       let firstId: string | null = null;
       if (periodsRes.ok) {
         setPeriods(periodsRes.data);
-        firstId = periodsRes.data.some((p) => p.id === initialPeriodId)
-            ? initialPeriodId!
-            : periodsRes.data[0]?.id ?? null;
+        firstId =
+          selectDefaultPayrollPeriod(periodsRes.data, initialPeriodId)?.id ??
+          null;
         setSelectedPeriodId(firstId);
         if (firstId) {
           const detailRes = await getPeriodDetailAction(appId, firstId);
@@ -375,19 +387,64 @@ export default function PayrollWorkspace({
     return <WorkspaceLoadingSkeleton label="Đang tải Tiền lương" />;
   }
 
+  const viewTitleMap: Record<PayrollViewMode, string> = {
+    overview: "Tiền lương",
+    periods: "Kỳ lương",
+    manual_input: "Nhập thủ công",
+    rule_sets: "Bộ quy tắc",
+    my_payslips: "Phiếu của tôi",
+    run_detail: "Chi tiết lần tính",
+  };
+
   return (
-    <div className="page" style={{ display: "grid", gap: 16 }}>
+    <section aria-label="Tiền lương" className={styles.workspace}>
       <header className="page-header">
         <div>
           <div className="eyebrow">NHÂN SỰ · TIỀN LƯƠNG</div>
-          <h1>Tiền lương — {appName}</h1>
+          <h1>{viewTitleMap[activeTab]}</h1>
           <p style={{ margin: "4px 0 0", color: "var(--ws-muted)", fontSize: 13 }}>
+            Bộ quy tắc → kỳ lương → đầu vào → tính &amp; duyệt → phiếu lương.
+            {hasAttendanceFeature
+              ? " Công lấy từ kỳ công đã xác nhận."
+              : ""}
+            {" "}
             {PAYROLL_DEMO_NOTICE}
           </p>
         </div>
       </header>
 
-      {access !== null && !TABS.some((t) => canPayroll(access, t.permission)) &&
+      {activeTab === "overview" && (
+        <PayrollOverview
+          appId={appId}
+          hasAttendanceFeature={hasAttendanceFeature}
+          access={access}
+          periods={periods}
+          selectedPeriodId={selectedPeriodId}
+          periodDetail={periodDetail}
+          ruleSets={ruleSets}
+          payslips={payslips}
+          loading={loadingPeriods || loadingPeriodDetail || loadingRuleSets || loadingPayslips}
+          onSelectPeriod={(id) => {
+            setSelectedPeriodId(id);
+            void loadPeriodDetail(id);
+          }}
+          onReload={async () => {
+            await Promise.all([
+              loadPeriods(selectedPeriodId ?? undefined),
+              loadRuleSets(),
+              loadPayslips(),
+            ]);
+          }}
+          onCreatedPeriod={async (createdId) => {
+            setSelectedPeriodId(createdId);
+            await loadPeriods(createdId);
+          }}
+        />
+      )}
+
+      {activeTab !== "overview" &&
+        access !== null &&
+        !TABS.some((t) => canPayroll(access, t.permission)) &&
         !canPayroll(access, "runs.read") && (
         <div className="panel" style={{ padding: 20 }} role="status">
           Bạn chưa được cấp quyền nào trong Tiền lương. Hãy liên hệ quản trị ứng dụng.
@@ -503,6 +560,6 @@ export default function PayrollWorkspace({
           onReload={loadPayslips}
         />
       )}
-    </div>
+    </section>
   );
 }
