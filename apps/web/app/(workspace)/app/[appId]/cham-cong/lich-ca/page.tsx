@@ -53,7 +53,6 @@ async function ScheduleTeamContent({ params }: { params: Promise<{ appId: string
       key={appId}
       appId={appId}
       today={localDateOf(new Date())}
-      canPlan={permissions.includes(SCHEDULE_PERMISSIONS.plan)}
       canChange={permissions.includes(SCHEDULE_PERMISSIONS.change)}
     />
   );

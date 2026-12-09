@@ -97,15 +97,19 @@ Invalid input returns `422` (`INVALID_DAILY_SCHEDULE` or `INVALID_SHIFT_SCHEDULE
   `assignments.read_self`. The self list includes minimal overlapping
   `relatedRequests: [{ id, type, status }]` for each shift; requests are not
   duplicated into the team list. `GET /schedule/teams` (`assignments.read_team`)
-  returns only `{ items: [{ teamId, sourceAppId }] }` provisioned for the
-  current actor. `GET /schedule?teamId=...` and
-  `/schedule/:dailyShiftId` require `assignments.read_team` and enforce the
-  assigned unit on *each row*, including detail/history; without `teamId`, the
-  list spans only units assigned to this actor. Edit and cancel
+  returns `{ items: [{ teamId, sourceAppId }], allTeams }`. An active tenant
+  administrator with `assignments.read_team` receives `allTeams: true` and may
+  read every employee shift in the selected tenant/application without a team
+  grant. Other actors receive `allTeams: false`; each schedule list/detail row
+  is visible when the current Employee projection names the actor as
+  `approverMembershipId` or the actor has an assigned unit scope. `teamId`
+  filters by department and still requires an assigned unit scope. This
+  approver relation does not grant access to `/schedule/me`, or to editing.
+  Edit and cancel
   require `assignments.change` plus row-level unit scope; create/preview/apply
   retain `assignments.create` plus source share checks. Team grants must be
   provisioned by a trusted administrator from the Employee department source
-  before team endpoints are usable; there is no client self-grant endpoint.
+  for department-wide non-admin access; there is no client self-grant endpoint.
   Revoked Employee sharing still hides records.
 
 **Not included:** automatic team employee enumeration, two-person swap

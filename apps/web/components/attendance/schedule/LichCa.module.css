@@ -35,6 +35,69 @@
   color: var(--ws-muted);
 }
 
+.scheduleToolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px 20px;
+  padding: 12px;
+  border: 1px solid var(--ws-border);
+  border-radius: 12px;
+  background: var(--ws-bg-surface);
+}
+
+.toolbarPrimary,
+.toolbarActions,
+.periodNav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbarPrimary {
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  min-width: 0;
+}
+
+.toolbarActions {
+  align-items: end;
+  min-width: 0;
+}
+
+.toolbarActions > button,
+.periodNav > button {
+  min-height: 40px;
+  white-space: nowrap;
+}
+
+.teamFilter {
+  min-width: 190px;
+}
+
+.teamFilter select {
+  min-height: 40px;
+  width: 100%;
+  padding: 7px 30px 7px 10px;
+  border: 1px solid var(--ws-border);
+  border-radius: 8px;
+  background: var(--ws-bg-soft);
+  color: var(--ws-text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.periodNav {
+  min-height: 40px;
+}
+
+.periodLabel {
+  min-width: 115px;
+  text-align: center;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
 .viewSwitch {
   display: inline-flex;
   border: 1px solid var(--ws-border);
@@ -49,10 +112,61 @@
   text-decoration: none;
 }
 
+.scheduleToolbar .viewSwitch {
+  min-height: 40px;
+}
+
+.scheduleToolbar .viewSwitch a {
+  display: inline-flex;
+  align-items: center;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
 .viewSwitch a[aria-current="page"] {
   background: var(--ws-accent);
   color: var(--ws-text-on-accent);
   font-weight: 700;
+}
+
+@media (max-width: 980px) {
+  .scheduleToolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .toolbarActions {
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 560px) {
+  .scheduleToolbar {
+    padding: 10px;
+  }
+
+  .toolbarPrimary,
+  .periodNav {
+    width: 100%;
+  }
+
+  .viewSwitch {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .periodNav {
+    justify-content: space-between;
+  }
+
+  .periodLabel {
+    min-width: 0;
+    font-size: 13px;
+  }
+
+  .teamFilter {
+    min-width: 0;
+    flex: 1;
+  }
 }
 
 .hint {
@@ -255,6 +369,37 @@
 
 .grid thead .nameCol {
   z-index: 3;
+}
+
+.skeletonCell {
+  height: 58px;
+}
+
+.skeletonLine {
+  display: block;
+  width: 72%;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--ws-border);
+  animation: skeletonPulse 1.5s ease-in-out infinite;
+}
+
+.skeletonName {
+  width: 82%;
+}
+
+.skeletonCode {
+  width: 44%;
+  height: 9px;
+  margin-top: 9px;
+}
+
+@keyframes skeletonPulse {
+  50% { opacity: 0.4; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeletonLine { animation: none; }
 }
 
 .weekend {

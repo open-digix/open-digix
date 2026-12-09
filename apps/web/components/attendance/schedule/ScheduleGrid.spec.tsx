@@ -49,6 +49,19 @@ describe("ScheduleGrid — lưới tháng", () => {
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ localStartDate: "2026-12-01" }), cells[0]);
   });
 
+  it("bấm ca đêm trong ô nhân viên mở đúng ca và giữ ngày bắt đầu", async () => {
+    const onOpen = vi.fn();
+    render(
+      <ScheduleGrid rows={buildGrid(FIXTURE_EMPLOYEES, FIXTURE_SHIFTS, DAYS)} days={DAYS} caption="Lịch" onOpen={onOpen} />,
+    );
+    const nightShift = screen.getAllByRole("button", { name: /22:00–06:00 \+1 ngày/ })[0];
+    await userEvent.setup().click(nightShift);
+    expect(onOpen).toHaveBeenCalledWith(
+      expect.objectContaining({ localStartDate: "2026-12-01" }),
+      nightShift,
+    );
+  });
+
   it("hiện được 120 nhân viên", () => {
     const people = Array.from({ length: 120 }, (_, index) => fixtureEmployee(index + 1));
     render(<ScheduleGrid rows={buildGrid(people, [], DAYS)} days={DAYS} caption="Lịch" onOpen={vi.fn()} />);

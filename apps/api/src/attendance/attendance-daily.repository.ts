@@ -8,6 +8,7 @@ export type DailyScope = {
   tenantId: string;
   applicationId: string;
   actorMembershipId: string;
+  isTenantAdmin?: boolean;
 };
 type Db = Pool | PoolClient;
 

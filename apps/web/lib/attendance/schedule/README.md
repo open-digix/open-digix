@@ -25,7 +25,7 @@ URL dùng chung cho mọi kiểu xem: `view` (`thang` · `tuan` · `ngay` · `da
 | `previewSchedule` | `POST /schedules/preview` (không ghi) | `assignments.create` |
 | `applySchedule` | `POST /schedules`: cùng lựa chọn + `previewToken`, header `Idempotency-Key` | `assignments.create` |
 | `listSchedule` | `GET /schedule?fromDate&toDate&limit=100&cursor[&teamId]`, đọc **hết** các trang; kèm `GET /employees` để hiện tên | `assignments.read_team` |
-| `listScheduleTeams` | `GET /schedule/teams`, chỉ các nhóm được cấp | `assignments.read_team` |
+| `listScheduleTeams` | `GET /schedule/teams`, nhóm được cấp và cờ `allTeams` cho quản trị doanh nghiệp; ca của nhân viên chọn mình làm người duyệt vẫn hiện khi chưa có nhóm | `assignments.read_team` |
 | `listMySchedule` | `GET /schedule/me`, đọc hết các trang và đơn liên quan | `assignments.read_self` |
 | `getDailyShift` | `GET /schedule/{id}` → DailyShift + `history` | `assignments.read_team` |
 | `cancelShift` | `POST /schedule/{id}/cancel` `{ expectedVersion, reason }` | `assignments.change` |
