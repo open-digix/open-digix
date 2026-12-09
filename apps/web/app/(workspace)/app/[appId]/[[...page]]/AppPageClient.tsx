@@ -44,10 +44,10 @@ export default function AppPageClient({
   initialIncomingShares,
 }: AppPageClientProps) {
   useEffect(() => {
-    if (app?.name) {
+    if (app.name) {
       document.title = `${app.name} · DigiX`;
     }
-  }, [app?.name]);
+  }, [app.name]);
 
   const dataSource = useMemo(
     () => new ApiDataSource(targetAppId || app.appId),

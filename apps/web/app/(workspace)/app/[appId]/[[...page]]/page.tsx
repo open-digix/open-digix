@@ -15,17 +15,12 @@
  */
 
 import { Suspense } from "react";
-import type { Metadata } from "next";
 import AppPageContent from "./AppPageContent";
 import AppPageSkeleton from "./AppPageSkeleton";
 
 interface PageProps {
   params: Promise<{ appId: string; page?: string[] }>;
 }
-
-export const metadata: Metadata = {
-  title: "Ứng dụng · DigiX",
-};
 
 export default function AppPage({ params }: PageProps) {
   return (
