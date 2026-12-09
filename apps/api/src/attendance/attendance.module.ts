@@ -23,6 +23,9 @@ import { C2EmployeeProjectionSource } from './attendance.c2-source';
 import { AttendanceController } from './attendance.controller';
 import { AttendanceRepository } from './attendance.repository';
 import { AttendanceService } from './attendance.service';
+import { AttendanceDailyController } from './attendance-daily.controller';
+import { AttendanceDailyRepository } from './attendance-daily.repository';
+import { AttendanceDailyService } from './attendance-daily.service';
 import {
   EMPLOYEE_PROJECTION_SOURCE,
   EmployeeSourceAdapter,
@@ -33,10 +36,12 @@ import {
  */
 @Module({
   imports: [HrEmployeeReadModule, FeatureModuleModule],
-  controllers: [AttendanceController],
+  controllers: [AttendanceController, AttendanceDailyController],
   providers: [
     AttendanceRepository,
     AttendanceService,
+    AttendanceDailyRepository,
+    AttendanceDailyService,
     EmployeeSourceAdapter,
     {
       provide: C2EmployeeProjectionSource,

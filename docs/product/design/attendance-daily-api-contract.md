@@ -1,0 +1,52 @@
+# Attendance daily schedule API (C0 implementation)
+
+Base: `/v1/apps/:appId/attendance`. All requests require the app permission shown below. The API derives tenant/actor from the session, resolves employee sharing on the server, and never trusts a client-side HR list as authorization.
+
+## Preview and apply
+
+`POST /schedules/preview` (`assignments.create`):
+
+```json
+{
+  "templateId": "UUID",
+  "employees": [{ "sourceAppId": "UUID", "employeeId": "UUID" }],
+  "fromDate": "2028-02-28",
+  "toDate": "2028-03-01",
+  "weekdays": [1, 2, 3, 4, 5],
+  "excludedDates": ["2028-02-28"]
+}
+```
+
+Max 100 employees, 62 calendar days. Weekdays use Sunday=0. Response:
+
+```json
+{
+  "previewToken": "sha256-hex",
+  "template": { "id": "UUID", "name": "Night", "startsAt": "22:00", "endsAt": "06:00", "timeZone": "Asia/Ho_Chi_Minh", "breakStartsAt": null, "breakEndsAt": null },
+  "templateFingerprint": "sha256-hex",
+  "versionId": "published-app-version-UUID",
+  "selectedDates": 2,
+  "selectedDateList": ["2028-02-29", "2028-03-01"],
+  "excludedDates": ["2028-02-28"],
+  "count": 2,
+  "canApply": true,
+  "candidates": [{ "employeeRef": { "tenantId": "UUID", "sourceAppId": "UUID", "employeeId": "UUID" }, "localStartDate": "2028-02-29", "startsAt": "2028-02-29T15:00:00.000Z", "endsAt": "2028-02-29T23:00:00.000Z", "status": "ready", "reason": null, "sourceVersion": 3 }]
+}
+```
+
+Candidate statuses: `ready`, `overlap`, `existing` (another shift on the same start date), `unavailable`, `closed_period`. A blocked preview cannot be applied. The token is a fingerprint of scoped inputs, app version, template content, source grants/versions, and observed conflicts; it is **not** a reservation. Preview does not write.
+
+`POST /schedules` (`assignments.create`) accepts the same selection plus `previewToken` and the `Idempotency-Key` header (8–200 safe characters). Returns `{ batchId, count, assignments: DailyShift[], replayed }`. A retry with the same payload/key returns the existing batch; a different payload/key combination returns `409 SCHEDULE_KEY_CONFLICT`. A stale preview returns `409 SCHEDULE_STALE` with no partial batch. Keep `POST /templates/:templateId/schedule` for existing single-employee clients; it has no preview/idempotency guarantee.
+
+## Read and cancel
+
+- `GET /schedule?fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD&limit=50&cursor=UUID` (`assignments.read`): `{ items: DailyShift[], nextCursor: UUID | null }`, ordered by shift ID. Fetch all pages. Date boundaries are **local start dates**, not clipped UTC instants; an overnight shift has one ID even when its end is in the next month.
+- `GET /schedule/me` (same query, `events.record_self`): self employee only.
+- `GET /schedule/:dailyShiftId` (`assignments.read`): `DailyShift` plus `history`.
+- `POST /schedule/:dailyShiftId/cancel` (`assignments.create`): `{ "expectedVersion": 1, "reason": "..." }`. Increments `lockVersion`, retains the row and writes append-only history. `409 SCHEDULE_VERSION_CONFLICT` for stale version; `409 SCHEDULE_EVIDENCE_LOCKED` for a punch, request, confirmed period or period crossing.
+
+`DailyShift` contains `id`, `assignmentId`, `applicationVersionId`, `sourceVersion`, `employeeRef`, `localStartDate`, `startsAt`, `endsAt`, `timeZone`, `templateId`, `templateVersion: null`, `templateFingerprint`, `batchId`, `breakSnapshot`, `status`, `lockVersion`, `ruleVersion: null`. The existing templates have no version; the fingerprint pins their content. The break is reference-only, never deducted from observed minutes.
+
+Invalid input returns `422` (`INVALID_DAILY_SCHEDULE` or `INVALID_SHIFT_SCHEDULE`); invalid IDs return `400`; inaccessible records return `403` or `404`. `teamId` is rejected (`422`) pending an authoritative team source; there is no bulk-team selection, holiday calendar or edit/replace endpoint yet. Until the business rules are approved, same-day multi-shifts, crossing a period, and modifying a shift with evidence remain blocked.
+
+**Integration pending:** unit/service tests cover preview, leap day, overnight, stale source, overlaps, replay and cancellation guards. Run a dedicated PostgreSQL + gateway E2E before treating the API as released; the existing legacy endpoint still lacks that DB E2E.
