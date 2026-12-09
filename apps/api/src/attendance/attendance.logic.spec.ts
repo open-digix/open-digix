@@ -49,6 +49,7 @@ const events: AttendanceEvent[] = [
     eventAt: '2026-12-05T22:00:00+07:00',
     receivedAt: '2026-12-05T15:00:01Z',
     source: 'web',
+    sourceKey: 'in-1-key',
   },
   {
     id: 'out-1',
@@ -57,6 +58,7 @@ const events: AttendanceEvent[] = [
     eventAt: '2026-12-06T06:00:00+07:00',
     receivedAt: '2026-12-05T23:00:01Z',
     source: 'web',
+    sourceKey: 'out-1-key',
   },
 ];
 const request: AttendanceRequest = {
@@ -140,6 +142,61 @@ describe('attendance contract', () => {
     );
     expect(() =>
       confirmSnapshot('period', 1, 'v1', [assignment], events, [request]),
+    ).toThrow(UnprocessableEntityException);
+  });
+
+  it('keeps raw observed minutes separate from approved correction evidence', () => {
+    const adjustment = {
+      id: 'adjustment-out',
+      employee,
+      assignmentId: assignment.id,
+      requestId: request.id,
+      requestVersion: request.lockVersion,
+      kind: 'out' as const,
+      eventAt: assignment.endsAt,
+      evidence: 'Manager verified the exit log',
+      reason: 'Missing out punch',
+      approvedByMembershipId: 'manager',
+      createdAt: assignment.endsAt,
+    };
+    const result = reconcile(
+      [assignment],
+      events.slice(0, 1),
+      [request],
+      undefined,
+      [adjustment],
+    );
+    expect(result.exceptions).toEqual([]);
+    expect(result.lines[0]).toMatchObject({
+      eventIds: ['in-1'],
+      adjustmentIds: ['adjustment-out'],
+      observedMinutes: 0,
+      adjustedMinutes: 480,
+    });
+    const { snapshot } = confirmSnapshot(
+      'period',
+      1,
+      'v1',
+      [assignment],
+      events.slice(0, 1),
+      [request],
+      undefined,
+      [adjustment],
+    );
+    expect(snapshot.schemaVersion).toBe(2);
+    expect(snapshot.sourceEventIds).toEqual(['in-1']);
+    expect(snapshot.sourceAdjustmentIds).toEqual(['adjustment-out']);
+    expect(() =>
+      confirmSnapshot(
+        'period',
+        1,
+        'v1',
+        [assignment],
+        events.slice(0, 1),
+        [request],
+        undefined,
+        [{ ...adjustment, requestVersion: 2 }],
+      ),
     ).toThrow(UnprocessableEntityException);
   });
 

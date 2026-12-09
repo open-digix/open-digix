@@ -25,6 +25,7 @@ import {
   attendanceTimeRangeLabel,
 } from "@/lib/attendance/display";
 import styles from "./AttendanceWorkspace.module.css";
+import AttendanceRequestDetail from "./AttendanceRequestDetail";
 
 interface Props {
   appId: string;
@@ -69,6 +70,7 @@ export default function AttendanceApprovals({
             {inbox.map((request) => (
               <li key={request.id}>
                 {attendanceRequestTypeLabel(request.type)} · {attendanceEmployeeLabel(request.employee)} · {attendanceTimeRangeLabel(request.startsAt, request.endsAt)}
+                <AttendanceRequestDetail appId={appId} request={request} />
                 <button disabled={busy} onClick={() => void decide(request, "approve")}>Duyệt đơn</button>
                 <label>Lý do từ chối
                   <input value={reasons[request.id] ?? ""} onChange={(event) => setReasons((current) => ({

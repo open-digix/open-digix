@@ -225,6 +225,36 @@ export function requestActionBody(value: unknown): {
   };
 }
 
+export function adjustmentBody(value: unknown): {
+  expectedVersion: number;
+  assignmentId: string;
+  kind: 'in' | 'out';
+  eventAt: string;
+  evidence: string;
+  reason: string;
+} {
+  const input = object(value);
+  const kind = input.kind;
+  if (kind !== 'in' && kind !== 'out') {
+    throw new UnprocessableEntityException('kind must be in or out.');
+  }
+  const evidence = text(input.evidence, 'evidence', 1000);
+  const reason = text(input.reason, 'reason', 1000);
+  if (evidence.length < 10 || reason.length < 10) {
+    throw new UnprocessableEntityException(
+      'Evidence and reason must each have at least 10 characters.',
+    );
+  }
+  return {
+    expectedVersion: versionBody(value),
+    assignmentId: uuid(input.assignmentId, 'assignmentId'),
+    kind,
+    eventAt: time(input.eventAt, 'eventAt'),
+    evidence,
+    reason,
+  };
+}
+
 export function reconciliationBody(value: unknown) {
   const input = object(value);
   const expectedRevision = input.expectedRevision;
@@ -257,4 +287,148 @@ export function rangeQuery(query: Record<string, unknown>) {
   const to = time(query.to, 'to');
   assertInterval(from, to);
   return { from, to };
+}
+
+export function timesheetPageQuery(query: Record<string, unknown>) {
+  const limit = query.limit === undefined ? 25 : Number(query.limit);
+  const offset = query.offset === undefined ? 0 : Number(query.offset);
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
+    throw new UnprocessableEntityException('limit must be 1–50.');
+  }
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) {
+    throw new UnprocessableEntityException('offset must be 0–1000000.');
+  }
+  return { limit, offset };
+}
+
+export function timesheetMatrixQuery(query: Record<string, unknown>) {
+  const limit = query.limit === undefined ? 20 : Number(query.limit);
+  const offset = query.offset === undefined ? 0 : Number(query.offset);
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
+    throw new UnprocessableEntityException('limit must be 1–50.');
+  }
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) {
+    throw new UnprocessableEntityException('offset must be 0–1000000.');
+  }
+  return { limit, offset };
+}
+
+export function eventPageQuery(query: Record<string, unknown>) {
+  const { from, to } = rangeQuery(query);
+  const limit = query.limit === undefined ? 50 : Number(query.limit);
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    throw new UnprocessableEntityException('limit must be 1–100.');
+  }
+  const source: 'web' | 'manual' | 'device' | undefined =
+    query.source === 'web' ||
+    query.source === 'manual' ||
+    query.source === 'device'
+      ? query.source
+      : undefined;
+  if (query.source !== undefined && source === undefined) {
+    throw new UnprocessableEntityException('Unknown event source.');
+  }
+  let cursor: { eventAt: string; id: string } | null = null;
+  if (query.cursor !== undefined) {
+    if (typeof query.cursor !== 'string' || query.cursor.length > 200) {
+      throw new UnprocessableEntityException('Invalid event cursor.');
+    }
+    try {
+      const decoded: unknown = JSON.parse(
+        Buffer.from(query.cursor, 'base64url').toString('utf8'),
+      );
+      if (
+        !Array.isArray(decoded) ||
+        decoded.length !== 2 ||
+        typeof decoded[0] !== 'string' ||
+        typeof decoded[1] !== 'string'
+      ) {
+        throw new Error('Invalid cursor shape.');
+      }
+      const eventAt = time(decoded[0], 'cursor.eventAt');
+      const id = uuid(decoded[1], 'cursor.id');
+      if (instant(eventAt) < instant(from) || instant(eventAt) >= instant(to)) {
+        throw new Error('Cursor outside range.');
+      }
+      cursor = { eventAt: new Date(instant(eventAt)).toISOString(), id };
+    } catch {
+      throw new UnprocessableEntityException('Invalid event cursor.');
+    }
+  }
+  const hasSourceApp = query.sourceAppId !== undefined;
+  const hasEmployee = query.employeeId !== undefined;
+  if (hasSourceApp !== hasEmployee) {
+    throw new UnprocessableEntityException(
+      'sourceAppId and employeeId must be given together.',
+    );
+  }
+  const employee = hasEmployee
+    ? {
+        sourceAppId: uuid(query.sourceAppId, 'sourceAppId'),
+        employeeId: uuid(query.employeeId, 'employeeId'),
+      }
+    : undefined;
+  return {
+    from,
+    to,
+    limit,
+    cursor,
+    source,
+    ...(employee ? { employee } : {}),
+  };
+}
+
+export function requestPageQuery(query: Record<string, unknown>) {
+  const { from, to } = rangeQuery(query);
+  const limit = query.limit === undefined ? 50 : Number(query.limit);
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    throw new UnprocessableEntityException('limit must be 1–100.');
+  }
+  const status: 'draft' | 'submitted' | 'approved' | 'rejected' | undefined =
+    query.status === 'draft' ||
+    query.status === 'submitted' ||
+    query.status === 'approved' ||
+    query.status === 'rejected'
+      ? query.status
+      : undefined;
+  if (query.status !== undefined && status === undefined) {
+    throw new UnprocessableEntityException('Unknown request status.');
+  }
+  const type: 'correction' | 'leave' | 'overtime' | undefined =
+    query.type === 'correction' ||
+    query.type === 'leave' ||
+    query.type === 'overtime'
+      ? query.type
+      : undefined;
+  if (query.type !== undefined && type === undefined) {
+    throw new UnprocessableEntityException('Unknown request type.');
+  }
+  let cursor: { startsAt: string; id: string } | null = null;
+  if (query.cursor !== undefined) {
+    if (typeof query.cursor !== 'string' || query.cursor.length > 200) {
+      throw new UnprocessableEntityException('Invalid request cursor.');
+    }
+    try {
+      const decoded: unknown = JSON.parse(
+        Buffer.from(query.cursor, 'base64url').toString('utf8'),
+      );
+      if (
+        !Array.isArray(decoded) ||
+        decoded.length !== 2 ||
+        typeof decoded[0] !== 'string' ||
+        typeof decoded[1] !== 'string'
+      ) {
+        throw new Error('Invalid cursor shape.');
+      }
+      const startsAt = time(decoded[0], 'cursor.startsAt');
+      const id = uuid(decoded[1], 'cursor.id');
+      if (instant(startsAt) >= instant(to)) {
+        throw new Error('Cursor outside range.');
+      }
+      cursor = { startsAt: new Date(instant(startsAt)).toISOString(), id };
+    } catch {
+      throw new UnprocessableEntityException('Invalid request cursor.');
+    }
+  }
+  return { from, to, limit, status, type, cursor };
 }

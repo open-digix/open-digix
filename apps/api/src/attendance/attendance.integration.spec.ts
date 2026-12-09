@@ -39,6 +39,7 @@ import { attendanceDailyMigration } from './attendance-daily.migration';
 import { attendanceGraceMigration } from './attendance-grace.migration';
 import { AttendanceDailyRepository } from './attendance-daily.repository';
 import { AttendanceDailyService } from './attendance-daily.service';
+import { attendanceCorrectionMigration } from './attendance-correction.migration';
 import { attendanceEmployeeShareMigration } from '../app-shares/hr-employee-read.migration';
 import { HrEmployeeReadService } from '../app-shares/hr-employee-read.service';
 import { C2EmployeeProjectionSource } from './attendance.c2-source';
@@ -97,6 +98,7 @@ integration('Attendance PostgreSQL integration', () => {
     await client.query(attendanceEmployeeShareMigration.sql);
     await client.query(attendanceSchedulingMigration.sql);
     await client.query(attendanceDailyMigration.sql);
+    await client.query(attendanceCorrectionMigration.sql);
     repository = new AttendanceRepository(pool);
     for (const id of [tenantId, otherTenantId]) {
       await client.query(
@@ -711,6 +713,193 @@ integration('Attendance PostgreSQL integration', () => {
     );
   });
 
+  it('stores an approved correction as immutable tenant-scoped evidence', async () => {
+    const correction = await repository.createRequest(
+      {
+        ...scope,
+        versionId,
+        employee: { tenantId, sourceAppId, employeeId },
+        actorMembershipId: actorId,
+        approverMembershipId: approverId,
+        type: 'correction',
+        startsAt: from,
+        endsAt: to,
+        reason: 'Missing checkout evidence',
+      },
+      client,
+    );
+    await repository.transitionRequest(
+      {
+        ...scope,
+        id: correction.id,
+        expectedVersion: 1,
+        from: 'draft',
+        to: 'submitted',
+        actorMembershipId: actorId,
+        decision: false,
+        reason: null,
+      },
+      client,
+    );
+    await repository.transitionRequest(
+      {
+        ...scope,
+        id: correction.id,
+        expectedVersion: 2,
+        from: 'submitted',
+        to: 'approved',
+        actorMembershipId: approverId,
+        decision: true,
+        reason: null,
+      },
+      client,
+    );
+    const assignments = await repository.assignments(scope, from, to, client);
+    const adjustment = await repository.createAdjustment(client, {
+      ...scope,
+      requestId: correction.id,
+      requestVersion: 3,
+      assignmentId: assignments[0].id,
+      actorMembershipId: approverId,
+      kind: 'out',
+      eventAt: to,
+      evidence: 'Verified exit log',
+      reason: 'Missing checkout evidence',
+    });
+    expect(adjustment).toMatchObject({
+      requestId: correction.id,
+      requestVersion: 3,
+      approvedByMembershipId: approverId,
+    });
+    expect(
+      await repository.requestAdjustments(scope, correction.id, client),
+    ).toHaveLength(1);
+    expect(
+      await repository.adjustments(scope, from, to, client),
+    ).toContainEqual(adjustment);
+    expect(
+      await repository.adjustments(
+        { tenantId: otherTenantId, applicationId: otherAppId },
+        from,
+        to,
+        client,
+      ),
+    ).toEqual([]);
+    await client.query('SAVEPOINT adjustment_immutable');
+    await expect(
+      client.query('DELETE FROM attendance_adjustments WHERE id=$1', [
+        adjustment?.id,
+      ]),
+    ).rejects.toThrow('append-only');
+    await client.query('ROLLBACK TO SAVEPOINT adjustment_immutable');
+  });
+
+  it('pages events, requests and matrix employees with tenant and employee filters', async () => {
+    const own = { tenantId, sourceAppId, employeeId };
+    const stranger = { tenantId, sourceAppId, employeeId: randomUUID() };
+    const wide = {
+      from: '2026-12-05T00:00:00.000Z',
+      to: '2026-12-08T00:00:00.000Z',
+    };
+    // Matrix rows: one employee with a shift in the period, none elsewhere.
+    await expect(
+      repository.periodEmployeePage(scope, wide.from, wide.to, 20, 0, client),
+    ).resolves.toEqual({ items: [own], hasMore: false });
+    await expect(
+      repository.periodEmployeePage(
+        { tenantId: otherTenantId, applicationId: otherAppId },
+        wide.from,
+        wide.to,
+        20,
+        0,
+        client,
+      ),
+    ).resolves.toEqual({ items: [], hasMore: false });
+    const shifts = await repository.periodAssignments(
+      scope,
+      wide.from,
+      wide.to,
+      client,
+      own,
+    );
+    expect(shifts).toHaveLength(1);
+    await expect(
+      repository.periodAssignments(scope, wide.from, wide.to, client, stranger),
+    ).resolves.toEqual([]);
+    const evidence = await repository.assignmentEvidence(
+      scope,
+      shifts[0],
+      client,
+    );
+    expect(evidence.complete).toBe(true);
+    expect(evidence.events.map((item) => item.kind)).toEqual(['in', 'out']);
+    expect(evidence.adjustments).toHaveLength(1);
+
+    // Event page: employee filter, then a cursor that continues the same filter.
+    const first = await repository.eventPage(
+      scope,
+      { ...wide, limit: 1, cursor: null, employee: own },
+      client,
+    );
+    expect(first.items).toHaveLength(1);
+    expect(first.nextCursor).not.toBeNull();
+    const [eventAt, id] = JSON.parse(
+      Buffer.from(first.nextCursor!, 'base64url').toString('utf8'),
+    ) as [string, string];
+    const second = await repository.eventPage(
+      scope,
+      { ...wide, limit: 1, cursor: { eventAt, id }, employee: own },
+      client,
+    );
+    expect(second.items.map((item) => item.kind)).toEqual(['out']);
+    expect(second.nextCursor).toBeNull();
+    await expect(
+      repository.eventPage(
+        scope,
+        { ...wide, limit: 50, cursor: null, employee: stranger },
+        client,
+      ),
+    ).resolves.toEqual({ items: [], nextCursor: null });
+
+    // Request page: only creator/approver, filtered by type and status.
+    const corrections = await repository.requestPage(
+      scope,
+      actorId,
+      { ...wide, limit: 50, cursor: null, type: 'correction' },
+      client,
+    );
+    expect(corrections.items).toHaveLength(1);
+    expect(corrections.items[0]).toMatchObject({
+      type: 'correction',
+      status: 'approved',
+    });
+    await expect(
+      repository.requestPage(
+        scope,
+        approverId,
+        { ...wide, limit: 50, cursor: null, status: 'draft' },
+        client,
+      ),
+    ).resolves.toEqual({ items: [], nextCursor: null });
+    await expect(
+      repository.requestPage(
+        scope,
+        randomUUID(),
+        { ...wide, limit: 50, cursor: null },
+        client,
+      ),
+    ).resolves.toEqual({ items: [], nextCursor: null });
+    const history = await repository.requestHistory(
+      scope,
+      corrections.items[0].id,
+      client,
+    );
+    expect(history.map((item) => item.toStatus)).toEqual([
+      'submitted',
+      'approved',
+    ]);
+  });
+
   it('round-trips a confirmed consumer projection through PostgreSQL JSONB', async () => {
     const periodId = randomUUID();
     await client.query(
@@ -1030,7 +1219,70 @@ integration('Attendance PostgreSQL integration', () => {
           )
         ).rows,
       ).toEqual([{ revision: 1 }]);
+      const expectedRef = { tenantId, sourceAppId, employeeId: httpEmployeeId };
+      const review = await http()
+        .get(`${base}/periods/${periodId}/review`)
+        .set('x-test-member', approverId)
+        .expect(200);
+      expect(
+        (review.body as { summary: { employees: unknown[] } }).summary
+          .employees,
+      ).toEqual([
+        {
+          employee: expectedRef,
+          shiftCount: 1,
+          observedMinutes: 1,
+          adjustedMinutes: null,
+          exceptionCount: 0,
+        },
+      ]);
+      const matrix = await http()
+        .get(`${base}/periods/${periodId}/timesheet/matrix`)
+        .set('x-test-member', approverId)
+        .expect(200);
+      expect(matrix.body).toMatchObject({
+        nextOffset: null,
+        sourceComplete: true,
+        rows: [
+          {
+            employee: expectedRef,
+            totals: { shiftCount: 1, observedMinutes: 1, exceptionCount: 0 },
+          },
+        ],
+      });
+      const matrixBody = matrix.body as {
+        days: string[];
+        rows: Array<{ cells: Array<{ status: string }> }>;
+      };
+      expect(matrixBody.days).toContain(shiftStart.slice(0, 10));
+      expect(
+        matrixBody.rows[0].cells.filter((cell) => cell.status === 'ok'),
+      ).toHaveLength(1);
+      const filtered = await http()
+        .get(`${base}/events/page`)
+        .query({
+          from: periodStart,
+          to: periodEnd,
+          sourceAppId,
+          employeeId: httpEmployeeId,
+        })
+        .set('x-test-member', approverId)
+        .expect(200);
+      expect(
+        (filtered.body as { items: Array<{ kind: string }> }).items.map(
+          (item) => item.kind,
+        ),
+      ).toEqual(['in', 'out']);
+      await http()
+        .get(`${base}/events/page`)
+        .query({ from: periodStart, to: periodEnd, employeeId: httpEmployeeId })
+        .set('x-test-member', approverId)
+        .expect(422);
       grantActive = false;
+      await http()
+        .get(`${base}/periods/${periodId}/timesheet/matrix`)
+        .set('x-test-member', approverId)
+        .expect(503);
       await http()
         .post(`${base}/periods/${periodId}/actions/confirm`)
         .set('x-test-member', approverId)

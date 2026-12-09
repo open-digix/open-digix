@@ -31,13 +31,18 @@ import { parseAppId } from '../identity/app-role.input';
 import type { TenantContext } from '../identity/identity.types';
 import {
   employeeRef,
+  adjustmentBody,
   eventBody,
+  eventPageQuery,
   eventKey,
   periodBody,
   reconciliationBody,
   rangeQuery,
   requestActionBody,
   requestBody,
+  requestPageQuery,
+  timesheetPageQuery,
+  timesheetMatrixQuery,
   shiftBody,
   shiftTemplateBody,
   scheduleBody,
@@ -182,6 +187,60 @@ export class AttendanceController {
     return this.attendance.events(this.scope(appId, context), from, to);
   }
 
+  @Get('events/page')
+  @RequireAppPermission('hr.attendance.events.read')
+  eventPage(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+    @Query() query: Record<string, unknown>,
+  ) {
+    return this.attendance.eventPage(
+      this.scope(appId, context),
+      eventPageQuery(query),
+    );
+  }
+
+  @Get('events/me/page')
+  @RequireAppPermission('hr.attendance.events.record_self')
+  myEventPage(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+    @Query() query: Record<string, unknown>,
+  ) {
+    return this.attendance.eventPage(
+      this.scope(appId, context),
+      eventPageQuery(query),
+      true,
+    );
+  }
+
+  @Get('events/me/:eventId')
+  @RequireAppPermission('hr.attendance.events.record_self')
+  myEventDetail(
+    @Param('appId') appId: string,
+    @Param('eventId') eventId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.attendance.eventDetail(
+      this.scope(appId, context),
+      uuid(eventId, 'eventId'),
+      true,
+    );
+  }
+
+  @Get('events/:eventId')
+  @RequireAppPermission('hr.attendance.events.read')
+  eventDetail(
+    @Param('appId') appId: string,
+    @Param('eventId') eventId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.attendance.eventDetail(
+      this.scope(appId, context),
+      uuid(eventId, 'eventId'),
+    );
+  }
+
   @Post('requests')
   @RequireAppPermission('hr.attendance.requests.create_self')
   createRequest(
@@ -207,6 +266,19 @@ export class AttendanceController {
     return this.attendance.requests(this.scope(appId, context), from, to);
   }
 
+  @Get('requests/page')
+  @RequireAppPermission('hr.attendance.requests.read')
+  requestPage(
+    @Param('appId') appId: string,
+    @CurrentTenantContext() context: TenantContext,
+    @Query() query: Record<string, unknown>,
+  ) {
+    return this.attendance.requestPage(
+      this.scope(appId, context),
+      requestPageQuery(query),
+    );
+  }
+
   @Get('requests/inbox')
   @RequireAppPermission('hr.attendance.requests.approve')
   approvalInbox(
@@ -214,6 +286,19 @@ export class AttendanceController {
     @CurrentTenantContext() context: TenantContext,
   ) {
     return this.attendance.approvalInbox(this.scope(appId, context));
+  }
+
+  @Get('requests/:requestId')
+  @RequireAppPermission('hr.attendance.requests.read')
+  requestDetail(
+    @Param('appId') appId: string,
+    @Param('requestId') requestId: string,
+    @CurrentTenantContext() context: TenantContext,
+  ) {
+    return this.attendance.requestDetail(
+      this.scope(appId, context),
+      uuid(requestId, 'requestId'),
+    );
   }
 
   @Post('requests/:requestId/actions/submit')
@@ -261,6 +346,21 @@ export class AttendanceController {
     });
   }
 
+  @Post('requests/:requestId/adjustments')
+  @RequireAppPermission('hr.attendance.requests.approve')
+  createAdjustment(
+    @Param('appId') appId: string,
+    @Param('requestId') requestId: string,
+    @CurrentTenantContext() context: TenantContext,
+    @Body() body: unknown,
+  ) {
+    return this.attendance.createAdjustment(
+      this.scope(appId, context),
+      uuid(requestId, 'requestId'),
+      adjustmentBody(body),
+    );
+  }
+
   @Post('periods')
   @RequireAppPermission('hr.attendance.periods.create')
   createPeriod(
@@ -303,6 +403,36 @@ export class AttendanceController {
     return this.attendance.reviewPeriod(
       this.scope(appId, context),
       uuid(periodId, 'periodId'),
+    );
+  }
+
+  @Get('periods/:periodId/timesheet')
+  @RequireAppPermission('hr.attendance.periods.review')
+  timesheet(
+    @Param('appId') appId: string,
+    @Param('periodId') periodId: string,
+    @CurrentTenantContext() context: TenantContext,
+    @Query() query: Record<string, unknown>,
+  ) {
+    return this.attendance.timesheetPage(
+      this.scope(appId, context),
+      uuid(periodId, 'periodId'),
+      timesheetPageQuery(query),
+    );
+  }
+
+  @Get('periods/:periodId/timesheet/matrix')
+  @RequireAppPermission('hr.attendance.periods.review')
+  timesheetMatrix(
+    @Param('appId') appId: string,
+    @Param('periodId') periodId: string,
+    @CurrentTenantContext() context: TenantContext,
+    @Query() query: Record<string, unknown>,
+  ) {
+    return this.attendance.timesheetMatrix(
+      this.scope(appId, context),
+      uuid(periodId, 'periodId'),
+      timesheetMatrixQuery(query),
     );
   }
 

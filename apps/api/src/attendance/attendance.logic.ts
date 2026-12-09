@@ -18,6 +18,7 @@ import { UnprocessableEntityException } from '@nestjs/common';
 import { attendanceChecksum } from './attendance.checksum';
 import type {
   Assignment,
+  AttendanceAdjustment,
   AttendanceEvent,
   AttendanceException,
   AttendanceRequest,
@@ -95,6 +96,7 @@ export function reconcile(
   events: readonly AttendanceEvent[],
   requests: readonly AttendanceRequest[],
   graceMinutes?: number,
+  adjustments: readonly AttendanceAdjustment[] = [],
 ): { lines: SnapshotLine[]; exceptions: AttendanceException[] } {
   if (
     graceMinutes !== undefined &&
@@ -108,6 +110,27 @@ export function reconcile(
     (a, b) =>
       instant(a.startsAt) - instant(b.startsAt) || a.id.localeCompare(b.id),
   );
+  const validAdjustment = (adjustment: AttendanceAdjustment) =>
+    ordered.some(
+      (assignment) =>
+        assignment.id === adjustment.assignmentId &&
+        sameEmployee(assignment.employee, adjustment.employee) &&
+        instant(adjustment.eventAt) >= instant(assignment.startsAt) &&
+        (instant(adjustment.eventAt) < instant(assignment.endsAt) ||
+          (adjustment.kind === 'out' &&
+            instant(adjustment.eventAt) === instant(assignment.endsAt))),
+    ) &&
+    requests.some(
+      (request) =>
+        request.id === adjustment.requestId &&
+        request.type === 'correction' &&
+        request.status === 'approved' &&
+        sameEmployee(request.employee, adjustment.employee) &&
+        request.lockVersion === adjustment.requestVersion &&
+        request.approvedByMembershipId === adjustment.approvedByMembershipId &&
+        instant(adjustment.eventAt) >= instant(request.startsAt) &&
+        instant(adjustment.eventAt) <= instant(request.endsAt),
+    );
   for (const assignment of ordered) {
     const start = instant(assignment.startsAt);
     const end = instant(assignment.endsAt);
@@ -124,6 +147,23 @@ export function reconcile(
         (a, b) =>
           instant(a.eventAt) - instant(b.eventAt) || a.id.localeCompare(b.id),
       );
+    const relevantAdjustments = adjustments.filter(
+      (adjustment) =>
+        adjustment.assignmentId === assignment.id &&
+        validAdjustment(adjustment),
+    );
+    const effective = [
+      ...relevant,
+      ...relevantAdjustments.map((adjustment) => ({
+        id: adjustment.id,
+        employee: adjustment.employee,
+        kind: adjustment.kind,
+        eventAt: adjustment.eventAt,
+      })),
+    ].sort(
+      (a, b) =>
+        instant(a.eventAt) - instant(b.eventAt) || a.id.localeCompare(b.id),
+    );
     const pending = requests.some(
       (request) =>
         sameEmployee(request.employee, assignment.employee) &&
@@ -145,7 +185,10 @@ export function reconcile(
           request.type === 'correction' &&
           sameEmployee(request.employee, assignment.employee) &&
           instant(request.startsAt) < end &&
-          instant(request.endsAt) > start,
+          instant(request.endsAt) > start &&
+          !relevantAdjustments.some(
+            (adjustment) => adjustment.requestId === request.id,
+          ),
       )
     ) {
       // A correction is a request, not a fabricated clock event. Q4 must
@@ -164,14 +207,14 @@ export function reconcile(
         instant(request.startsAt) <= start &&
         instant(request.endsAt) >= end,
     );
-    if (!coveredByLeave && !relevant.some((event) => event.kind === 'in')) {
+    if (!coveredByLeave && !effective.some((event) => event.kind === 'in')) {
       exceptions.push({
         code: 'MISSING_IN',
         employee: assignment.employee,
         assignmentId: assignment.id,
       });
     }
-    if (!coveredByLeave && !relevant.some((event) => event.kind === 'out')) {
+    if (!coveredByLeave && !effective.some((event) => event.kind === 'out')) {
       exceptions.push({
         code: 'MISSING_OUT',
         employee: assignment.employee,
@@ -180,7 +223,7 @@ export function reconcile(
     }
     let opened: number | null = null;
     let observed = 0;
-    for (const event of relevant) {
+    for (const event of effective) {
       const at = instant(event.eventAt);
       if (event.kind === 'in') {
         if (opened !== null) {
@@ -256,10 +299,19 @@ export function reconcile(
     lines.push({
       employee: assignment.employee,
       assignmentId: assignment.id,
+      ...(assignment.localStartDate
+        ? { dailyShiftId: assignment.shiftId }
+        : {}),
       eventIds: relevant.map((event) => event.id),
       approvedRequestIds,
-      observedMinutes: observed,
       ...(graceMinutes === undefined ? {} : { punctuality }),
+      observedMinutes: adjustments.length ? pairedMinutes(relevant) : observed,
+      ...(adjustments.length
+        ? {
+            adjustedMinutes: observed,
+            adjustmentIds: relevantAdjustments.map((item) => item.id).sort(),
+          }
+        : {}),
     });
   }
   for (const event of events) {
@@ -278,6 +330,15 @@ export function reconcile(
       exceptions.push({ code: 'UNSCHEDULED', employee: event.employee });
     }
   }
+  for (const adjustment of adjustments) {
+    if (!validAdjustment(adjustment)) {
+      exceptions.push({
+        code: 'INVALID_ADJUSTMENT',
+        employee: adjustment.employee,
+        assignmentId: adjustment.assignmentId,
+      });
+    }
+  }
   return {
     lines,
     exceptions: [
@@ -291,6 +352,20 @@ export function reconcile(
   };
 }
 
+function pairedMinutes(events: readonly AttendanceEvent[]): number {
+  let opened: number | null = null;
+  let minutes = 0;
+  for (const event of events) {
+    const at = instant(event.eventAt);
+    if (event.kind === 'in') opened = at;
+    else if (opened !== null) {
+      minutes += Math.floor((at - opened) / 60_000);
+      opened = null;
+    }
+  }
+  return minutes;
+}
+
 export function confirmSnapshot(
   periodId: string,
   revision: number,
@@ -299,6 +374,7 @@ export function confirmSnapshot(
   events: readonly AttendanceEvent[],
   requests: readonly AttendanceRequest[],
   graceMinutes?: number,
+  adjustments: readonly AttendanceAdjustment[] = [],
 ): { snapshot: AttendanceSnapshot; checksum: string } {
   if (assignments.length === 0) {
     invalid('No assignments exist in this period.');
@@ -308,6 +384,7 @@ export function confirmSnapshot(
     events,
     requests,
     graceMinutes,
+    adjustments,
   );
   if (exceptions.length !== 0) {
     invalid('Unresolved attendance exceptions prevent confirmation.');
@@ -315,7 +392,7 @@ export function confirmSnapshot(
   const snapshot: AttendanceSnapshot = {
     periodId,
     revision,
-    schemaVersion: 1,
+    schemaVersion: adjustments.length ? 2 : 1,
     status: 'confirmed',
     ruleVersion,
     lines,
@@ -323,6 +400,13 @@ export function confirmSnapshot(
     sourceRequestIds: [
       ...new Set(lines.flatMap((line) => line.approvedRequestIds)),
     ].sort(),
+    ...(adjustments.length
+      ? {
+          sourceAdjustmentIds: [
+            ...new Set(lines.flatMap((line) => line.adjustmentIds ?? [])),
+          ].sort(),
+        }
+      : {}),
   };
   const checksum = attendanceChecksum(snapshot);
   return { snapshot, checksum };

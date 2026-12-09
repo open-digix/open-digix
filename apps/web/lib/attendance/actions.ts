@@ -22,11 +22,16 @@ import type {
   AttendancePolicy,
   AttendanceReadable,
   Assignment,
+  EmployeeRef,
   Event,
+  EventDetail,
   Period,
   Request,
+  RequestDetail,
   Review,
   Shift,
+  TimesheetMatrix,
+  TimesheetPage,
 } from "./types";
 import type { AttendanceView } from "@/lib/app-runtime/attendance-pages";
 
@@ -221,6 +226,9 @@ export async function listAttendance(
     requests: Request[];
     periods: Period[];
     readable: AttendanceReadable;
+    eventNextCursor?: string | null;
+    eventScope?: "all" | "me" | null;
+    requestNextCursor?: string | null;
   }>
 > {
   return run(async () => {
@@ -242,16 +250,54 @@ export async function listAttendance(
       }
     }
     const skipped = { allowed: false, data: [] };
+    const eventOnly = view === "events";
+    const requestOnly = view === "requests";
+    async function eventPage(scope: "all" | "me") {
+      const endpoint = scope === "me" ? "events/me/page" : "events/page";
+      return apiCall<{ items: Event[]; nextCursor: string | null }>(
+        `${path}/${endpoint}?${new URLSearchParams({ from, to, limit: "50" })}`,
+      );
+    }
+    async function readableEvents() {
+      if (view === "shifts" || requestOnly) return { ...skipped, nextCursor: null, scope: null };
+      if (view !== "events") {
+        return { ...(await readable<Event>(`${path}/events?${query}`)), nextCursor: null, scope: null };
+      }
+      try {
+        const page = await eventPage("all");
+        return { allowed: true, data: page.items, nextCursor: page.nextCursor, scope: "all" as const };
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 403) throw error;
+      }
+      try {
+        const page = await eventPage("me");
+        return { allowed: true, data: page.items, nextCursor: page.nextCursor, scope: "me" as const };
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 403) throw error;
+        return { ...skipped, nextCursor: null, scope: null };
+      }
+    }
+    async function readableRequests() {
+      if (view === "shifts" || eventOnly) return { ...skipped, nextCursor: null };
+      if (!requestOnly) {
+        return { ...(await readable<Request>(`${path}/requests?${query}`)), nextCursor: null };
+      }
+      try {
+        const page = await apiCall<{ items: Request[]; nextCursor: string | null }>(
+          `${path}/requests/page?${new URLSearchParams({ from, to, limit: "50" })}`,
+        );
+        return { allowed: true, data: page.items, nextCursor: page.nextCursor };
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 403) throw error;
+        return { ...skipped, nextCursor: null };
+      }
+    }
     const [shifts, assignments, events, requests, periods] = await Promise.all([
-      readable<Shift>(`${path}/shifts`),
-      view === "shifts"
-        ? skipped
-        : readable<Assignment>(`${path}/assignments?${query}`),
-      view === "shifts" ? skipped : readable<Event>(`${path}/events?${query}`),
-      view === "shifts"
-        ? skipped
-        : readable<Request>(`${path}/requests?${query}`),
-      view === "shifts" ? skipped : readable<Period>(`${path}/periods`),
+      eventOnly || requestOnly ? skipped : readable<Shift>(`${path}/shifts`),
+      view === "shifts" || eventOnly || requestOnly ? skipped : readable<Assignment>(`${path}/assignments?${query}`),
+      readableEvents(),
+      readableRequests(),
+      view === "shifts" || eventOnly || requestOnly ? skipped : readable<Period>(`${path}/periods`),
     ]);
     if (
       view !== "shifts" &&
@@ -266,11 +312,11 @@ export async function listAttendance(
       );
     }
     return {
-      shifts: shifts.data,
-      assignments: assignments.data,
-      events: events.data,
-      requests: requests.data,
-      periods: periods.data,
+      shifts: shifts.data, assignments: assignments.data, events: events.data,
+      requests: requests.data, periods: periods.data,
+      eventNextCursor: events.nextCursor,
+      eventScope: events.scope,
+      requestNextCursor: requests.nextCursor,
       readable: {
         shifts: shifts.allowed,
         assignments: assignments.allowed,
@@ -282,10 +328,83 @@ export async function listAttendance(
   });
 }
 
+export async function listAttendanceRequestPage(
+  appId: string,
+  from: string,
+  to: string,
+  cursor?: string | null,
+  status?: Request["status"],
+  type?: Request["type"],
+): Promise<ActionResult<{ items: Request[]; nextCursor: string | null }>> {
+  const query = new URLSearchParams({ from, to, limit: "50" });
+  if (cursor) query.set("cursor", cursor);
+  if (status) query.set("status", status);
+  if (type) query.set("type", type);
+  return run(() => apiCall<{ items: Request[]; nextCursor: string | null }>(
+    `${base(appId)}/requests/page?${query}`,
+  ));
+}
+
+export async function listAttendanceEventPage(
+  appId: string,
+  from: string,
+  to: string,
+  scope: "all" | "me",
+  cursor?: string | null,
+  source?: Event["source"],
+  employee?: EmployeeRef,
+): Promise<ActionResult<{ items: Event[]; nextCursor: string | null }>> {
+  const query = new URLSearchParams({ from, to, limit: "50" });
+  if (cursor) query.set("cursor", cursor);
+  if (source) query.set("source", source);
+  if (employee && scope === "all") {
+    query.set("sourceAppId", employee.sourceAppId);
+    query.set("employeeId", employee.employeeId);
+  }
+  return run(() => apiCall<{ items: Event[]; nextCursor: string | null }>(
+    `${base(appId)}/events/${scope === "me" ? "me/" : ""}page?${query}`,
+  ));
+}
+
+export async function getAttendanceEventDetail(
+  appId: string,
+  eventId: string,
+  scope: "all" | "me",
+): Promise<ActionResult<EventDetail>> {
+  return run(() => apiCall<EventDetail>(
+    `${base(appId)}/events/${scope === "me" ? "me/" : ""}${id(eventId)}`,
+  ));
+}
+
 export async function listAttendanceApprovalInbox(
   appId: string,
 ): Promise<ActionResult<Request[]>> {
   return run(() => apiCall<Request[]>(`${base(appId)}/requests/inbox`));
+}
+
+export async function getAttendanceRequestDetail(
+  appId: string,
+  requestId: string,
+): Promise<ActionResult<RequestDetail>> {
+  return run(() => apiCall<RequestDetail>(`${base(appId)}/requests/${id(requestId)}`));
+}
+
+export async function createAttendanceAdjustment(
+  appId: string,
+  requestId: string,
+  input: {
+    expectedVersion: number;
+    assignmentId: string;
+    kind: "in" | "out";
+    eventAt: string;
+    evidence: string;
+    reason: string;
+  },
+): Promise<ActionResult<{ id: string }>> {
+  return run(() => apiCall<{ id: string }>(
+    `${base(appId)}/requests/${id(requestId)}/adjustments`,
+    { method: "POST", body: input },
+  ));
 }
 
 export async function listAttendancePeriods(
@@ -406,6 +525,30 @@ export async function reviewAttendancePeriod(
 ): Promise<ActionResult<Review>> {
   return run(() =>
     apiCall<Review>(`${base(appId)}/periods/${id(periodId)}/review`),
+  );
+}
+
+export async function getAttendanceTimesheetPage(
+  appId: string,
+  periodId: string,
+  offset = 0,
+): Promise<ActionResult<TimesheetPage>> {
+  return run(() =>
+    apiCall<TimesheetPage>(
+      `${base(appId)}/periods/${id(periodId)}/timesheet?limit=25&offset=${offset}`,
+    ),
+  );
+}
+
+export async function getAttendanceTimesheetMatrix(
+  appId: string,
+  periodId: string,
+  offset = 0,
+): Promise<ActionResult<TimesheetMatrix>> {
+  return run(() =>
+    apiCall<TimesheetMatrix>(
+      `${base(appId)}/periods/${id(periodId)}/timesheet/matrix?limit=20&offset=${offset}`,
+    ),
   );
 }
 

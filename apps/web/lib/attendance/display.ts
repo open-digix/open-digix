@@ -35,6 +35,10 @@ const EVENT_KIND_LABELS: Record<string, string> = {
 const EXCEPTION_LABELS: Record<string, string> = {
   MISSING_IN: "Thiếu giờ vào",
   MISSING_OUT: "Thiếu giờ ra",
+  UNSCHEDULED: "Chấm công ngoài ca",
+  PENDING_REQUEST: "Đơn đang chờ duyệt",
+  UNRESOLVED_CORRECTION: "Đơn cập nhật công chưa có bút toán",
+  INVALID_ADJUSTMENT: "Bút toán điều chỉnh cần kiểm tra",
 };
 
 export function attendanceRequestTypeLabel(value: string): string {

@@ -19,6 +19,7 @@ import type { Pool, PoolClient, QueryResultRow } from 'pg';
 import { DATABASE_POOL } from '../database/database.module';
 import type {
   Assignment,
+  AttendanceAdjustment,
   AttendanceEvent,
   AttendanceRequest,
   AttendanceSnapshot,
@@ -58,6 +59,8 @@ interface AssignmentRow extends QueryResultRow {
   employee_id: string;
   starts_at: Date;
   ends_at: Date;
+  /** node-pg returns DATE as a Date at local midnight unless a parser is set. */
+  local_start_date?: string | Date | null;
 }
 
 interface EventRow extends QueryResultRow {
@@ -70,6 +73,22 @@ interface EventRow extends QueryResultRow {
   source_key: string;
   event_at: Date;
   received_at: Date;
+}
+
+interface AdjustmentRow extends QueryResultRow {
+  id: string;
+  tenant_id: string;
+  source_application_id: string;
+  employee_id: string;
+  assignment_id: string;
+  request_id: string;
+  request_version: number;
+  kind: AttendanceAdjustment['kind'];
+  event_at: Date;
+  evidence: string;
+  reason: string;
+  approved_by_membership_id: string;
+  created_at: Date;
 }
 
 interface RequestRow extends QueryResultRow {
@@ -85,6 +104,9 @@ interface RequestRow extends QueryResultRow {
   approver_membership_id: string;
   decided_by_membership_id: string | null;
   lock_version: number;
+  reason: string;
+  decision_reason: string | null;
+  decided_at: Date | null;
 }
 
 interface PeriodRow extends QueryResultRow {
@@ -94,6 +116,7 @@ interface PeriodRow extends QueryResultRow {
   application_version_id: string;
   starts_at: Date;
   ends_at: Date;
+  time_zone: string;
   rule_version: string;
   late_grace_minutes: number;
   latest_revision?: number;
@@ -134,14 +157,37 @@ const toAssignment = (row: AssignmentRow): Assignment => ({
   employee: ref(row),
   startsAt: row.starts_at.toISOString(),
   endsAt: row.ends_at.toISOString(),
+  ...(row.local_start_date
+    ? { localStartDate: calendarDate(row.local_start_date) }
+    : {}),
 });
+/** Keep a SQL DATE as `YYYY-MM-DD`, independent of the server time zone. */
+function calendarDate(value: string | Date): string {
+  if (typeof value === 'string') return value.slice(0, 10);
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+}
 const toEvent = (row: EventRow): AttendanceEvent => ({
   id: row.id,
   employee: ref(row),
   kind: row.kind,
   source: row.source,
+  sourceKey: row.source_key,
   eventAt: row.event_at.toISOString(),
   receivedAt: row.received_at.toISOString(),
+});
+const toAdjustment = (row: AdjustmentRow): AttendanceAdjustment => ({
+  id: row.id,
+  employee: ref(row),
+  assignmentId: row.assignment_id,
+  requestId: row.request_id,
+  requestVersion: row.request_version,
+  kind: row.kind,
+  eventAt: row.event_at.toISOString(),
+  evidence: row.evidence,
+  reason: row.reason,
+  approvedByMembershipId: row.approved_by_membership_id,
+  createdAt: row.created_at.toISOString(),
 });
 const toRequest = (row: RequestRow): AttendanceRequest => ({
   id: row.id,
@@ -154,7 +200,19 @@ const toRequest = (row: RequestRow): AttendanceRequest => ({
   approverMembershipId: row.approver_membership_id,
   approvedByMembershipId: row.decided_by_membership_id,
   lockVersion: row.lock_version,
+  reason: row.reason,
+  decisionReason: row.decision_reason,
+  decidedAt: row.decided_at?.toISOString() ?? null,
 });
+
+export interface RequestTransition {
+  fromStatus: AttendanceRequest['status'];
+  toStatus: AttendanceRequest['status'];
+  actorMembershipId: string;
+  reason: string | null;
+  lockVersion: number;
+  changedAt: string;
+}
 
 @Injectable()
 export class AttendanceRepository {
@@ -326,21 +384,39 @@ export class AttendanceRepository {
     return result.rows.map(toAssignment);
   }
 
+  /** A period owns the shifts that start inside it (daily shifts start on
+   * their local start date). Optional employee narrows the matrix rows. */
   async periodAssignments(
     scope: Scope,
     from: string,
     to: string,
     client?: PoolClient,
+    employee?: Pick<EmployeeRef, 'sourceAppId' | 'employeeId'>,
   ): Promise<Assignment[]> {
     const result = await (client ?? this.pool).query<AssignmentRow>(
-      `SELECT a.* FROM attendance_assignments a
-         JOIN attendance_shifts s ON s.tenant_id=a.tenant_id
-           AND s.application_id=a.application_id AND s.id=a.shift_id
-        WHERE a.tenant_id=$1 AND a.application_id=$2
-          AND s.schedule_status='active'
-          AND a.starts_at >= $3 AND a.starts_at < $4
-        ORDER BY a.starts_at, a.id LIMIT 1000`,
-      [scope.tenantId, scope.applicationId, from, to],
+      `SELECT a.*, CASE WHEN daily.single_assignment THEN s.local_start_date
+         ELSE NULL END AS local_start_date
+       FROM attendance_assignments a
+       JOIN attendance_shifts s ON s.tenant_id=a.tenant_id
+         AND s.application_id=a.application_id AND s.id=a.shift_id
+       CROSS JOIN LATERAL (SELECT NOT EXISTS (
+         SELECT 1 FROM attendance_assignments other
+         WHERE other.tenant_id=a.tenant_id AND other.application_id=a.application_id
+           AND other.shift_id=a.shift_id AND other.id<>a.id
+       ) AS single_assignment) daily
+       WHERE a.tenant_id=$1 AND a.application_id=$2
+         AND s.schedule_status='active'
+         AND a.starts_at >= $3 AND a.starts_at < $4
+         AND ($5::uuid IS NULL OR (a.source_application_id=$5 AND a.employee_id=$6))
+       ORDER BY a.starts_at, a.id LIMIT 1000`,
+      [
+        scope.tenantId,
+        scope.applicationId,
+        from,
+        to,
+        employee?.sourceAppId ?? null,
+        employee?.employeeId ?? null,
+      ],
     );
     return result.rows.map(toAssignment);
   }
@@ -363,14 +439,125 @@ export class AttendanceRepository {
     return result.rows.map(toAssignment);
   }
 
+  async periodAssignmentPage(
+    scope: Scope,
+    from: string,
+    to: string,
+    limit: number,
+    offset: number,
+  ): Promise<{ items: Assignment[]; hasMore: boolean }> {
+    const result = await this.pool.query<AssignmentRow>(
+      `SELECT a.*, CASE WHEN daily.single_assignment THEN s.local_start_date
+         ELSE NULL END AS local_start_date
+       FROM attendance_assignments a
+       JOIN attendance_shifts s ON s.tenant_id=a.tenant_id
+         AND s.application_id=a.application_id AND s.id=a.shift_id
+       CROSS JOIN LATERAL (SELECT NOT EXISTS (
+         SELECT 1 FROM attendance_assignments other
+         WHERE other.tenant_id=a.tenant_id AND other.application_id=a.application_id
+           AND other.shift_id=a.shift_id AND other.id<>a.id
+       ) AS single_assignment) daily
+       WHERE a.tenant_id=$1 AND a.application_id=$2
+         AND s.schedule_status='active'
+         AND a.starts_at >= $3 AND a.starts_at < $4
+       ORDER BY a.starts_at, a.id LIMIT $5 OFFSET $6`,
+      [scope.tenantId, scope.applicationId, from, to, limit + 1, offset],
+    );
+    return {
+      items: result.rows.slice(0, limit).map(toAssignment),
+      hasMore: result.rows.length > limit,
+    };
+  }
+
+  /** Employees with an active shift in the period, paged for the matrix view.
+   * Uses the same start-in-period rule as periodAssignments. */
+  async periodEmployeePage(
+    scope: Scope,
+    from: string,
+    to: string,
+    limit: number,
+    offset: number,
+    client?: PoolClient,
+  ): Promise<{ items: EmployeeRef[]; hasMore: boolean }> {
+    const result = await (client ?? this.pool).query<{
+      source_application_id: string;
+      employee_id: string;
+    }>(
+      `SELECT DISTINCT a.source_application_id, a.employee_id
+       FROM attendance_assignments a
+       JOIN attendance_shifts s ON s.tenant_id=a.tenant_id
+         AND s.application_id=a.application_id AND s.id=a.shift_id
+       WHERE a.tenant_id=$1 AND a.application_id=$2
+         AND s.schedule_status='active'
+         AND a.starts_at >= $3 AND a.starts_at < $4
+       ORDER BY a.source_application_id, a.employee_id LIMIT $5 OFFSET $6`,
+      [scope.tenantId, scope.applicationId, from, to, limit + 1, offset],
+    );
+    return {
+      items: result.rows.slice(0, limit).map((row) => ({
+        tenantId: scope.tenantId,
+        sourceAppId: row.source_application_id,
+        employeeId: row.employee_id,
+      })),
+      hasMore: result.rows.length > limit,
+    };
+  }
+
+  async assignmentEvidence(
+    scope: Scope,
+    assignment: Assignment,
+    client?: PoolClient,
+  ) {
+    const db = client ?? this.pool;
+    const employee = assignment.employee;
+    const key = [
+      scope.tenantId,
+      scope.applicationId,
+      employee.sourceAppId,
+      employee.employeeId,
+      assignment.startsAt,
+      assignment.endsAt,
+    ];
+    const [events, requests, adjustments] = await Promise.all([
+      db.query<EventRow>(
+        `SELECT * FROM attendance_events WHERE tenant_id=$1 AND application_id=$2
+           AND source_application_id=$3 AND employee_id=$4
+           AND (event_at > $5 OR (event_at = $5 AND kind='in'))
+           AND (event_at < $6 OR (event_at = $6 AND kind='out'))
+           ORDER BY event_at,id LIMIT 1000`,
+        key,
+      ),
+      db.query<RequestRow>(
+        `SELECT * FROM attendance_requests WHERE tenant_id=$1 AND application_id=$2
+           AND source_application_id=$3 AND employee_id=$4
+           AND starts_at < $6 AND ends_at > $5 ORDER BY starts_at,id LIMIT 1000`,
+        key,
+      ),
+      db.query<AdjustmentRow>(
+        `SELECT * FROM attendance_adjustments WHERE tenant_id=$1 AND application_id=$2
+           AND assignment_id=$3 ORDER BY event_at,id LIMIT 1000`,
+        [scope.tenantId, scope.applicationId, assignment.id],
+      ),
+    ]);
+    return {
+      events: events.rows.map(toEvent),
+      requests: requests.rows.map(toRequest),
+      adjustments: adjustments.rows.map(toAdjustment),
+      complete:
+        events.rows.length < 1000 &&
+        requests.rows.length < 1000 &&
+        adjustments.rows.length < 1000,
+    };
+  }
+
   async employeeAssignments(
     scope: Scope,
     employee: EmployeeRef,
     from: string,
     to: string,
-    client: PoolClient,
+    client?: PoolClient,
   ): Promise<Assignment[]> {
-    const result = await client.query<AssignmentRow>(
+    const result = await (client ?? this.pool).query<AssignmentRow>(
       `SELECT a.* FROM attendance_assignments a
         JOIN attendance_shifts s ON s.tenant_id=a.tenant_id
           AND s.application_id=a.application_id AND s.id=a.shift_id
@@ -488,6 +675,63 @@ export class AttendanceRepository {
     return result.rows.map(toEvent);
   }
 
+  async getEvent(scope: Scope, id: string): Promise<AttendanceEvent | null> {
+    const result = await this.pool.query<EventRow>(
+      `SELECT * FROM attendance_events
+       WHERE tenant_id=$1 AND application_id=$2 AND id=$3`,
+      [scope.tenantId, scope.applicationId, id],
+    );
+    return result.rows[0] ? toEvent(result.rows[0]) : null;
+  }
+
+  async eventPage(
+    scope: Scope,
+    input: {
+      from: string;
+      to: string;
+      limit: number;
+      cursor: { eventAt: string; id: string } | null;
+      source?: AttendanceEvent['source'];
+      employee?: EmployeeRef;
+    },
+    client?: PoolClient,
+  ): Promise<{ items: AttendanceEvent[]; nextCursor: string | null }> {
+    const result = await (client ?? this.pool).query<EventRow>(
+      `SELECT * FROM attendance_events
+       WHERE tenant_id=$1 AND application_id=$2
+         AND event_at >= $3 AND event_at < $4
+         AND ($5::text IS NULL OR source=$5)
+         AND ($6::timestamptz IS NULL OR (event_at,id)>($6::timestamptz,$7::uuid))
+         AND ($8::uuid IS NULL OR
+           (source_application_id=$8 AND employee_id=$9))
+       ORDER BY event_at,id LIMIT $10`,
+      [
+        scope.tenantId,
+        scope.applicationId,
+        input.from,
+        input.to,
+        input.source ?? null,
+        input.cursor?.eventAt ?? null,
+        input.cursor?.id ?? null,
+        input.employee?.sourceAppId ?? null,
+        input.employee?.employeeId ?? null,
+        input.limit + 1,
+      ],
+    );
+    const rows = result.rows.slice(0, input.limit);
+    const last = rows.at(-1);
+    return {
+      items: rows.map(toEvent),
+      nextCursor:
+        result.rows.length > input.limit && last
+          ? Buffer.from(
+              JSON.stringify([last.event_at.toISOString(), last.id]),
+              'utf8',
+            ).toString('base64url')
+          : null,
+    };
+  }
+
   async createRequest(
     scope: Scope & {
       versionId: string;
@@ -538,6 +782,56 @@ export class AttendanceRepository {
       [scope.tenantId, scope.applicationId, from, to],
     );
     return result.rows.map(toRequest);
+  }
+
+  async requestPage(
+    scope: Scope,
+    actorMembershipId: string,
+    input: {
+      from: string;
+      to: string;
+      limit: number;
+      cursor: { startsAt: string; id: string } | null;
+      status?: AttendanceRequest['status'];
+      type?: AttendanceRequest['type'];
+    },
+    client?: PoolClient,
+  ): Promise<{ items: AttendanceRequest[]; nextCursor: string | null }> {
+    const result = await (client ?? this.pool).query<RequestRow>(
+      `SELECT * FROM attendance_requests
+       WHERE tenant_id=$1 AND application_id=$2
+         AND (created_by_membership_id=$3 OR approver_membership_id=$3)
+         AND starts_at < $5 AND ends_at > $4
+         AND ($6::text IS NULL OR status=$6)
+         AND ($7::text IS NULL OR type=$7)
+         AND ($8::timestamptz IS NULL OR
+           (starts_at,id)>($8::timestamptz,$9::uuid))
+       ORDER BY starts_at,id LIMIT $10`,
+      [
+        scope.tenantId,
+        scope.applicationId,
+        actorMembershipId,
+        input.from,
+        input.to,
+        input.status ?? null,
+        input.type ?? null,
+        input.cursor?.startsAt ?? null,
+        input.cursor?.id ?? null,
+        input.limit + 1,
+      ],
+    );
+    const rows = result.rows.slice(0, input.limit);
+    const last = rows.at(-1);
+    return {
+      items: rows.map(toRequest),
+      nextCursor:
+        result.rows.length > input.limit && last
+          ? Buffer.from(
+              JSON.stringify([last.starts_at.toISOString(), last.id]),
+              'utf8',
+            ).toString('base64url')
+          : null,
+    };
   }
 
   async approvalInbox(
@@ -595,8 +889,9 @@ export class AttendanceRepository {
   async getRequest(
     scope: Scope,
     id: string,
+    client?: PoolClient,
   ): Promise<(AttendanceRequest & { lockVersion: number }) | null> {
-    const result = await this.pool.query<RequestRow>(
+    const result = await (client ?? this.pool).query<RequestRow>(
       `SELECT * FROM attendance_requests
        WHERE tenant_id=$1 AND application_id=$2 AND id=$3`,
       [scope.tenantId, scope.applicationId, id],
@@ -607,6 +902,126 @@ export class AttendanceRepository {
           lockVersion: result.rows[0].lock_version,
         }
       : null;
+  }
+
+  async adjustmentForRequest(
+    client: PoolClient,
+    scope: Scope,
+    requestId: string,
+    kind: AttendanceAdjustment['kind'],
+  ): Promise<AttendanceAdjustment | null> {
+    const result = await client.query<AdjustmentRow>(
+      `SELECT * FROM attendance_adjustments
+       WHERE tenant_id=$1 AND application_id=$2 AND request_id=$3 AND kind=$4`,
+      [scope.tenantId, scope.applicationId, requestId, kind],
+    );
+    return result.rows[0] ? toAdjustment(result.rows[0]) : null;
+  }
+
+  async requestAdjustments(
+    scope: Scope,
+    requestId: string,
+    client?: PoolClient,
+  ): Promise<AttendanceAdjustment[]> {
+    const result = await (client ?? this.pool).query<AdjustmentRow>(
+      `SELECT * FROM attendance_adjustments
+       WHERE tenant_id=$1 AND application_id=$2 AND request_id=$3
+       ORDER BY created_at, id LIMIT 3`,
+      [scope.tenantId, scope.applicationId, requestId],
+    );
+    return result.rows.map(toAdjustment);
+  }
+
+  async createAdjustment(
+    client: PoolClient,
+    scope: Scope & {
+      requestId: string;
+      requestVersion: number;
+      assignmentId: string;
+      actorMembershipId: string;
+      kind: AttendanceAdjustment['kind'];
+      eventAt: string;
+      evidence: string;
+      reason: string;
+    },
+  ): Promise<AttendanceAdjustment | null> {
+    const result = await client.query<AdjustmentRow>(
+      `INSERT INTO attendance_adjustments
+         (tenant_id, application_id, application_version_id, request_id,
+          request_version, assignment_id, source_application_id, employee_id,
+          kind, event_at, evidence, reason, approved_by_membership_id)
+       SELECT r.tenant_id, r.application_id, r.application_version_id, r.id,
+          r.lock_version, a.id, r.source_application_id, r.employee_id,
+          $6, $7, $8, $9, $10
+       FROM attendance_requests r
+       JOIN attendance_assignments a ON a.tenant_id=r.tenant_id
+         AND a.application_id=r.application_id AND a.id=$5
+         AND a.source_application_id=r.source_application_id
+         AND a.employee_id=r.employee_id
+       WHERE r.tenant_id=$1 AND r.application_id=$2 AND r.id=$3
+         AND r.type='correction' AND r.status='approved'
+         AND r.lock_version=$4 AND r.decided_by_membership_id=$10
+         AND r.created_by_membership_id<>$10
+       RETURNING *`,
+      [
+        scope.tenantId,
+        scope.applicationId,
+        scope.requestId,
+        scope.requestVersion,
+        scope.assignmentId,
+        scope.kind,
+        scope.eventAt,
+        scope.evidence,
+        scope.reason,
+        scope.actorMembershipId,
+      ],
+    );
+    return result.rows[0] ? toAdjustment(result.rows[0]) : null;
+  }
+
+  async adjustments(
+    scope: Scope,
+    from: string,
+    to: string,
+    client?: PoolClient,
+  ): Promise<AttendanceAdjustment[]> {
+    const result = await (client ?? this.pool).query<AdjustmentRow>(
+      `SELECT * FROM attendance_adjustments
+       WHERE tenant_id=$1 AND application_id=$2
+         AND event_at >= $3 AND event_at <= $4
+       ORDER BY event_at, id LIMIT 1000`,
+      [scope.tenantId, scope.applicationId, from, to],
+    );
+    return result.rows.map(toAdjustment);
+  }
+
+  async requestHistory(
+    scope: Scope,
+    id: string,
+    client?: PoolClient,
+  ): Promise<RequestTransition[]> {
+    const result = await (client ?? this.pool).query<{
+      from_status: AttendanceRequest['status'];
+      to_status: AttendanceRequest['status'];
+      actor_membership_id: string;
+      reason: string | null;
+      lock_version: number;
+      changed_at: Date;
+    }>(
+      `SELECT from_status, to_status, actor_membership_id, reason, lock_version, changed_at
+       FROM attendance_request_history
+       WHERE tenant_id=$1 AND application_id=$2 AND request_id=$3
+       ORDER BY lock_version, changed_at, id`,
+      [scope.tenantId, scope.applicationId, id],
+    );
+    return result.rows.map((row) => ({
+      fromStatus: row.from_status,
+      toStatus: row.to_status,
+      actorMembershipId: row.actor_membership_id,
+      reason: row.reason,
+      lockVersion: row.lock_version,
+      changedAt: row.changed_at.toISOString(),
+    }));
   }
 
   async createPeriod(
@@ -740,9 +1155,9 @@ export class AttendanceRepository {
     }>(
       `INSERT INTO attendance_snapshots
          (tenant_id, application_id, application_version_id, period_id,
-          revision, snapshot, checksum, confirmed_by_membership_id,
+          revision, schema_version, snapshot, checksum, confirmed_by_membership_id,
           previous_snapshot_id, reconciliation_reason)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
        RETURNING id, revision, checksum`,
       [
         scope.tenantId,
@@ -750,6 +1165,7 @@ export class AttendanceRepository {
         scope.period.application_version_id,
         scope.period.id,
         scope.snapshot.revision,
+        scope.snapshot.schemaVersion,
         JSON.stringify(scope.snapshot),
         scope.checksum,
         scope.actorMembershipId,

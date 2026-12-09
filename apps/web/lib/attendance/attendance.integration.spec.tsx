@@ -33,8 +33,10 @@ import {
   confirmAttendancePeriod,
   createAttendancePeriod,
   createAttendanceRequest,
+  createAttendanceAdjustment,
   createAttendanceShift,
   decideAttendanceRequest,
+  getAttendanceEventDetail,
   listAttendance,
   recordAttendance,
   reviewAttendancePeriod,
@@ -46,6 +48,7 @@ const sourceAppId = "a1000000-0000-4000-8000-000000000002";
 const employeeId = "e1000000-0000-4000-8000-000000000001";
 const shiftId = "b1000000-0000-4000-8000-000000000001";
 const requestId = "c1000000-0000-4000-8000-000000000001";
+const eventId = "c1000000-0000-4000-8000-000000000002";
 const periodId = "d1000000-0000-4000-8000-000000000001";
 const memberId = "a1000000-0000-4000-8000-000000000003";
 const from = "2026-12-06T09:00:00.000Z";
@@ -67,6 +70,7 @@ let approvalPending = true;
 let reviewExceptions = true;
 let inactiveAssignment = false;
 let deniedReadResource: string | null = null;
+let allowSelfEventPage = false;
 let activeRole: "employee" | "manager" | "period_reader" | "shift_reader" | "no_access" = "employee";
 let server: ReturnType<typeof createServer>;
 let previousGatewayUrl: string | undefined;
@@ -114,6 +118,45 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return;
   }
   const route = path.replace(`/v1/apps/${appId}/attendance`, "");
+  if (req.method === "GET" &&
+      (route === `/events/${eventId}` || route === `/events/me/${eventId}`)) {
+    if (activeRole === "no_access" ||
+        (route === `/events/${eventId}` && deniedReadResource === "/events")) {
+      send(res, 403, { error: { code: "APP_PERMISSION_DENIED" } });
+    } else {
+      send(res, 200, {
+        id: eventId, employee, kind: "in", source: "web", sourceKey: "event-key",
+        eventAt: from, receivedAt: from,
+        relatedShifts: [{ id: shiftId, shiftId, employee, startsAt: from, endsAt: to }],
+      });
+    }
+    return;
+  }
+  if (req.method === "GET" && (route === "/events/page" || route === "/events/me/page")) {
+    const self = route === "/events/me/page";
+    if ((!self && deniedReadResource === "/events") ||
+        (self && !allowSelfEventPage) || activeRole === "no_access") {
+      send(res, 403, { error: { code: "APP_PERMISSION_DENIED" } });
+    } else {
+      send(res, 200, { items: [{
+        id: "event-page-1", employee, kind: "in", source: "web", sourceKey: "page-key-1",
+        eventAt: from, receivedAt: from,
+      }], nextCursor: null });
+    }
+    return;
+  }
+  if (req.method === "GET" && route === "/requests/page") {
+    if (deniedReadResource === "/requests" || activeRole === "no_access") {
+      send(res, 403, { error: { code: "APP_PERMISSION_DENIED" } });
+    } else {
+      send(res, 200, { items: [{
+        id: requestId, employee, type: "leave", status: "submitted",
+        startsAt: from, endsAt: to, createdByMembershipId: memberId,
+        approverMembershipId: "manager-a", lockVersion: 2,
+      }], nextCursor: null });
+    }
+    return;
+  }
   if (route === "/requests/inbox") {
     if (activeRole !== "manager") {
       send(res, 403, { error: { code: "APP_PERMISSION_DENIED" } });
@@ -156,6 +199,12 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     send(res, 201, { id: "event-a", ...data as object, receivedAt: from });
   } else if (req.method === "POST" && route === "/requests") {
     send(res, 201, { id: requestId, ...data as object, lockVersion: 1 });
+  } else if (req.method === "POST" && route === `/requests/${requestId}/adjustments`) {
+    if (activeRole !== "manager") {
+      send(res, 403, { error: { code: "APP_PERMISSION_DENIED" } });
+    } else {
+      send(res, 201, { id: eventId, ...data as object });
+    }
   } else if (req.method === "POST" && route.startsWith(`/requests/${requestId}/actions/`)) {
     if (route.endsWith("/approve") && activeRole === "manager") approvalPending = false;
     send(res, 200, { id: requestId, status: route.split("/").at(-1), lockVersion: 2 });
@@ -193,6 +242,7 @@ describe("Attendance Web → synthetic HTTP API (no production runtime)", () => 
     reviewExceptions = true;
     inactiveAssignment = false;
     deniedReadResource = null;
+    allowSelfEventPage = false;
     activeRole = "employee";
     token.mockResolvedValue({ accessToken: "synthetic-web-token" });
   });
@@ -331,10 +381,75 @@ describe("Attendance Web → synthetic HTTP API (no production runtime)", () => 
       ok: true, data: { readable: { [resource.slice(1)]: false } },
     });
     render(<AttendanceWorkspace appId={appId} view={view} />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(warning);
+    if (view === "events" || view === "requests") {
+      expect(await screen.findByText(
+        "Bạn không có quyền xem hoặc thực hiện thao tác này.",
+      )).toHaveAttribute("role", "status");
+    } else {
+      expect(await screen.findByRole("alert")).toHaveTextContent(warning);
+    }
     expect(screen.queryByText(new RegExp(emptyText))).toBeNull();
     expect(received.some((entry) => entry.path.split("?")[0]
       .endsWith(`/attendance${resource}`))).toBe(true);
+  });
+
+  it("uses the self event page when team event read is denied", async () => {
+    deniedReadResource = "/events";
+    allowSelfEventPage = true;
+    expect(await listAttendance(appId, from, to, "events")).toMatchObject({
+      ok: true,
+      data: {
+        eventScope: "me",
+        events: [{ id: "event-page-1" }],
+        readable: { events: true },
+      },
+    });
+    render(<AttendanceWorkspace appId={appId} view="events" />);
+    expect(await screen.findByText(/Đang hiển thị 1 sự kiện của bạn/)).toBeTruthy();
+    expect(received.some((entry) => entry.path.includes("/events/me/page?"))).toBe(true);
+    expect(received.some((entry) => /\/attendance\/(shifts|assignments|requests|periods)(\?|$)/.test(entry.path))).toBe(false);
+  });
+
+  it("opens an event through its self route when team read is denied", async () => {
+    deniedReadResource = "/events";
+    expect(await getAttendanceEventDetail(appId, eventId, "me")).toMatchObject({
+      ok: true,
+      data: { relatedShifts: [{ id: shiftId }] },
+    });
+    expect(await getAttendanceEventDetail(appId, eventId, "all")).toMatchObject({
+      ok: false,
+      status: 403,
+    });
+    expect(received.some((entry) => entry.path.endsWith(`/events/me/${eventId}`))).toBe(true);
+  });
+
+  it("loads the request tab from the scoped request page", async () => {
+    expect(await listAttendance(appId, from, to, "requests")).toMatchObject({
+      ok: true,
+      data: {
+        requests: [{ id: requestId }],
+        readable: { requests: true },
+      },
+    });
+    expect(received.some((entry) => entry.path.includes("/requests/page?"))).toBe(true);
+    expect(received.some((entry) => /\/attendance\/(shifts|assignments|events|periods)(\?|$)/.test(entry.path))).toBe(false);
+  });
+
+  it("sends correction evidence only through the approver action", async () => {
+    const input = {
+      expectedVersion: 3, assignmentId: shiftId, kind: "out" as const,
+      eventAt: to, evidence: "Verified exit log", reason: "Missing checkout evidence",
+    };
+    expect(await createAttendanceAdjustment(appId, requestId, input)).toMatchObject({
+      ok: false, status: 403,
+    });
+    activeRole = "manager";
+    expect(await createAttendanceAdjustment(appId, requestId, input)).toMatchObject({
+      ok: true, data: { id: eventId },
+    });
+    expect(received.find((entry) => entry.path.endsWith(`/requests/${requestId}/adjustments`) &&
+      entry.body && (entry.body as { evidence?: string }).evidence === input.evidence),
+    ).toMatchObject({ body: input, tenant: tenantId });
   });
 
   it("enables self punch only with the server-provided Employee ref", async () => {

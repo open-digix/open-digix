@@ -22,6 +22,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import type { PoolClient } from 'pg';
 import { AttendanceRepository } from './attendance.repository';
 import { EmployeeSourceAdapter } from './attendance.source';
 import {
@@ -41,8 +42,13 @@ import {
 } from './attendance.policy';
 import type {
   Assignment,
+  AttendanceAdjustment,
+  AttendanceEvent,
+  AttendanceException,
+  AttendanceRequest,
   EmployeeProjection,
   EmployeeRef,
+  SnapshotLine,
 } from './attendance.types';
 import {
   scheduleOccurrences,
@@ -350,6 +356,84 @@ export class AttendanceService {
     );
   }
 
+  async eventPage(
+    scope: ActorScope,
+    input: {
+      from: string;
+      to: string;
+      limit: number;
+      cursor: { eventAt: string; id: string } | null;
+      source?: AttendanceEvent['source'];
+      employee?: { sourceAppId: string; employeeId: string };
+    },
+    self = false,
+  ) {
+    const employee = self
+      ? await this.selfEmployeeRef(scope)
+      : input.employee
+        ? { tenantId: scope.tenantId, ...input.employee }
+        : null;
+    if (self && !employee) return { items: [], nextCursor: null };
+    if (employee) {
+      // A revoked or unreadable employee must fail, not look like 0 events.
+      await this.employee(scope, employee, new Date().toISOString());
+    }
+    const { employee: _requested, ...range } = input;
+    void _requested;
+    const page = await this.repository.eventPage(scope, {
+      ...range,
+      ...(employee ? { employee } : {}),
+    });
+    return {
+      items: employee
+        ? page.items.filter(
+            (event) =>
+              event.employee.tenantId === employee.tenantId &&
+              event.employee.sourceAppId === employee.sourceAppId &&
+              event.employee.employeeId === employee.employeeId,
+          )
+        : await this.filterReadable(scope, page.items),
+      nextCursor: page.nextCursor,
+    };
+  }
+
+  async eventDetail(scope: ActorScope, id: string, self = false) {
+    const event = await this.repository.getEvent(scope, id);
+    if (!event) throw new NotFoundException('Event not found.');
+    if (self) {
+      const employee = await this.selfEmployeeRef(scope);
+      if (
+        !employee ||
+        employee.tenantId !== event.employee.tenantId ||
+        employee.sourceAppId !== event.employee.sourceAppId ||
+        employee.employeeId !== event.employee.employeeId
+      ) {
+        throw new NotFoundException('Event not found.');
+      }
+    }
+    await this.employee(scope, event.employee, event.eventAt);
+    const at = instant(event.eventAt);
+    const relatedShifts = await this.repository.employeeAssignments(
+      scope,
+      event.employee,
+      new Date(at - 1).toISOString(),
+      new Date(at + 1).toISOString(),
+    );
+    if (relatedShifts.length >= 1000) {
+      throw new UnprocessableEntityException(
+        'Too many related shifts to show safely.',
+      );
+    }
+    return {
+      ...event,
+      relatedShifts: relatedShifts.filter(
+        (shift) =>
+          (at >= instant(shift.startsAt) && at < instant(shift.endsAt)) ||
+          (event.kind === 'out' && at === instant(shift.endsAt)),
+      ),
+    };
+  }
+
   async recordEvent(
     scope: ActorScope,
     input: {
@@ -408,6 +492,7 @@ export class AttendanceService {
           employee: input.employee,
           kind: prior.kind,
           source: prior.source,
+          sourceKey: prior.source_key,
           eventAt: prior.event_at.toISOString(),
           receivedAt: prior.received_at.toISOString(),
         };
@@ -493,11 +578,177 @@ export class AttendanceService {
     );
   }
 
+  async requestPage(
+    scope: ActorScope,
+    input: {
+      from: string;
+      to: string;
+      limit: number;
+      cursor: { startsAt: string; id: string } | null;
+      status?: AttendanceRequest['status'];
+      type?: AttendanceRequest['type'];
+    },
+  ) {
+    const page = await this.repository.requestPage(
+      scope,
+      scope.actorMembershipId,
+      input,
+    );
+    return {
+      items: await this.filterReadable(
+        scope,
+        page.items.filter(
+          (request) =>
+            request.createdByMembershipId === scope.actorMembershipId ||
+            request.approverMembershipId === scope.actorMembershipId,
+        ),
+      ),
+      nextCursor: page.nextCursor,
+    };
+  }
+
   async approvalInbox(scope: ActorScope) {
     return this.filterReadable(
       scope,
       await this.repository.approvalInbox(scope, scope.actorMembershipId),
     );
+  }
+
+  async requestDetail(scope: ActorScope, id: string) {
+    const request = await this.repository.getRequest(scope, id);
+    if (
+      !request ||
+      (request.createdByMembershipId !== scope.actorMembershipId &&
+        request.approverMembershipId !== scope.actorMembershipId)
+    ) {
+      throw new NotFoundException('Request not found.');
+    }
+    await this.employee(scope, request.employee, request.startsAt);
+    const relatedShifts = await this.repository.employeeAssignments(
+      scope,
+      request.employee,
+      request.startsAt,
+      request.endsAt,
+    );
+    if (relatedShifts.length >= 1000) {
+      throw new UnprocessableEntityException(
+        'Too many related shifts to show safely.',
+      );
+    }
+    return {
+      ...request,
+      history: await this.repository.requestHistory(scope, id),
+      relatedShifts,
+      adjustments: await this.repository.requestAdjustments(scope, id),
+    };
+  }
+
+  async createAdjustment(
+    scope: ActorScope,
+    requestId: string,
+    input: {
+      expectedVersion: number;
+      assignmentId: string;
+      kind: AttendanceAdjustment['kind'];
+      eventAt: string;
+      evidence: string;
+      reason: string;
+    },
+  ) {
+    const at = instant(input.eventAt);
+    if (
+      input.evidence.trim().length < 10 ||
+      input.evidence.length > 1000 ||
+      input.reason.trim().length < 10 ||
+      input.reason.length > 1000
+    ) {
+      throw new UnprocessableEntityException(
+        'Adjustment evidence and reason must each have 10–1000 characters.',
+      );
+    }
+    return this.repository.transaction(async (client) => {
+      await this.repository.lockApp(client, scope);
+      const request = await this.repository.getRequest(
+        scope,
+        requestId,
+        client,
+      );
+      if (!request) throw new NotFoundException('Request not found.');
+      if (
+        request.createdByMembershipId === scope.actorMembershipId ||
+        request.approverMembershipId !== scope.actorMembershipId ||
+        request.approvedByMembershipId !== scope.actorMembershipId
+      ) {
+        throw new ForbiddenException('Only the assigned approver can adjust.');
+      }
+      if (request.type !== 'correction' || request.status !== 'approved') {
+        conflict(
+          'CORRECTION_NOT_APPROVED',
+          'An approved correction is required.',
+        );
+      }
+      if (request.lockVersion !== input.expectedVersion) {
+        conflict('REQUEST_VERSION_CONFLICT', 'Request version changed.');
+      }
+      if (at < instant(request.startsAt) || at > instant(request.endsAt)) {
+        throw new UnprocessableEntityException(
+          'Adjustment time must be within the approved request interval.',
+        );
+      }
+      await this.employee(scope, request.employee, input.eventAt);
+      const assignments = await this.repository.employeeAssignments(
+        scope,
+        request.employee,
+        new Date(at - 1).toISOString(),
+        new Date(at + 1).toISOString(),
+        client,
+      );
+      if (assignments.length >= 1000) {
+        throw new UnprocessableEntityException('Too many related shifts.');
+      }
+      if (
+        !assignments.some(
+          (assignment) =>
+            assignment.id === input.assignmentId &&
+            at >= instant(assignment.startsAt) &&
+            (at < instant(assignment.endsAt) ||
+              (input.kind === 'out' && at === instant(assignment.endsAt))),
+        )
+      ) {
+        throw new UnprocessableEntityException(
+          'Adjustment must match an active assigned shift.',
+        );
+      }
+      const existing = await this.repository.adjustmentForRequest(
+        client,
+        scope,
+        requestId,
+        input.kind,
+      );
+      if (existing) {
+        if (
+          existing.assignmentId === input.assignmentId &&
+          instant(existing.eventAt) === at &&
+          existing.requestVersion === input.expectedVersion &&
+          existing.evidence === input.evidence &&
+          existing.reason === input.reason
+        )
+          return existing;
+        conflict('ADJUSTMENT_EXISTS', 'A different adjustment already exists.');
+      }
+      const created = await this.repository.createAdjustment(client, {
+        ...scope,
+        requestId,
+        requestVersion: input.expectedVersion,
+        assignmentId: input.assignmentId,
+        kind: input.kind,
+        eventAt: input.eventAt,
+        evidence: input.evidence,
+        reason: input.reason,
+      });
+      if (!created) conflict('REQUEST_VERSION_CONFLICT', 'Request changed.');
+      return created;
+    });
   }
 
   async transitionRequest(
@@ -629,21 +880,226 @@ export class AttendanceService {
   async reviewPeriod(scope: ActorScope, id: string) {
     const period = await this.repository.period(scope, id);
     if (!period) throw new NotFoundException('Period not found.');
-    const from = period.starts_at.toISOString();
-    const to = period.ends_at.toISOString();
-    const { assignments, events, requests } = await this.periodSources(
-      scope,
-      from,
-      to,
-    );
-    this.assertAssignmentsWithinPeriod(assignments, from, to);
-    await this.requireSources(scope, assignments, events, requests);
-    return reconcile(
+    const { assignments, events, requests, adjustments } =
+      await this.periodSources(scope, period);
+    const result = reconcile(
       assignments,
       events,
       requests,
       period.late_grace_minutes ?? 0,
+      adjustments,
     );
+    return {
+      ...result,
+      summary: {
+        lineCount: result.lines.length,
+        observedMinutes: result.lines.reduce(
+          (total, line) => total + line.observedMinutes,
+          0,
+        ),
+        adjustedMinutes: adjustments.length
+          ? result.lines.reduce(
+              (total, line) =>
+                total + (line.adjustedMinutes ?? line.observedMinutes),
+              0,
+            )
+          : null,
+        exceptionCount: result.exceptions.length,
+        ruleVersion: period.rule_version,
+        // Per-employee totals come from the same complete line set as the
+        // period totals above, never from a timesheet page.
+        employees: employeeTotals(
+          result.lines,
+          result.exceptions,
+          adjustments.length > 0,
+        ),
+        // No payable/workday amount is inferred from observed minutes.
+      },
+    };
+  }
+
+  async timesheetPage(
+    scope: ActorScope,
+    id: string,
+    input: { limit: number; offset: number },
+  ) {
+    const period = await this.repository.period(scope, id);
+    if (!period) throw new NotFoundException('Period not found.');
+    const page = await this.repository.periodAssignmentPage(
+      scope,
+      period.starts_at.toISOString(),
+      period.ends_at.toISOString(),
+      input.limit,
+      input.offset,
+    );
+    this.assertAssignmentsWithinPeriod(
+      page.items,
+      period.starts_at.toISOString(),
+      period.ends_at.toISOString(),
+    );
+    const items = await Promise.all(
+      page.items.map((assignment) =>
+        this.timesheetRow(scope, assignment, period.late_grace_minutes ?? 0),
+      ),
+    );
+    return {
+      items,
+      nextOffset: page.hasMore ? input.offset + items.length : null,
+      ruleVersion: period.rule_version,
+      sourceComplete: true,
+    };
+  }
+
+  /**
+   * Employee × local-day matrix. Pages employees (not shifts) so each row
+   * holds every shift of that employee in the period; a source limit or
+   * revoked share rejects the page instead of showing empty cells.
+   */
+  async timesheetMatrix(
+    scope: ActorScope,
+    id: string,
+    input: { limit: number; offset: number },
+  ) {
+    const period = await this.repository.period(scope, id);
+    if (!period) throw new NotFoundException('Period not found.');
+    const from = period.starts_at.toISOString();
+    const to = period.ends_at.toISOString();
+    const page = await this.repository.periodEmployeePage(
+      scope,
+      from,
+      to,
+      input.limit,
+      input.offset,
+    );
+    const days = localDays(from, to, period.time_zone);
+    const prior = await this.repository.priorPeriodAssignments(scope, from);
+    this.assertCompleteSourceSet(prior.length, 0, 0);
+    const rows = await Promise.all(
+      page.items.map(async (employee) => {
+        await this.employee(scope, employee, from);
+        const assignments = await this.repository.periodAssignments(
+          scope,
+          from,
+          to,
+          undefined,
+          employee,
+        );
+        this.assertCompleteSourceSet(assignments.length, 0, 0);
+        this.assertAssignmentsWithinPeriod(assignments, from, to);
+        const lines = await Promise.all(
+          assignments.map((assignment) =>
+            this.timesheetRow(
+              scope,
+              assignment,
+              period.late_grace_minutes ?? 0,
+            ),
+          ),
+        );
+        const cells = days.map((date) => {
+          const shifts = lines.filter(
+            ({ assignment }) =>
+              (assignment.localStartDate ??
+                localDate(assignment.startsAt, period.time_zone)) === date,
+          );
+          return {
+            date,
+            status: !shifts.length
+              ? ('no_shift' as const)
+              : shifts.some((item) => item.exceptions.length)
+                ? ('exception' as const)
+                : ('ok' as const),
+            shifts,
+          };
+        });
+        // Punches outside every shift are review exceptions too; count them
+        // so a matrix row agrees with the per-employee review summary.
+        const punches = await this.repository.eventPage(scope, {
+          from,
+          to,
+          limit: 1000,
+          cursor: null,
+          employee,
+        });
+        if (punches.nextCursor) this.assertCompleteSourceSet(0, 5000, 0);
+        // Punches of a previous period's night shift belong to that period.
+        const ownPunches = punches.items.filter(
+          (item) =>
+            !prior.some(
+              belongsToShift(item.employee, instant(item.eventAt), item.kind),
+            ),
+        );
+        const unscheduledEventCount = reconcile(
+          assignments,
+          ownPunches,
+          [],
+        ).exceptions.filter((item) => item.code === 'UNSCHEDULED').length;
+        const hasAdjustments = lines.some(
+          (item) => item.line.adjustedMinutes !== undefined,
+        );
+        return {
+          employee,
+          cells,
+          totals: {
+            shiftCount: lines.length,
+            observedMinutes: lines.reduce(
+              (total, item) => total + item.line.observedMinutes,
+              0,
+            ),
+            adjustedMinutes: hasAdjustments
+              ? lines.reduce(
+                  (total, item) =>
+                    total +
+                    (item.line.adjustedMinutes ?? item.line.observedMinutes),
+                  0,
+                )
+              : null,
+            exceptionCount:
+              lines.reduce((total, item) => total + item.exceptions.length, 0) +
+              unscheduledEventCount,
+            unscheduledEventCount,
+          },
+        };
+      }),
+    );
+    return {
+      days,
+      rows,
+      nextOffset: page.hasMore ? input.offset + rows.length : null,
+      ruleVersion: period.rule_version,
+      timeZone: period.time_zone,
+      sourceComplete: true,
+    };
+  }
+
+  private async timesheetRow(
+    scope: ActorScope,
+    assignment: Assignment,
+    graceMinutes: number,
+  ) {
+    const sources = await this.repository.assignmentEvidence(scope, assignment);
+    if (!sources.complete) this.assertCompleteSourceSet(1000, 0, 0);
+    await this.requireSources(
+      scope,
+      [assignment],
+      [...sources.events, ...sources.adjustments],
+      sources.requests,
+    );
+    const review = reconcile(
+      [assignment],
+      sources.events,
+      sources.requests,
+      graceMinutes,
+      sources.adjustments,
+    );
+    const ids = new Set(review.lines[0]?.adjustmentIds ?? []);
+    return {
+      assignment,
+      line: review.lines[0],
+      exceptions: review.exceptions,
+      // Reviewers see adjustment evidence inline; the employee share was
+      // checked by requireSources above.
+      adjustments: sources.adjustments.filter((item) => ids.has(item.id)),
+    };
   }
 
   async confirmPeriod(scope: ActorScope, id: string) {
@@ -661,23 +1117,14 @@ export class AttendanceService {
         );
       }
       const previous = await this.repository.latestSnapshot(client, scope, id);
-      const from = period.starts_at.toISOString();
-      const to = period.ends_at.toISOString();
-      const { assignments, events, requests } = await this.periodSources(
-        scope,
-        from,
-        to,
-        client,
-      );
-      this.assertAssignmentsWithinPeriod(assignments, from, to);
+      const { assignments, events, requests, adjustments } =
+        await this.periodSources(scope, period, client);
       if (assignments.some((item) => instant(item.endsAt) > Date.now())) {
         conflict(
           'PERIOD_SHIFT_PENDING',
           'A shift in this period has not ended.',
         );
       }
-      // A source revoke or employee status change must block *new* confirmations.
-      await this.requireSources(scope, assignments, events, requests);
       const { snapshot, checksum } = confirmSnapshot(
         id,
         (previous?.revision ?? 0) + 1,
@@ -686,6 +1133,7 @@ export class AttendanceService {
         events,
         requests,
         period.late_grace_minutes ?? 0,
+        adjustments,
       );
       if (previous) {
         const unchanged = confirmSnapshot(
@@ -696,6 +1144,7 @@ export class AttendanceService {
           events,
           requests,
           period.late_grace_minutes ?? 0,
+          adjustments,
         );
         if (unchanged.checksum === previous.checksum) {
           return {
@@ -745,16 +1194,8 @@ export class AttendanceService {
           'Expected confirmed revision does not match.',
         );
       }
-      const from = period.starts_at.toISOString();
-      const to = period.ends_at.toISOString();
-      const { assignments, events, requests } = await this.periodSources(
-        scope,
-        from,
-        to,
-        client,
-      );
-      this.assertAssignmentsWithinPeriod(assignments, from, to);
-      await this.requireSources(scope, assignments, events, requests);
+      const { assignments, events, requests, adjustments } =
+        await this.periodSources(scope, period, client);
       const { snapshot, checksum } = confirmSnapshot(
         id,
         previous.revision + 1,
@@ -763,6 +1204,7 @@ export class AttendanceService {
         events,
         requests,
         period.late_grace_minutes ?? 0,
+        adjustments,
       );
       const oldShape = { ...snapshot, revision: previous.revision };
       const oldHash = attendanceChecksum(oldShape);
@@ -786,16 +1228,18 @@ export class AttendanceService {
 
   private async periodSources(
     scope: ActorScope,
-    from: string,
-    to: string,
-    client?: import('pg').PoolClient,
+    period: { starts_at: Date; ends_at: Date },
+    client?: PoolClient,
   ) {
+    const from = period.starts_at.toISOString();
+    const to = period.ends_at.toISOString();
     const [assignments, prior] = await Promise.all([
       this.repository.periodAssignments(scope, from, to, client),
       this.repository.priorPeriodAssignments(scope, from, client),
     ]);
     this.assertCompleteSourceSet(assignments.length, 0, 0);
     this.assertCompleteSourceSet(prior.length, 0, 0);
+    this.assertAssignmentsWithinPeriod(assignments, from, to);
     if (
       prior.some(
         (item) =>
@@ -817,29 +1261,30 @@ export class AttendanceService {
         instant(item.endsAt) > instant(latest) ? item.endsAt : latest,
       to,
     );
-    const [allEvents, allRequests] = await Promise.all([
+    const [allEvents, allRequests, allAdjustments] = await Promise.all([
       this.repository.events(scope, from, sourceTo, client),
       this.repository.requests(scope, from, sourceTo, client),
+      this.repository.adjustments(scope, from, sourceTo, client),
     ]);
     this.assertCompleteSourceSet(
       assignments.length,
       allEvents.length,
       allRequests.length,
+      allAdjustments.length,
     );
-    const belongs =
-      (item: { employee: EmployeeRef }, at: number, kind?: 'in' | 'out') =>
-      (shift: Assignment) =>
-        sameEmployee(item.employee, shift.employee) &&
-        at >= instant(shift.startsAt) &&
-        (at < instant(shift.endsAt) ||
-          (kind === 'out' && at === instant(shift.endsAt)));
-    const events = allEvents.filter((event) => {
-      const at = instant(event.eventAt);
-      const match = belongs(event, at, event.kind);
+    const ownsPunch = (item: {
+      employee: EmployeeRef;
+      eventAt: string;
+      kind: 'in' | 'out';
+    }) => {
+      const at = instant(item.eventAt);
+      const match = belongsToShift(item.employee, at, item.kind);
       return (
         assignments.some(match) || (at < instant(to) && !prior.some(match))
       );
-    });
+    };
+    const events = allEvents.filter(ownsPunch);
+    const adjustments = allAdjustments.filter(ownsPunch);
     const requests = allRequests.filter((request) => {
       const matches = (shift: Assignment) =>
         sameEmployee(request.employee, shift.employee) &&
@@ -850,15 +1295,25 @@ export class AttendanceService {
         (instant(request.startsAt) < instant(to) && !prior.some(matches))
       );
     });
-    return { assignments, events, requests };
+    // A source revoke or employee status change must block review and *new*
+    // confirmations.
+    await this.requireSources(scope, assignments, events, requests);
+    await this.requireSources(scope, [], adjustments, []);
+    return { assignments, events, requests, adjustments };
   }
 
   private assertCompleteSourceSet(
     assignments: number,
     events: number,
     requests: number,
+    adjustments = 0,
   ): void {
-    if (assignments >= 1000 || events >= 5000 || requests >= 1000) {
+    if (
+      assignments >= 1000 ||
+      events >= 5000 ||
+      requests >= 1000 ||
+      adjustments >= 1000
+    ) {
       throw new UnprocessableEntityException({
         error: {
           code: 'ATTENDANCE_SOURCE_LIMIT',
@@ -870,7 +1325,11 @@ export class AttendanceService {
   }
 
   private assertAssignmentsWithinPeriod(
-    assignments: Array<{ startsAt: string; endsAt: string }>,
+    assignments: Array<{
+      startsAt: string;
+      endsAt: string;
+      localStartDate?: string;
+    }>,
     from: string,
     to: string,
   ): void {
@@ -919,4 +1378,95 @@ export class AttendanceService {
       );
     }
   }
+}
+
+/** Whether a punch at `at` falls inside one employee's shift (an out-punch
+ * may land exactly on the shift end). */
+function belongsToShift(
+  employee: EmployeeRef,
+  at: number,
+  kind?: 'in' | 'out',
+) {
+  return (shift: Assignment) =>
+    sameEmployee(employee, shift.employee) &&
+    at >= instant(shift.startsAt) &&
+    (at < instant(shift.endsAt) ||
+      (kind === 'out' && at === instant(shift.endsAt)));
+}
+
+function sameRef(a: EmployeeRef, b: EmployeeRef): boolean {
+  return (
+    a.tenantId === b.tenantId &&
+    a.sourceAppId === b.sourceAppId &&
+    a.employeeId === b.employeeId
+  );
+}
+
+function employeeTotals(
+  lines: readonly SnapshotLine[],
+  exceptions: readonly AttendanceException[],
+  hasAdjustments: boolean,
+) {
+  const totals: Array<{
+    employee: EmployeeRef;
+    shiftCount: number;
+    observedMinutes: number;
+    adjustedMinutes: number | null;
+    exceptionCount: number;
+  }> = [];
+  const row = (employee: EmployeeRef) => {
+    let found = totals.find((item) => sameRef(item.employee, employee));
+    if (!found) {
+      found = {
+        employee,
+        shiftCount: 0,
+        observedMinutes: 0,
+        adjustedMinutes: hasAdjustments ? 0 : null,
+        exceptionCount: 0,
+      };
+      totals.push(found);
+    }
+    return found;
+  };
+  for (const line of lines) {
+    const item = row(line.employee);
+    item.shiftCount += 1;
+    item.observedMinutes += line.observedMinutes;
+    if (item.adjustedMinutes !== null) {
+      item.adjustedMinutes += line.adjustedMinutes ?? line.observedMinutes;
+    }
+  }
+  for (const exception of exceptions)
+    row(exception.employee).exceptionCount += 1;
+  return totals.sort(
+    (a, b) =>
+      a.employee.sourceAppId.localeCompare(b.employee.sourceAppId) ||
+      a.employee.employeeId.localeCompare(b.employee.employeeId),
+  );
+}
+
+function localDate(at: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(at));
+}
+
+/** Local calendar days of [from, to) in the period time zone. */
+function localDays(from: string, to: string, timeZone: string): string[] {
+  const first = localDate(from, timeZone);
+  const last = localDate(new Date(instant(to) - 1).toISOString(), timeZone);
+  const days: string[] = [];
+  for (
+    let day = new Date(`${first}T00:00:00Z`);
+    days.length < 62;
+    day = new Date(day.getTime() + 86_400_000)
+  ) {
+    const key = day.toISOString().slice(0, 10);
+    days.push(key);
+    if (key >= last) break;
+  }
+  return days;
 }

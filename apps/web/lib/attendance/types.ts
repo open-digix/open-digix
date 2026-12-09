@@ -38,6 +38,11 @@ export interface Event {
   kind: "in" | "out";
   eventAt: string;
   receivedAt: string;
+  source: "web" | "device" | "manual";
+  sourceKey: string;
+}
+export interface EventDetail extends Event {
+  relatedShifts: Assignment[];
 }
 export interface Request {
   id: string;
@@ -49,6 +54,30 @@ export interface Request {
   createdByMembershipId: string;
   approverMembershipId: string;
   lockVersion: number;
+  reason?: string;
+  decisionReason?: string | null;
+  decidedAt?: string | null;
+}
+export interface RequestDetail extends Request {
+  relatedShifts?: Assignment[];
+  adjustments?: Array<{
+    id: string;
+    assignmentId: string;
+    kind: "in" | "out";
+    eventAt: string;
+    evidence: string;
+    reason: string;
+    requestVersion: number;
+    approvedByMembershipId: string;
+  }>;
+  history: Array<{
+    fromStatus: Request['status'];
+    toStatus: Request['status'];
+    actorMembershipId: string;
+    reason: string | null;
+    lockVersion: number;
+    changedAt: string;
+  }>;
 }
 export interface Period {
   id: string;
@@ -84,8 +113,23 @@ export interface AttendancePolicy {
   correctionRequiresEvidence: boolean;
 }
 export interface Review {
+  summary?: {
+    lineCount: number;
+    observedMinutes: number;
+    adjustedMinutes: number | null;
+    exceptionCount: number;
+    ruleVersion: string;
+    employees?: Array<{
+      employee: EmployeeRef;
+      shiftCount: number;
+      observedMinutes: number;
+      adjustedMinutes: number | null;
+      exceptionCount: number;
+    }>;
+  };
   lines: Array<{
     assignmentId: string;
+    dailyShiftId?: string | null;
     employee: EmployeeRef;
     eventIds: string[];
     approvedRequestIds: string[];
@@ -97,12 +141,48 @@ export interface Review {
       lateWithinGrace: boolean;
       earlyWithinGrace: boolean;
     } | null;
+    adjustedMinutes?: number;
+    adjustmentIds?: string[];
   }>;
   exceptions: Array<{
     code: string;
     employee: EmployeeRef;
     assignmentId?: string;
   }>;
+}
+export interface TimesheetPage {
+  items: Array<{
+    assignment: Assignment;
+    line: Review["lines"][number];
+    exceptions: Review["exceptions"];
+    adjustments?: NonNullable<RequestDetail["adjustments"]>;
+  }>;
+  nextOffset: number | null;
+  ruleVersion: string;
+  sourceComplete: boolean;
+}
+export interface TimesheetMatrix {
+  days: string[];
+  rows: Array<{
+    employee: EmployeeRef;
+    cells: Array<{
+      date: string;
+      status: "no_shift" | "ok" | "exception";
+      shifts: TimesheetPage["items"];
+    }>;
+    totals: {
+      shiftCount: number;
+      observedMinutes: number;
+      adjustedMinutes: number | null;
+      exceptionCount: number;
+      /** Punches outside every shift; already included in exceptionCount. */
+      unscheduledEventCount?: number;
+    };
+  }>;
+  nextOffset: number | null;
+  ruleVersion: string;
+  timeZone: string;
+  sourceComplete: boolean;
 }
 export type ActionResult<T> =
   | { ok: true; data: T }
