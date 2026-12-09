@@ -26,6 +26,7 @@ const mockGetAiSourceDetailAction = vi.fn();
 const mockListAiSourcesAction = vi.fn();
 const mockGetAiPolicyAction = vi.fn();
 const mockProposeAiAction = vi.fn();
+const mockGetAiAction = vi.fn();
 const mockConfirmAiAction = vi.fn();
 const mockCancelAiAction = vi.fn();
 const mockUploadEmployeeImportAction = vi.fn();
@@ -44,6 +45,7 @@ vi.mock("../../lib/assistant/actions", () => ({
   listConversationsAction: (...args: unknown[]) => mockListConversationsAction(...args),
   getAiPolicyAction: (...args: unknown[]) => mockGetAiPolicyAction(...args),
   proposeAiAction: (...args: unknown[]) => mockProposeAiAction(...args),
+  getAiAction: (...args: unknown[]) => mockGetAiAction(...args),
   confirmAiAction: (...args: unknown[]) => mockConfirmAiAction(...args),
   cancelAiAction: (...args: unknown[]) => mockCancelAiAction(...args),
 }));
@@ -317,6 +319,7 @@ function materialBatchProposal(overrides: Record<string, unknown> = {}) {
 describe("AssistantView Component (F09 B13b)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetAiAction.mockResolvedValue({ ok: true, data: { status: "pending_approval" } });
     window.localStorage.clear();
     mockListConversationsAction.mockResolvedValue({ ok: true, data: [] });
     mockGetAiPolicyAction.mockResolvedValue({ ok: true, data: null });
@@ -884,6 +887,162 @@ describe("AssistantView Component (F09 B13b)", () => {
     await waitFor(() => expect(mockConfirmAiAction).toHaveBeenCalled());
     await waitFor(() => expect(within(screen.getByTestId("table-employee-list")).getAllByText("NV001").length).toBeGreaterThan(0));
     expect(list).toHaveBeenCalledTimes(2);
+    expect(otherList).toHaveBeenCalledTimes(1);
+    expect(otherUi).toBe(screen.getByTestId("other-ui"));
+  });
+
+  it("sửa nhân viên qua AI cập nhật riêng bảng sau khi thực thi, không cập nhật trước xác nhận", async () => {
+    const list = vi.fn()
+      .mockResolvedValueOnce({ items: [{ id: "employee-1", employeeCode: "NV001", fullName: "Nguyễn Văn A", workPhone: "0901111111" }] })
+      .mockResolvedValueOnce({ items: [{ id: "employee-1", employeeCode: "NV001", fullName: "Nguyễn Văn A", workPhone: "0901234567" }] });
+    const component: NormalizedComponent = {
+      id: "employee-update-list", type: "table", componentVersion: 1,
+      featureId: "hr.employees", resource: "employees", zone: "main", order: 0, hidden: false,
+    };
+    mockProposeAiAction.mockResolvedValueOnce({ ok: true, data: employeeUpdateProposal() });
+    mockConfirmAiAction.mockResolvedValueOnce({ ok: true, data: { status: "executed" } });
+    render(<>
+      <TableComponent component={component} dataSource={{ list } as unknown as DataSource} appId={ERP_ID} />
+      <AssistantView initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]} />
+    </>);
+    const table = screen.getByTestId("table-employee-update-list");
+    expect((await within(table).findAllByText("0901111111")).length).toBeGreaterThan(0);
+    const textarea = screen.getByTestId("assistant-query-input");
+    fireEvent.change(textarea, { target: { value: "Sửa nhân viên NV001 số điện thoại thành 0901234567" } });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+    expect(await screen.findByText("Xác nhận sửa")).toBeTruthy();
+    expect(list).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText("Xác nhận sửa"));
+    await waitFor(() => expect(within(table).getAllByText("0901234567").length).toBeGreaterThan(0));
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(within(table).queryByText("0901111111")).toBeNull();
+  });
+
+  it("xóa nhân viên qua AI chỉ làm mới bảng nhân viên sau trạng thái executed", async () => {
+    const list = vi.fn()
+      .mockResolvedValueOnce({ items: [{ id: "employee-1", employeeCode: "NV001", fullName: "Nguyễn Văn A" }] })
+      .mockResolvedValueOnce({ items: [] });
+    const otherList = vi.fn().mockResolvedValue({ items: [{ id: "material-1", name: "Vật tư" }] });
+    const component: NormalizedComponent = {
+      id: "employee-delete-list", type: "table", componentVersion: 1,
+      featureId: "hr.employees", resource: "employees", zone: "main", order: 0, hidden: false,
+    };
+    mockProposeAiAction.mockResolvedValueOnce({
+      ok: true,
+      data: employeeProposal({
+        tool: "employees.soft_delete",
+        operation: "delete",
+        targetId: "employee-1",
+        payload: { reason: "Đã nghỉ việc" },
+        expectedVersion: 1,
+        beforeSnapshot: { employeeCode: "NV001", lockVersion: 1 },
+        preview: {
+          before: { employeeCode: "NV001", lockVersion: 1 },
+          after: { employeeCode: "NV001", lockVersion: 1, deleted: true },
+          diff: [{ field: "deleted", before: false, after: true }],
+        },
+      }),
+    });
+    mockConfirmAiAction.mockResolvedValueOnce({ ok: true, data: { status: "executed" } });
+    render(<>
+      <div data-testid="other-ui"><input aria-label="Không liên quan" defaultValue="giữ nguyên" /></div>
+      <TableComponent component={component} dataSource={{ list } as unknown as DataSource} appId={ERP_ID} />
+      <TableComponent component={{ ...component, id: "material-list", resource: "materials", featureId: "inventory.materials" }}
+        dataSource={{ list: otherList } as unknown as DataSource} appId={ERP_ID} />
+      <AssistantView initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]} />
+    </>);
+    const table = screen.getByTestId("table-employee-delete-list");
+    expect((await within(table).findAllByText("NV001")).length).toBeGreaterThan(0);
+    expect((await within(screen.getByTestId("table-material-list")).findAllByText("Vật tư")).length).toBeGreaterThan(0);
+    const otherUi = screen.getByTestId("other-ui");
+    const textarea = screen.getByTestId("assistant-query-input");
+    // Bare delete text is deliberately not routed to the planner.
+    fireEvent.change(textarea, { target: { value: "Thêm nhân viên mới mã NV001 tên Nguyễn Văn A" } });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+    expect(await screen.findByText("Xác nhận xóa")).toBeTruthy();
+    expect(list).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText("Xác nhận xóa"));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(within(table).queryByText("NV001")).toBeNull();
+    expect(otherList).toHaveBeenCalledTimes(1);
+    expect(otherUi).toBe(screen.getByTestId("other-ui"));
+  });
+
+  it("xóa nhân viên đang chờ phê duyệt không làm mới bảng", async () => {
+    const list = vi.fn().mockResolvedValue({
+      items: [{ id: "employee-1", employeeCode: "NV001", fullName: "Nguyễn Văn A" }],
+    });
+    const component: NormalizedComponent = {
+      id: "employee-pending-delete-list", type: "table", componentVersion: 1,
+      featureId: "hr.employees", resource: "employees", zone: "main", order: 0, hidden: false,
+    };
+    mockProposeAiAction.mockResolvedValueOnce({
+      ok: true,
+      data: employeeProposal({
+        tool: "employees.soft_delete",
+        operation: "delete",
+        targetId: "employee-1",
+        payload: { reason: "Đã nghỉ việc" },
+        expectedVersion: 1,
+        preview: { before: { employeeCode: "NV001" }, after: { deleted: true },
+          diff: [{ field: "deleted", before: false, after: true }] },
+      }),
+    });
+    mockConfirmAiAction.mockResolvedValueOnce({ ok: true, data: { status: "pending_approval" } });
+    render(<>
+      <TableComponent component={component} dataSource={{ list } as unknown as DataSource} appId={ERP_ID} />
+      <AssistantView initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]} />
+    </>);
+    const table = screen.getByTestId("table-employee-pending-delete-list");
+    expect((await within(table).findAllByText("NV001")).length).toBeGreaterThan(0);
+    const textarea = screen.getByTestId("assistant-query-input");
+    fireEvent.change(textarea, { target: { value: "Thêm nhân viên mới mã NV001 tên Nguyễn Văn A" } });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+    fireEvent.click(await screen.findByText("Xác nhận xóa"));
+    await waitFor(() => expect(mockConfirmAiAction).toHaveBeenCalledOnce());
+    expect((await screen.findAllByText(/chờ phê duyệt cấp 2/)).length).toBeGreaterThan(0);
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(within(table).getAllByText("NV001").length).toBeGreaterThan(0);
+  });
+
+  it("sau phê duyệt cấp 2, bảng nhân viên tự cập nhật mà không tải trang", async () => {
+    const list = vi.fn()
+      .mockResolvedValueOnce({ items: [{ id: "employee-1", employeeCode: "NV001", fullName: "Nguyễn Văn A" }] })
+      .mockResolvedValueOnce({ items: [] });
+    const otherList = vi.fn().mockResolvedValue({ items: [{ id: "material-1", name: "Vật tư" }] });
+    const component: NormalizedComponent = {
+      id: "employee-approved-delete-list", type: "table", componentVersion: 1,
+      featureId: "hr.employees", resource: "employees", zone: "main", order: 0, hidden: false,
+    };
+    const proposed = employeeProposal({
+      tool: "employees.soft_delete",
+      operation: "delete",
+      targetId: "employee-1",
+      payload: { reason: "Đã nghỉ việc" },
+      expectedVersion: 1,
+      preview: { before: { employeeCode: "NV001" }, after: { deleted: true },
+        diff: [{ field: "deleted", before: false, after: true }] },
+    });
+    mockProposeAiAction.mockResolvedValueOnce({ ok: true, data: proposed });
+    mockConfirmAiAction.mockResolvedValueOnce({ ok: true, data: { status: "pending_approval" } });
+    mockGetAiAction.mockResolvedValueOnce({ ok: true, data: { ...proposed, status: "executed" } });
+    render(<>
+      <div data-testid="other-ui"><input aria-label="Không liên quan" defaultValue="giữ nguyên" /></div>
+      <TableComponent component={component} dataSource={{ list } as unknown as DataSource} appId={ERP_ID} />
+      <TableComponent component={{ ...component, id: "materials-approved-list", resource: "materials", featureId: "inventory.materials" }}
+        dataSource={{ list: otherList } as unknown as DataSource} appId={ERP_ID} />
+      <AssistantView initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]} />
+    </>);
+    const table = screen.getByTestId("table-employee-approved-delete-list");
+    expect((await within(table).findAllByText("NV001")).length).toBeGreaterThan(0);
+    const otherUi = screen.getByTestId("other-ui");
+    const textarea = screen.getByTestId("assistant-query-input");
+    fireEvent.change(textarea, { target: { value: "Thêm nhân viên mới mã NV001 tên Nguyễn Văn A" } });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+    fireEvent.click(await screen.findByText("Xác nhận xóa"));
+    await waitFor(() => expect(mockGetAiAction).toHaveBeenCalledWith(ERP_ID, PROPOSAL_ID));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(within(table).queryByText("NV001")).toBeNull();
     expect(otherList).toHaveBeenCalledTimes(1);
     expect(otherUi).toBe(screen.getByTestId("other-ui"));
   });

@@ -47,6 +47,22 @@ describe("components", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/B\u1ed9 l\u1ecdc hi\u1ec7n t\u1ea1i c\u00f3 th\u1ec3 \u1ea9n/);
   });
 
+  it("refreshes the employee list after a non-create change, including removal", async () => {
+    const list = vi.fn()
+      .mockResolvedValueOnce({ items: [{ id: "old", employeeCode: "NV-OLD", fullName: "Old" }] })
+      .mockResolvedValueOnce({ items: [] });
+    const component: NormalizedComponent = {
+      id: "table_employee_changed", type: "table", componentVersion: 1,
+      featureId: "hr.employees", resource: "employees", zone: "main", order: 0, hidden: false,
+    };
+    render(<TableComponent component={component} dataSource={{ list } as unknown as import("@/lib/app-runtime/types").DataSource} appId="app-1" />);
+    expect((await screen.findAllByText("NV-OLD")).length).toBeGreaterThan(0);
+    act(() => notifyEmployeeRecordsChanged({ appId: "app-1" }));
+    await waitFor(() => expect(screen.queryByText("NV-OLD")).toBeNull());
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("status")).toHaveTextContent("Danh sách nhân viên đã cập nhật.");
+  });
+
   it("renders employee business columns without exposing the UUID", async () => {
     const employeeId = "11111111-1111-4111-8111-111111111111";
     const dataSource = {
