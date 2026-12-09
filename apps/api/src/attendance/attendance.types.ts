@@ -43,6 +43,16 @@ export interface Shift {
   endsAt: string;
 }
 
+export interface ShiftTemplate {
+  id: string;
+  name: string;
+  startsAt: string;
+  endsAt: string;
+  timeZone: 'Asia/Ho_Chi_Minh';
+  breakStartsAt: string | null;
+  breakEndsAt: string | null;
+}
+
 export interface Assignment {
   id: string;
   shiftId: string;

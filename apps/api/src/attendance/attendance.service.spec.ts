@@ -93,6 +93,7 @@ function setup() {
       timeZone: 'UTC',
     }),
     assignments: jest.fn().mockResolvedValue([assignment]),
+    employeeAssignments: jest.fn().mockResolvedValue([assignment]),
     events: jest.fn().mockResolvedValue(events),
     requests: jest.fn().mockResolvedValue([]),
     period: jest.fn().mockResolvedValue({
@@ -117,6 +118,18 @@ function setup() {
     findEventKey: jest.fn().mockResolvedValue(null),
     createEvent: jest.fn().mockResolvedValue(events[0]),
     createAssignment: jest.fn().mockResolvedValue(assignment),
+    createShift: jest.fn().mockResolvedValue({
+      id: 'new-shift',
+      applicationVersionId: 'version-a',
+    }),
+    createTemplate: jest.fn(),
+    template: jest.fn().mockResolvedValue({
+      id: 'template-a',
+      name: 'Ca hành chính',
+      timeZone: 'Asia/Ho_Chi_Minh',
+      startsAt: '08:00',
+      endsAt: '17:00',
+    }),
     createRequest: jest.fn().mockResolvedValue({ id: 'request-a' }),
   };
   const service = new AttendanceService(
@@ -125,6 +138,73 @@ function setup() {
   );
   return { service, repo, source };
 }
+
+describe('AttendanceService daily scheduling', () => {
+  it('rejects a month-long legacy shift before persisting it', async () => {
+    const { service, repo } = setup();
+    await expect(
+      service.createShift(actor, {
+        name: 'Ca hành chính',
+        timeZone: 'Asia/Ho_Chi_Minh',
+        startsAt: '2026-12-01T08:00:00+07:00',
+        endsAt: '2026-12-31T17:00:00+07:00',
+      }),
+    ).rejects.toThrow(UnprocessableEntityException);
+    expect(repo.createShift).not.toHaveBeenCalled();
+  });
+
+  it('prevents assigning a legacy month-long shift', async () => {
+    const { service, repo } = setup();
+    repo.shift.mockResolvedValue({
+      ...(await repo.shift()),
+      startsAt: '2026-12-01T08:00:00+07:00',
+      endsAt: '2026-12-31T17:00:00+07:00',
+    });
+    await expect(service.assign(actor, 'shift-a', employee)).rejects.toThrow(
+      UnprocessableEntityException,
+    );
+    expect(repo.createAssignment).not.toHaveBeenCalled();
+  });
+
+  it('does not review a historical month-long assignment as a workday', async () => {
+    const { service, repo } = setup();
+    repo.assignments.mockResolvedValue([
+      {
+        ...assignment,
+        startsAt: '2026-12-01T08:00:00+07:00',
+        endsAt: '2026-12-31T17:00:00+07:00',
+      },
+    ]);
+    repo.period.mockResolvedValue({
+      starts_at: new Date('2026-11-30T17:00:00.000Z'),
+      ends_at: new Date('2026-12-31T17:00:00.000Z'),
+    });
+    await expect(service.reviewPeriod(actor, 'period-a')).rejects.toThrow(
+      UnprocessableEntityException,
+    );
+  });
+
+  it('rejects overlapping daily assignments in the transaction', async () => {
+    const { service, repo } = setup();
+    repo.employeeAssignments.mockResolvedValue([
+      {
+        ...assignment,
+        startsAt: '2026-12-02T01:00:00.000Z',
+        endsAt: '2026-12-02T10:00:00.000Z',
+      },
+    ]);
+    await expect(
+      service.scheduleTemplate(actor, 'template-a', employee, {
+        fromDate: '2026-12-01',
+        toDate: '2026-12-02',
+        weekdays: [2, 3],
+        excludedDates: [],
+      }),
+    ).rejects.toThrow(UnprocessableEntityException);
+    expect(repo.createShift).toHaveBeenCalledTimes(1);
+    expect(repo.transaction).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('AttendanceService Vietnam period cutoff', () => {
   it('does not confirm a new monthly period before the policy cutoff', async () => {

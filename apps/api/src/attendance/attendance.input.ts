@@ -20,6 +20,10 @@ import {
 } from '@nestjs/common';
 import { assertInterval, assertTimeZone, instant } from './attendance.logic';
 import type { EmployeeRef } from './attendance.types';
+import {
+  validateShiftTemplate,
+  type ShiftTemplateInput,
+} from './attendance.schedule';
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -82,6 +86,43 @@ export function shiftBody(value: unknown) {
     startsAt,
     endsAt,
     timeZone,
+  };
+}
+
+export function shiftTemplateBody(value: unknown): ShiftTemplateInput {
+  const input = object(value);
+  const result = {
+    name: text(input.name, 'name', 160),
+    startsAt: text(input.startsAt, 'startsAt', 5),
+    endsAt: text(input.endsAt, 'endsAt', 5),
+    timeZone: input.timeZone as 'Asia/Ho_Chi_Minh',
+    breakStartsAt: input.breakStartsAt ?? null,
+    breakEndsAt: input.breakEndsAt ?? null,
+  };
+  validateShiftTemplate(result as ShiftTemplateInput);
+  return result as ShiftTemplateInput;
+}
+
+export function scheduleBody(value: unknown, tenantId: string) {
+  const input = object(value);
+  if (
+    !Array.isArray(input.weekdays) ||
+    !Array.isArray(input.excludedDates) ||
+    input.weekdays.length > 7 ||
+    input.excludedDates.length > 62 ||
+    input.weekdays.some((day) => typeof day !== 'number') ||
+    input.excludedDates.some((date) => typeof date !== 'string')
+  ) {
+    throw new UnprocessableEntityException(
+      'Invalid schedule dates or weekdays.',
+    );
+  }
+  return {
+    employee: employeeRef(input.employee, tenantId),
+    fromDate: text(input.fromDate, 'fromDate', 10),
+    toDate: text(input.toDate, 'toDate', 10),
+    weekdays: input.weekdays as number[],
+    excludedDates: input.excludedDates as string[],
   };
 }
 

@@ -27,13 +27,18 @@ describe('Attendance integration runtime registration', () => {
     const attendanceMigrationIds = new Set([
       '0020_attendance_foundation',
       '0021_attendance_employee_read_grants',
+      '0024_attendance_shift_templates',
     ]);
     const attendanceMigrations = migrations.filter(({ id }) =>
       attendanceMigrationIds.has(id),
     );
     expect(attendanceMigrations.map(({ id }) => id)).toEqual(
       enabled
-        ? ['0020_attendance_foundation', '0021_attendance_employee_read_grants']
+        ? [
+            '0020_attendance_foundation',
+            '0021_attendance_employee_read_grants',
+            '0024_attendance_shift_templates',
+          ]
         : [],
     );
   });
