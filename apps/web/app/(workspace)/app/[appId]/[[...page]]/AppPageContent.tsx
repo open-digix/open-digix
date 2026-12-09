@@ -493,6 +493,7 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
     <AppPageClient
       app={app}
       overviewZoneAddons={overviewZoneAddons}
+      attendanceEnabled={attendanceUiEnabled()}
       targetAppId={targetAppId}
       currentMembershipId={currentMembershipId}
       userRoles={roles}

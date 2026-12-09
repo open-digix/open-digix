@@ -34,6 +34,8 @@ interface AppPageClientProps {
   initialIncomingShares?: ListIncomingSharesResult;
   /** Thẻ góp vào các vùng H/P/D/I của trang Tổng quan (vd. Nhân sự của app trộn). */
   overviewZoneAddons?: Partial<Record<HpdiZone, ReactNode>>;
+  /** Cờ Chấm công đọc trên server, truyền xuống để server và client render giống nhau. */
+  attendanceEnabled?: boolean;
 }
 
 export default function AppPageClient({
@@ -46,6 +48,7 @@ export default function AppPageClient({
   roleId,
   initialIncomingShares,
   overviewZoneAddons,
+  attendanceEnabled,
 }: AppPageClientProps) {
   useEffect(() => {
     if (app.name) {
@@ -72,6 +75,7 @@ export default function AppPageClient({
         skipClientRoleFilter
         hidePageTabs
         overviewZoneAddons={overviewZoneAddons}
+        attendanceEnabled={attendanceEnabled}
       />
     </div>
   );

@@ -33,7 +33,6 @@ import HpdiOverviewLayout, {
 } from "./layouts/HpdiOverviewLayout";
 import { RUNTIME_ACCESS_ROLE_ID } from "../../lib/app-runtime/permissions";
 import { composeOverview, ensureOverviewPage } from "@/lib/app-runtime/overview/compose";
-import { attendanceUiEnabled } from "@/lib/attendance/availability";
 import RecordDetailView from "./RecordDetailView";
 import SharedDataSection from "./SharedDataSection";
 
@@ -59,6 +58,13 @@ export interface AppRendererProps {
   hidePageTabs?: boolean;
   /** Thẻ góp thêm vào các vùng H/P/D/I của trang Tổng quan (vd. Nhân sự). */
   overviewZoneAddons?: Partial<Record<HpdiZone, React.ReactNode>>;
+  /**
+   * Cờ Chấm công do server đọc (process.env không có ở client). Phải truyền từ
+   * server xuống; nếu tự đọc env trong component client thì lúc render trên
+   * server và lúc hydrate trên trình duyệt ra hai kết quả khác nhau (lỗi hydration).
+   * Mặc định true: bản xem trước Builder chỉ có hr.attendance khi catalog đã bật.
+   */
+  attendanceEnabled?: boolean;
 }
 
 export default function AppRenderer({
@@ -78,6 +84,7 @@ export default function AppRenderer({
   aiEnabled = true,
   hidePageTabs = false,
   overviewZoneAddons,
+  attendanceEnabled = true,
 }: AppRendererProps) {
   const normalizedApp = useMemo(
     () => normalizeApp(ensureOverviewPage(app)),
@@ -107,9 +114,9 @@ export default function AppRenderer({
     () =>
       composeOverview(normalizedApp, effectiveOverviewPermissions, {
         aiEnabled,
-        attendanceEnabled: attendanceUiEnabled(),
+        attendanceEnabled,
       }),
-    [normalizedApp, effectiveOverviewPermissions, aiEnabled],
+    [normalizedApp, effectiveOverviewPermissions, aiEnabled, attendanceEnabled],
   );
 
   // Các trang được phép hiển thị trên menu (API B11 đã lọc sẵn)
