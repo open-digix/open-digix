@@ -192,7 +192,13 @@ export const CATALOG_FEATURES = Object.freeze([
             action('hr.attendance', 'periods', 'reconcile'),
           ],
           dependencies: ['hr.employees'],
-          components: ['table', 'detail', 'action', 'my_tasks', 'context_assistant'],
+          components: [
+            'table',
+            'detail',
+            'action',
+            'my_tasks',
+            'context_assistant',
+          ],
           status: 'supported',
         }),
       ]
