@@ -26,6 +26,7 @@ import {
   getPayrollAccessAction,
   getPeriodDetailAction,
   listPeriodsAction,
+  listRuleSetsAction,
 } from "@/lib/payroll/actions";
 import { canPayroll } from "@/lib/payroll/access";
 import { payrollHref } from "@/lib/payroll/navigation";
@@ -102,6 +103,10 @@ export const loadHrOverview = cache(async function loadHrOverview(
     access?.ok === true && canPayroll(access.data, "rules.read");
   const canReadRuns =
     access?.ok === true && canPayroll(access.data, "runs.read");
+  const canReadInputs =
+    access?.ok === true && canPayroll(access.data, "inputs.read");
+  // Bộ quy tắc: cho thẻ P "Quy trình & Kiểm soát nhân sự" trên Tổng quan.
+  const ruleSets = canReadRules ? await listRuleSetsAction(appId) : null;
   const canReviewPayroll =
     canReadRuns &&
     access?.ok === true &&
@@ -186,6 +191,8 @@ export const loadHrOverview = cache(async function loadHrOverview(
     canReadPayslips,
     canReadRules,
     canReadRuns,
+    canReadInputs,
+    ruleSets,
     canReviewPayroll,
     canReviewAttendance,
     periods,

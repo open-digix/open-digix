@@ -18,7 +18,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import HrOverview from "./page";
 import { HrOverviewBody } from "./HrOverviewBody";
-import { HrModulesCard, HrTasksCard } from "./HrOverviewCards";
+import { HrModulesCard, HrProcessCard, HrTasksCard } from "./HrOverviewCards";
 
 const mocks = vi.hoisted(() => ({
   runtime: vi.fn(),
@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   payrollAccess: vi.fn(),
   periods: vi.fn(),
   detail: vi.fn(),
+  ruleSets: vi.fn(),
 }));
 
 vi.mock("@/lib/app-config/client", () => ({ getRuntimeDetailed: mocks.runtime }));
@@ -39,6 +40,7 @@ vi.mock("@/lib/payroll/actions", () => ({
   getPayrollAccessAction: mocks.payrollAccess,
   listPeriodsAction: mocks.periods,
   getPeriodDetailAction: mocks.detail,
+  listRuleSetsAction: mocks.ruleSets,
 }));
 
 const APP_ID = "11111111-1111-4111-8111-111111111111";
@@ -332,5 +334,71 @@ describe("HR overview", () => {
 
     expect(await HrTasksCard({ appId: APP_ID })).toBeNull();
     expect(await HrModulesCard({ appId: APP_ID })).toBeNull();
+    expect(await HrProcessCard({ appId: APP_ID })).toBeNull();
+  });
+
+  it("shows payroll management steps with live status and links in the P card", async () => {
+    mocks.runtime.mockResolvedValue({
+      ok: true,
+      app: { name: "Nhân sự MẪU THỬ", features: [{ id: "hr.payroll" }], effectivePermissions: [], pages: [] },
+    });
+    mocks.payrollAccess.mockResolvedValue({
+      ok: true,
+      data: {
+        membershipId: "member-a",
+        permissions: [
+          "hr.payroll.rules.read",
+          "hr.payroll.periods.read",
+          "hr.payroll.inputs.read",
+          "hr.payroll.runs.read",
+          "hr.payroll.payslips.read",
+        ],
+      },
+    });
+    mocks.ruleSets.mockResolvedValue({
+      ok: true,
+      data: [{ id: "rs1", status: "approved" }, { id: "rs2", status: "draft" }],
+    });
+    mocks.periods.mockResolvedValue({
+      ok: true,
+      data: [{ id: "p1", name: "12/2026 MẪU THỬ", status: "open" }],
+    });
+    mocks.detail.mockResolvedValue({
+      ok: true,
+      data: {
+        inputBatches: [{ id: "b1" }],
+        runs: [{ id: "r1", runNo: 2, status: "submitted", blockedCount: 1 }],
+      },
+    });
+    mocks.inbox.mockResolvedValue({ ok: false, status: 403 });
+
+    render((await HrProcessCard({ appId: APP_ID }))!);
+
+    const card = screen.getByTestId("hpdi-p-hr-process");
+    expect(card).toHaveTextContent("1. Bộ quy tắc lương");
+    expect(card).toHaveTextContent("1 đã duyệt · 1 chờ duyệt");
+    expect(card).toHaveTextContent("Kỳ 12/2026 MẪU THỬ · đang mở");
+    expect(card).toHaveTextContent("1 lô đã nạp");
+    expect(card).toHaveTextContent("Lần tính #2: chờ duyệt · 1 dòng bị chặn");
+    expect(screen.getByRole("link", { name: "Quản lý" }))
+      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong?tab=rule_sets`);
+    expect(screen.getByRole("link", { name: "Nạp" }))
+      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong?tab=manual_input&period=p1`);
+    expect(screen.getByRole("link", { name: "Xem" }))
+      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong?tab=my_payslips&period=p1`);
+  });
+
+  it("leaves a payslip-only member's P zone empty (payslips stay in the D card)", async () => {
+    mocks.runtime.mockResolvedValue({
+      ok: true,
+      app: { name: "Nhân sự MẪU THỬ", features: [{ id: "hr.payroll" }], effectivePermissions: [], pages: [] },
+    });
+    mocks.payrollAccess.mockResolvedValue({
+      ok: true,
+      data: { membershipId: "member-a", permissions: ["hr.payroll.payslips.read"] },
+    });
+    mocks.inbox.mockResolvedValue({ ok: false, status: 403 });
+
+    expect(await HrProcessCard({ appId: APP_ID })).toBeNull();
   });
 });

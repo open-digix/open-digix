@@ -122,6 +122,24 @@ export default function HpdiOverviewLayout({
       }
       return null;
     }
+    if (card.kind === "hr_process") {
+      if (zoneAddons?.P)
+        return <React.Fragment key={card.id}>{zoneAddons.P}</React.Fragment>;
+      if (readOnlyPreview) {
+        return (
+          <section key={card.id} className="panel" style={{ padding: 20 }} data-testid="hpdi-p-hr-process-preview">
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+              <span className="badge" style={{ fontSize: 11 }}>P · Quy trình</span>
+              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>{card.title}</h3>
+            </div>
+            <p style={{ margin: 0, fontSize: 12, color: "var(--ws-muted)" }}>
+              Hiển thị các bước bộ quy tắc, kỳ công, kỳ lương, đầu vào, tính lương và phiếu lương khi vận hành.
+            </p>
+          </section>
+        );
+      }
+      return null;
+    }
     if (card.kind === "hr_modules") {
       if (zoneAddons?.D)
         return <React.Fragment key={card.id}>{zoneAddons.D}</React.Fragment>;

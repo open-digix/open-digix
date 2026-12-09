@@ -315,3 +315,145 @@ export async function HrModulesCard({ appId }: { appId: string }) {
     </section>
   );
 }
+
+/**
+ * P · Quy trình: các bước quản lý tiền lương (và kỳ công nếu có Chấm công)
+ * theo đúng thứ tự vận hành, mỗi bước có tình trạng thật và lối vào quản lý.
+ * Chỉ hiện bước người dùng có quyền xem.
+ */
+export async function HrProcessCard({ appId }: { appId: string }) {
+  const data = await loadHrOverview(appId);
+  if (!data) return null;
+  const {
+    attendance,
+    attendancePeriods,
+    unconfirmedPeriods,
+    canReviewAttendance,
+    access,
+    canReadRules,
+    canReadPeriods,
+    canReadInputs,
+    canReadRuns,
+    canReadPayslips,
+    ruleSets,
+    selectedPeriod,
+    periodDetail,
+    latestRun,
+    base,
+  } = data;
+  const steps: ReactNode[] = [];
+  const step = (n: number, label: string) => `${n}. ${label}`;
+  let n = 0;
+
+  if (access?.ok && canReadRules) {
+    const items = ruleSets?.ok ? ruleSets.data : [];
+    const approved = items.filter((item) => item.status === "approved").length;
+    const drafts = items.filter((item) => item.status === "draft").length;
+    steps.push(
+      <Row
+        key="rules"
+        label={step(++n, "Bộ quy tắc lương")}
+        detail={
+          !ruleSets?.ok
+            ? "Chưa tải được bộ quy tắc."
+            : items.length === 0
+              ? "Chưa có bộ quy tắc. Cần tạo và duyệt trước khi tính lương."
+              : `${approved} đã duyệt${drafts ? ` · ${drafts} chờ duyệt` : ""}`
+        }
+        href={payrollHref(appId, "rule_sets")}
+        action="Quản lý"
+      />,
+    );
+  }
+  if (attendance && attendancePeriods?.ok) {
+    const total = attendancePeriods.data.length;
+    steps.push(
+      <Row
+        key="attendance-periods"
+        label={step(++n, "Kỳ công")}
+        detail={
+          total === 0
+            ? "Chưa có kỳ công."
+            : canReviewAttendance
+              ? `${unconfirmedPeriods.length} kỳ chưa xác nhận / ${total} kỳ`
+              : `${total} kỳ công`
+        }
+        href={`${base}/cham-cong/periods`}
+        action="Mở"
+      />,
+    );
+  }
+  if (access?.ok && canReadPeriods) {
+    steps.push(
+      <Row
+        key="periods"
+        label={step(++n, "Kỳ lương")}
+        detail={
+          selectedPeriod
+            ? `Kỳ ${selectedPeriod.name} · ${selectedPeriod.status === "closed" ? "đã chốt" : "đang mở"}`
+            : "Chưa có kỳ lương."
+        }
+        href={payrollHref(appId, "periods", selectedPeriod?.id)}
+        action={selectedPeriod ? "Mở" : "Tạo kỳ"}
+      />,
+    );
+  }
+  if (access?.ok && canReadInputs && selectedPeriod) {
+    const batches = periodDetail?.ok ? periodDetail.data.inputBatches.length : 0;
+    steps.push(
+      <Row
+        key="inputs"
+        label={step(++n, "Đầu vào lương")}
+        detail={batches ? `${batches} lô đã nạp` : "Chưa có lô đầu vào."}
+        href={payrollHref(appId, "manual_input", selectedPeriod.id)}
+        action="Nạp"
+      />,
+    );
+  }
+  if (access?.ok && canReadRuns && selectedPeriod) {
+    steps.push(
+      <Row
+        key="runs"
+        label={step(++n, "Tính & duyệt lương")}
+        detail={
+          latestRun
+            ? `Lần tính #${latestRun.runNo}: ${RUN_STATUS[latestRun.status] ?? latestRun.status}${
+                latestRun.blockedCount ? ` · ${latestRun.blockedCount} dòng bị chặn` : ""
+              }`
+            : "Chưa có lần tính."
+        }
+        href={payrollHref(appId, "run_detail", selectedPeriod.id, latestRun?.id)}
+        action="Mở"
+      />,
+    );
+  }
+  // Người chỉ xem phiếu lương đã có lối vào ở thẻ D; chỉ thêm bước cuối khi
+  // người dùng có quyền quản lý các bước trước.
+  if (access?.ok && canReadPayslips && steps.length > 0) {
+    steps.push(
+      <Row
+        key="payslips"
+        label={step(++n, "Phiếu lương")}
+        detail="Phiếu lương của bạn sau khi lần tính được duyệt."
+        href={payrollHref(appId, "my_payslips", selectedPeriod?.id)}
+        action="Xem"
+      />,
+    );
+  }
+  if (steps.length === 0) return null;
+  return (
+    <section
+      className="panel"
+      style={panelStyle}
+      aria-label="Quy trình & Kiểm soát nhân sự"
+      data-testid="hpdi-p-hr-process"
+    >
+      <CardHeader badge="P · Quy trình" title="Quy trình & Kiểm soát nhân sự" />
+      <ul style={listStyle}>{steps}</ul>
+      <p style={mutedStyle}>
+        Kiểm soát: không tự duyệt bảng lương của chính mình · chỉ tính lương
+        với bộ quy tắc đã duyệt · kỳ lương khóa sau khi duyệt.
+      </p>
+    </section>
+  );
+}

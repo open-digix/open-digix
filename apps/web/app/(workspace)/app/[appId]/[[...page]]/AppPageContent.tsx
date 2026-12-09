@@ -42,6 +42,7 @@ import AppPageClient from "./AppPageClient";
 import { Suspense } from "react";
 import {
   HrModulesCard,
+  HrProcessCard,
   HrTasksCard,
 } from "../nhan-su/tong-quan/HrOverviewCards";
 
@@ -473,6 +474,11 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
         H: (
           <Suspense fallback={null}>
             <HrTasksCard appId={appId} />
+          </Suspense>
+        ),
+        P: (
+          <Suspense fallback={null}>
+            <HrProcessCard appId={appId} />
           </Suspense>
         ),
         D: (

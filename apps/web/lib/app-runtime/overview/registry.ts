@@ -42,6 +42,7 @@ export interface OverviewCardSpec {
     | "process_guard"
     | "metric_group"
     | "hr_tasks"
+    | "hr_process"
     | "hr_modules"
     | "context_assistant";
   readonly title: string;
@@ -137,7 +138,8 @@ export const OVERVIEW_REGISTRY: readonly OverviewRegistryEntry[] = [
     id: "hr_process_guard",
     domain: "hr",
     zone: "P",
-    kind: "process_guard",
+    // Thẻ server có dữ liệu thật: bộ quy tắc → kỳ công → kỳ lương → đầu vào → tính lương → phiếu lương.
+    kind: "hr_process",
     title: "Quy trình & Kiểm soát nhân sự",
     requiredFeatures: ["hr.attendance", "hr.payroll"],
     requiredPermissions: [
@@ -145,6 +147,7 @@ export const OVERVIEW_REGISTRY: readonly OverviewRegistryEntry[] = [
       "hr.attendance.periods.read",
       "hr.payroll.rules.read",
       "hr.payroll.periods.read",
+      "hr.payroll.inputs.read",
       "hr.payroll.runs.read",
     ],
     featureId: "hr.payroll",
