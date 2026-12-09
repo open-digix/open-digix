@@ -129,6 +129,22 @@ describe("nav-sections", () => {
     expect(noPerm.children).toEqual([]);
   });
 
+  it("highlights parent Tiền lương when on /tien-luong even with full child permissions", () => {
+    const overview = buildPayrollNavSection({
+      appId: "app-1",
+      pathname: "/app/app-1/tien-luong",
+      effectivePermissions: [
+        "hr.payroll.periods.read",
+        "hr.payroll.inputs.import",
+        "hr.payroll.rules.read",
+        "hr.payroll.payslips.read",
+      ],
+    });
+    expect(overview.parentActive).toBe(true);
+    expect(overview.hasActiveChild).toBe(false);
+    expect(overview.children.every((c) => !c.active)).toBe(true);
+  });
+
   it("keeps Bộ quy tắc active on rule set detail nested URLs", () => {
     const detail = buildPayrollNavSection({
       appId: "app-1",
