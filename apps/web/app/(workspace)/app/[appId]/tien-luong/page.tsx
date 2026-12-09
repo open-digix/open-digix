@@ -15,14 +15,9 @@
  */
 
 import { Suspense } from "react";
-import type { Metadata } from "next";
 import { getRuntimeDetailed } from "../../../../../lib/app-config/client";
 import PayrollWorkspace from "../../../../../components/payroll/PayrollWorkspace";
 import AttendanceLoadingSkeleton from "../../../../../components/attendance/AttendanceLoadingSkeleton";
-
-export const metadata: Metadata = {
-  title: "Tiền lương · DigiX",
-};
 
 interface AppPayrollPageProps {
   params: Promise<{ appId: string }>;

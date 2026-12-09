@@ -15,13 +15,8 @@
  */
 
 import { Suspense } from "react";
-import type { Metadata } from "next";
 import PayrollRuleSetDetail from "../../../../../../../components/payroll/PayrollRuleSetDetail";
 import WorkspaceLoadingSkeleton from "@/components/workspace/WorkspaceLoadingSkeleton";
-
-export const metadata: Metadata = {
-  title: "Chi tiết bộ quy tắc · Tiền lương · DigiX",
-};
 
 interface RuleSetDetailPageProps {
   params: Promise<{ appId: string; ruleSetId: string }>;
