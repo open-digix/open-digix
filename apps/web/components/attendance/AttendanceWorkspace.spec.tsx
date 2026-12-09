@@ -210,6 +210,47 @@ describe("AttendanceWorkspace", () => {
     );
   });
 
+  it("shows each employee's name and code in the admin event table", async () => {
+    const first = { sourceAppId: "app-a", employeeId: "employee-a" };
+    const second = { sourceAppId: "app-a", employeeId: "employee-b" };
+    const event = {
+      id: "event-a", employee: first, kind: "in" as const,
+      eventAt: "2026-12-09T01:00:00Z", receivedAt: "2026-12-09T01:00:05Z",
+      source: "web" as const, sourceKey: "key-a",
+    };
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [event, { ...event, id: "event-b", employee: second }],
+      requests: [], periods: [], eventScope: "all",
+    } });
+    employees.mockResolvedValue({ ok: true, data: [
+      { id: "employee-a", employeeCode: "NV001", fullName: "Nguyễn Văn A" },
+      { id: "employee-b", employeeCode: "NV002", fullName: "Trần Thị B" },
+    ] });
+    render(<AttendanceWorkspace appId="app-a" view="events" initialMonth="2026-12" />);
+
+    expect(await screen.findByRole("columnheader", { name: "Nhân viên" })).toBeInTheDocument();
+    expect(await screen.findByText("Nguyễn Văn A · NV001")).toBeInTheDocument();
+    expect(screen.getByText("Trần Thị B · NV002")).toBeInTheDocument();
+    expect(employees).toHaveBeenCalledWith("app-a");
+  });
+
+  it("identifies an event by employee ID if the employee list cannot be read", async () => {
+    const event = {
+      id: "event-a", employee: { sourceAppId: "app-a", employeeId: "employee-a" },
+      kind: "in" as const, eventAt: "2026-12-09T01:00:00Z",
+      receivedAt: "2026-12-09T01:00:05Z", source: "web" as const, sourceKey: "key-a",
+    };
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [event], requests: [], periods: [],
+      eventScope: "all",
+    } });
+    employees.mockResolvedValue({ ok: false, status: 403, code: "FORBIDDEN", message: "Không có quyền" });
+    render(<AttendanceWorkspace appId="app-a" view="events" initialMonth="2026-12" />);
+
+    expect(await screen.findByRole("columnheader", { name: "Nhân viên" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "employee-a" })).toBeInTheDocument();
+  });
+
   it("opens a clock event's related shift through the self scope", async () => {
     const event = {
       id: "event-1", employee: { sourceAppId: "hr-a", employeeId: "person-a" },

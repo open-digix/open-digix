@@ -17,7 +17,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createAttendanceRequest, decideAttendanceRequest, listAttendanceEventPage, listAttendanceRequestPage, recordAttendance } from "@/lib/attendance/actions";
+import { createAttendanceRequest, decideAttendanceRequest, listAttendanceEmployees, listAttendanceEventPage, listAttendanceRequestPage, recordAttendance } from "@/lib/attendance/actions";
 import type { Event, Request } from "@/lib/attendance/types";
 import type { AttendanceView } from "@/lib/app-runtime/attendance-pages";
 import { attendanceDateInput } from "./date-input";
@@ -67,6 +67,7 @@ export default function AttendanceEvents({
   const [activeRange, setActiveRange] = useState(range ?? { from: "", to: "" });
   const [activeSource, setActiveSource] = useState<Event["source"] | undefined>();
   const [activeEmployee, setActiveEmployee] = useState<Event["employee"] | undefined>();
+  const [employeeNames, setEmployeeNames] = useState<Map<string, string>>(new Map());
   const [visibleRequests, setVisibleRequests] = useState(requests);
   const [requestCursor, setRequestCursor] = useState(requestNextCursor ?? null);
   const [requestPageBusy, setRequestPageBusy] = useState(false);
@@ -82,6 +83,23 @@ export default function AttendanceEvents({
   useEffect(() => {
     pendingPunch.current = null;
   }, [appId, myEmployee?.sourceAppId, myEmployee?.employeeId]);
+
+  useEffect(() => {
+    if (view !== "events" || eventScope !== "all" || !canReadEvents) return;
+    let active = true;
+    void listAttendanceEmployees(appId).then((result) => {
+      if (!active) return;
+      setEmployeeNames(new Map(
+        result.ok
+          ? result.data.map((employee) => [
+              `${appId}:${employee.id}`,
+              `${employee.fullName} · ${employee.employeeCode}`,
+            ])
+          : [],
+      ));
+    });
+    return () => { active = false; };
+  }, [appId, view, eventScope, canReadEvents]);
 
   async function loadMoreEvents() {
     if (!range || !eventScope || !cursor || pageBusy) return;
@@ -272,9 +290,12 @@ export default function AttendanceEvents({
       {view !== "requests" && canReadEvents && visibleEvents.length > 0 && (
         <div className={styles.tableScroll}>
           <table>
-            <thead><tr><th>Loại</th><th>Thời điểm chấm</th><th>Hệ thống nhận</th><th>Nguồn</th><th>Ca liên quan</th>{view === "events" && eventScope === "all" && <th>Lọc</th>}</tr></thead>
+            <thead><tr>{view === "events" && eventScope === "all" && <th>Nhân viên</th>}<th>Loại</th><th>Thời điểm chấm</th><th>Hệ thống nhận</th><th>Nguồn</th><th>Ca liên quan</th>{view === "events" && eventScope === "all" && <th>Lọc</th>}</tr></thead>
             <tbody>{visibleEvents.map((item) => (
               <tr key={item.id}>
+                {view === "events" && eventScope === "all" && (
+                  <td>{employeeNames.get(`${item.employee.sourceAppId}:${item.employee.employeeId}`) ?? item.employee.employeeId}</td>
+                )}
                 <td>{attendanceEventKindLabel(item.kind)}</td>
                 <td>{attendanceDateTimeLabel(item.eventAt)}</td>
                 <td>{attendanceDateTimeLabel(item.receivedAt)}</td>
