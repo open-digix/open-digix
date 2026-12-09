@@ -35,6 +35,20 @@ type SummaryRow = {
   updated_at: Date | string;
 };
 
+type ProposalStateRow = {
+  id: string;
+  status: string;
+  result_record_id: string | null;
+  result_version: number | null;
+  error_code: string | null;
+  error_message: string | null;
+  rejection_reason: string | null;
+  approver_membership_id: string | null;
+  approved_at: Date | string | null;
+  executed_at: Date | string | null;
+  updated_at: Date | string;
+};
+
 function mapSummary(row: SummaryRow): AiConversationSummary {
   return {
     id: row.id,
@@ -104,12 +118,63 @@ export class AiConversationRepository {
        ORDER BY created_at ASC, id ASC`,
       [tenantId, applicationId, conversationId, membershipId],
     );
+    const proposalStates = await this.pool.query<ProposalStateRow>(
+      `SELECT id, status, result_record_id, result_version, error_code,
+              error_message, rejection_reason, approver_membership_id,
+              approved_at, executed_at, updated_at
+       FROM ai_action_proposals
+       WHERE tenant_id = $1 AND application_id = $2
+         AND conversation_id = $3 AND membership_id = $4`,
+      [tenantId, applicationId, conversationId, membershipId],
+    );
+    const proposalStateById = new Map(
+      proposalStates.rows.map((row) => [row.id, row]),
+    );
     return {
       ...mapSummary(conversation.rows[0]),
-      messages: messages.rows.map((row) => ({
-        ...row,
-        createdAt: new Date(row.createdAt).toISOString(),
-      })),
+      messages: messages.rows.map((row) => {
+        const response = row.response;
+        const storedProposal =
+          response &&
+          response.status === 'action_proposal' &&
+          typeof response.proposal === 'object' &&
+          response.proposal !== null
+            ? (response.proposal as Record<string, unknown>)
+            : null;
+        const proposalId =
+          typeof storedProposal?.id === 'string' ? storedProposal.id : null;
+        const state = proposalId
+          ? proposalStateById.get(proposalId)
+          : undefined;
+        const latestResponse =
+          storedProposal && state
+            ? {
+                ...response,
+                proposal: {
+                  ...storedProposal,
+                  status: state.status,
+                  resultRecordId: state.result_record_id,
+                  resultVersion: state.result_version,
+                  errorCode: state.error_code,
+                  errorMessage: state.error_message,
+                  rejectionReason: state.rejection_reason,
+                  approverMembershipId: state.approver_membership_id,
+                  approvedAt: state.approved_at
+                    ? new Date(state.approved_at).toISOString()
+                    : null,
+                  executedAt: state.executed_at
+                    ? new Date(state.executed_at).toISOString()
+                    : null,
+                  updatedAt: new Date(state.updated_at).toISOString(),
+                },
+              }
+            : response;
+        return {
+          ...row,
+          response: latestResponse,
+          createdAt: new Date(row.createdAt).toISOString(),
+        };
+      }),
     };
   }
 

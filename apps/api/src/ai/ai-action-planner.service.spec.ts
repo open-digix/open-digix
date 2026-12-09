@@ -148,6 +148,7 @@ function setup(writeEnabled = true) {
   const inventory = {};
   const attendance = {};
   const payroll = {};
+  const conversations = { addMessage: jest.fn().mockResolvedValue(undefined) };
   const audit = { record: jest.fn().mockResolvedValue(undefined) };
   const planner = new AiActionPlannerService(
     config as never,
@@ -163,6 +164,7 @@ function setup(writeEnabled = true) {
     inventory as never,
     attendance as never,
     payroll as never,
+    conversations as never,
     audit as never,
   );
   return {
@@ -174,12 +176,46 @@ function setup(writeEnabled = true) {
     materials,
     crm,
     employees,
+    conversations,
     audit,
     planner,
   };
 }
 
 describe('AiActionPlannerService', () => {
+  it('persists the initial action request in its assistant conversation', async () => {
+    const { planner, conversations } = setup();
+    const question = 'Tạo nhân viên mã NV-NEW-01 tên Nguyễn Văn Mới';
+    await planner.propose(TENANT, APP, MEMBER, {
+      question,
+      conversationId: '70000000-0000-4000-8000-000000000007',
+      plan: {
+        tool: 'employees.create',
+        payload: {
+          employeeCode: 'NV-NEW-01',
+          fullName: 'Nguyễn Văn Mới',
+        },
+      },
+    });
+    expect(conversations.addMessage).toHaveBeenCalledTimes(2);
+    expect(conversations.addMessage).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        conversationId: '70000000-0000-4000-8000-000000000007',
+        role: 'user',
+        content: question,
+      }),
+    );
+    expect(conversations.addMessage).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        conversationId: '70000000-0000-4000-8000-000000000007',
+        role: 'assistant',
+        content: 'AI đề xuất employees.create',
+      }),
+    );
+  });
+
   it('previews a validated employee delete without executing it', async () => {
     const { planner, employees } = setup();
     const view = await planner.propose(TENANT, APP, MEMBER, {
