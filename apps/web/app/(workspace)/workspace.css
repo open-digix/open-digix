@@ -201,7 +201,9 @@
 
 .ws-root .side-system-nav {
   flex: none;
-  padding: 0 12px 12px;
+  /* Không còn nhãn "HỆ THỐNG": dùng đường kẻ mảnh để tách khỏi menu app. */
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--ws-sidebar-border);
 }
 
 /* Ghim khối HỆ THỐNG + phiên bản ở đáy: dù vùng cuộn là .side-nav hay cả sidebar
@@ -230,6 +232,7 @@
   position: absolute;
   left: 0;
   right: 0;
+  /* Vùng mờ kết thúc ngay trên đường kẻ của khối hệ thống. */
   bottom: 0;
   height: 96px;
   background: linear-gradient(
@@ -244,7 +247,7 @@
 .ws-root .side-nav-more-btn {
   position: absolute;
   left: 50%;
-  bottom: 6px;
+  bottom: 2px;
   width: 28px;
   height: 28px;
   margin-left: -14px;

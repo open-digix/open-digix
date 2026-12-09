@@ -487,8 +487,6 @@ export default function Sidebar({
 
         {surface !== "app" && (
           <>
-            {/* Nhóm HỆ THỐNG */}
-            <div className="nav-group-label">HỆ THỐNG</div>
             <Link
               href="/apps"
               className={`nav-link ${isAppsActive ? "active" : isInsideApp ? "in-app" : ""}`}
@@ -607,7 +605,6 @@ export default function Sidebar({
       <div className="side-dock">
         {surface === "app" && (
           <nav className="side-system-nav" aria-label="Điều hướng hệ thống">
-            <div className="nav-group-label">HỆ THỐNG</div>
             <a
               href={controlAppsHref}
               className="nav-link"

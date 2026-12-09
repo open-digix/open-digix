@@ -66,7 +66,8 @@ describe("Workspace Layout Components", () => {
       />,
     );
 
-    expect(screen.getByText("HỆ THỐNG")).toBeInTheDocument();
+    // Nhãn nhóm "HỆ THỐNG" đã bỏ khỏi sidebar.
+    expect(screen.queryByText("HỆ THỐNG")).not.toBeInTheDocument();
     expect(screen.getByText("Ứng dụng")).toBeInTheDocument();
     // Trợ lý AI nằm trong từng ứng dụng (#194), không còn mục "Trợ lý" chung (#199)
     expect(screen.queryByText("Trợ lý")).not.toBeInTheDocument();
