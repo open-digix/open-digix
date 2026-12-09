@@ -5621,6 +5621,10 @@
   border-left: 1px solid var(--ws-sidebar-border);
 }
 
+.ws-root .nav-assistant-link {
+  margin-top: 8px;
+}
+
 .ws-root .nav-attendance-pages .nav-link {
   font-size: 12px;
 }

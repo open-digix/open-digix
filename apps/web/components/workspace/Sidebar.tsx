@@ -28,6 +28,7 @@ import { getPageIcon } from "../../lib/app-runtime/page-icon";
 import PageIcon from "../common/PageIcon";
 import packageJson from "../../package.json";
 import { attendancePageView } from "../../lib/app-runtime/attendance-pages";
+import { hasSystemPermission } from "../../lib/app-runtime/permissions";
 import {
   isDedicatedHrPage,
   isEmployeePage,
@@ -126,6 +127,18 @@ export default function Sidebar({
     currentAppId &&
     (pathname === `/app/${currentAppId}/tien-luong` ||
       pathname.startsWith(`/app/${currentAppId}/tien-luong/`)),
+  );
+  const isAppAssistantActive = Boolean(
+    currentAppId &&
+    (pathname === `/app/${currentAppId}/tro-ly` ||
+      pathname.startsWith(`/app/${currentAppId}/tro-ly/`)),
+  );
+  // B11 không trả roles: coi như được dùng trợ lý (giống nút nổi Trợ lý AI).
+  const canAskAi = Boolean(
+    currentApp &&
+    (!Array.isArray(currentApp.roles) ||
+      currentApp.roles.length === 0 ||
+      currentApp.roles.some((role) => hasSystemPermission(role, "ai.ask"))),
   );
 
   const controlAppsHref = buildSurfaceUrl(controlUrl, "/apps");
@@ -502,6 +515,33 @@ export default function Sidebar({
                   <circle cx="12" cy="12" r="3" />
                 </svg>
                 <span className="lbl">Tiền lương</span>
+              </Link>
+            )}
+            {canAskAi && (
+              <Link
+                href={`/app/${currentAppId}/tro-ly`}
+                className={`nav-link nav-assistant-link ${isAppAssistantActive ? "active" : ""}`}
+                aria-current={isAppAssistantActive ? "page" : undefined}
+                data-tip="Trợ lý AI"
+                onClick={onClose}
+                onMouseEnter={handleTipEnter("Trợ lý AI")}
+                onMouseLeave={onHideTip}
+                onFocus={handleTipEnter("Trợ lý AI")}
+                onBlur={onHideTip}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 3l1.8 4.4L18 9.2l-4.2 1.8L12 15.4l-1.8-4.4L6 9.2l4.2-1.8L12 3z" />
+                  <path d="M18 14.5l.9 2.2 2.1.8-2.1.8-.9 2.2-.9-2.2-2.1-.8 2.1-.8.9-2.2z" />
+                </svg>
+                <span className="lbl">Trợ lý AI</span>
               </Link>
             )}
           </div>
