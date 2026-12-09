@@ -93,6 +93,15 @@ export interface ImportManualInputsBody {
   lines: PayrollInputLinePayload[];
 }
 
+export interface CompleteSourceInputsBody {
+  sourceBatchId: string;
+  ruleSetId: string;
+  supplements: {
+    employeeRecordId: string;
+    values: Record<string, string>;
+  }[];
+}
+
 export interface PayrollInputBatchDetail extends PayrollInputBatch {
   lines: PayrollInputLinePayload[];
 }

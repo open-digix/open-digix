@@ -20,6 +20,7 @@ import type {
   Period,
 } from './payroll.repository';
 import { PayrollService, batchChecksum } from './payroll.service';
+import { completeSourceInput, inputBatchInput } from './payroll.input';
 import type { PayrollSourcePort, PayrollSourceResult } from './payroll-sources';
 
 const scope: PayrollScope = {
@@ -141,5 +142,160 @@ describe('Payroll source sync', () => {
         },
       },
     });
+  });
+});
+
+describe('Complete confirmed attendance input', () => {
+  const sourceBatch = {
+    id: '66666666-6666-4666-8666-666666666666',
+    sourceType: 'attendance_snapshot',
+    checksum: 'snapshot-checksum',
+  };
+  const rule = {
+    status: 'approved',
+    inputs: ['base_salary', 'work_days', 'standard_days'],
+  };
+  const input = {
+    sourceBatchId: sourceBatch.id,
+    ruleSetId: '77777777-7777-4777-8777-777777777777',
+    supplements: [
+      {
+        employeeRecordId: line.employeeRecordId,
+        values: {
+          base_salary: '12000000',
+          work_days: '5',
+          standard_days: '22',
+        },
+      },
+    ],
+  };
+  function setup() {
+    const repository = {
+      write: jest.fn(
+        (
+          _scope,
+          _action,
+          _key,
+          _payload,
+          _status,
+          callback: (client: object) => Promise<unknown>,
+        ) => callback({}),
+      ),
+      period: jest.fn().mockResolvedValue(period),
+      ruleSet: jest.fn().mockResolvedValue(rule),
+      batch: jest.fn().mockResolvedValue(sourceBatch),
+      batchLines: jest.fn().mockResolvedValue([line]),
+      matchingSourceBatch: jest.fn().mockResolvedValue(null),
+      insertBatch: jest.fn().mockResolvedValue({ id: 'completed-batch' }),
+    };
+    return {
+      repository,
+      service: new PayrollService(repository as unknown as PayrollRepository, {
+        load: jest.fn(),
+      }),
+    };
+  }
+
+  it('copies the trusted attendance line and pins its origin without changing minutes', async () => {
+    const { repository, service } = setup();
+    await service.completeSourceBatch(scope, period.id, 'complete-1', input);
+    expect(repository.insertBatch).toHaveBeenCalledWith(
+      expect.anything(),
+      scope,
+      period.id,
+      expect.objectContaining({
+        sourceType: 'manual',
+        sourceRef: `completed-from:${sourceBatch.id}`,
+        sourceRevision: sourceBatch.checksum,
+        lines: [
+          {
+            ...line,
+            values: { ...line.values, ...input.supplements[0].values },
+          },
+        ],
+      }),
+    );
+  });
+
+  it('rejects attempts to override source values or supply only some rule inputs', async () => {
+    const { repository, service } = setup();
+    await expect(
+      service.completeSourceBatch(scope, period.id, 'bad', {
+        ...input,
+        supplements: [
+          {
+            employeeRecordId: line.employeeRecordId,
+            values: { ...input.supplements[0].values, observed_minutes: '0' },
+          },
+        ],
+      }),
+    ).rejects.toMatchObject({
+      response: { error: { code: 'INVALID_PAYROLL_INPUT' } },
+    });
+    await expect(
+      service.completeSourceBatch(scope, period.id, 'incomplete', {
+        ...input,
+        supplements: [
+          {
+            employeeRecordId: line.employeeRecordId,
+            values: { base_salary: '12000000' },
+          },
+        ],
+      }),
+    ).rejects.toMatchObject({
+      response: { error: { code: 'INVALID_PAYROLL_INPUT' } },
+    });
+    expect(repository.insertBatch).not.toHaveBeenCalled();
+  });
+
+  it('rejects a different source type and unknown employees', async () => {
+    const { repository, service } = setup();
+    repository.batch.mockResolvedValueOnce({
+      ...sourceBatch,
+      sourceType: 'manual',
+    });
+    await expect(
+      service.completeSourceBatch(scope, period.id, 'wrong-source', input),
+    ).rejects.toMatchObject({
+      response: { error: { code: 'PAYROLL_SOURCE_BLOCKED' } },
+    });
+    await expect(
+      service.completeSourceBatch(scope, period.id, 'wrong-employee', {
+        ...input,
+        supplements: [
+          {
+            ...input.supplements[0],
+            employeeRecordId: '88888888-8888-4888-8888-888888888888',
+          },
+        ],
+      }),
+    ).rejects.toMatchObject({
+      response: { error: { code: 'INVALID_PAYROLL_INPUT' } },
+    });
+    expect(repository.insertBatch).not.toHaveBeenCalled();
+  });
+
+  it('validates decimal values and duplicate employees at the API boundary', () => {
+    expect(() =>
+      completeSourceInput({
+        ...input,
+        supplements: [
+          { ...input.supplements[0], values: { base_salary: 'not a number' } },
+        ],
+      }),
+    ).toThrow();
+    expect(() =>
+      completeSourceInput({
+        ...input,
+        supplements: [input.supplements[0], input.supplements[0]],
+      }),
+    ).toThrow();
+    expect(() =>
+      inputBatchInput({
+        sourceType: 'manual',
+        sourceRef: `completed-from:${sourceBatch.id}`,
+        lines: [line],
+      }),
+    ).toThrow();
   });
 });

@@ -27,11 +27,13 @@ const mocks = vi.hoisted(() => ({
   sync: vi.fn(),
   getBatch: vi.fn(),
   compute: vi.fn(),
+  complete: vi.fn(),
 }));
 vi.mock("../../lib/payroll/actions", () => ({
   syncPeriodInputsAction: mocks.sync,
   computePayrollRunAction: mocks.compute,
   getInputBatchAction: mocks.getBatch,
+  completeSourceInputsAction: mocks.complete,
   createPeriodAction: vi.fn(),
 }));
 
@@ -244,4 +246,60 @@ describe("Payroll source button", () => {
     );
     await waitFor(() => expect(openRun).toHaveBeenCalledWith("run-1"));
   });
+});
+
+it("fills missing rule inputs without submitting changes to attendance values", async () => {
+  const sourceId = "33333333-3333-4333-8333-333333333333";
+  const completedId = "44444444-4444-4444-8444-444444444444";
+  const employeeId = "55555555-5555-4555-8555-555555555555";
+  const rule: PayrollRuleSet = {
+    id: "66666666-6666-4666-8666-666666666666", code: "STANDARD",
+    name: "Lương chuẩn", revision: 1, status: "approved",
+    inputs: ["base_salary", "work_days", "standard_days"],
+    components: [], createdByMembershipId: "member-1",
+    approvedByMembershipId: "member-2", approvedAt: "2026-12-01T00:00:00Z",
+    createdAt: "2026-12-01T00:00:00Z",
+  };
+  const sourceBatch = {
+    id: sourceId, periodId: period.id, sourceType: "attendance_snapshot",
+    sourceRef: "attendance:app:snapshot:snap", sourceRevision: "1",
+    checksum: "a", lineCount: 1, createdByMembershipId: "member-1",
+    createdAt: "2026-12-02T00:00:00Z",
+  };
+  const detail = { ...period, inputBatches: [sourceBatch] };
+  mocks.getBatch.mockResolvedValue({
+    ok: true, data: { ...sourceBatch, lines: [{
+      employeeRecordId: employeeId, employeeCode: "NV01",
+      fullName: "Nhân viên A", membershipId: null,
+      values: { observed_minutes: "2400" },
+    }] },
+  });
+  mocks.complete.mockResolvedValue({ ok: true, data: { id: completedId } });
+  const user = userEvent.setup();
+  const refresh = vi.fn().mockResolvedValue(undefined);
+  render(<PayrollPeriodsTab appId="22222222-2222-4222-8222-222222222222"
+    periods={[period]} selectedPeriodId={period.id} periodDetail={detail}
+    loadingPeriods={false} loadingDetail={false} approvedRuleSets={[rule]}
+    onSelectPeriod={vi.fn()} onRefreshPeriods={vi.fn()} onRefreshDetail={refresh}
+    onOpenManualInput={vi.fn()} onOpenRunDetail={vi.fn()}
+    access={{ membershipId: "member-1", permissions: [
+      "hr.payroll.inputs.import", "hr.payroll.runs.compute",
+    ] }} />);
+  await screen.findByText(/Lô đầu vào thiếu base_salary/);
+  await user.click(screen.getByRole("button", { name: "Bổ sung dữ liệu từ bảng công" }));
+  const form = await screen.findByRole("form", { name: "Bổ sung dữ liệu từ bảng công" });
+  expect(form).toHaveTextContent("2400");
+  await user.type(screen.getByLabelText(/base_salary/), "12000000");
+  await user.type(screen.getByLabelText(/work_days/), "5");
+  await user.type(screen.getByLabelText(/standard_days/), "22");
+  await user.click(screen.getByRole("button", { name: "Lưu lô đã bổ sung" }));
+  await waitFor(() => expect(mocks.complete).toHaveBeenCalledWith(
+    "22222222-2222-4222-8222-222222222222", period.id,
+    { sourceBatchId: sourceId, ruleSetId: rule.id, supplements: [{
+      employeeRecordId: employeeId, values: {
+        base_salary: "12000000", work_days: "5", standard_days: "22",
+      },
+    }] }, expect.any(String),
+  ));
+  expect(refresh).toHaveBeenCalled();
 });
