@@ -290,6 +290,8 @@ it("fills missing rule inputs without submitting changes to attendance values", 
   const form = await screen.findByRole("form", { name: "Bổ sung dữ liệu từ bảng công" });
   expect(form).toHaveTextContent("2400");
   await user.type(screen.getByLabelText(/base_salary/), "12000000");
+  expect(screen.getByLabelText(/base_salary/)).toHaveValue("12.000.000");
+  expect(screen.getByText(/không lấy tổng phút chấm công chia 8/)).toBeTruthy();
   await user.type(screen.getByLabelText(/work_days/), "5");
   await user.type(screen.getByLabelText(/standard_days/), "22");
   await user.click(screen.getByRole("button", { name: "Lưu lô đã bổ sung" }));
@@ -302,4 +304,64 @@ it("fills missing rule inputs without submitting changes to attendance values", 
     }] }, expect.any(String),
   ));
   expect(refresh).toHaveBeenCalled();
+});
+
+it("offers optional salary shortcuts and sends unformatted decimal strings", async () => {
+  const sourceId = "33333333-3333-4333-8333-333333333333";
+  const employeeId = "55555555-5555-4555-8555-555555555555";
+  const rule: PayrollRuleSet = {
+    id: "66666666-6666-4666-8666-666666666666", code: "STANDARD",
+    name: "Lương chuẩn", revision: 1, status: "approved",
+    inputs: ["base_salary", "work_days", "standard_days", "allowance"],
+    components: [], createdByMembershipId: "member-1",
+    approvedByMembershipId: "member-2", approvedAt: "2026-12-01T00:00:00Z",
+    createdAt: "2026-12-01T00:00:00Z",
+  };
+  const sourceBatch = {
+    id: sourceId, periodId: period.id, sourceType: "attendance_snapshot",
+    sourceRef: "attendance:app:snapshot:snap", sourceRevision: "1",
+    checksum: "a", lineCount: 1, createdByMembershipId: "member-1",
+    createdAt: "2026-12-02T00:00:00Z",
+  };
+  mocks.getBatch.mockResolvedValue({
+    ok: true, data: { ...sourceBatch, lines: [{
+      employeeRecordId: employeeId, employeeCode: "NV01",
+      fullName: "Nhân viên A", membershipId: null,
+      values: { observed_minutes: "2400" },
+    }] },
+  });
+  mocks.complete.mockResolvedValue({ ok: true, data: { id: "new-batch" } });
+  const user = userEvent.setup();
+  render(<PayrollPeriodsTab appId="22222222-2222-4222-8222-222222222222"
+    periods={[period]} selectedPeriodId={period.id}
+    periodDetail={{ ...period, inputBatches: [sourceBatch] }}
+    loadingPeriods={false} loadingDetail={false} approvedRuleSets={[rule]}
+    onSelectPeriod={vi.fn()} onRefreshPeriods={vi.fn()}
+    onRefreshDetail={vi.fn().mockResolvedValue(undefined)}
+    onOpenManualInput={vi.fn()} onOpenRunDetail={vi.fn()}
+    access={{ membershipId: "member-1", permissions: [
+      "hr.payroll.inputs.import", "hr.payroll.runs.compute",
+    ] }} />);
+  await screen.findByText(/Lô đầu vào thiếu base_salary/);
+  await user.click(screen.getByRole("button", { name: "Bổ sung dữ liệu từ bảng công" }));
+  await screen.findByRole("form", { name: "Bổ sung dữ liệu từ bảng công" });
+  await user.click(screen.getByRole("button", { name: "12 triệu" }));
+  expect(screen.getByLabelText(/base_salary/)).toHaveValue("12.000.000");
+  await user.type(screen.getByLabelText(/allowance/), "1250000");
+  expect(screen.getByLabelText(/allowance/)).toHaveValue("1.250.000");
+  await user.clear(screen.getByLabelText(/base_salary/));
+  await user.type(screen.getByLabelText(/base_salary/), "15.500.000");
+  expect(screen.getByLabelText(/base_salary/)).toHaveValue("15.500.000");
+  await user.type(screen.getByLabelText(/work_days/), "5");
+  await user.type(screen.getByLabelText(/standard_days/), "22");
+  await user.click(screen.getByRole("button", { name: "Lưu lô đã bổ sung" }));
+  await waitFor(() => expect(mocks.complete).toHaveBeenCalledWith(
+    expect.any(String), period.id,
+    { sourceBatchId: sourceId, ruleSetId: rule.id, supplements: [{
+      employeeRecordId: employeeId, values: {
+        base_salary: "15500000", work_days: "5",
+        standard_days: "22", allowance: "1250000",
+      },
+    }] }, expect.any(String),
+  ));
 });

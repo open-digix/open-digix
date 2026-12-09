@@ -12,6 +12,28 @@ import type {
   PayrollRuleSet,
 } from "../../lib/payroll/types";
 
+const MONEY_INPUTS = new Set([
+  "base_salary", "allowance", "bonus", "advance", "other_deduction",
+]);
+const SALARY_SUGGESTIONS = [
+  { label: "8 triệu", value: "8000000" },
+  { label: "10 triệu", value: "10000000" },
+  { label: "12 triệu", value: "12000000" },
+  { label: "15 triệu", value: "15000000" },
+];
+
+function formatMoney(value: string): string {
+  if (!value) return "";
+  const [whole, fraction] = value.split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return fraction === undefined ? grouped : `${grouped},${fraction}`;
+}
+
+function parseMoneyInput(value: string): string | null {
+  const plain = value.replace(/\./g, "").replace(",", ".");
+  return /^-?\d{0,18}(?:\.\d{0,6})?$/.test(plain) ? plain : null;
+}
+
 interface Props {
   appId: string;
   periodId: string;
@@ -28,6 +50,13 @@ export default function PayrollCompleteSourceForm({
   const [values, setValues] = useState<Record<string, Record<string, string>>>({});
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+
+  function updateValue(employeeId: string, name: string, value: string) {
+    setValues((previous) => ({
+      ...previous,
+      [employeeId]: { ...previous[employeeId], [name]: value },
+    }));
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -99,16 +128,41 @@ export default function PayrollCompleteSourceForm({
             {missing.map((name) => (
               <label key={name} style={{ display: "grid", gap: 4 }}>
                 <span>{inputLabel(name)} ({name})</span>
-                <input className="input" type="text" inputMode="decimal" required
-                  value={values[line.employeeRecordId]?.[name] ?? ""}
-                  onChange={(event) => setValues((previous) => ({
-                    ...previous,
-                    [line.employeeRecordId]: {
-                      ...previous[line.employeeRecordId],
-                      [name]: event.target.value,
-                    },
-                  }))}
+                <input className="input" type="text"
+                  inputMode={MONEY_INPUTS.has(name) ? "numeric" : "decimal"} required
+                  value={MONEY_INPUTS.has(name)
+                    ? formatMoney(values[line.employeeRecordId]?.[name] ?? "")
+                    : values[line.employeeRecordId]?.[name] ?? ""}
+                  onChange={(event) => {
+                    const next = MONEY_INPUTS.has(name)
+                      ? parseMoneyInput(event.target.value)
+                      : event.target.value;
+                    if (next !== null) updateValue(line.employeeRecordId, name, next);
+                  }}
                 />
+                {name === "work_days" && (
+                  <small style={{ color: "var(--ws-muted)" }}>
+                    Ngày công hưởng lương theo chính sách; không lấy tổng phút chấm công chia 8.
+                  </small>
+                )}
+                {name === "standard_days" && (
+                  <small style={{ color: "var(--ws-muted)" }}>
+                    Ngày công chuẩn của kỳ theo quy định lương; không phải số ca đã xếp.
+                  </small>
+                )}
+                {name === "base_salary" && (
+                  <span style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {SALARY_SUGGESTIONS.map((suggestion) => (
+                      <button key={suggestion.value} type="button" className="button secondary"
+                        onClick={() => updateValue(line.employeeRecordId, name, suggestion.value)}>
+                        {suggestion.label}
+                      </button>
+                    ))}
+                    <small style={{ alignSelf: "center", color: "var(--ws-muted)" }}>
+                      Mức mẫu để nhập nhanh; kiểm tra lại lương thực tế.
+                    </small>
+                  </span>
+                )}
               </label>
             ))}
           </fieldset>
