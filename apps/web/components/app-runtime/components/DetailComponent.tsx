@@ -18,6 +18,24 @@
 
 import React, { useEffect, useState } from "react";
 import type { NormalizedComponent, DataSource } from "@/lib/app-runtime/types";
+import {
+  COLUMN_LABELS,
+  formatRuntimeIdentifier,
+  formatRuntimeStatusVi,
+} from "@/lib/app-runtime/display";
+
+const TECHNICAL_KEYS = new Set([
+  "id",
+  "tenantId",
+  "tenant_id",
+  "applicationId",
+  "application_id",
+  "applicationVersionId",
+  "application_version_id",
+  "taskId",
+  "sourceAppId",
+  "employeeId",
+]);
 
 export interface DetailComponentProps {
   component: NormalizedComponent;
@@ -36,14 +54,13 @@ function formatDetailValue(val: unknown): string {
             ? (v as Record<string, unknown>).name ||
               (v as Record<string, unknown>).label ||
               (v as Record<string, unknown>).title ||
-              (v as Record<string, unknown>).id ||
               "—"
             : String(v)
         )
         .join(", ");
     }
     const obj = val as Record<string, unknown>;
-    const label = obj.label ?? obj.name ?? obj.title ?? obj.id;
+    const label = obj.label ?? obj.name ?? obj.title;
     if (label !== undefined && label !== null && label !== "") {
       return String(label);
     }
@@ -106,7 +123,9 @@ export default function DetailComponent({
         </div>
       ) : (
         <div className="detail-grid">
-          {Object.entries(record).map(([key, val]) => (
+          {Object.entries(record)
+            .filter(([key]) => !TECHNICAL_KEYS.has(key))
+            .map(([key, val]) => (
             <div
               key={key}
               className="detail-pair"
@@ -118,13 +137,15 @@ export default function DetailComponent({
               }}
             >
               <span style={{ display: "block", fontSize: 11, fontWeight: 600, color: "var(--ws-muted)", textTransform: "capitalize", marginBottom: 4 }}>
-                {key}
+                {COLUMN_LABELS[key] || "Thông tin"}
               </span>
               <strong style={{ fontSize: 13, wordBreak: "break-word" }}>
-                {formatDetailValue(val)}
+                {key === "status" || key === "stage"
+                  ? formatRuntimeStatusVi(val)
+                  : formatRuntimeIdentifier(formatDetailValue(val))}
               </strong>
             </div>
-          ))}
+            ))}
         </div>
       )}
     </div>

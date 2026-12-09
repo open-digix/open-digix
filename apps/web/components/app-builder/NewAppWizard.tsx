@@ -702,13 +702,13 @@ export default function NewAppWizard({
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                   <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
                                 </svg>
-                                <strong>Tài nguyên:</strong> {feat.resources.map((r) => formatResourceLabel(r)).join(", ")}
+                                <strong>Tài nguyên:</strong> {feat.resources.map((r) => formatResourceLabel(r, feat.id)).join(", ")}
                               </span>
                               <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                   <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                                 </svg>
-                                <strong>Hành động:</strong> {formatFeatureActionsByResource(feat.actions)}
+                                <strong>Hành động:</strong> {formatFeatureActionsByResource(feat.actions, feat.id)}
                               </span>
                               {feat.dependencies.length > 0 && (
                                 <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>

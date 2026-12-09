@@ -917,7 +917,7 @@ export default function PagesTab({
                               <div style={{ fontWeight: 700, fontSize: 13 }}>
                                 {compIdx + 1}.{" "}
                                 {comp.label ||
-                                  `${COMPONENT_TYPE_LABELS[comp.type] || comp.type} – ${formatResourceLabel(comp.resource)}`}
+                                  `${COMPONENT_TYPE_LABELS[comp.type] || comp.type} – ${formatResourceLabel(comp.resource, comp.featureId)}`}
                                 {!isFeatureEnabled && (
                                   <span
                                     className="badge"
@@ -1104,7 +1104,7 @@ export default function PagesTab({
                                   >
                                     {availableResources.map((r) => (
                                       <option key={r} value={r}>
-                                        {formatResourceLabel(r)}
+                                        {formatResourceLabel(r, featMeta?.id)}
                                       </option>
                                     ))}
                                   </select>

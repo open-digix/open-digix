@@ -114,6 +114,14 @@ export const RESOURCE_LABELS: Record<string, string> = {
   payslips: "Phiếu lương",
 };
 
+const ATTENDANCE_RESOURCE_LABELS: Record<string, string> = {
+  shifts: "Ca làm việc",
+  assignments: "Phân ca",
+  events: "Sự kiện chấm công",
+  requests: "Đơn chấm công",
+  periods: "Kỳ công",
+};
+
 export const ACTION_LABELS: Record<string, string> = {
   read: "xem",
   create: "tạo",
@@ -134,9 +142,17 @@ export const ACTION_LABELS: Record<string, string> = {
   close: "đóng",
   reopen: "mở lại",
   link_account: "liên kết tài khoản",
+  record_self: "ghi nhận công của mình",
+  create_self: "tạo đơn của mình",
+  review: "đối soát",
+  confirm: "xác nhận công",
+  reconcile: "lập phiên đối soát",
 };
 
-export function formatResourceLabel(resource: string): string {
+export function formatResourceLabel(resource: string, featureId?: string): string {
+  if (featureId === "hr.attendance") {
+    return ATTENDANCE_RESOURCE_LABELS[resource] || "Dữ liệu chấm công";
+  }
   return RESOURCE_LABELS[resource] || resource;
 }
 
@@ -150,6 +166,7 @@ export function formatActionLabel(action: string): string {
  */
 export function formatFeatureActionsByResource(
   actions: FeatureAction[],
+  featureId?: string,
 ): string {
   if (!actions || actions.length === 0) return "";
   const groups = new Map<string, string[]>();
@@ -161,7 +178,7 @@ export function formatFeatureActionsByResource(
   return Array.from(groups.entries())
     .map(
       ([resource, actionLabels]) =>
-        `${formatResourceLabel(resource)}: ${actionLabels.join(", ")}`,
+        `${formatResourceLabel(resource, featureId)}: ${actionLabels.join(", ")}`,
     )
     .join(" · ");
 }

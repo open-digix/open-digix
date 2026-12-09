@@ -495,7 +495,7 @@ export default function TenantMembersPanel({
                           data-testid={`tenant-member-status-${idx}`}
                         >
                           {TENANT_MEMBER_STATUS_LABELS[member.status] ??
-                            member.status}
+                            "Đang xử lý"}
                         </span>
                       </td>
                       <td>

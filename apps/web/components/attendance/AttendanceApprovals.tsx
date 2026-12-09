@@ -19,6 +19,11 @@
 import { useState } from "react";
 import { decideAttendanceRequest } from "@/lib/attendance/actions";
 import type { Request } from "@/lib/attendance/types";
+import {
+  attendanceEmployeeLabel,
+  attendanceRequestTypeLabel,
+  attendanceTimeRangeLabel,
+} from "@/lib/attendance/display";
 import styles from "./AttendanceWorkspace.module.css";
 
 interface Props {
@@ -63,7 +68,7 @@ export default function AttendanceApprovals({
           <ul>
             {inbox.map((request) => (
               <li key={request.id}>
-                {request.type} · {request.startsAt} → {request.endsAt} · {request.employee.employeeId}
+                {attendanceRequestTypeLabel(request.type)} · {attendanceEmployeeLabel(request.employee)} · {attendanceTimeRangeLabel(request.startsAt, request.endsAt)}
                 <button disabled={busy} onClick={() => void decide(request, "approve")}>Duyệt đơn</button>
                 <label>Lý do từ chối
                   <input value={reasons[request.id] ?? ""} onChange={(event) => setReasons((current) => ({

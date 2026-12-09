@@ -235,7 +235,7 @@ export default function FeaturesTab({
                   const isHighlighted =
                     highlightedFeatureIndex !== undefined &&
                     idxInSelected === highlightedFeatureIndex;
-                  const actionsSummary = formatFeatureActionsByResource(feat.actions);
+                  const actionsSummary = formatFeatureActionsByResource(feat.actions, feat.id);
 
                   return (
                     <label

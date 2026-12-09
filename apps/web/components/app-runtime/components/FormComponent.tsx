@@ -770,7 +770,7 @@ export default function FormComponent({
                     required
                     value={formData.customerId || ""}
                     onChange={handleChange}
-                    placeholder={loadingCustomers ? "Đang tải khách hàng..." : "Mã UUID khách hàng..."}
+                    placeholder={loadingCustomers ? "Đang tải khách hàng..." : "Nhập hoặc chọn khách hàng..."}
                     className="input"
                   />
                 )}
@@ -785,7 +785,7 @@ export default function FormComponent({
                   name="assigneeId"
                   value={formData.assigneeId || ""}
                   onChange={handleChange}
-                  placeholder="UUID thành viên phụ trách (nếu có)..."
+                  placeholder="Nhập người phụ trách (nếu có)..."
                   className="input"
                 />
               </div>
