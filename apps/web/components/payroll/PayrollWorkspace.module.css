@@ -106,6 +106,56 @@
   padding-top: 4px;
 }
 
+.runTitleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+.runTitle {
+  margin: 0;
+  color: var(--ws-text);
+  font-size: clamp(20px, 2vw, 24px);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+}
+
+.runStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px solid var(--ws-border);
+  border-radius: 999px;
+  color: var(--ws-muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.runStatus svg {
+  width: 14px;
+  height: 14px;
+}
+
+.runStatus[data-status="approved"] {
+  border-color: var(--ws-success);
+  color: var(--ws-success);
+}
+
+.runStatus[data-status="submitted"] {
+  border-color: var(--ws-info);
+  color: var(--ws-info);
+}
+
+.runStatus[data-status="rejected"] {
+  border-color: var(--ws-danger);
+  color: var(--ws-danger);
+}
+
 @media (max-width: 760px) {
   .grid {
     grid-template-columns: 1fr;

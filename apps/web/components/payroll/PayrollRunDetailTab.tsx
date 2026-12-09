@@ -33,6 +33,7 @@ import {
 } from "../../lib/payroll/format";
 import { inputLabel } from "../../lib/payroll/labels";
 import WorkspaceLoadingSkeleton from "../workspace/WorkspaceLoadingSkeleton";
+import styles from "./PayrollWorkspace.module.css";
 import type {
   PayrollAccess,
   PayrollInputBatchDetail,
@@ -321,9 +322,23 @@ export default function PayrollRunDetailTab({
           }}
         >
           <div>
-            <h2 style={{ margin: 0, fontSize: 16 }}>
-              Lần tính #{runDetail.runNo} — {formatRunStatusVi(runDetail.status)}
-            </h2>
+            <div className={styles.runTitleRow}>
+              <h2 className={styles.runTitle}>Lần tính #{runDetail.runNo}</h2>
+              <span
+                className={styles.runStatus}
+                data-status={runDetail.status}
+                role="status"
+                aria-label={`Trạng thái: ${formatRunStatusVi(runDetail.status)}`}
+              >
+                {runDetail.status === "approved" && (
+                  <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="m4 10 4 4 8-8" stroke="currentColor" strokeWidth="2"
+                      strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                )}
+                {formatRunStatusVi(runDetail.status)}
+              </span>
+            </div>
             <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--ws-muted)" }}>
               Tổng thu nhập: <strong>{formatVndAmount(runDetail.totalGross)}</strong> ·{" "}
               Khấu trừ: <strong>{formatVndAmount(runDetail.totalDeductions)}</strong> ·{" "}
