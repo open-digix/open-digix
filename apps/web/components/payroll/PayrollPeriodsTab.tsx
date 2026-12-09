@@ -19,6 +19,7 @@
 import { canPayroll } from "../../lib/payroll/access";
 import { ruleSetLabel } from "../../lib/payroll/labels";
 import React, { useState } from "react";
+import WorkspaceLoadingSkeleton from "../workspace/WorkspaceLoadingSkeleton";
 import {
   computePayrollRunAction,
   createPeriodAction,
@@ -371,9 +372,7 @@ export default function PayrollPeriodsTab({
         )}
 
         {loadingPeriods ? (
-          <p style={{ color: "var(--ws-muted)", margin: 0 }}>
-            Đang tải danh sách kỳ lương...
-          </p>
+          <WorkspaceLoadingSkeleton label="Đang tải danh sách kỳ lương" fullPage={false} variant="table" />
         ) : periods.length === 0 ? (
           <p style={{ color: "var(--ws-muted)", margin: 0 }}>
             Chưa có kỳ lương nào.
@@ -439,9 +438,7 @@ export default function PayrollPeriodsTab({
       {selectedPeriodId && (
         <section className="panel" style={{ padding: 20 }}>
           {loadingDetail || !periodDetail ? (
-            <p style={{ color: "var(--ws-muted)", margin: 0 }}>
-              Đang tải chi tiết kỳ lương...
-            </p>
+            <WorkspaceLoadingSkeleton label="Đang tải chi tiết kỳ lương" fullPage={false} variant="table" rows={3} />
           ) : (
             <div style={{ display: "grid", gap: 20 }}>
               <div

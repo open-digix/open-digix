@@ -107,6 +107,19 @@
 
 .cardTitle { width: 55%; height: 24px !important; }
 
+.tableSection { padding: 0; }
+.tableSkeleton { gap: 12px; }
+.tableSkeleton .header { padding: 16px 20px; }
+.tableSkeleton .subtitle { display: none; }
+.table { display: grid; gap: 0; overflow: hidden; border: 1px solid var(--ws-border); border-radius: 10px; }
+.tableToolbar { display: flex; justify-content: space-between; padding: 12px 16px; }
+.tableToolbar span { display: block; width: 120px; height: 28px; border-radius: 6px; background: var(--ws-bg-surface-2); }
+.tableToolbar span:first-child { width: 220px; }
+.tableHead, .tableRow { display: grid; grid-template-columns: repeat(5, minmax(70px, 1fr)); gap: 16px; align-items: center; padding: 13px 16px; border-top: 1px solid var(--ws-border); }
+.tableHead { background: var(--ws-bg-soft); }
+.tableHead span, .tableRow span { display: block; height: 14px; border-radius: 5px; background: linear-gradient(90deg, var(--ws-bg-surface-2) 25%, var(--ws-bg-soft) 50%, var(--ws-bg-surface-2) 75%); background-size: 200% 100%; animation: skeleton-shimmer 1.4s ease-in-out infinite; }
+.tableRow span { width: 78%; }
+
 @keyframes skeleton-shimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }

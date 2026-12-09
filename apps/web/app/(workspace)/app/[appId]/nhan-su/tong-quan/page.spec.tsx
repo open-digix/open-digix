@@ -55,6 +55,16 @@ describe("HR overview", () => {
     mocks.attendancePeriods.mockResolvedValue({ ok: false, status: 403 });
   });
 
+  it("uses a workspace skeleton while the overview route is loading", () => {
+    const boundary = HrOverview({
+      params: Promise.resolve({ appId: APP_ID }),
+      searchParams: Promise.resolve({}),
+    });
+    render(boundary.props.fallback);
+    expect(screen.getByTestId("workspace-loading-skeleton")).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByText("Đang tải tổng quan nhân sự...")).toBeNull();
+  });
+
   it("offers only the employee's own payslips even without runtime pages", async () => {
     mocks.runtime.mockResolvedValue({ ok: false, reason: "forbidden" });
     mocks.payrollAccess.mockResolvedValue({

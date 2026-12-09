@@ -78,6 +78,22 @@ describe("AttendanceWorkspace", () => {
     expect(screen.queryByText("Đang tải dữ liệu ứng dụng…")).toBeNull();
   });
 
+  it("keeps the loaded attendance data while refresh is pending", async () => {
+    list.mockResolvedValueOnce({ ok: true, data: {
+      readable, shifts: [{ id: "shift-a", name: "Ca sáng", startsAt: "09:00", endsAt: "17:00", timeZone: "Asia/Ho_Chi_Minh" }],
+      assignments: [], events: [], requests: [], periods: [],
+    } });
+    list.mockReturnValueOnce(new Promise(() => {}) as ReturnType<typeof listAttendance>);
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="shifts" />);
+
+    expect(await screen.findByText(/Ca sáng/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Tải lại" }));
+    expect(screen.getByTestId("workspace-loading-skeleton")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByText(/Ca sáng/)).toBeTruthy();
+    expect(screen.queryByText("Đang tải dữ liệu có quyền…")).toBeNull();
+  });
+
   it("lets a period reader open a linked period without management controls", async () => {
     list.mockResolvedValue({
       ok: true,

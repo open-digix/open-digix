@@ -19,11 +19,15 @@ import styles from "./WorkspaceLoadingSkeleton.module.css";
 interface WorkspaceLoadingSkeletonProps {
   label?: string;
   fullPage?: boolean;
+  variant?: "workspace" | "table";
+  rows?: number;
 }
 
 export default function WorkspaceLoadingSkeleton({
   label = "Đang tải",
   fullPage = true,
+  variant = "workspace",
+  rows = 5,
 }: WorkspaceLoadingSkeletonProps) {
   return (
     <section
@@ -31,29 +35,30 @@ export default function WorkspaceLoadingSkeleton({
       aria-label={label}
       aria-busy="true"
       data-testid="workspace-loading-skeleton"
-      className={fullPage ? `page ${styles.page}` : styles.section}
+      className={`${fullPage ? `page ${styles.page}` : styles.section} ${variant === "table" ? styles.tableSection : ""}`}
     >
       <span className={styles.srOnly}>{label}</span>
-      <div className={styles.skeleton} aria-hidden="true">
+      <div className={`${styles.skeleton} ${variant === "table" ? styles.tableSkeleton : ""}`} aria-hidden="true">
         <div className={styles.header}>
           <span className={styles.title} />
           <span className={styles.subtitle} />
         </div>
-        <div className={styles.notice} />
-        <div className={styles.toolbar}>
-          <span />
-          <span />
-        </div>
-        <div className={styles.grid}>
-          {Array.from({ length: 3 }, (_, index) => (
-            <div className={styles.card} key={index}>
-              <span className={styles.cardTitle} />
-              <span />
-              <span />
-              <span />
+        {variant === "table" ? (
+          <div className={styles.table}>
+            <div className={styles.tableToolbar}><span /><span /></div>
+            <div className={styles.tableHead}>{Array.from({ length: 5 }, (_, i) => <span key={i} />)}</div>
+            {Array.from({ length: rows }, (_, row) => <div className={styles.tableRow} key={row}>{Array.from({ length: 5 }, (_, col) => <span key={col} />)}</div>)}
+          </div>
+        ) : (
+          <>
+            <div className={styles.toolbar}><span /><span /></div>
+            <div className={styles.grid}>
+              {Array.from({ length: 3 }, (_, index) => (
+                <div className={styles.card} key={index}><span className={styles.cardTitle} /><span /><span /><span /></div>
+              ))}
             </div>
-          ))}
-        </div>
+          </>
+        )}
       </div>
     </section>
   );

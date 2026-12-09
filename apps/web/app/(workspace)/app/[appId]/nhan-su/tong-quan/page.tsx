@@ -31,6 +31,7 @@ import { canPayroll } from "@/lib/payroll/access";
 import { payrollHref } from "@/lib/payroll/navigation";
 import { attendanceUiEnabled } from "@/lib/attendance/availability";
 import styles from "./overview.module.css";
+import WorkspaceLoadingSkeleton from "@/components/workspace/WorkspaceLoadingSkeleton";
 
 export default function HrOverview({
   params,
@@ -40,20 +41,7 @@ export default function HrOverview({
   searchParams: Promise<{ period?: string }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <main className="page" style={{ display: "grid", gap: 16 }}>
-          <header className="page-header">
-            <div>
-              <div className="eyebrow">NHÂN SỰ</div>
-              <h1>Nhân sự</h1>
-              <p>Công việc và kỳ đang vận hành trong ứng dụng này.</p>
-            </div>
-          </header>
-          <p role="status">Đang tải tổng quan nhân sự...</p>
-        </main>
-      }
-    >
+    <Suspense fallback={<WorkspaceLoadingSkeleton label="Khung chờ tổng quan nhân sự" />}>
       <HrOverviewContent params={params} searchParams={searchParams} />
     </Suspense>
   );
