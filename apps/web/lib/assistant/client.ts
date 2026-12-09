@@ -18,6 +18,7 @@ import { listRuntimeAppsAction } from "../app-config/actions";
 import { getFeatureLabel } from "../app-config/feature-labels";
 import type {
   AiAppOption,
+  AiActionProposalServerStatus,
   AiChatMessage,
   AiCitation,
   AiConversationDetail,
@@ -250,6 +251,35 @@ export function conversationToChatMessages(
     }
 
     const response = message.response;
+    if (
+      response?.status === "action_proposal" &&
+      response.proposal &&
+      typeof response.proposal === "object"
+    ) {
+      const proposalStatus = response.proposal.status as AiActionProposalServerStatus;
+      const status =
+        proposalStatus === "proposed"
+          ? "pending"
+          : proposalStatus === "pending_approval"
+            ? "pending_approval"
+            : proposalStatus === "cancelled"
+              ? "cancelled"
+              : proposalStatus === "expired"
+                ? "expired"
+                : proposalStatus === "failed" ||
+                    proposalStatus === "rejected" ||
+                    proposalStatus === "revoked"
+                  ? "failed"
+                  : "confirmed";
+      return {
+        id: message.id,
+        role: "assistant",
+        actionProposal: {
+          proposal: { ...response.proposal, appId: conversation.appId },
+          status,
+        },
+      };
+    }
     if (response?.status === "employee_import") {
       return {
         id: message.id,

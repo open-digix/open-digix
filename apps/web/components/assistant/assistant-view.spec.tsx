@@ -787,6 +787,7 @@ describe("AssistantView Component (F09 B13b)", () => {
     });
     expect(mockProposeAiAction).toHaveBeenCalledWith(ERP_ID, {
       question: "Thêm nhân viên mới mã NV001 tên Nguyễn Văn A",
+      conversationId: "conversation-test",
     });
     expect(mockAskAction).not.toHaveBeenCalled();
     expect(mockConfirmAiAction).not.toHaveBeenCalled();
@@ -1144,6 +1145,7 @@ describe("AssistantView Component (F09 B13b)", () => {
 
     await waitFor(() => {
       expect(mockProposeAiAction).toHaveBeenNthCalledWith(2, ERP_ID, {
+        conversationId: "conversation-test",
         plan: {
           tool: "employees.create",
           targetId: null,
@@ -1356,6 +1358,7 @@ describe("AssistantView Component (F09 B13b)", () => {
 
     await waitFor(() => {
       expect(mockProposeAiAction).toHaveBeenNthCalledWith(2, ERP_ID, {
+        conversationId: "conversation-test",
         plan: {
           tool: "employees.update",
           targetId: EMPLOYEE_UPDATE_TARGET_ID,
@@ -1430,6 +1433,7 @@ describe("AssistantView Component (F09 B13b)", () => {
 
     await waitFor(() => {
       expect(mockProposeAiAction).toHaveBeenNthCalledWith(2, ERP_ID, {
+        conversationId: "conversation-test",
         batch: [
           {
             tool: "materials.create",
