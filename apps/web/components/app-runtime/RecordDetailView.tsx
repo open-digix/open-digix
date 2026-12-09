@@ -1595,9 +1595,9 @@ export default function RecordDetailView({
                     fontSize: 11,
                   }}
                 >
-                  P · Quy trình
+                  Quy trình
                 </span>
-                <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Bước & Rào chắn Poka-yoke</h4>
+                <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Quy trình & Kiểm soát điều kiện</h4>
               </div>
               <span style={{ fontSize: 11, color: "var(--ws-muted)" }}>
                 {isRequestResource ? "Quy trình mua hàng" : resource === "opportunities"
