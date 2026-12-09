@@ -168,8 +168,6 @@ describe("presetPermissions (Issue #136)", () => {
 
   it("cấp quyền Attendance theo nguyên tắc least privilege cho ba vai trò", () => {
     expect(presetPermissions("employee", [attendanceFeature])).toEqual([
-      "hr.attendance.shifts.read",
-      "hr.attendance.assignments.read",
       "hr.attendance.assignments.read_self",
       "hr.attendance.events.record_self",
       "hr.attendance.events.read",

@@ -84,7 +84,7 @@ describe("buildDefaultAppLayout", () => {
       dependencies: [],
       status: "supported",
     };
-    const { pages } = buildDefaultAppLayout([attendance]);
+    const { roles, pages } = buildDefaultAppLayout([attendance]);
 
     expect(pages.map(({ id, label }) => [id, label])).toEqual(
       expect.arrayContaining([
@@ -95,6 +95,15 @@ describe("buildDefaultAppLayout", () => {
         ["ky-cong", "Kỳ công"],
       ]),
     );
+    expect(roles.find((role) => role.id === "employee")?.permissions).not.toContain(
+      "hr.attendance.shifts.read",
+    );
+    expect(roles.find((role) => role.id === "employee")?.permissions).not.toContain(
+      "hr.attendance.assignments.read",
+    );
+    for (const id of ["ca-lam-viec", "phan-ca"]) {
+      expect(pages.find((page) => page.id === id)?.visibleToRoles).not.toContain("employee");
+    }
   });
 
   it("quyền lịch ca theo phạm vi và lịch nghỉ/lễ không sinh nút hay trang mặc định", () => {
