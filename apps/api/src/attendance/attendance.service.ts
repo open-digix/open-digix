@@ -1036,7 +1036,6 @@ export class AttendanceService {
     this.assertCompleteSourceSet(prior.length, 0, 0);
     const rows = await Promise.all(
       page.items.map(async (employee) => {
-        await this.employee(scope, employee, from);
         const assignments = await this.repository.periodAssignments(
           scope,
           from,
@@ -1046,6 +1045,12 @@ export class AttendanceService {
         );
         this.assertCompleteSourceSet(assignments.length, 0, 0);
         this.assertAssignmentsWithinPeriod(assignments, from, to);
+        if (!assignments.length) {
+          conflict(
+            'PERIOD_SOURCES_CHANGED',
+            'Matrix source changed; reload period.',
+          );
+        }
         const lines = await Promise.all(
           assignments.map((assignment) =>
             this.timesheetRow(

@@ -864,6 +864,29 @@ describe('AttendanceService source and state guards', () => {
     ).rejects.toThrow(UnprocessableEntityException);
   });
 
+  it('loads a matrix when an employee became active after the period began', async () => {
+    const { service, repo, source } = setup();
+    repo.period.mockResolvedValue({
+      starts_at: new Date('2026-12-01T00:00:00Z'),
+      ends_at: new Date('2027-01-01T00:00:00Z'),
+      time_zone: 'Asia/Ho_Chi_Minh',
+      rule_version: 'approved-v1',
+      late_grace_minutes: 0,
+    });
+    source.resolve.mockResolvedValue({
+      ...projection,
+      effectiveFrom: '2026-12-05T00:00:00Z',
+    });
+    const matrix = await service.timesheetMatrix(actor, 'period-a', {
+      limit: 20,
+      offset: 0,
+    });
+    expect(matrix.rows[0].totals.shiftCount).toBe(1);
+    expect(source.resolve).toHaveBeenCalledWith(
+      expect.objectContaining({ at: assignment.startsAt }),
+    );
+  });
+
   it('rejects a matrix page when an employee source is truncated or revoked', async () => {
     const { service, repo, source } = setup();
     repo.periodAssignments.mockResolvedValueOnce(
