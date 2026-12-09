@@ -28,6 +28,7 @@ import {
   getAiPolicyAction,
   listConversationsAction,
   proposeAiAction,
+  getAiAction,
   confirmAiAction,
   cancelAiAction,
 } from "../../lib/assistant/actions";
@@ -784,6 +785,60 @@ export default function AssistantView({
       ),
     );
   };
+
+  // A second approver executes deletes after the creator's confirmation.
+  // Observe only pending employee deletions; never refresh on pending/rejected.
+  const pendingEmployeeDeletes = messages
+    .filter((message) =>
+      message.actionProposal?.status === "pending_approval" &&
+      message.actionProposal.proposal.tool === "employees.soft_delete" &&
+      message.actionProposal.proposal.appId === currentAppId,
+    )
+    .map((message) => ({ messageId: message.id, proposal: message.actionProposal!.proposal }));
+  const pendingEmployeeDeleteIds = pendingEmployeeDeletes.map(({ proposal }) => proposal.id).join(",");
+  const notifiedEmployeeDeletes = useRef(new Set<string>());
+  useEffect(() => {
+    if (!pendingEmployeeDeleteIds) return;
+    let active = true;
+    let checking = false;
+    const check = async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        for (const { messageId, proposal } of pendingEmployeeDeletes) {
+          const result = await getAiAction(proposal.appId, proposal.id);
+          if (!active || !result.ok) continue;
+          if (result.data.status === "executed") {
+            patchProposalMessage(messageId, {
+              proposal: { ...result.data, appId: proposal.appId },
+              status: "confirmed",
+              resultMessage: "Xóa nhân viên đã xong.",
+            });
+            if (!notifiedEmployeeDeletes.current.has(proposal.id)) {
+              notifiedEmployeeDeletes.current.add(proposal.id);
+              notifyEmployeeRecordsChanged({ appId: proposal.appId });
+            }
+          } else if (["rejected", "cancelled", "expired", "failed", "revoked"].includes(result.data.status)) {
+            patchProposalMessage(messageId, {
+              proposal: { ...result.data, appId: proposal.appId },
+              status: "failed",
+              resultMessage: "Đề xuất xóa nhân viên không được thực thi.",
+            });
+          }
+        }
+      } finally {
+        checking = false;
+      }
+    };
+    void check();
+    const timer = window.setInterval(() => void check(), 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+    // The ID set changes only when proposals enter/leave pending approval.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentAppId, pendingEmployeeDeleteIds]);
 
   /** Các thẻ đang chờ khác bị thay thế khi có bản xem trước mới. */
   const supersedePendingProposals = (exceptMessageId?: string) => {
