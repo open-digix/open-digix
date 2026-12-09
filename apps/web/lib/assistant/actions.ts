@@ -40,7 +40,12 @@ import type {
 
 export async function proposeAiAction(
   appId: string,
-  body: { question?: string; plan?: unknown; batch?: unknown },
+  body: {
+    question?: string;
+    plan?: unknown;
+    batch?: unknown;
+    conversationId?: string;
+  },
 ): Promise<CustomerActionResult<AiActionProposalView>> {
   return proposeAiActionServer(appId, body);
 }

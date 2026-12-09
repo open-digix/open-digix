@@ -145,6 +145,11 @@ export interface AiChatMessage {
   actionProposal?: AiChatActionProposal;
 }
 
+export interface AiActionProposalChatResponse {
+  readonly status: "action_proposal";
+  readonly proposal: AiActionProposalView;
+}
+
 /**
  * Trạng thái proposal phía server (CHECK trong migration
  * ai_action_proposals: proposed, confirmed, pending_approval, executed,
@@ -169,6 +174,7 @@ export type AiActionProposalServerStatus =
  */
 export interface AiActionProposalView {
   id: string;
+  conversationId?: string | null;
   tool: string;
   domain: string;
   operation: string;
@@ -234,9 +240,12 @@ export interface AiConversationSummary {
 export interface AiConversationMessage {
   readonly id: string;
   readonly role: "user" | "assistant";
-  readonly status: "answered" | "no_evidence" | "unavailable";
+  readonly status: "answered" | "no_evidence" | "unavailable" | "error" | null;
   readonly content: string;
-  readonly response?: AskAiResponse | EmployeeImportChatResponse;
+  readonly response?:
+    | AskAiResponse
+    | EmployeeImportChatResponse
+    | AiActionProposalChatResponse;
   readonly createdAt: string;
 }
 

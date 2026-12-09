@@ -78,7 +78,9 @@ const ADVANCE_OPPORTUNITY: readonly RegExp[] = [
 
 const CREATE_EMPLOYEE: readonly RegExp[] = [
   /thêm\s+nhân\s+viên/i,
+  /thêm\s+(?:\d+|một)\s+nhân\s+viên/i,
   /tạo\s+(mới\s+)?nhân\s+viên/i,
+  /tạo\s+(?:đề\s+xuất\s+)?(?:\d+|một)\s+nhân\s+viên/i,
   /add\s+(an?\s+)?employee/i,
   /create\s+(an?\s+)?employee/i,
 ];

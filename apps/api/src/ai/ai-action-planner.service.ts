@@ -45,6 +45,7 @@ import {
   type AiActionProposalView,
 } from './ai-action-proposal.repository';
 import { AiWriteIntentService } from './ai-write-intent.service';
+import { AiConversationRepository } from './ai-conversation.repository';
 import {
   computeAiWriteProposalChecksum,
   validateAiWriteBatch,
@@ -132,6 +133,7 @@ export class AiActionPlannerService {
     @Optional()
     @Inject(PayrollService)
     private readonly payroll: PayrollService | null,
+    private readonly conversations: AiConversationRepository,
     private readonly audit: AuditService,
   ) {}
 
@@ -234,6 +236,33 @@ export class AiActionPlannerService {
         Date.now() + this.config.writeProposalTtlMinutes * 60_000,
       ),
     });
+    // The initial question is persisted as the user/assistant pair. A
+    // re-proposal from the preview editor carries only a structured plan;
+    // it must not append duplicate chat messages to the same conversation.
+    if (input.conversationId && input.question) {
+      await this.conversations.addMessage({
+        tenantId,
+        applicationId,
+        membershipId,
+        conversationId: input.conversationId,
+        role: 'user',
+        status: null,
+        content: input.question?.trim() || 'Yêu cầu thực hiện thao tác AI',
+      });
+      await this.conversations.addMessage({
+        tenantId,
+        applicationId,
+        membershipId,
+        conversationId: input.conversationId,
+        role: 'assistant',
+        status: null,
+        content: `AI đề xuất ${plan.tool}`,
+        response: {
+          status: 'action_proposal',
+          proposal: toAiActionProposalView(proposal),
+        },
+      });
+    }
     await this.audit.record({
       tenantId,
       actorMembershipId: membershipId,

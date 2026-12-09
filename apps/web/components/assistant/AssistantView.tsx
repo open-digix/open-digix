@@ -602,7 +602,11 @@ export default function AssistantView({
 
   const handleSend = async (
     questionText?: string,
-    options?: { isRetry?: boolean; skipUserMessage?: boolean },
+    options?: {
+      isRetry?: boolean;
+      skipUserMessage?: boolean;
+      conversationIdOverride?: string;
+    },
   ) => {
     if (isLoading || isConversationLoading || isDisabledForApp || !currentAppId) return;
 
@@ -642,7 +646,8 @@ export default function AssistantView({
     abortRef.current = false;
 
     try {
-      let activeConversationId = conversationId;
+      let activeConversationId =
+        options?.conversationIdOverride ?? conversationId;
       if (!activeConversationId) {
         const created = await createConversationAction(
           currentAppId,
@@ -887,8 +892,25 @@ export default function AssistantView({
     }
     setActionBusy(true);
     let fallbackToAsk = false;
+    let activeConversationId = conversationId;
     try {
-      const response = await proposeAiAction(appId, { question: questionText });
+      if (!activeConversationId) {
+        const created = await createConversationAction(
+          appId,
+          questionText.slice(0, 200),
+        );
+        if (!created.ok) {
+          setMessages((prev) => prev.filter((m) => m.id !== userMsgId));
+          setInputError(created.error);
+          return;
+        }
+        activeConversationId = created.data.id;
+        setConversationId(activeConversationId);
+      }
+      const response = await proposeAiAction(appId, {
+        question: questionText,
+        conversationId: activeConversationId,
+      });
       if (appId !== currentAppId) {
         // Đổi app giữa chừng: gỡ câu người dùng vừa thêm để nó không
         // trơ lại một mình khi không còn câu trả lời nào đi kèm.
@@ -904,6 +926,7 @@ export default function AssistantView({
             status: "pending",
           },
         });
+        void refreshHistory(appId);
       } else if (response.code === "AI_WRITE_INTENT_UNCLEAR") {
         fallbackToAsk = true;
       } else if (
@@ -925,7 +948,11 @@ export default function AssistantView({
     } finally {
       setActionBusy(false);
     }
-    if (fallbackToAsk) void handleSend(questionText, { skipUserMessage: true });
+    if (fallbackToAsk)
+      void handleSend(questionText, {
+        skipUserMessage: true,
+        conversationIdOverride: activeConversationId ?? undefined,
+      });
   };
 
   /**
@@ -981,8 +1008,14 @@ export default function AssistantView({
         const reProposed = await proposeAiAction(
           proposal.appId,
           proposal.batchItems?.length
-            ? { batch: [firstPlan, ...proposal.batchItems] }
-            : { plan: firstPlan },
+            ? {
+                batch: [firstPlan, ...proposal.batchItems],
+                conversationId: proposal.conversationId ?? conversationId ?? undefined,
+              }
+            : {
+                plan: firstPlan,
+                conversationId: proposal.conversationId ?? conversationId ?? undefined,
+              },
         );
         if (!reProposed.ok) {
           appendAssistantMessage({

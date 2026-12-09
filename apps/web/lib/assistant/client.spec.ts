@@ -53,6 +53,46 @@ const APP_ID = "5e843f69-13b6-4905-a36c-58361a4d8c63";
 const TENANT_ID = "11111111-1111-4111-8111-111111111110";
 
 describe("lib/assistant/server (B13b)", () => {
+  it("restores an AI action proposal from conversation history", () => {
+    const messages = conversationToChatMessages({
+      id: "conversation-action",
+      appId: APP_ID,
+      title: "Tạo nhân viên",
+      createdAt: "2026-12-09T00:00:00.000Z",
+      updatedAt: "2026-12-09T00:00:00.000Z",
+      messages: [
+        {
+          id: "message-action",
+          role: "assistant",
+          status: null,
+          content: "AI đề xuất employees.create",
+          createdAt: "2026-12-09T00:00:00.000Z",
+          response: {
+            status: "action_proposal",
+            proposal: {
+              id: "proposal-1",
+              status: "executed",
+              tool: "employees.create",
+              domain: "employees",
+              operation: "create",
+              targetId: null,
+              payload: {},
+              batchItems: null,
+              beforeSnapshot: null,
+              expectedVersion: null,
+              proposalChecksum: "checksum",
+              idempotencyKey: "idempotency",
+              expiresAt: "2026-12-09T00:15:00.000Z",
+              preview: { before: null, after: {}, diff: [] },
+            },
+          },
+        },
+      ],
+    });
+    expect(messages[0].actionProposal?.proposal.appId).toBe(APP_ID);
+    expect(messages[0].actionProposal?.status).toBe("confirmed");
+  });
+
   it("restores an employee import preview from conversation history", () => {
     const messages = conversationToChatMessages({
       id: "conversation-1", appId: APP_ID, title: "Employee file", createdAt: "2026-12-08T00:00:00.000Z", updatedAt: "2026-12-08T00:00:00.000Z",

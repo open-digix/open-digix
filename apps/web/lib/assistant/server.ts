@@ -99,7 +99,12 @@ async function aiActionCall<T>(
 /** Propose an AI write action from a question (model plan) or a plan. */
 export function proposeAiActionServer(
   appId: string,
-  body: { question?: string; plan?: unknown; batch?: unknown },
+  body: {
+    question?: string;
+    plan?: unknown;
+    batch?: unknown;
+    conversationId?: string;
+  },
 ) {
   return aiActionCall<AiActionProposalView>(appId, "", "POST", body);
 }

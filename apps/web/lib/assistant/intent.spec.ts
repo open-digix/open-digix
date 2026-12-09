@@ -35,6 +35,12 @@ describe("classifyClientAiIntent (Enter chung hỏi + thêm)", () => {
       kind: "write",
       tool: "employees.create",
     });
+    expect(
+      classifyClientAiIntent("Hãy tạo đề xuất thêm 1 nhân viên mới mã NV004"),
+    ).toEqual({ kind: "write", tool: "employees.create" });
+    expect(
+      classifyClientAiIntent("Tạo một nhân viên mã NV005 tên Lê Minh Anh"),
+    ).toEqual({ kind: "write", tool: "employees.create" });
   });
 
   it("still routes employee contact updates to employees.update", () => {
