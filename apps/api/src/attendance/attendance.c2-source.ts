@@ -172,6 +172,7 @@ export class C2EmployeeProjectionSource implements EmployeeProjectionSource {
       effectiveTo: fields.effectiveTo,
       sourceVersion: fields.lockVersion,
       grantId: current.id,
+      departmentRef: fields.departmentRef,
     };
   }
 }

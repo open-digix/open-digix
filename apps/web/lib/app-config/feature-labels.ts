@@ -89,7 +89,8 @@ export const PRESET_LABELS: Record<
   },
   hr: {
     label: "Bắt đầu với HR",
-    description: "Gợi ý hồ sơ nhân viên, chấm công và các chức năng nhân sự khả dụng.",
+    description:
+      "Gợi ý hồ sơ nhân viên, chấm công và các chức năng nhân sự khả dụng.",
   },
   blank: {
     label: "Tạo từ trống",
@@ -117,6 +118,7 @@ export const RESOURCE_LABELS: Record<string, string> = {
 const ATTENDANCE_RESOURCE_LABELS: Record<string, string> = {
   shifts: "Ca làm việc",
   assignments: "Phân ca",
+  calendar: "Lịch nghỉ/lễ",
   events: "Sự kiện chấm công",
   requests: "Đơn chấm công",
   periods: "Kỳ công",
@@ -145,13 +147,20 @@ export const ACTION_LABELS: Record<string, string> = {
   provision_account: "tạo tài khoản đăng nhập",
   sync: "đồng bộ",
   record_self: "ghi nhận công của mình",
+  read_self: "xem lịch của mình",
+  read_team: "xem lịch đội",
+  change: "sửa ca",
+  manage: "quản lý",
   create_self: "tạo đơn của mình",
   review: "đối soát",
   confirm: "xác nhận công",
   reconcile: "lập phiên đối soát",
 };
 
-export function formatResourceLabel(resource: string, featureId?: string): string {
+export function formatResourceLabel(
+  resource: string,
+  featureId?: string,
+): string {
   if (featureId === "hr.attendance") {
     return ATTENDANCE_RESOURCE_LABELS[resource] || "Dữ liệu chấm công";
   }

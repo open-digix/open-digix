@@ -46,7 +46,7 @@ async function ScheduleTeamContent({ params }: { params: Promise<{ appId: string
   const runtime = await getRuntimeDetailed(appId);
   if (!runtime.ok) notFound();
   const permissions = runtime.app.effectivePermissions ?? [];
-  // assignments.read khá rộng: chỉ dùng để mở trang, server vẫn lọc theo bản ghi.
+  // read_team chỉ mở trang; API vẫn kiểm phạm vi đội trên từng bản ghi.
   if (!permissions.includes(SCHEDULE_PERMISSIONS.teamRead)) notFound();
   return (
     <AttendanceSchedule

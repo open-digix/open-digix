@@ -36,6 +36,9 @@ const template = {
 function setup() {
   const repo = {
     template: jest.fn().mockResolvedValue(template),
+    calendars: jest.fn().mockResolvedValue([]),
+    hasTeamScope: jest.fn().mockResolvedValue(true),
+    hasAnyTeamScope: jest.fn().mockResolvedValue(true),
     existing: jest.fn().mockResolvedValue([]),
     blockedPeriod: jest.fn().mockResolvedValue(false),
     batch: jest.fn().mockResolvedValue(null),
@@ -49,11 +52,13 @@ function setup() {
       })),
     ),
     list: jest.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    relatedRequests: jest.fn().mockResolvedValue(new Map()),
     detail: jest.fn(),
     history: jest.fn().mockResolvedValue([]),
     hasEvidence: jest.fn().mockResolvedValue(false),
     hasOtherAssignments: jest.fn().mockResolvedValue(false),
     cancel: jest.fn(),
+    edit: jest.fn().mockResolvedValue({ id: 'shift', lockVersion: 2 }),
   };
   const attendance = {
     publishedVersion: jest.fn().mockResolvedValue('version'),
@@ -71,6 +76,7 @@ function setup() {
         effectiveTo: null,
         sourceVersion: 3,
         grantId: 'grant',
+        departmentRef: 'dept-1',
       }),
       selfEmployeeRef: jest.fn().mockResolvedValue(employee),
     },
@@ -117,6 +123,7 @@ describe('daily schedule preview and apply', () => {
       effectiveTo: null,
       sourceVersion: 4,
       grantId: 'grant',
+      departmentRef: 'dept-1',
     });
     await expect(
       service.apply(scope, selection, preview.previewToken, 'key'),
@@ -131,6 +138,7 @@ describe('daily schedule preview and apply', () => {
       effectiveTo: null,
       sourceVersion: 3,
       grantId: 'grant',
+      departmentRef: 'dept-1',
     });
     repo.existing.mockResolvedValue([
       {
@@ -189,8 +197,85 @@ describe('daily schedule preview and apply', () => {
       toDate: '2028-02-29',
       limit: 50,
       cursor: null,
+      teamId: 'dept-1',
     });
     expect(page).toEqual({ items: [], nextCursor: 'next-page' });
+  });
+
+  it('filters schedule rows outside an assigned department without leaking detail/history', async () => {
+    const { service, repo, source } = setup();
+    repo.list.mockResolvedValue({
+      items: [
+        {
+          id: 'outside',
+          employeeRef: employee,
+          startsAt: '2028-02-29T15:00:00.000Z',
+        },
+      ],
+      nextCursor: 'next',
+    });
+    source.source.resolve.mockResolvedValue({
+      ref: employee,
+      status: 'active',
+      effectiveFrom: '2020-01-01T00:00:00Z',
+      effectiveTo: null,
+      sourceVersion: 3,
+      grantId: 'grant',
+      departmentRef: 'other-department',
+    });
+    expect(
+      await service.list(scope, {
+        fromDate: '2028-02-01',
+        toDate: '2028-02-29',
+        limit: 50,
+        cursor: null,
+        teamId: 'dept-1',
+      }),
+    ).toEqual({ items: [], nextCursor: 'next' });
+    repo.detail.mockResolvedValue({
+      id: 'outside',
+      employeeRef: employee,
+      startsAt: '2028-02-29T15:00:00.000Z',
+    });
+    repo.hasTeamScope.mockResolvedValue(false);
+    await expect(service.detail(scope, 'outside')).rejects.toThrow();
+    expect(repo.history).not.toHaveBeenCalled();
+  });
+
+  it('returns related requests for the self employee only', async () => {
+    const { service, repo } = setup();
+    repo.list.mockResolvedValue({
+      items: [
+        {
+          id: 'self-shift',
+          employeeRef: employee,
+          startsAt: '2028-02-29T15:00:00.000Z',
+        },
+      ],
+      nextCursor: null,
+    });
+    repo.relatedRequests.mockResolvedValue(
+      new Map([
+        ['self-shift', [{ id: 'request', type: 'leave', status: 'approved' }]],
+      ]),
+    );
+    expect(
+      await service.list(
+        scope,
+        {
+          fromDate: '2028-02-01',
+          toDate: '2028-02-29',
+          limit: 50,
+          cursor: null,
+        },
+        true,
+      ),
+    ).toMatchObject({
+      items: [{ id: 'self-shift', relatedRequests: [{ id: 'request' }] }],
+    });
+    expect(repo.relatedRequests).toHaveBeenCalledWith(scope, employee, [
+      'self-shift',
+    ]);
   });
 
   it('blocks cancellation with evidence or a confirmed period and requires a version', async () => {
@@ -221,5 +306,166 @@ describe('daily schedule preview and apply', () => {
     await expect(
       service.cancel(scope, 'shift', 1, 'shared shift'),
     ).rejects.toThrow(ConflictException);
+  });
+
+  it('allows a second non-overlapping shift on the same day, but not an overlap', async () => {
+    const { service, repo } = setup();
+    repo.existing.mockResolvedValue([
+      {
+        id: 'earlier',
+        startsAt: '2028-02-29T06:00:00.000Z',
+        endsAt: '2028-02-29T15:00:00.000Z',
+        localStartDate: '2028-02-29',
+      },
+    ]);
+    expect((await service.preview(scope, selection)).canApply).toBe(true);
+    repo.existing.mockResolvedValue([
+      {
+        id: 'overlap',
+        startsAt: '2028-02-29T16:00:00.000Z',
+        endsAt: '2028-02-29T17:00:00.000Z',
+        localStartDate: '2028-02-29',
+      },
+    ]);
+    expect((await service.preview(scope, selection)).canApply).toBe(false);
+  });
+
+  it('previews an edit and applies it only with the same version and source', async () => {
+    const { service, repo, source } = setup();
+    repo.detail.mockResolvedValue({
+      id: 'shift',
+      assignmentId: 'assignment',
+      employeeRef: employee,
+      localStartDate: '2028-02-29',
+      startsAt: '2028-02-29T15:00:00.000Z',
+      endsAt: '2028-02-29T23:00:00.000Z',
+      lockVersion: 1,
+      status: 'active',
+      breakSnapshot: null,
+    });
+    const edit = { startsAt: '21:00', endsAt: '05:00', expectedVersion: 1 };
+    const preview = await service.previewEdit(scope, 'shift', edit);
+    expect(preview.to).toEqual({
+      startsAt: '2028-02-29T14:00:00.000Z',
+      endsAt: '2028-02-29T22:00:00.000Z',
+    });
+    await service.edit(scope, 'shift', {
+      ...edit,
+      previewToken: preview.previewToken,
+      reason: 'Adjust shift',
+    });
+    expect(repo.edit).toHaveBeenCalledWith(
+      scope,
+      expect.objectContaining({ id: 'shift' }),
+      preview.to,
+      'Adjust shift',
+      expect.anything(),
+    );
+    source.source.resolve.mockResolvedValue({
+      ref: employee,
+      status: 'active',
+      effectiveFrom: '2020-01-01T00:00:00Z',
+      effectiveTo: null,
+      sourceVersion: 4,
+      grantId: 'grant',
+      departmentRef: 'dept-1',
+    });
+    await expect(
+      service.edit(scope, 'shift', {
+        ...edit,
+        previewToken: preview.previewToken,
+        reason: 'Adjust shift',
+      }),
+    ).rejects.toThrow(ConflictException);
+    repo.hasEvidence.mockResolvedValue(true);
+    await expect(service.previewEdit(scope, 'shift', edit)).rejects.toThrow(
+      ConflictException,
+    );
+  });
+
+  it('blocks marked holidays until explicit override and invalidates a changed calendar', async () => {
+    const { service, repo } = setup();
+    repo.calendars.mockResolvedValue([
+      {
+        id: 'calendar-v1',
+        unitRef: null,
+        effectiveFrom: '2028-01-01',
+        days: [{ date: '2028-02-29', kind: 'holiday' }],
+      },
+    ]);
+    const blocked = await service.preview(scope, selection);
+    expect(blocked.canApply).toBe(false);
+    expect(blocked.candidates[0]).toMatchObject({
+      status: 'holiday',
+      calendarVersionId: 'calendar-v1',
+      dayMark: 'holiday',
+    });
+    const withOverride: DailySelection = {
+      ...selection,
+      holidayOverrides: [{ date: '2028-02-29', reason: 'On-call' }],
+    };
+    const preview = await service.preview(scope, withOverride);
+    expect(preview.canApply).toBe(true);
+    repo.calendars.mockResolvedValue([
+      {
+        id: 'calendar-v2',
+        unitRef: null,
+        effectiveFrom: '2028-02-01',
+        days: [{ date: '2028-02-29', kind: 'holiday' }],
+      },
+    ]);
+    await expect(
+      service.apply(scope, withOverride, preview.previewToken, 'holiday-key'),
+    ).rejects.toThrow(ConflictException);
+    expect(repo.createBatch).not.toHaveBeenCalled();
+  });
+
+  it('applies a holiday exception only to the employee whose unit marks that day', async () => {
+    const { service, repo, source } = setup();
+    const second = { ...employee, employeeId: 'worker-2' };
+    source.source.resolve.mockImplementation(
+      ({ employee: ref }: { employee: typeof employee }) => ({
+        ref,
+        status: 'active',
+        effectiveFrom: '2020-01-01T00:00:00Z',
+        effectiveTo: null,
+        sourceVersion: 3,
+        grantId: 'grant',
+        departmentRef: ref.employeeId === 'worker-2' ? 'dept-2' : 'dept-1',
+      }),
+    );
+    repo.calendars.mockResolvedValue([
+      {
+        id: 'unit-calendar',
+        unitRef: 'dept-1',
+        effectiveFrom: '2028-01-01',
+        days: [{ date: '2028-02-29', kind: 'holiday' }],
+      },
+    ]);
+    const preview = await service.preview(scope, {
+      ...selection,
+      employees: [employee, second],
+      holidayOverrides: [{ date: '2028-02-29', reason: 'Cover' }],
+    });
+    expect(preview.canApply).toBe(true);
+    expect(
+      preview.candidates.filter(
+        (candidate) => candidate.localStartDate === '2028-02-29',
+      ),
+    ).toMatchObject([
+      { holidayOverrideReason: 'Cover', dayMark: 'holiday' },
+      { holidayOverrideReason: null, dayMark: null },
+    ]);
+  });
+
+  it('rejects a team selection outside the source department or assigned scope', async () => {
+    const { service, repo } = setup();
+    await expect(
+      service.preview(scope, { ...selection, teamId: 'wrong-department' }),
+    ).rejects.toThrow(ForbiddenException);
+    repo.hasTeamScope.mockResolvedValue(false);
+    await expect(
+      service.preview(scope, { ...selection, teamId: 'dept-1' }),
+    ).rejects.toThrow(ForbiddenException);
   });
 });
