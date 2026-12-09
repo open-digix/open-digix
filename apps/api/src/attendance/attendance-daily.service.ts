@@ -75,16 +75,19 @@ export class AttendanceDailyService {
       throw new NotFoundException('Published app version not found.');
     const fingerprint = hash(template);
     const excludedDates = selection.excludedDates;
+    const calendars = await this.repo.calendars(scope, selection.toDate, db);
     const candidates: Array<{
       employeeRef: EmployeeRef;
       localStartDate: string;
       startsAt: string;
       endsAt: string;
-      status:
-        'ready' | 'overlap' | 'existing' | 'unavailable' | 'closed_period';
+      status: 'ready' | 'overlap' | 'unavailable' | 'closed_period' | 'holiday';
       reason: string | null;
       sourceVersion: number | null;
       grantId: string | null;
+      calendarVersionId: string | null;
+      holidayOverrideReason: string | null;
+      dayMark: 'holiday' | 'rest' | null;
     }> = [];
     for (const ref of selection.employees) {
       const existing = await this.repo.existing(
@@ -116,6 +119,36 @@ export class AttendanceDailyService {
             throw error;
           status = 'unavailable';
         }
+        if (selection.teamId && projection) {
+          if (
+            projection.departmentRef !== selection.teamId ||
+            !(await this.repo.hasTeamScope(
+              scope,
+              ref.sourceAppId,
+              selection.teamId,
+              db,
+            ))
+          )
+            throw new ForbiddenException('Employee is outside assigned team.');
+        }
+        const calendar =
+          calendars.find(
+            (row) =>
+              row.unitRef === (projection?.departmentRef ?? null) &&
+              row.unitRef !== null &&
+              row.effectiveFrom <= localStartDate,
+          ) ??
+          calendars.find(
+            (row) =>
+              row.unitRef === null && row.effectiveFrom <= localStartDate,
+          );
+        const dayMark =
+          calendar?.days.find((row) => row.date === localStartDate)?.kind ??
+          null;
+        const override = selection.holidayOverrides?.find(
+          (row) => row.date === localStartDate,
+        );
+        if (status === 'ready' && dayMark && !override) status = 'holiday';
         if (
           status === 'ready' &&
           (await this.repo.blockedPeriod(
@@ -135,11 +168,6 @@ export class AttendanceDailyService {
           )
         )
           status = 'overlap';
-        if (
-          status === 'ready' &&
-          existing.some((row) => row.localStartDate === localStartDate)
-        )
-          status = 'existing';
         candidates.push({
           employeeRef: ref,
           localStartDate,
@@ -148,9 +176,24 @@ export class AttendanceDailyService {
           reason: status === 'ready' ? null : status,
           sourceVersion: projection?.sourceVersion ?? null,
           grantId: projection?.grantId ?? null,
+          calendarVersionId: calendar?.id ?? null,
+          holidayOverrideReason: dayMark ? (override?.reason ?? null) : null,
+          dayMark,
         });
       }
     }
+    if (
+      selection.holidayOverrides?.some(
+        (override) =>
+          !candidates.some(
+            (candidate) =>
+              candidate.localStartDate === override.date && candidate.dayMark,
+          ),
+      )
+    )
+      throw new UnprocessableEntityException(
+        'Holiday exception requires a selected marked day.',
+      );
     const previewToken = hash({
       scope: [scope.tenantId, scope.applicationId, scope.actorMembershipId],
       selection,
@@ -188,6 +231,9 @@ export class AttendanceDailyService {
         status: candidate.status,
         reason: candidate.reason,
         sourceVersion: candidate.sourceVersion,
+        calendarVersionId: candidate.calendarVersionId,
+        dayMark: candidate.dayMark,
+        holidayOverrideReason: candidate.holidayOverrideReason,
       })),
     };
   }
@@ -262,6 +308,8 @@ export class AttendanceDailyService {
             endsAt: item.endsAt,
             localStartDate: item.localStartDate,
             versionId: review.versionId,
+            calendarVersionId: item.calendarVersionId,
+            holidayOverrideReason: item.holidayOverrideReason,
           },
           client,
         );
@@ -277,8 +325,55 @@ export class AttendanceDailyService {
   }
 
   private async readable(scope: DailyScope, shift: DailyShift) {
-    await this.employee(scope, shift.employeeRef, shift.startsAt);
-    return shift;
+    return this.employee(scope, shift.employeeRef, shift.startsAt);
+  }
+
+  async createCalendar(
+    scope: DailyScope,
+    input: {
+      effectiveFrom: string;
+      unitRef: string | null;
+      days: { date: string; kind: 'holiday' | 'rest' }[];
+    },
+  ) {
+    return this.attendance.transaction(async (client) => {
+      await this.attendance.lockApp(client, scope);
+      return this.repo.createCalendar(scope, input, client);
+    });
+  }
+
+  async dayMarks(scope: DailyScope, from: string, to: string, teamId: string) {
+    if (!(await this.repo.hasAnyTeamScope(scope, teamId)))
+      throw new ForbiddenException('Team scope not assigned.');
+    const calendars = await this.repo.calendars(scope, to);
+    const marks: { date: string; kind: string; calendarVersionId: string }[] =
+      [];
+    for (
+      let date = Date.parse(`${from}T00:00:00Z`);
+      date <= Date.parse(`${to}T00:00:00Z`);
+      date += 86_400_000
+    ) {
+      const localDate = new Date(date).toISOString().slice(0, 10);
+      const calendar =
+        calendars.find(
+          (row) => row.unitRef === teamId && row.effectiveFrom <= localDate,
+        ) ??
+        calendars.find(
+          (row) => row.unitRef === null && row.effectiveFrom <= localDate,
+        );
+      const mark = calendar?.days.find((row) => row.date === localDate);
+      if (calendar && mark)
+        marks.push({
+          date: localDate,
+          kind: mark.kind,
+          calendarVersionId: calendar.id,
+        });
+    }
+    return { dayMarks: marks };
+  }
+
+  async teams(scope: DailyScope) {
+    return { items: await this.repo.teams(scope) };
   }
 
   async list(
@@ -288,9 +383,16 @@ export class AttendanceDailyService {
       toDate: string;
       limit: number;
       cursor: string | null;
+      teamId?: string | null;
     },
     self = false,
   ) {
+    if (
+      !self &&
+      query.teamId &&
+      !(await this.repo.hasAnyTeamScope(scope, query.teamId))
+    )
+      throw new ForbiddenException('Team scope not assigned.');
     const ref = self
       ? await this.source.source.selfEmployeeRef?.({
           tenantId: scope.tenantId,
@@ -310,11 +412,19 @@ export class AttendanceDailyService {
     const items: DailyShift[] = [];
     for (const shift of page.items) {
       try {
-        await this.readable(scope, shift);
+        const projection = await this.readable(scope, shift);
         if (
-          !self ||
-          (shift.employeeRef.sourceAppId === ref?.sourceAppId &&
-            shift.employeeRef.employeeId === ref?.employeeId)
+          (self &&
+            shift.employeeRef.sourceAppId === ref?.sourceAppId &&
+            shift.employeeRef.employeeId === ref?.employeeId) ||
+          (!self &&
+            (!query.teamId || projection.departmentRef === query.teamId) &&
+            !!projection.departmentRef &&
+            (await this.repo.hasTeamScope(
+              scope,
+              shift.employeeRef.sourceAppId,
+              projection.departmentRef,
+            )))
         )
           items.push(shift);
       } catch (error) {
@@ -325,13 +435,22 @@ export class AttendanceDailyService {
           throw error;
       }
     }
+    if (self && ref) {
+      const requests = await this.repo.relatedRequests(
+        scope,
+        ref,
+        items.map((item) => item.id),
+      );
+      for (const item of items)
+        item.relatedRequests = requests.get(item.id) ?? [];
+    }
     return { items, nextCursor: page.nextCursor };
   }
 
   async detail(scope: DailyScope, id: string, self = false) {
     const shift = await this.repo.detail(scope, id);
     if (!shift) throw new NotFoundException('Daily shift not found.');
-    await this.readable(scope, shift);
+    const projection = await this.readable(scope, shift);
     if (self) {
       const ref = await this.source.source.selfEmployeeRef?.({
         tenantId: scope.tenantId,
@@ -345,6 +464,16 @@ export class AttendanceDailyService {
       )
         throw new NotFoundException('Daily shift not found.');
     }
+    if (
+      !self &&
+      (!projection.departmentRef ||
+        !(await this.repo.hasTeamScope(
+          scope,
+          shift.employeeRef.sourceAppId,
+          projection.departmentRef,
+        )))
+    )
+      throw new NotFoundException('Daily shift not found.');
     return { ...shift, history: await this.repo.history(scope, id) };
   }
 
@@ -358,7 +487,17 @@ export class AttendanceDailyService {
       await this.attendance.lockApp(client, scope);
       const shift = await this.repo.detail(scope, id, client);
       if (!shift) throw new NotFoundException('Daily shift not found.');
-      await this.readable(scope, shift);
+      const projection = await this.readable(scope, shift);
+      if (
+        !projection.departmentRef ||
+        !(await this.repo.hasTeamScope(
+          scope,
+          shift.employeeRef.sourceAppId,
+          projection.departmentRef,
+          client,
+        ))
+      )
+        throw new NotFoundException('Daily shift not found.');
       if (shift.lockVersion !== expectedVersion || shift.status !== 'active')
         fail('SCHEDULE_VERSION_CONFLICT', 'Daily shift changed.');
       if (await this.repo.hasOtherAssignments(scope, shift, client))
@@ -380,6 +519,153 @@ export class AttendanceDailyService {
           'Use the reviewed adjustment process for a shift with evidence or a confirmed period.',
         );
       return this.repo.cancel(scope, shift, reason, client);
+    });
+  }
+
+  private async inspectEdit(
+    scope: DailyScope,
+    id: string,
+    input: { startsAt: string; endsAt: string; expectedVersion: number },
+    db?: import('pg').PoolClient,
+  ) {
+    const shift = await this.repo.detail(scope, id, db);
+    if (!shift) throw new NotFoundException('Daily shift not found.');
+    const currentProjection = await this.readable(scope, shift);
+    if (
+      !currentProjection.departmentRef ||
+      !(await this.repo.hasTeamScope(
+        scope,
+        shift.employeeRef.sourceAppId,
+        currentProjection.departmentRef,
+        db,
+      ))
+    )
+      throw new NotFoundException('Daily shift not found.');
+    if (
+      shift.status !== 'active' ||
+      shift.lockVersion !== input.expectedVersion
+    )
+      fail('SCHEDULE_VERSION_CONFLICT', 'Daily shift changed.');
+    const [occurrence] = scheduleOccurrences(
+      {
+        name: 'Edited shift',
+        startsAt: input.startsAt,
+        endsAt: input.endsAt,
+        timeZone: 'Asia/Ho_Chi_Minh',
+        breakStartsAt: shift.breakSnapshot?.startsAt,
+        breakEndsAt: shift.breakSnapshot?.endsAt,
+      },
+      {
+        fromDate: shift.localStartDate,
+        toDate: shift.localStartDate,
+        weekdays: [new Date(`${shift.localStartDate}T00:00:00Z`).getUTCDay()],
+        excludedDates: [],
+      },
+    );
+    if (
+      (await this.repo.hasOtherAssignments(scope, shift, db)) ||
+      (await this.repo.hasEvidence(scope, shift, db)) ||
+      (await this.repo.blockedPeriod(
+        scope,
+        shift.startsAt,
+        shift.endsAt,
+        db,
+      )) ||
+      (await this.repo.blockedPeriod(
+        scope,
+        occurrence.startsAt,
+        occurrence.endsAt,
+        db,
+      ))
+    )
+      fail(
+        'SCHEDULE_EVIDENCE_LOCKED',
+        'Use an adjustment for a shift with evidence or a closed period.',
+      );
+    const projection = await this.employee(
+      scope,
+      shift.employeeRef,
+      occurrence.startsAt,
+    );
+    const existing = await this.repo.existing(
+      scope,
+      shift.employeeRef,
+      occurrence.startsAt,
+      occurrence.endsAt,
+      db,
+    );
+    if (
+      existing.some(
+        (row) =>
+          row.id !== id &&
+          row.startsAt < occurrence.endsAt &&
+          row.endsAt > occurrence.startsAt,
+      )
+    )
+      fail('SCHEDULE_CONFLICT', 'Edited shift overlaps another assignment.');
+    const previewToken = hash({
+      scope: [scope.tenantId, scope.applicationId, scope.actorMembershipId],
+      id,
+      shift,
+      input,
+      occurrence,
+      sourceVersion: projection.sourceVersion,
+      grantId: projection.grantId,
+    });
+    return {
+      shift,
+      occurrence,
+      previewToken,
+      sourceVersion: projection.sourceVersion,
+    };
+  }
+
+  async previewEdit(
+    scope: DailyScope,
+    id: string,
+    input: { startsAt: string; endsAt: string; expectedVersion: number },
+  ) {
+    const { occurrence, previewToken, shift } = await this.inspectEdit(
+      scope,
+      id,
+      input,
+    );
+    return {
+      previewToken,
+      dailyShiftId: id,
+      expectedVersion: shift.lockVersion,
+      from: { startsAt: shift.startsAt, endsAt: shift.endsAt },
+      to: occurrence,
+      canApply: true,
+    };
+  }
+
+  async edit(
+    scope: DailyScope,
+    id: string,
+    input: {
+      startsAt: string;
+      endsAt: string;
+      expectedVersion: number;
+      previewToken: string;
+      reason: string;
+    },
+  ) {
+    return this.attendance.transaction(async (client) => {
+      await this.attendance.lockApp(client, scope);
+      const { shift, occurrence, previewToken } = await this.inspectEdit(
+        scope,
+        id,
+        {
+          startsAt: input.startsAt,
+          endsAt: input.endsAt,
+          expectedVersion: input.expectedVersion,
+        },
+        client,
+      );
+      if (input.previewToken !== previewToken)
+        fail('SCHEDULE_STALE', 'Preview is stale; preview again.');
+      return this.repo.edit(scope, shift, occurrence, input.reason, client);
     });
   }
 }

@@ -127,6 +127,7 @@ describe('C2 Employee → Attendance source adapter (synthetic port)', () => {
       effectiveTo: null,
       sourceVersion: 4,
       grantId: grant.id,
+      departmentRef: fields.departmentRef,
     });
     expect(c2.readProjection).toHaveBeenCalledWith({
       ...input,

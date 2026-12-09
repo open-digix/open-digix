@@ -56,3 +56,61 @@ Candidate statuses: `ready`, `overlap`, `existing` (another shift on the same st
 Invalid input returns `422` (`INVALID_DAILY_SCHEDULE` or `INVALID_SHIFT_SCHEDULE`); invalid IDs return `400`; inaccessible records return `403` or `404`. `teamId` is rejected (`422`) pending an authoritative team source; there is no bulk-team selection, holiday calendar or edit/replace endpoint yet. C0 still blocks same-day multi-shifts, periods crossed by shifts, and modifying a shift with evidence. Rules v1 approve non-overlapping same-day shifts and assigning a cross-month shift wholly to its start-date period, but these changes require implementation and tests (#284/#285); evidence-backed changes remain blocked.
 
 **Integration:** CI runs Attendance repository/HTTP integration tests with PostgreSQL, covering legacy shift creation, Employee self lookup, template scheduling, and daily preview/apply/list/cancel. `apps/api/src/attendance/attendance-gateway-e2e.mjs` exercises the daily flow through APISIX with OIDC in the isolated Attendance environment. A successful gateway run with seeded credentials is still required before release; mocked HTTP tests alone do not prove that path.
+
+## C1 API extension (#285; behind Attendance runtime gate)
+
+- `POST /schedule/:dailyShiftId/edit/preview` (`assignments.change`):
+  `{ "expectedVersion": 1, "startsAt": "21:00", "endsAt": "05:00" }`.
+  Times are local HH:mm on the existing `localStartDate` (`Asia/Ho_Chi_Minh`);
+  `endsAt <= startsAt` means next day. Returns `{ previewToken,
+  dailyShiftId, expectedVersion, from: {startsAt, endsAt}, to:
+  {startsAt, endsAt}, canApply: true }`. Blocked changes return `409` and do
+  not issue an applicable preview.
+- `POST /schedule/:dailyShiftId/edit` (`assignments.change`): the same
+  selection, the preview token and a non-empty `reason`. The server rechecks
+  source share, version, overlapping assignments, punch/request evidence and
+  period locks in one transaction. Any changed preview input/source/version
+  returns `409 SCHEDULE_STALE` or `SCHEDULE_VERSION_CONFLICT`; evidence returns
+  `SCHEDULE_EVIDENCE_LOCKED`. Updates shift and assignment instants without
+  changing employee or `localStartDate`, increments `lockVersion`, records
+  append-only before/after history. An existing break snapshot must still fit
+  the new hours; otherwise the change is rejected.
+- `POST /calendar` (`calendar.manage`): `{ effectiveFrom: "YYYY-MM-DD",
+  unitRef?: string, days: [{ date: "YYYY-MM-DD", kind: "holiday" | "rest" }] }`.
+  Each POST creates an immutable calendar version; a unit version takes
+  precedence over the tenant version from its effective date. No legal
+  holidays are inferred. `GET /calendar?fromDate&toDate&teamId`
+  (`assignments.read_team`) returns `{ dayMarks: [{ date, kind,
+  calendarVersionId }] }` for an assigned team only.
+- Preview/apply accept optional `teamId` (a source Employee `departmentRef`,
+  **not** a client-defined team) and `holidayOverrides: [{ date, reason }]`.
+  Both calls require explicit employee refs; team selection verifies every
+  employee's current source department and the actor's provisioned
+  `attendance_team_scopes` entry. Holiday/rest dates are blocked without an
+  explicit exception. Candidate has `dayMark`, `calendarVersionId` and
+  `holidayOverrideReason`. The token fingerprints the selected calendar
+  versions even for unmarked days; apply returns `409 SCHEDULE_STALE` if
+  calendars change. The resulting shift retains the version and exception
+  reason. Manual exclusions still take precedence. Multiple non-overlapping
+  same-day shifts are allowed; overlapping instants are blocked.
+- `GET /schedule/me` and `/schedule/me/:dailyShiftId` require
+  `assignments.read_self`. The self list includes minimal overlapping
+  `relatedRequests: [{ id, type, status }]` for each shift; requests are not
+  duplicated into the team list. `GET /schedule/teams` (`assignments.read_team`)
+  returns only `{ items: [{ teamId, sourceAppId }] }` provisioned for the
+  current actor. `GET /schedule?teamId=...` and
+  `/schedule/:dailyShiftId` require `assignments.read_team` and enforce the
+  assigned unit on *each row*, including detail/history; without `teamId`, the
+  list spans only units assigned to this actor. Edit and cancel
+  require `assignments.change` plus row-level unit scope; create/preview/apply
+  retain `assignments.create` plus source share checks. Team grants must be
+  provisioned by a trusted administrator from the Employee department source
+  before team endpoints are usable; there is no client self-grant endpoint.
+  Revoked Employee sharing still hides records.
+
+**Not included:** automatic team employee enumeration, two-person swap
+workflow, a correction request workflow, or permission migration for legacy
+`/assignments` clients. Existing C0 endpoint descriptions above remain
+historical until their callers migrate to C1. C1 repository SQL has a
+PostgreSQL integration test; Web → Gateway → API E2E and team grant
+provisioning remain release gates.

@@ -40,7 +40,15 @@ export const SCHEDULE_VIEW_LABELS: Record<ScheduleView, string> = {
   "danh-sach": "Danh sách",
 };
 
-export const WEEKDAY_LABELS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] as const;
+export const WEEKDAY_LABELS = [
+  "T2",
+  "T3",
+  "T4",
+  "T5",
+  "T6",
+  "T7",
+  "CN",
+] as const;
 
 export function employeeKey(ref: ScheduleEmployeeRef): string {
   return `${ref.sourceAppId}:${ref.employeeId}`;
@@ -76,7 +84,10 @@ export function daysBetween(fromDate: string, toDate: string): string[] {
   return days;
 }
 
-export function monthRangeOf(month: string): { fromDate: string; toDate: string } {
+export function monthRangeOf(month: string): {
+  fromDate: string;
+  toDate: string;
+} {
   const [year, value] = month.split("-").map(Number);
   const first = new Date(Date.UTC(year, value - 1, 1));
   const last = new Date(Date.UTC(year, value, 0));
@@ -103,11 +114,15 @@ export function visibleRange(
 }
 
 /** Ca qua nửa đêm: giờ kết thúc rơi sang ngày sau ngày bắt đầu. */
-export function isOvernight(shift: Pick<DailyShift, "localStartDate" | "endsAt">): boolean {
+export function isOvernight(
+  shift: Pick<DailyShift, "localStartDate" | "endsAt">,
+): boolean {
   return localDateOf(shift.endsAt) > shift.localStartDate;
 }
 
-export function shiftTimeLabel(shift: Pick<DailyShift, "localStartDate" | "startsAt" | "endsAt">): string {
+export function shiftTimeLabel(
+  shift: Pick<DailyShift, "localStartDate" | "startsAt" | "endsAt">,
+): string {
   return `${localTimeOf(shift.startsAt)}–${localTimeOf(shift.endsAt)}${
     isOvernight(shift) ? " (+1 ngày)" : ""
   }`;
@@ -170,9 +185,9 @@ export function buildGrid(
       employee,
       cells: days.map((day) => ({
         date: day,
-        shifts: (byCell.get(`${employeeKey(employee.employeeRef)}|${day}`) ?? []).sort(
-          (a, b) => a.startsAt.localeCompare(b.startsAt),
-        ),
+        shifts: (
+          byCell.get(`${employeeKey(employee.employeeRef)}|${day}`) ?? []
+        ).sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
         mark: marks.get(day) ?? null,
       })),
     }));
@@ -189,13 +204,22 @@ export function filterShiftList(
   shifts: DailyShift[],
   employees: ScheduleEmployee[],
   filter: ListFilter,
-): { rows: { shift: DailyShift; employee: ScheduleEmployee | null }[]; total: number; pages: number } {
-  const byKey = new Map(employees.map((item) => [employeeKey(item.employeeRef), item]));
+): {
+  rows: { shift: DailyShift; employee: ScheduleEmployee | null }[];
+  total: number;
+  pages: number;
+} {
+  const byKey = new Map(
+    employees.map((item) => [employeeKey(item.employeeRef), item]),
+  );
   const q = (filter.q ?? "").trim().toLocaleLowerCase("vi");
   const status = filter.status ?? "all";
   const pageSize = filter.pageSize ?? 50;
   const all = shifts
-    .map((shift) => ({ shift, employee: byKey.get(employeeKey(shift.employeeRef)) ?? null }))
+    .map((shift) => ({
+      shift,
+      employee: byKey.get(employeeKey(shift.employeeRef)) ?? null,
+    }))
     .filter(({ shift, employee }) => {
       if (status === "conflict" && !shift.flags?.conflict) return false;
       if (status === "cancelled" && shift.status !== "cancelled") return false;
@@ -208,7 +232,10 @@ export function filterShiftList(
     .sort(
       (a, b) =>
         a.shift.localStartDate.localeCompare(b.shift.localStartDate) ||
-        (a.employee?.fullName ?? "").localeCompare(b.employee?.fullName ?? "", "vi") ||
+        (a.employee?.fullName ?? "").localeCompare(
+          b.employee?.fullName ?? "",
+          "vi",
+        ) ||
         a.shift.startsAt.localeCompare(b.shift.startsAt),
     );
   const pages = Math.max(1, Math.ceil(all.length / pageSize));
@@ -229,6 +256,10 @@ export function previewFingerprint(input: SchedulePreviewInput): string {
     to: input.toDate,
     w: [...input.weekdays].sort(),
     x: [...input.excludedDates].sort(),
+    team: input.teamId ?? null,
+    holidays: [...(input.holidayOverrides ?? [])].sort((a, b) =>
+      a.date.localeCompare(b.date),
+    ),
   });
 }
 
@@ -245,7 +276,8 @@ export function parseScheduleUrl(
   params: URLSearchParams,
   today: string,
 ): ScheduleUrlState {
-  const view = SCHEDULE_VIEWS.find((item) => item === params.get("view")) ?? "thang";
+  const view =
+    SCHEDULE_VIEWS.find((item) => item === params.get("view")) ?? "thang";
   const month = /^\d{4}-\d{2}$/.test(params.get("thang") ?? "")
     ? (params.get("thang") as string)
     : today.slice(0, 7);
@@ -253,10 +285,14 @@ export function parseScheduleUrl(
     ? (params.get("ngay") as string)
     : today;
   const statusValue = params.get("trang-thai");
-  const status = (["all", "conflict", "cancelled", "active"] as const).find(
-    (item) => item === statusValue,
-  ) ?? "all";
-  const page = Math.max(1, Number.parseInt(params.get("trang") ?? "1", 10) || 1);
+  const status =
+    (["all", "conflict", "cancelled", "active"] as const).find(
+      (item) => item === statusValue,
+    ) ?? "all";
+  const page = Math.max(
+    1,
+    Number.parseInt(params.get("trang") ?? "1", 10) || 1,
+  );
   return { view, month, date, q: params.get("q") ?? "", status, page };
 }
 
@@ -264,7 +300,8 @@ export function serializeScheduleUrl(state: ScheduleUrlState): string {
   const params = new URLSearchParams();
   if (state.view !== "thang") params.set("view", state.view);
   params.set("thang", state.month);
-  if (state.view === "tuan" || state.view === "ngay") params.set("ngay", state.date);
+  if (state.view === "tuan" || state.view === "ngay")
+    params.set("ngay", state.date);
   if (state.q) params.set("q", state.q);
   if (state.status !== "all") params.set("trang-thai", state.status);
   if (state.page > 1) params.set("trang", String(state.page));

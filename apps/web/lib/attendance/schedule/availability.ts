@@ -44,6 +44,7 @@ export function attendanceScheduleUiEnabled(
 /** Quyền dùng để HIỆN nút; server mới là nơi quyết định theo bản ghi. */
 export const SCHEDULE_PERMISSIONS = {
   plan: "hr.attendance.assignments.create",
-  teamRead: "hr.attendance.assignments.read",
-  change: "hr.attendance.assignments.create",
+  teamRead: "hr.attendance.assignments.read_team",
+  selfRead: "hr.attendance.assignments.read_self",
+  change: "hr.attendance.assignments.change",
 } as const;
