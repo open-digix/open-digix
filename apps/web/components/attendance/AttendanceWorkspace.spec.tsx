@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AttendanceWorkspace from "./AttendanceWorkspace";
@@ -195,6 +195,32 @@ describe("AttendanceWorkspace", () => {
     expect(await screen.findByText("Phân lịch", { selector: "summary" })).toBeTruthy();
     expect(screen.queryByText("Tạo mẫu ca", { selector: "summary" })).toBeNull();
     await waitFor(() => expect(employees).toHaveBeenCalledWith("app-a"));
+  });
+
+  it("ca qua đêm thì khóa giờ nghỉ và gửi trống; ca trong ngày kiểm tra giờ nghỉ trước khi gửi", async () => {
+    list.mockResolvedValue({
+      ok: true, data: { readable, shifts: [], assignments: [], events: [], requests: [], periods: [] },
+    });
+    createTemplate.mockResolvedValue({
+      ok: true,
+      data: { id: "tpl-night", name: "Ca đêm MẪU THỬ", startsAt: "18:00", endsAt: "06:00",
+        timeZone: "Asia/Ho_Chi_Minh", breakStartsAt: null, breakEndsAt: null },
+    });
+    render(<AttendanceWorkspace appId="app-a" view="shifts" canCreateShift />);
+    await screen.findByText("Tạo mẫu ca", { selector: "summary" });
+    fireEvent.change(screen.getByLabelText("Tên mẫu ca"), { target: { value: "Ca đêm MẪU THỬ" } });
+    fireEvent.change(screen.getByLabelText("Bắt đầu nghỉ"), { target: { value: "13:00" } });
+    fireEvent.change(screen.getByLabelText("Kết thúc nghỉ"), { target: { value: "12:30" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Giờ nghỉ phải nằm trong giờ ca");
+    expect(screen.getByRole("button", { name: "Lưu mẫu ca" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Giờ vào"), { target: { value: "18:00" } });
+    fireEvent.change(screen.getByLabelText("Giờ ra"), { target: { value: "06:00" } });
+    expect(screen.getByLabelText("Bắt đầu nghỉ")).toBeDisabled();
+    expect(screen.getByText(/Ca qua đêm \(kết thúc ngày hôm sau\)/)).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Lưu mẫu ca" }));
+    await waitFor(() => expect(createTemplate).toHaveBeenCalledWith("app-a", expect.objectContaining({
+      startsAt: "18:00", endsAt: "06:00", breakStartsAt: null, breakEndsAt: null,
+    })));
   });
 
   it("previews weekdays and requires confirmation before scheduling daily shifts", async () => {
