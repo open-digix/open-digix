@@ -523,6 +523,6 @@ describe("AttendanceWorkspace", () => {
     expect(screen.getByText(/Sự kiện 1: Vào ca lúc/)).toBeTruthy();
     expect(screen.queryByText(/event-a/)).toBeNull();
     expect(screen.queryByText(/assignment-a/)).toBeNull();
-    expect(screen.getByText(/Quy tắc: Phiên bản đang áp dụng/)).toBeTruthy();
+    expect(screen.getByText(/Quy tắc: Phiên bản 1/)).toBeTruthy();
   });
 });

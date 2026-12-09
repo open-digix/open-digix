@@ -89,5 +89,8 @@ export function attendanceTimeRangeLabel(
 }
 
 export function attendancePolicyVersionLabel(value?: string): string {
-  return value && value.trim() ? "Phiên bản đang áp dụng" : "Chưa có cấu hình";
+  if (!value || !value.trim()) return "Chưa có cấu hình";
+  if (value === "vn-office-v1") return "Quy tắc chấm công Việt Nam – phiên bản 1";
+  const versionMatch = value.match(/(?:^|-)[vV](\d+)$/);
+  return versionMatch ? `Phiên bản ${versionMatch[1]}` : "Phiên bản đang áp dụng";
 }
