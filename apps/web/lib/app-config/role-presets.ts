@@ -124,8 +124,6 @@ const EXPLICIT_PRESET_PAIRS: Record<string, ReadonlySet<string>> = {
   ]),
   employee: new Set([
     "payslips:read",
-    "shifts:read",
-    "assignments:read",
     "assignments:read_self",
     "events:record_self",
     "events:read",
