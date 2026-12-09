@@ -33,6 +33,7 @@ interface Props {
   canAssignShift: boolean;
   canReadShifts: boolean;
   canReadAssignments: boolean;
+  showAssignmentList: boolean;
   loading: boolean;
   refresh: () => Promise<void>;
 }
@@ -62,7 +63,7 @@ function previewDates(from: string, to: string, selected: number[], excluded: st
 
 export default function AttendanceShifts({
   appId, view, shifts, assignments, canCreateShift, canAssignShift,
-  canReadShifts, canReadAssignments, loading, refresh,
+  canReadShifts, canReadAssignments, showAssignmentList = true, loading, refresh,
 }: Props) {
   const [shiftName, setShiftName] = useState("");
   const [shiftFrom, setShiftFrom] = useState("08:00");
@@ -188,10 +189,10 @@ export default function AttendanceShifts({
       {view === "assignments" && canReadAssignments && !loading && !assignments.length && (
         <p>Chưa có phân ca nào trong kỳ.</p>
       )}
-      {view !== "assignments" && canReadAssignments && assignments.length > 0 && (
+      {view !== "assignments" && canReadAssignments && showAssignmentList && assignments.length > 0 && (
         <h3 style={{ marginTop: 8, marginBottom: 0 }}>Danh sách phân ca trong kỳ</h3>
       )}
-      {view !== "shifts" && canReadAssignments && assignments.length > 0 && (
+      {view !== "shifts" && canReadAssignments && showAssignmentList && assignments.length > 0 && (
         <div style={{ overflowX: "auto" }}>
           <table className="data-table" style={{ width: "100%" }}>
             <thead>
@@ -225,15 +226,44 @@ export default function AttendanceShifts({
         </div>
       )}
       {canReadShifts && (
-        <div>
-          <h3>Mẫu ca (giờ cho một ngày)</h3>
+        <section className={styles.templateSection} aria-labelledby="shift-template-heading">
+          <div className={styles.templateHeader}>
+            <div>
+              <h3 id="shift-template-heading">Mẫu ca (giờ cho một ngày)</h3>
+              <p>Khung giờ chuẩn dùng để lập lịch theo ngày</p>
+            </div>
+            {templates.length > 0 && (
+              <span className={styles.templateCount}>{templates.length} mẫu</span>
+            )}
+          </div>
           {templateError && <p role="alert">{templateError}</p>}
-          {templates.length === 0 && !templateError && <p>Chưa có mẫu ca. Tạo mẫu trước khi lập lịch nhiều ngày.</p>}
-          <ul>{templates.map((template) => (
-            <li key={template.id}>{template.name} · {template.startsAt}–{template.endsAt}
-              {template.breakStartsAt && template.breakEndsAt && ` · nghỉ ${template.breakStartsAt}–${template.breakEndsAt}`} (Giờ Việt Nam)</li>
-          ))}</ul>
-        </div>
+          {templates.length === 0 && !templateError && (
+            <p className={styles.templateEmpty}>Chưa có mẫu ca. Tạo mẫu trước khi lập lịch nhiều ngày.</p>
+          )}
+          {templates.length > 0 && (
+            <ul className={styles.templateGrid}>
+              {templates.map((template) => (
+                <li className={styles.templateCard} key={template.id}>
+                  <div className={styles.templateCardTop}>
+                    <span className={styles.templateClock} aria-hidden="true">◷</span>
+                    <h4>{template.name}</h4>
+                  </div>
+                  <div className={styles.templateTime}>
+                    <strong>{template.startsAt}</strong>
+                    <span aria-hidden="true">→</span>
+                    <strong>{template.endsAt}</strong>
+                  </div>
+                  <div className={styles.templateMeta}>
+                    <span>{template.breakStartsAt && template.breakEndsAt
+                      ? `Nghỉ ${template.breakStartsAt}–${template.breakEndsAt}`
+                      : "Không đặt giờ nghỉ"}</span>
+                    <span>Giờ Việt Nam</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
       {(showCreate || showAssign) && (
         <details>
@@ -389,48 +419,9 @@ export default function AttendanceShifts({
           {message}
         </p>
       )}
-      {view !== "shifts" && (canReadAssignments
-        ? <div>
-            <p>{assignments.length} phân ca được phép xem trong kỳ.</p>
-            {assignments.length > 0 && (
-              <div style={{ overflowX: "auto" }}>
-                <table className="data-table" style={{ width: "100%" }}>
-                  <thead>
-                    <tr>
-                      <th>Nhân viên</th>
-                      <th>Ca làm việc</th>
-                      <th>Bắt đầu</th>
-                      <th>Kết thúc</th>
-                      <th>Múi giờ</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {assignments.map((assignment) => {
-                      const shift = shifts.find((s) => s.id === assignment.shiftId);
-                      const tz = shift?.timeZone ?? "Asia/Ho_Chi_Minh";
-                      const emp = employees.find(
-                        (employee) => employee.id === assignment.employee.employeeId,
-                      );
-                      return (
-                        <tr key={assignment.id}>
-                          <td>
-                            {emp
-                              ? `${emp.employeeCode} · ${emp.fullName}`
-                              : "Nhân viên liên quan"}
-                          </td>
-                          <td>{shift?.name ?? "Ca làm việc"}</td>
-                          <td>{attendanceDateTimeLabel(assignment.startsAt, tz)}</td>
-                          <td>{attendanceDateTimeLabel(assignment.endsAt, tz)}</td>
-                          <td>{attendanceTimeZoneLabel(tz)}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        : <p role="alert">Bạn không có quyền xem phân ca.</p>)}
+      {view !== "shifts" && !canReadAssignments && (
+        <p role="alert">Bạn không có quyền xem phân ca.</p>
+      )}
     </section>
   );
 }

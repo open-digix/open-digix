@@ -262,6 +262,119 @@
   align-items: end;
 }
 
+.templateSection {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.templateHeader,
+.templateCardTop,
+.templateMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.templateHeader h3,
+.templateCard h4,
+.templateHeader p {
+  margin: 0;
+}
+
+.templateHeader h3 {
+  color: var(--ws-text);
+  font-size: 16px;
+}
+
+.templateHeader p {
+  margin-top: 3px;
+  color: var(--ws-text-muted);
+  font-size: 12px;
+}
+
+.templateCount {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border: 1px solid var(--ws-border);
+  border-radius: 999px;
+  background: var(--ws-bg-soft);
+  color: var(--ws-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.templateGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.templateCard {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--ws-border);
+  border-radius: 12px;
+  background: linear-gradient(145deg, var(--ws-bg-surface), var(--ws-bg-soft));
+}
+
+.templateCardTop {
+  justify-content: flex-start;
+}
+
+.templateClock {
+  display: inline-grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--ws-bg-surface);
+  color: var(--ws-accent);
+  font-size: 22px;
+}
+
+.templateCard h4 {
+  overflow-wrap: anywhere;
+  color: var(--ws-text);
+  font-size: 14px;
+}
+
+.templateTime {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ws-accent);
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+
+.templateTime span {
+  color: var(--ws-muted);
+  font-size: 14px;
+}
+
+.templateMeta {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  color: var(--ws-text-muted);
+  font-size: 11px;
+}
+
+.templateEmpty {
+  padding: 12px 14px;
+  border: 1px dashed var(--ws-border-strong);
+  border-radius: 10px;
+  color: var(--ws-text-muted);
+  font-size: 13px;
+}
+
 @media (max-width: 900px) {
   .templateFieldsRow {
     grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
