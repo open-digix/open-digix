@@ -22,9 +22,12 @@ import type {
   AppDraftPage,
   AppDraftRole,
   CatalogFeature,
+  FeatureAction,
 } from "../../lib/app-config/types";
 import { APP_KEY_REGEX } from "../../lib/app-config/types";
 import {
+  ACTION_LABELS,
+  RESOURCE_LABELS,
   formatActionLabel,
   formatResourceLabel,
   getFeatureLabel,
@@ -64,6 +67,22 @@ function slugifyRoleId(raw: string): string {
     .replace(/^[^a-z]+/, "")
     .replace(/^_+|_+$/g, "")
     .slice(0, 64);
+}
+
+function formatCatalogPermissionHint(action: FeatureAction, featureId: string): string {
+  const verb = ACTION_LABELS[action.action];
+  const resource = formatResourceLabel(action.resource, featureId);
+  if (
+    !verb ||
+    (!RESOURCE_LABELS[action.resource] &&
+      (featureId !== "hr.attendance" || resource === "Dữ liệu chấm công"))
+  ) {
+    return action.permission;
+  }
+  if (/_self$|_team$/.test(action.action)) {
+    return `Cho phép ${verb}.`;
+  }
+  return `Cho phép ${verb} ${resource.toLocaleLowerCase("vi")}.`;
 }
 
 export default function RolesTab({
@@ -741,7 +760,12 @@ export default function RolesTab({
                                 />
                                 <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                                   <strong>{formatActionLabel(act.action)}</strong>
-                                  <small style={{ color: "var(--ws-muted)", overflowWrap: "anywhere" }}>{act.permission}</small>
+                                  <small
+                                    title={`Mã quyền: ${act.permission}`}
+                                    style={{ color: "var(--ws-muted)", overflowWrap: "anywhere" }}
+                                  >
+                                    {formatCatalogPermissionHint(act, feat.id)}
+                                  </small>
                                 </span>
                               </label>
                             );
