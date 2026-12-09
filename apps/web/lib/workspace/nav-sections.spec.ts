@@ -53,6 +53,33 @@ const BASE_ATTENDANCE_APP: PublishedAppV25 = {
 };
 
 describe("nav-sections", () => {
+  it("chỉ hiện Lịch ca / Lịch của tôi khi bật cờ và có đúng quyền", () => {
+    const build = (scheduleEnabled: boolean, effectivePermissions: string[], pathname = "/app/app-1/cham-cong") =>
+      buildAttendanceNavSection({ appId: "app-1", app: BASE_ATTENDANCE_APP, pathname, effectivePermissions, scheduleEnabled });
+
+    const manager = build(true, [
+      "hr.attendance.assignments.read",
+      "hr.attendance.events.record_self",
+      "hr.attendance.requests.approve",
+    ], "/app/app-1/cham-cong/lich-ca");
+    expect(manager.extraLinks.map((e) => [e.label, e.href, e.active])).toEqual([
+      ["Lịch ca", "/app/app-1/cham-cong/lich-ca", true],
+      ["Lịch của tôi", "/app/app-1/cham-cong/lich-cua-toi", false],
+      ["Việc cần duyệt", "/app/app-1/cham-cong/approvals", false],
+    ]);
+    expect(manager.hasActiveChild).toBe(true);
+
+    const employee = build(true, ["hr.attendance.events.record_self"]);
+    expect(employee.extraLinks.map((e) => e.label)).toEqual(["Lịch của tôi"]);
+
+    const flagOff = build(false, ["hr.attendance.assignments.read", "hr.attendance.events.record_self"]);
+    expect(flagOff.extraLinks).toEqual([]);
+
+    // Quyền tạo phân ca không suy ra quyền xem lịch đội.
+    const createOnly = build(true, ["hr.attendance.assignments.create"]);
+    expect(createOnly.extraLinks).toEqual([]);
+  });
+
   it("builds Attendance parent, sub-items and approval link by permission", () => {
     const withApproval = buildAttendanceNavSection({
       appId: "app-1",

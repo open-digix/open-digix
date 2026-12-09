@@ -449,6 +449,7 @@ export default function Sidebar({
                   app: currentApp,
                   pathname,
                   effectivePermissions: currentApp.effectivePermissions,
+                  scheduleEnabled: runtimeMeta?.attendanceScheduleEnabled === true,
                 })}
                 onClose={onClose}
                 handleTipEnter={handleTipEnter}

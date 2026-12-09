@@ -52,8 +52,10 @@ export function buildAttendanceNavSection(options: {
   app: PublishedAppV25;
   pathname: string;
   effectivePermissions?: string[];
+  /** Cờ ATTENDANCE_SCHEDULE_UI_ENABLED (server quyết định, gửi qua runtime meta). */
+  scheduleEnabled?: boolean;
 }): NavSectionConfig {
-  const { appId, app, pathname, effectivePermissions } = options;
+  const { appId, app, pathname, effectivePermissions, scheduleEnabled } = options;
   const parentHref = `/app/${appId}/cham-cong`;
   const hasActiveChild = pathname.startsWith(`${parentHref}/`);
   const parentActive = pathname === parentHref;
@@ -74,6 +76,17 @@ export function buildAttendanceNavSection(options: {
   });
 
   const extraLinks: NavSectionChild[] = [];
+  // Lịch ca theo ngày (Gói 02): chỉ hiện khi cờ bật và có đúng quyền API cần.
+  if (scheduleEnabled) {
+    if (effectivePermissions?.includes("hr.attendance.assignments.read")) {
+      const href = `/app/${appId}/cham-cong/lich-ca`;
+      extraLinks.push({ id: "lich-ca", label: "Lịch ca", href, icon: "calendar", active: pathname === href });
+    }
+    if (effectivePermissions?.includes("hr.attendance.events.record_self")) {
+      const href = `/app/${appId}/cham-cong/lich-cua-toi`;
+      extraLinks.push({ id: "lich-cua-toi", label: "Lịch của tôi", href, icon: "calendar-check", active: pathname === href });
+    }
+  }
   if (effectivePermissions?.includes("hr.attendance.requests.approve")) {
     const approvalsHref = `/app/${appId}/cham-cong/approvals`;
     extraLinks.push({
