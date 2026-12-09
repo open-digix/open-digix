@@ -285,7 +285,18 @@ export default function AttendanceEvents({
         <p role="status">Đang lọc sự kiện của một nhân viên.</p>
       )}
       {view !== "requests" && (canReadEvents
-        ? <p>{view === "events" ? `Đang hiển thị ${visibleEvents.length} sự kiện${eventScope === "me" ? " của bạn" : ""}.` : `${events.length} sự kiện được phép xem.`} Thiếu sự kiện không tự coi là vắng mặt.</p>
+        ? visibleEvents.length === 0
+          ? <div className={styles.eventEmpty} role="status" aria-label="Không có sự kiện chấm công">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+              <h3>Chưa có lượt chấm công để hiển thị</h3>
+              <p>Không có sự kiện không đồng nghĩa với vắng mặt. Hãy kiểm tra kỳ đang xem hoặc bộ lọc.</p>
+            </div>
+          : <p className={styles.eventCount}>
+              {view === "events" ? `Đang hiển thị ${visibleEvents.length} sự kiện${eventScope === "me" ? " của bạn" : ""}.` : `${events.length} sự kiện được phép xem.`}
+            </p>
         : <p role="alert">Bạn không có quyền xem sự kiện chấm công.</p>)}
       {view !== "requests" && canReadEvents && visibleEvents.length > 0 && (
         <div className={styles.tableScroll}>

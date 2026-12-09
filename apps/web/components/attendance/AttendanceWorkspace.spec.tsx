@@ -155,12 +155,26 @@ describe("AttendanceWorkspace", () => {
     render(<AttendanceWorkspace appId="app-a" view="events" />);
 
     expect(await screen.findByText(/Đang hiển thị 1 sự kiện của bạn/)).toBeTruthy();
+    expect(screen.queryByRole("status", { name: "Không có sự kiện chấm công" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Xem thêm sự kiện" }));
     expect(await screen.findByText(/Đang hiển thị 2 sự kiện của bạn/)).toBeTruthy();
     expect(eventPage).toHaveBeenCalledWith(
       "app-a", expect.any(String), expect.any(String), "me", "cursor-1", undefined, undefined,
     );
     expect(screen.queryByRole("button", { name: "Xem thêm sự kiện" })).toBeNull();
+  });
+
+  it("shows an empty state instead of the count when there are no events", async () => {
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [], requests: [], periods: [],
+      eventNextCursor: null, eventScope: "me",
+    } });
+    render(<AttendanceWorkspace appId="app-a" view="events" />);
+
+    const empty = await screen.findByRole("status", { name: "Không có sự kiện chấm công" });
+    expect(empty).toHaveTextContent("Chưa có lượt chấm công để hiển thị");
+    expect(empty).toHaveTextContent("Không có sự kiện không đồng nghĩa với vắng mặt.");
+    expect(screen.queryByText(/Đang hiển thị 0 sự kiện/)).toBeNull();
   });
 
   it("filters event pages by a day in the selected month and source", async () => {

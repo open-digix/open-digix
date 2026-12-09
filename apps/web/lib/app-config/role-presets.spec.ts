@@ -57,6 +57,7 @@ const attendanceFeature: CatalogFeature = {
     ["assignments", "change"],
     ["calendar", "manage"],
     ["events", "record_self"],
+    ["events", "read_self"],
     ["events", "read"],
     ["requests", "create_self"],
     ["requests", "read"],
@@ -170,7 +171,7 @@ describe("presetPermissions (Issue #136)", () => {
     expect(presetPermissions("employee", [attendanceFeature])).toEqual([
       "hr.attendance.assignments.read_self",
       "hr.attendance.events.record_self",
-      "hr.attendance.events.read",
+      "hr.attendance.events.read_self",
       "hr.attendance.requests.create_self",
       "hr.attendance.requests.read",
       "hr.attendance.requests.submit",
@@ -206,6 +207,9 @@ describe("presetPermissions (Issue #136)", () => {
     ]);
     expect(presetPermissions("employee", [attendanceFeature])).not.toContain(
       "hr.attendance.shifts.create",
+    );
+    expect(presetPermissions("employee", [attendanceFeature])).not.toContain(
+      "hr.attendance.events.read",
     );
     expect(presetPermissions("approver", [attendanceFeature])).not.toContain(
       "hr.attendance.events.record_self",
