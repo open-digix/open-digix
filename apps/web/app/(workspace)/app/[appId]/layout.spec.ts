@@ -16,7 +16,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { metadata } from "../layout";
-import { resolveAppName } from "./layout";
+import { resolveAppName } from "./resolve-app-name";
 
 const mocks = vi.hoisted(() => ({
   listRuntimeApps: vi.fn(),
