@@ -37,6 +37,17 @@ export function uuid(value: unknown, name: string): string {
   return value.toLowerCase();
 }
 
+export function eventDecisionBody(value: unknown) {
+  const input = object(value);
+  const reason = text(input.reason, 'reason', 500);
+  if (reason.length < 10) {
+    throw new UnprocessableEntityException(
+      'Reason must be at least 10 characters.',
+    );
+  }
+  return { reason };
+}
+
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new UnprocessableEntityException('Expected an object.');

@@ -675,13 +675,69 @@ export class AttendanceRepository {
     return result.rows.map(toEvent);
   }
 
-  async getEvent(scope: Scope, id: string): Promise<AttendanceEvent | null> {
-    const result = await this.pool.query<EventRow>(
+  async getEvent(
+    scope: Scope,
+    id: string,
+    client?: PoolClient,
+  ): Promise<AttendanceEvent | null> {
+    const result = await (client ?? this.pool).query<EventRow>(
       `SELECT * FROM attendance_events
        WHERE tenant_id=$1 AND application_id=$2 AND id=$3`,
       [scope.tenantId, scope.applicationId, id],
     );
     return result.rows[0] ? toEvent(result.rows[0]) : null;
+  }
+
+  async eventDecisions(
+    scope: Scope,
+    eventIds: readonly string[],
+    client?: PoolClient,
+  ) {
+    if (!eventIds.length) return [];
+    const result = await (client ?? this.pool).query<{
+      id: string;
+      event_id: string;
+      action: 'exclude' | 'restore';
+      reason: string;
+      actor_membership_id: string;
+      created_at: Date;
+    }>(
+      `SELECT DISTINCT ON (event_id) id, event_id, action, reason, actor_membership_id, created_at
+       FROM attendance_event_decisions
+       WHERE tenant_id=$1 AND application_id=$2 AND event_id=ANY($3::uuid[])
+       ORDER BY event_id, created_at DESC, id DESC`,
+      [scope.tenantId, scope.applicationId, eventIds],
+    );
+    return result.rows.map((row) => ({
+      id: row.id,
+      eventId: row.event_id,
+      action: row.action,
+      reason: row.reason,
+      actorMembershipId: row.actor_membership_id,
+      createdAt: row.created_at.toISOString(),
+    }));
+  }
+
+  async recordEventDecision(
+    scope: Scope & { actorMembershipId: string },
+    eventId: string,
+    action: 'exclude' | 'restore',
+    reason: string,
+    client: PoolClient,
+  ) {
+    await client.query(
+      `INSERT INTO attendance_event_decisions
+        (tenant_id, application_id, event_id, action, reason, actor_membership_id)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [
+        scope.tenantId,
+        scope.applicationId,
+        eventId,
+        action,
+        reason,
+        scope.actorMembershipId,
+      ],
+    );
   }
 
   async eventPage(

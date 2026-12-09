@@ -41,6 +41,7 @@ import { attendanceGraceMigration } from './attendance-grace.migration';
 import { AttendanceDailyRepository } from './attendance-daily.repository';
 import { AttendanceDailyService } from './attendance-daily.service';
 import { attendanceCorrectionMigration } from './attendance-correction.migration';
+import { attendanceExclusionMigration } from './attendance-exclusion.migration';
 import { attendanceEmployeeShareMigration } from '../app-shares/hr-employee-read.migration';
 import { HrEmployeeReadService } from '../app-shares/hr-employee-read.service';
 import { C2EmployeeProjectionSource } from './attendance.c2-source';
@@ -100,6 +101,7 @@ integration('Attendance PostgreSQL integration', () => {
     await client.query(attendanceSchedulingMigration.sql);
     await client.query(attendanceDailyMigration.sql);
     await client.query(attendanceCorrectionMigration.sql);
+    await client.query(attendanceExclusionMigration.sql);
     await client.query(attendanceCalendarMigration.sql);
     repository = new AttendanceRepository(pool);
     for (const id of [tenantId, otherTenantId]) {

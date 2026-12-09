@@ -148,6 +148,7 @@ export interface AttendanceException {
     | 'INVALID_ADJUSTMENT';
   employee: EmployeeRef;
   assignmentId?: string;
+  eventId?: string;
 }
 
 export interface SnapshotLine {
@@ -181,4 +182,6 @@ export interface AttendanceSnapshot {
   sourceEventIds: string[];
   sourceRequestIds: string[];
   sourceAdjustmentIds?: string[];
+  excludedEventIds?: string[];
+  excludedDecisionIds?: string[];
 }
