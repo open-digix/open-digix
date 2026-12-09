@@ -104,7 +104,9 @@ export default function HpdiOverviewLayout({
 
   const renderComposedCard = (card: OverviewCardSpec): React.ReactNode => {
     if (card.kind === "hr_tasks") {
-      if (zoneAddons?.H) return zoneAddons.H;
+      // Thẻ góp từ server nằm trong mảng thẻ của vùng -> cần key riêng.
+      if (zoneAddons?.H)
+        return <React.Fragment key={card.id}>{zoneAddons.H}</React.Fragment>;
       if (readOnlyPreview) {
         return (
           <section key={card.id} className="panel" style={{ padding: 20 }} data-testid="hpdi-h-hr-tasks-preview">
@@ -121,7 +123,8 @@ export default function HpdiOverviewLayout({
       return null;
     }
     if (card.kind === "hr_modules") {
-      if (zoneAddons?.D) return zoneAddons.D;
+      if (zoneAddons?.D)
+        return <React.Fragment key={card.id}>{zoneAddons.D}</React.Fragment>;
       if (readOnlyPreview) {
         return (
           <section key={card.id} className="panel" style={{ padding: 20 }} data-testid="hpdi-d-hr-modules-preview">
