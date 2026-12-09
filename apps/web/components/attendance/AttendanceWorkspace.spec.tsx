@@ -827,10 +827,22 @@ describe("AttendanceWorkspace", () => {
     render(<AttendanceWorkspace appId="app-a" view="periods" canReviewPeriod
       initialMonth="2026-01" initialPeriodId="period-a" />);
     const matrix = await screen.findByRole("table", { name: "Ma trận bảng công" });
+    const notes = screen.getByRole("note", { name: "Cách đọc ma trận" });
+    expect(notes).toHaveTextContent("Chú giải");
+    expect(notes).toHaveTextContent("Cuộn ngang trong bảng");
+    expect(notes).toHaveTextContent("Chưa quy đổi thành ngày công hoặc tiền lương");
+    expect(matrix.closest('[role="region"]')).toHaveAttribute("aria-label", "Bảng ma trận cuộn ngang");
+    expect(matrix.closest('[role="region"]')).toHaveAttribute("tabindex", "0");
+    expect(screen.getByRole("navigation", { name: "Phân trang ma trận bảng công" }))
+      .toHaveTextContent("Trang 1");
     expect(screen.getByRole("button", { name: "Xem ma trận nhân viên × ngày" })).toHaveAttribute("aria-current", "page");
     expect(timesheetMatrix).toHaveBeenCalledWith("app-a", "period-a", 0);
     expect(matrix.textContent).toContain("–");
     await user.click(screen.getByText("0 → 540"));
+    const detail = screen.getByRole("complementary", { name: "Chi tiết ô bảng công" });
+    expect(within(detail).getByText("Ngày 02/01/2026")).toBeTruthy();
+    expect(within(detail).getByRole("heading", { name: "Nguồn đối soát" })).toBeTruthy();
+    expect(within(detail).getByRole("button", { name: "Xem sự kiện 1" })).toBeTruthy();
     expect(screen.getByText(/Camera cổng ra/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Đối soát" }));
     const totals = await screen.findByRole("region", { name: "Tổng hợp theo nhân viên" });

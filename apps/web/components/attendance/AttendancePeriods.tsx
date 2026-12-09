@@ -93,7 +93,7 @@ function TimesheetSource({ appId, sourceId, type, index }: {
       setBusy(false);
     }
   }
-  return <p>
+  return <p className={styles.periodSourceRow}>
     <button disabled={busy} onClick={() => void open()}>
       {type === "event" ? "Xem sự kiện" : "Xem đơn"} {index}
     </button>
@@ -608,9 +608,14 @@ export default function AttendancePeriods({
           {matrixMessage && <PeriodDataNotice message={matrixMessage} role="alert" />}
           {matrix?.periodId === period.id && (
             <div>
-              <p>Mỗi ô là phút quan sát của ca bắt đầu trong ngày đó (→ phút sau bút toán nếu có). (!) là còn ngoại lệ, – là không có ca. Bấm vào ô để xem nguồn và bút toán bên dưới bảng. Quy tắc {attendancePolicyVersionLabel(matrix.page.ruleVersion)}. Chưa phải ngày công hay phút trả lương.</p>
+               <div className={styles.matrixNotes} role="note" aria-label="Cách đọc ma trận">
+                 <p><strong>Chú giải</strong> Số: phút quan sát của ca · →: phút sau điều chỉnh · (!): còn ngoại lệ · –: không có ca.</p>
+                 <p>Chọn ô để xem nguồn và bút toán. Cuộn ngang trong bảng để xem các ngày còn lại.</p>
+                 <p className={styles.matrixRule}>Quy tắc {attendancePolicyVersionLabel(matrix.page.ruleVersion)} · Chưa quy đổi thành ngày công hoặc tiền lương.</p>
+               </div>
               <div className={styles.matrixLayout}>
-              <div className={styles.tableScroll}><table aria-label="Ma trận bảng công">
+               <div className={styles.tableScroll} role="region" aria-label="Bảng ma trận cuộn ngang" tabIndex={0}>
+               <table aria-label="Ma trận bảng công">
                 <thead><tr>
                   <th>Nhân viên</th>
                   {matrix.page.days.map((date) => <th key={date} title={date}>{date.slice(8, 10)}</th>)}
@@ -651,23 +656,48 @@ export default function AttendancePeriods({
                 if (!row || !cell || !openCell) return null;
                 return (
                   <aside className={styles.matrixDetail} aria-label="Chi tiết ô bảng công">
-                    <button type="button" onClick={() => setOpenCell(null)} aria-label="Đóng chi tiết ngày">Đóng</button>
-                    <h4>{employeeDisplay(row.employee, matrix.offset + openCell.row + 1)} · ngày {cell.date}</h4>
-                    {cell.shifts.map((item) => (
-                      <div key={item.assignment.id}>
-                        <p>Ca {attendanceDateTimeLabel(item.assignment.startsAt)} – {attendanceDateTimeLabel(item.assignment.endsAt)} · {minutesLabel(item.line.observedMinutes, item.line.adjustedMinutes)} phút</p>
-                        <p>Ngoại lệ: {item.exceptions.length ? item.exceptions.map((issue) => attendanceExceptionLabel(issue.code)).join(", ") : "Không có"}</p>
-                        <TimesheetSources appId={appId} item={item} />
+                    <div className={styles.matrixDetailHeader}>
+                      <div>
+                        <span>Ngày {cell.date.slice(8, 10)}/{cell.date.slice(5, 7)}/{cell.date.slice(0, 4)}</span>
+                        <h4>{employeeDisplay(row.employee, matrix.offset + openCell.row + 1)}</h4>
                       </div>
+                      <button type="button" onClick={() => setOpenCell(null)} aria-label="Đóng chi tiết ngày">Đóng</button>
+                    </div>
+                    {cell.shifts.map((item) => (
+                      <section className={styles.matrixShift} key={item.assignment.id}>
+                        <div className={styles.matrixShiftSummary}>
+                          <p>Ca {attendanceDateTimeLabel(item.assignment.startsAt)} – {attendanceDateTimeLabel(item.assignment.endsAt)}</p>
+                          <strong>{minutesLabel(item.line.observedMinutes, item.line.adjustedMinutes)} phút</strong>
+                        </div>
+                        <p className={styles.matrixShiftExceptions}>
+                          Ngoại lệ: {item.exceptions.length ? item.exceptions.map((issue) => attendanceExceptionLabel(issue.code)).join(", ") : "Không có"}
+                        </p>
+                        <div className={styles.matrixShiftSources}>
+                          <h5>Nguồn đối soát</h5>
+                          <TimesheetSources appId={appId} item={item} />
+                        </div>
+                      </section>
                     ))}
                   </aside>
                 );
               })()}
               </div>
               {!matrix.page.rows.length && <p>Không có nhân viên có ca trong kỳ này.</p>}
-              <p>Trang {Math.floor(matrix.offset / 20) + 1}</p>
-              <button disabled={matrixBusy || matrix.offset === 0} onClick={() => void loadMatrix(Math.max(0, matrix.offset - 20))}>Trang trước</button>
-              <button disabled={matrixBusy || matrix.page.nextOffset === null} onClick={() => void loadMatrix(matrix.page.nextOffset ?? 0)}>Trang sau</button>
+               <nav className={styles.periodPagination} aria-label="Phân trang ma trận bảng công">
+                 <span className={styles.periodPageBadge} aria-live="polite">
+                   Trang {Math.floor(matrix.offset / 20) + 1}
+                 </span>
+                 <div className={styles.periodPaginationActions}>
+                   <button type="button" disabled={matrixBusy || matrix.offset === 0}
+                     onClick={() => void loadMatrix(Math.max(0, matrix.offset - 20))}>
+                     ← Trang trước
+                   </button>
+                   <button type="button" disabled={matrixBusy || matrix.page.nextOffset === null}
+                     onClick={() => void loadMatrix(matrix.page.nextOffset ?? 0)}>
+                     Trang sau →
+                   </button>
+                 </div>
+               </nav>
             </div>
           )}
         </div>

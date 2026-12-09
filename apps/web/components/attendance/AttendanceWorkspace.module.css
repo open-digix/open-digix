@@ -16,7 +16,10 @@
 
 .workspace {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
+  min-width: 0;
+  box-sizing: border-box;
   padding: clamp(16px, 2.5vw, 32px);
   color: var(--ws-text);
 }
@@ -401,6 +404,7 @@
 
 .card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   min-width: 0;
 }
@@ -778,30 +782,130 @@
   color: var(--ws-accent);
 }
 
+.matrixNotes {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--ws-border);
+  color: var(--ws-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.matrixNotes strong {
+  margin-right: 8px;
+  color: var(--ws-text);
+}
+
+.matrixRule {
+  color: var(--ws-info);
+}
+
 .matrixLayout {
   display: flex;
   align-items: flex-start;
   gap: 16px;
   min-width: 0;
+  max-width: 100%;
 }
 
 .matrixLayout > .tableScroll {
   flex: 1;
   min-width: 0;
+  max-width: 100%;
 }
 
 .matrixDetail {
-  flex: 0 0 min(320px, 35%);
+  flex: 0 0 min(380px, 40%);
   max-height: 65vh;
   overflow: auto;
-  padding: 16px;
+  padding: 18px;
   border: 1px solid var(--ws-border);
   border-radius: 10px;
   background: var(--ws-bg-soft);
 }
 
-.matrixDetail h4 {
-  margin: 12px 0;
+.matrixDetailHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.matrixDetailHeader span,
+.matrixShiftSources h5 {
+  color: var(--ws-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.matrixDetailHeader h4 {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.matrixDetail .matrixDetailHeader button,
+.matrixDetail .periodSourceRow button {
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 1px solid var(--ws-border-strong);
+  background: transparent;
+  color: var(--ws-info);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.matrixDetail .matrixDetailHeader button:hover:not(:disabled),
+.matrixDetail .periodSourceRow button:hover:not(:disabled) {
+  background: var(--ws-bg-surface-2);
+}
+
+.matrixShift {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ws-border);
+}
+
+.matrixShiftSummary {
+  display: grid;
+  gap: 6px;
+}
+
+.matrixShiftSummary p,
+.matrixShiftExceptions,
+.matrixDetail .periodSourceRow {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.matrixShiftSummary strong {
+  font-size: 18px;
+}
+
+.matrixShiftExceptions {
+  color: var(--ws-text-muted);
+  font-size: 13px;
+}
+
+.matrixShiftSources h5 {
+  margin: 0 0 8px;
+}
+
+.matrixDetail .periodSourceRow {
+  padding: 10px 0;
+  border-top: 1px solid var(--ws-border);
+}
+
+.matrixDetail .periodSourceRow [role="status"] {
+  display: block;
+  margin-top: 8px;
+  color: var(--ws-text-muted);
+  font-size: 13px;
 }
 
 @media (max-width: 640px) {
