@@ -92,4 +92,24 @@ describe("getPageIcon", () => {
     expect(getPageIcon({ ...page, icon: "📦" })).toBe("package");
     expect(getPageIcon({ ...page, icon: "🎉" })).toBe("file");
   });
+
+  it("always uses dashboard icon for Tổng quan even when it embeds HR employee cards", () => {
+    expect(
+      getPageIcon({
+        id: "tong-quan",
+        path: "/tong-quan",
+        layout: "hpdi_overview",
+        label: "Tổng quan",
+        components: [
+          {
+            id: "emp-metric",
+            type: "metric",
+            featureId: "hr.employees",
+            resource: "employees",
+            zone: "D",
+          },
+        ],
+      }),
+    ).toBe("dashboard");
+  });
 });

@@ -19,6 +19,7 @@ import type { PublishedAppV25 } from "../app-runtime/types";
 import { attendancePageView } from "../app-runtime/attendance-pages";
 import { getPageIcon, type PageIconName } from "../app-runtime/page-icon";
 import { PAYROLL_VIEW_ITEMS, payrollHref } from "../payroll/navigation";
+import { SCHEDULE_PERMISSIONS } from "../attendance/schedule/availability";
 
 export interface NavSectionChild {
   id: string;
@@ -76,13 +77,14 @@ export function buildAttendanceNavSection(options: {
   });
 
   const extraLinks: NavSectionChild[] = [];
-  // Lịch ca theo ngày (Gói 02): chỉ hiện khi cờ bật và có đúng quyền API cần.
+  // Lịch ca theo ngày: chỉ hiện khi cờ bật và có đúng quyền mà trang/API kiểm tra
+  // (dùng chung SCHEDULE_PERMISSIONS để link không dẫn tới trang 404).
   if (scheduleEnabled) {
-    if (effectivePermissions?.includes("hr.attendance.assignments.read")) {
+    if (effectivePermissions?.includes(SCHEDULE_PERMISSIONS.teamRead)) {
       const href = `/app/${appId}/cham-cong/lich-ca`;
       extraLinks.push({ id: "lich-ca", label: "Lịch ca", href, icon: "calendar", active: pathname === href });
     }
-    if (effectivePermissions?.includes("hr.attendance.events.record_self")) {
+    if (effectivePermissions?.includes(SCHEDULE_PERMISSIONS.selfRead)) {
       const href = `/app/${appId}/cham-cong/lich-cua-toi`;
       extraLinks.push({ id: "lich-cua-toi", label: "Lịch của tôi", href, icon: "calendar-check", active: pathname === href });
     }

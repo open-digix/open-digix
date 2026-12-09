@@ -236,6 +236,19 @@ export default function RolesTab({
     onChangeRoles(next);
   };
 
+  const handleSelectAllSystemPerms = () => {
+    if (!canEdit || safeSelectedIdx < 0 || !activeRole) return;
+    const allPerms = SYSTEM_PERMISSIONS.map((sp) => sp.permission);
+    const allSelected = allPerms.every((p) => activeRole.permissions.includes(p));
+    const nextPerms = allSelected
+      ? activeRole.permissions.filter((p) => !allPerms.includes(p))
+      : Array.from(new Set([...activeRole.permissions, ...allPerms]));
+    const next = roles.map((r, idx) =>
+      idx === safeSelectedIdx ? { ...r, permissions: nextPerms } : r,
+    );
+    onChangeRoles(next);
+  };
+
   const handleSelectAllFeaturePerms = (feat: CatalogFeature) => {
     if (!canEditActivePermissions || safeSelectedIdx < 0 || !activeRole) return;
     const featPerms = feat.actions.map((a) => a.permission);
@@ -770,7 +783,32 @@ export default function RolesTab({
                 }}
                 data-testid="system-permissions-group"
               >
-                <strong style={{ fontSize: 14 }}>Quyền hệ thống</strong>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                    marginBottom: 4,
+                  }}
+                >
+                  <strong style={{ fontSize: 14 }}>Quyền hệ thống</strong>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      style={{ padding: "3px 10px", fontSize: 11, height: "auto" }}
+                      onClick={handleSelectAllSystemPerms}
+                      data-testid="btn-select-all-system-perms"
+                    >
+                      {SYSTEM_PERMISSIONS.every((sp) =>
+                        activeRole.permissions.includes(sp.permission),
+                      )
+                        ? "Bỏ chọn tất cả"
+                        : "Chọn tất cả"}
+                    </button>
+                  )}
+                </div>
                 <p style={{ margin: "4px 0 10px", fontSize: 12, color: "var(--ws-muted)" }}>
                   Không thuộc chức năng nào. Có hiệu lực sau khi xuất bản.
                 </p>

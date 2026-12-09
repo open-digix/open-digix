@@ -58,8 +58,8 @@ describe("nav-sections", () => {
       buildAttendanceNavSection({ appId: "app-1", app: BASE_ATTENDANCE_APP, pathname, effectivePermissions, scheduleEnabled });
 
     const manager = build(true, [
-      "hr.attendance.assignments.read",
-      "hr.attendance.events.record_self",
+      "hr.attendance.assignments.read_team",
+      "hr.attendance.assignments.read_self",
       "hr.attendance.requests.approve",
     ], "/app/app-1/cham-cong/lich-ca");
     expect(manager.extraLinks.map((e) => [e.label, e.href, e.active])).toEqual([
@@ -69,15 +69,20 @@ describe("nav-sections", () => {
     ]);
     expect(manager.hasActiveChild).toBe(true);
 
-    const employee = build(true, ["hr.attendance.events.record_self"]);
+    const employee = build(true, ["hr.attendance.assignments.read_self", "hr.attendance.events.record_self"]);
     expect(employee.extraLinks.map((e) => e.label)).toEqual(["Lịch của tôi"]);
 
-    const flagOff = build(false, ["hr.attendance.assignments.read", "hr.attendance.events.record_self"]);
+    const flagOff = build(false, ["hr.attendance.assignments.read_team", "hr.attendance.assignments.read_self"]);
     expect(flagOff.extraLinks).toEqual([]);
 
-    // Quyền tạo phân ca không suy ra quyền xem lịch đội.
-    const createOnly = build(true, ["hr.attendance.assignments.create"]);
-    expect(createOnly.extraLinks).toEqual([]);
+    // Quyền tạo phân ca hay quyền đọc phân ca cũ không suy ra quyền xem lịch đội/lịch của tôi
+    // (trang và API lịch ca kiểm read_team / read_self; link không được dẫn tới 404).
+    const legacy = build(true, [
+      "hr.attendance.assignments.create",
+      "hr.attendance.assignments.read",
+      "hr.attendance.events.record_self",
+    ]);
+    expect(legacy.extraLinks).toEqual([]);
   });
 
   it("builds Attendance parent, sub-items and approval link by permission", () => {
