@@ -6,6 +6,9 @@ một dòng bảng công. Type hiện thực:
 [`DailyShift`](../../../apps/api/src/attendance/attendance.types.ts).
 Các route và payload ghi/đọc:
 [attendance-daily-api-contract.md](attendance-daily-api-contract.md).
+Quyết định nghiệp vụ cho giai đoạn sau C0:
+[Quy tắc Chấm công v1](quy-tac-cham-cong-v1.md); các hành vi chưa có trong
+API C0 không được coi là đã triển khai.
 
 ## Identity và dữ liệu
 
@@ -100,9 +103,9 @@ phút quan sát hay tính công/lương**.
   đổi giờ ca, và công được công nhận **chưa chốt**. C0 fail-closed: không tự
   cấp quyền nhóm, không tự khấu trừ nghỉ, không cho sửa ca có chứng cứ.
 
-**Ranh giới chưa nghiệm thu với Người 3:** ý nghĩa nghiệp vụ của “ca thuộc
-kỳ” theo ngày bắt đầu được đề xuất ở trên, nhưng `review/confirm` hiện chặn
-ca cắt qua ranh giới kỳ (`ASSIGNMENT_CROSSES_PERIOD`). Chưa thể dùng fixture
-31/12 → 01/01 để confirm kỳ tháng 12 cho đến khi hai bên chốt và triển khai
-cùng quy tắc truy sự kiện, đối soát và snapshot. C0 này không tuyên bố
-pipeline kỳ hiện đã hỗ trợ ca qua kỳ.
+**Ranh giới chưa nghiệm thu với Người 3:** “ca thuộc kỳ” theo ngày bắt đầu
+đã được chốt tại [Quy tắc Chấm công v1](quy-tac-cham-cong-v1.md), nhưng
+`review/confirm` hiện vẫn chặn ca cắt qua ranh giới kỳ
+(`ASSIGNMENT_CROSSES_PERIOD`). Chưa thể dùng fixture 31/12 → 01/01 để
+confirm kỳ tháng 12 cho đến khi #284 triển khai cùng quy tắc truy sự kiện,
+đối soát và snapshot. C0 này không tuyên bố pipeline kỳ đã hỗ trợ ca qua kỳ.

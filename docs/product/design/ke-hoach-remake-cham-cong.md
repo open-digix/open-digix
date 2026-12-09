@@ -1,6 +1,6 @@
 # Kế hoạch remake Chấm công DigiX
 
-**Trạng thái:** kế hoạch triển khai, chưa phải đặc tả quy tắc tính công đã được phê duyệt.  
+**Trạng thái:** kế hoạch triển khai; các quyết định nghiệp vụ cho #283 được ghi riêng trong [Quy tắc Chấm công v1](quy-tac-cham-cong-v1.md), chưa đồng nghĩa chức năng đã triển khai.
 **Phạm vi:** các trang Chấm công ngoài **Danh mục ca/Mẫu ca** đang được triển khai; bao gồm phân lịch, lưới lịch ca, sự kiện, đơn, đối soát, kỳ công và báo cáo. Không sửa code trang Ca theo tài liệu này nếu chưa thống nhất hợp đồng dữ liệu.  
 **Nguồn tham chiếu:** [kiểm kê giao diện MISA](kiem-ke-chuc-nang-misa-cham-cong.md), [đề xuất H-P-D-I](misa-cham-cong-hpdi-thiet-ke-giao-dien.md), [luồng Employee → Chấm công → Tiền lương](luong-du-lieu-employee-cham-cong-tien-luong-hpdi.md), [luồng HR đang triển khai](hr-workspace-implementation.md).
 
@@ -155,12 +155,14 @@ Schema đề xuất: bảng **schedule_batch** (template/version, quy tắc ch�
 
 **Tiêu chí nghiệm thu tối thiểu cho mỗi gói:** test unit quy tắc, integration API/PostgreSQL và luồng Web → Gateway → API thật theo nhiều vai trò; kiểm tenant/app khác, nhân viên ngoài phạm vi, thu hồi chia sẻ, thay quyền sau tải trang, khóa phiên bản, retry, ngày nghỉ, ca qua đêm/cuối tháng, đơn chờ, nguồn đến muộn và snapshot cũ. Test Web dùng HTTP giả lập hiện có giúp kiểm UI nhưng **không** chứng minh decorators, quyền bản ghi hoặc truy vấn DB thật.
 
-### Chưa chốt — cần người phụ trách nghiệp vụ quyết định
+### Quy tắc đã chốt cho #283 và phần còn cần chốt
 
-- Một nhân viên có được nhiều ca không chồng trong một ngày? Đổi ca là thay ca cùng nhân viên hay hoán đổi giữa hai người; cần những ai đồng ý?
-- Ngày nghỉ/lễ lấy từ nguồn nào, có lịch theo đơn vị không; ngày nghỉ nhưng vẫn phân ca tính như thế nào?
-- Ca qua tháng được quy vào tháng bắt đầu hay tách công theo ngày; hạn chốt công với ca chưa kết thúc?
-- Nghỉ giữa ca cố định hay cần punch ra/vào; phút đến muộn và làm thêm tính theo quy tắc nào; điều chỉnh đã duyệt được ghi nhận thành những loại bút toán nào?
+Nhiều ca/ngày, đổi ca/hoán đổi, lịch nghỉ/lễ, ca qua tháng, nghỉ giữa ca,
+ân hạn đi muộn, làm thêm và bút toán điều chỉnh được chốt tại
+[Quy tắc Chấm công v1](quy-tac-cham-cong-v1.md). C0 vẫn chặn các luồng chưa
+được triển khai; #284 và #285 phải đối chiếu cùng quy tắc khi làm API/test.
+Các dòng đề xuất ở §3 là bối cảnh lịch sử, không thay thế quy tắc đã chốt.
+
 - Chính sách sổ phép, giữ/xóa sự kiện và tệp chứng cứ, phạm vi HR/đội, gửi xác nhận công và hợp đồng đầu vào Payroll.
 
 Không dùng các câu trả lời giả định để tự động tính công/lương hoặc mở chức năng khi chưa được phê duyệt.
