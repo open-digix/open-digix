@@ -66,4 +66,17 @@ describe("workspace.css isolation and tokenization", () => {
     expect(content).not.toMatch(/\n\.topbar\s*\{/);
     expect(content).not.toMatch(/\n\.page\s*\{/);
   });
+
+  it("separates subtle hover from the sliding selected icon and respects reduced motion", () => {
+    expect(content).toContain("--ws-nav-hover: rgb(255 255 255 / 5%)");
+    expect(content).toMatch(/\.ws-root \.nav-link\.active \{[^}]*background: transparent;[^}]*font-weight: 500;/);
+    expect(content).toMatch(/\.ws-root \.nav-active-indicator \{[^}]*transition: transform 180ms ease-out;/);
+    expect(content).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[^}]*\.ws-root \.nav-active-indicator \{[^}]*transition: none;/);
+  });
+
+  it("marks an attendance parent without giving it the selected icon box", () => {
+    expect(content).toMatch(/\.ws-root \.nav-link\.has-active-child \{[^}]*color: white;/);
+    expect(content).toMatch(/\.ws-root \.nav-link\.has-active-child svg \{[^}]*color: var\(--ws-accent\);/);
+    expect(content).toMatch(/\.ws-root:not\(\.pinned\):not\(\.peek\) \.nav-link\.has-active-child svg \{[^}]*color: white;/);
+  });
 });

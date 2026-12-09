@@ -226,6 +226,8 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
       name: "Chấm công",
     });
     expect(attendanceLink).toHaveAttribute("href", `/app/${APP_ID}/cham-cong`);
+    expect(attendanceLink).toHaveAttribute("aria-current", "page");
+    expect(attendanceLink).not.toHaveClass("has-active-child");
     expect(screen.getByRole("link", { name: "Ca làm việc" })).toHaveAttribute(
       "href",
        `/app/${APP_ID}/cham-cong/shifts`,
@@ -242,6 +244,48 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
     expect(screen.getByRole("link", { name: "Việc cần duyệt" }))
       .toHaveAttribute("href", `/app/${APP_ID}/cham-cong/approvals`);
   });
+
+  it.each(["shifts", "approvals"])(
+    "highlights Chấm công as a parent, not another selected page, on %s",
+    async (view) => {
+      mockUsePathname.mockReturnValue(`/app/${APP_ID}/cham-cong/${view}`);
+      mockGetRuntimeMetaAction.mockResolvedValue({
+        app: {
+          ...BASE_APP,
+          features: [{ id: "hr.attendance", version: 1 }],
+          effectivePermissions: ["hr.attendance.requests.approve"],
+          pages: [
+            ...BASE_APP.pages,
+            {
+              ...BASE_APP.pages[0],
+              id: "shifts",
+              label: "Ca làm việc",
+              path: "shifts",
+              components: [{ id: "shifts-table", type: "table", featureId: "hr.attendance", resource: "shifts" }],
+            },
+          ],
+        },
+      });
+
+      render(
+        <SurfaceProvider config={{
+          surface: "app", controlUrl: "http://localhost:3000", appUrl: "http://localhost:3002",
+        }}>
+          <Sidebar roles={["admin"]} isOpen={true} onClose={() => {}} />
+        </SurfaceProvider>,
+      );
+
+      const parent = await screen.findByRole("link", { name: "Chấm công" });
+      expect(parent).toHaveClass("has-active-child");
+      expect(parent).not.toHaveClass("active");
+      expect(parent).not.toHaveAttribute("aria-current");
+      const child = screen.getByRole("link", {
+        name: view === "shifts" ? "Ca làm việc" : "Việc cần duyệt",
+      });
+      expect(child).toHaveClass("active");
+      expect(child).toHaveAttribute("aria-current", "page");
+    },
+  );
 
   it("groups HR pages and removes duplicate generic payroll links", async () => {
     mockUsePathname.mockReturnValue(`/app/${APP_ID}/tien-luong`);
@@ -284,5 +328,42 @@ describe("Sidebar theo be mat (WEB-SPLIT01)", () => {
     expect(screen.getByRole("link", { name: "Tiền lương" }))
       .toHaveAttribute("href", `/app/${APP_ID}/tien-luong`);
     expect(screen.queryByRole("link", { name: "Kỳ lương" })).toBeNull();
+  });
+
+  it("slides the selected icon box to the next navigation item", () => {
+    const bounds = vi.spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        const href = this.closest("a")?.getAttribute("href");
+        const top = href === "/settings" ? 240 : href === "/apps" ? 120 : 0;
+        return {
+          left: href ? 24 : 0,
+          top,
+          width: href ? 18 : 0,
+          height: href ? 18 : 0,
+        } as DOMRect;
+      });
+    try {
+      mockUsePathname.mockReturnValue("/apps");
+      const renderSidebar = () => (
+        <SurfaceProvider config={{
+          surface: "control", controlUrl: "http://localhost:3000", appUrl: "http://localhost:3002",
+        }}>
+          <Sidebar roles={[]} isOpen={true} onClose={() => {}} />
+        </SurfaceProvider>
+      );
+      const view = render(renderSidebar());
+      const indicator = view.container.querySelector(".nav-active-indicator");
+      expect(indicator).toHaveStyle({ transform: "translate(16px, 112px)" });
+
+      mockUsePathname.mockReturnValue("/settings");
+      view.rerender(renderSidebar());
+      expect(screen.getByRole("link", { name: "Cài đặt" }))
+        .toHaveAttribute("aria-current", "page");
+      expect(view.container.querySelector(".nav-active-indicator"))
+        .toHaveStyle({ transform: "translate(16px, 232px)" });
+      expect(view.container.querySelectorAll(".nav-active-indicator")).toHaveLength(1);
+    } finally {
+      bounds.mockRestore();
+    }
   });
 });

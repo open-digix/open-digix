@@ -31,6 +31,7 @@
   --danger: var(--ws-danger);
   --warning: var(--ws-warning);
   --shadow: var(--ws-shadow);
+  --ws-nav-hover: rgb(255 255 255 / 5%);
 }
 
 .ws-root,
@@ -183,7 +184,20 @@
 }
 
 .ws-root .side-nav {
+  position: relative;
   padding: 0 12px;
+}
+
+.ws-root .nav-active-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--ws-accent);
+  pointer-events: none;
+  transition: transform 180ms ease-out;
 }
 
 .ws-root .nav-group-label {
@@ -196,6 +210,7 @@
 
 .ws-root .nav-link {
   position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -209,52 +224,49 @@
   transition-timing-function: var(--ws-ease);
 }
 
-.ws-root .nav-link::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--ws-accent);
-  transform: scaleY(0);
-  opacity: 0;
-  transition-property: transform, opacity;
-  transition-duration: var(--ws-dur-fast);
-  transition-timing-function: var(--ws-ease);
-}
-
 .ws-root .nav-link .lbl {
   white-space: nowrap;
 }
 
 .ws-root .nav-link:hover {
-  background: var(--ws-sidebar-hover);
+  background: var(--ws-nav-hover);
   color: white;
 }
 
 .ws-root .nav-link.active {
-  background: var(--ws-sidebar-active);
+  background: transparent;
   color: white;
-  font-weight: 700;
-  box-shadow: inset 3px 0 var(--ws-accent);
+  font-weight: 500;
 }
 
-.ws-root .nav-link.active::before {
-  transform: scaleY(1);
-  opacity: 1;
+.ws-root .nav-link.active:hover {
+  background: transparent;
+}
+
+.ws-root .nav-link.has-active-child {
+  color: white;
+}
+
+.ws-root .nav-link.has-active-child svg {
+  color: var(--ws-accent);
+}
+
+@media (min-width: 900px) {
+  .ws-root.mini .nav-link.has-active-child svg,
+  .ws-root:not(.pinned):not(.peek) .nav-link.has-active-child svg {
+    color: white;
+  }
 }
 
 .ws-root .nav-link.in-app {
   background: none;
   box-shadow: none;
   color: var(--ws-sidebar-text);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .ws-root .nav-link.in-app:hover {
-  background: var(--ws-sidebar-hover);
+  background: var(--ws-nav-hover);
   color: white;
 }
 
@@ -272,6 +284,12 @@
   height: 18px;
   flex: none;
   stroke-width: 1.8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-root .nav-active-indicator {
+    transition: none;
+  }
 }
 
 .ws-root .nav-link .count {
