@@ -133,6 +133,18 @@ export default function PayrollWorkspace({
     [appId, router],
   );
 
+  useEffect(() => {
+    const labelMap: Record<PayrollTabKey, string> = {
+      periods: "Kỳ lương",
+      manual_input: "Nhập thủ công",
+      rule_sets: "Bộ quy tắc",
+      my_payslips: "Phiếu của tôi",
+      run_detail: "Chi tiết lần tính",
+    };
+    const subTitle = labelMap[activeTab] ?? "Tiền lương";
+    document.title = `${subTitle} · ${appName} · DigiX`;
+  }, [activeTab, appName]);
+
   const loadPeriodDetail = useCallback(
     async (periodId: string) => {
       setLoadingPeriodDetail(true);
@@ -374,27 +386,6 @@ export default function PayrollWorkspace({
           </p>
         </div>
       </header>
-
-      {/* Thanh tab */}
-      <div
-        role="tablist"
-        aria-label="Các mục Tiền lương"
-        style={{ display: "flex", gap: 8, flexWrap: "wrap" }}
-      >
-        {TABS.filter((tab) => canPayroll(access, tab.permission)).map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tab.key}
-            className={`button ${activeTab === tab.key ? "primary" : "secondary"}`}
-             onClick={() => navigate(tab.key, selectedPeriodId)}
-            data-testid={`payroll-tab-${tab.key}`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
 
       {access !== null && !TABS.some((t) => canPayroll(access, t.permission)) &&
         !canPayroll(access, "runs.read") && (

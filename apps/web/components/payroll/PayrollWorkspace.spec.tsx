@@ -68,11 +68,10 @@ describe("Payroll workspace navigation and permissions", () => {
     } });
   });
 
-  it("opens the deep-linked run and preserves the selected period in tab URLs", async () => {
+  it("opens the deep-linked run without rendering an in-page navigation tablist", async () => {
     mocks.run.mockResolvedValue({ ok: true, data: {
       id: "run-a", periodId: "period-a", runNo: 1,
     } });
-    const user = userEvent.setup();
     render(<PayrollWorkspace
       appId="app-a" appName="Nhân sự" hasPayrollFeature
       initialTab="run_detail" initialPeriodId="period-a" initialRunId="run-a"
@@ -80,10 +79,8 @@ describe("Payroll workspace navigation and permissions", () => {
 
     expect(await screen.findByText("Lần tính đã mở run-a")).toBeTruthy();
     await waitFor(() => expect(mocks.run).toHaveBeenCalledWith("app-a", "run-a"));
-    await user.click(screen.getByRole("tab", { name: "Phiếu của tôi" }));
-    expect(mocks.push).toHaveBeenCalledWith(
-      "/app/app-a/tien-luong?tab=my_payslips&period=period-a",
-    );
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(document.title).toBe("Chi tiết lần tính · Nhân sự · DigiX");
   });
 
   it("shows a forbidden state rather than an endless spinner", async () => {
@@ -108,8 +105,8 @@ describe("Payroll workspace navigation and permissions", () => {
     resolveAccess({ ok: true, data: {
       membershipId: "member-a", permissions: ["hr.payroll.periods.read"],
     } });
-    expect(await screen.findByRole("tab", { name: "Kỳ lương" })).toBeTruthy();
     expect(await screen.findByText("Kỳ lương đã mở")).toBeTruthy();
+    expect(screen.queryByRole("tablist")).toBeNull();
   });
 
   it("does not display a run from a different period under a forged link", async () => {
@@ -165,7 +162,7 @@ describe("Payroll workspace navigation and permissions", () => {
     await user.type(screen.getByLabelText("Mã lần tính được chia sẻ"), "run-a");
     await user.click(screen.getByRole("button", { name: "Mở lần tính" }));
     expect(await screen.findByText("Lần tính đã mở run-a")).toBeTruthy();
-    expect(mocks.push).toHaveBeenCalledWith("/app/app-a/tien-luong?tab=run_detail&run=run-a");
+    expect(mocks.push).toHaveBeenCalledWith("/app/app-a/tien-luong/ky-luong?tab=run_detail&run=run-a");
     expect(mocks.detail).not.toHaveBeenCalled();
   });
 });

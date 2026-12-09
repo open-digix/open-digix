@@ -106,6 +106,16 @@ export default function Topbar({
   );
   const isAppHrOverviewPage = Boolean(currentAppId &&
     pathname === `/app/${currentAppId}/nhan-su/tong-quan`);
+  const payrollBase = currentAppId ? `/app/${currentAppId}/tien-luong` : null;
+  const payrollView = payrollBase && pathname.startsWith(`${payrollBase}/`)
+    ? pathname.slice(payrollBase.length + 1).split("/")[0]
+    : undefined;
+  const payrollTitle: Record<string, string> = {
+    "ky-luong": "Kỳ lương",
+    "nhap-thu-cong": "Nhập thủ công",
+    "bo-quy-tac": "Bộ quy tắc",
+    "phieu-cua-toi": "Phiếu của tôi",
+  };
   const attendanceBase = currentAppId ? `/app/${currentAppId}/cham-cong` : null;
   const attendanceView = attendanceBase && pathname.startsWith(`${attendanceBase}/`)
     ? pathname.slice(attendanceBase.length + 1).split("/")[0]
@@ -205,7 +215,8 @@ export default function Topbar({
                   </>
                 )}
                 <strong>
-                  {isAppPayrollPage ? "Tiền lương"
+                  {isAppPayrollPage
+                    ? `Tiền lương${payrollView && payrollTitle[payrollView] ? ` / ${payrollTitle[payrollView]}` : ""}`
                     : isAppAttendancePage ? `Chấm công${attendanceView ? ` / ${attendanceTitle[attendanceView] ?? attendanceView}` : ""}`
                       : isAppHrOverviewPage ? "Nhân sự / Tổng quan" : "Trợ lý AI"}
                 </strong>

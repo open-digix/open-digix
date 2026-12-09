@@ -154,6 +154,19 @@ const paths: Record<PageIconName, React.ReactNode> = {
       <path d="M9 9h6M9 13h6M9 17h4" />
     </>
   ),
+  wallet: (
+    <>
+      <path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
+      <path d="M16 12h5v4h-5a2 2 0 0 1 0-4z" />
+      <path d="M7 5V3h10v2" />
+    </>
+  ),
+  "file-input": (
+    <>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6M8 15h8M12 11v8" />
+    </>
+  ),
 };
 
 export default function PageIcon({ name }: { name: PageIconName }) {

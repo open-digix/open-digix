@@ -15,7 +15,9 @@
  */
 
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { getRuntimeDetailed } from "../../../../../lib/app-config/client";
+import { isValidLegacyPayrollTab, payrollHref } from "../../../../../lib/payroll/navigation";
 import PayrollWorkspace from "../../../../../components/payroll/PayrollWorkspace";
 import AttendanceLoadingSkeleton from "../../../../../components/attendance/AttendanceLoadingSkeleton";
 
@@ -33,6 +35,10 @@ async function AppPayrollPageContent({
 }) {
   const [{ appId }, { tab, period, run }] = await Promise.all([params, searchParams]);
   const trimmedAppId = (appId || "").trim();
+
+  if (isValidLegacyPayrollTab(tab)) {
+    redirect(payrollHref(trimmedAppId, tab, period, run));
+  }
 
   let appName = "Ứng dụng";
   let hasPayrollFeature = false;

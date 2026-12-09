@@ -26,8 +26,12 @@ import { buildSurfaceUrl } from "../../lib/surface";
 import { useSurface } from "./SurfaceProvider";
 import { getPageIcon } from "../../lib/app-runtime/page-icon";
 import PageIcon from "../common/PageIcon";
+import NavSection from "./NavSection";
 import packageJson from "../../package.json";
-import { attendancePageView } from "../../lib/app-runtime/attendance-pages";
+import {
+  buildAttendanceNavSection,
+  buildPayrollNavSection,
+} from "../../lib/workspace/nav-sections";
 import { hasSystemPermission } from "../../lib/app-runtime/permissions";
 import {
   isDedicatedHrPage,
@@ -119,15 +123,6 @@ export default function Sidebar({
     runtimeMeta?.attendanceEnabled !== false &&
     currentApp?.features?.some((f) => f.id === "hr.attendance"),
   );
-  const isAttendanceChildActive = Boolean(
-    currentAppId &&
-    pathname.startsWith(`/app/${currentAppId}/cham-cong/`),
-  );
-  const isAppPayrollActive = Boolean(
-    currentAppId &&
-    (pathname === `/app/${currentAppId}/tien-luong` ||
-      pathname.startsWith(`/app/${currentAppId}/tien-luong/`)),
-  );
   const isAppAssistantActive = Boolean(
     currentAppId &&
     (pathname === `/app/${currentAppId}/tro-ly` ||
@@ -180,11 +175,8 @@ export default function Sidebar({
     const icon =
       selectedIcon?.getBoundingClientRect().width
         ? selectedIcon
-        : pathname.includes("/cham-cong/")
-          ? nav.querySelector<SVGSVGElement>(
-              `a[href="/app/${currentAppId}/cham-cong"] svg`,
-            )
-          : selectedIcon;
+        : (nav.querySelector<SVGSVGElement>(".nav-link.has-active-child svg") ??
+          selectedIcon);
     if (!icon) {
       setActiveIconPosition(null);
       return;
@@ -352,6 +344,14 @@ export default function Sidebar({
         {/* Nhóm ứng dụng hiện tại (nếu đang trong /app/[appId]) */}
         {currentAppId && currentApp && (
           <div className="nav-app-group">
+            {/* Tên app đang mở, để người dùng biết menu bên dưới thuộc app nào. */}
+            <div
+              className="nav-app-name"
+              title={currentApp.name}
+              data-testid="sidebar-app-name"
+            >
+              {currentApp.name}
+            </div>
             {(() => {
               const normalized = normalizeApp(ensureOverviewPage(currentApp));
               const hasHr = currentApp.features?.some((feature) =>
@@ -429,93 +429,30 @@ export default function Sidebar({
                   </Link>
                 );
               })}
-            {hasAttendanceFeature && (
-              <>
-                <Link
-                  href={`/app/${currentAppId}/cham-cong`}
-                   className={`nav-link ${pathname === `/app/${currentAppId}/cham-cong` ? "active" : ""} ${isAttendanceChildActive ? "has-active-child" : ""}`}
-                   aria-current={
-                     pathname === `/app/${currentAppId}/cham-cong`
-                      ? "page"
-                      : undefined
-                  }
-                  data-tip="Chấm công"
-                  onClick={onClose}
-                  onMouseEnter={handleTipEnter("Chấm công")}
-                  onMouseLeave={onHideTip}
-                  onFocus={handleTipEnter("Chấm công")}
-                  onBlur={onHideTip}
-                >
-                  <PageIcon name="timer" />
-                  <span className="lbl">Chấm công</span>
-                </Link>
-                <div
-                  className="nav-attendance-pages"
-                  aria-label="Các trang Chấm công"
-                >
-                  {normalizeApp(currentApp).pages.flatMap((page) => {
-                    const view = attendancePageView(page);
-                    if (!view) return [];
-                    const active =
-                       pathname === `/app/${currentAppId}/cham-cong/${view}`;
-                     const href = `/app/${currentAppId}/cham-cong/${view}`;
-                    const title = page.label || page.id;
-                    return [
-                      <Link
-                        key={page.id}
-                        href={href}
-                        className={`nav-link ${active ? "active" : ""}`}
-                        aria-current={active ? "page" : undefined}
-                        data-tip={title}
-                        onClick={onClose}
-                        onMouseEnter={handleTipEnter(title)}
-                        onMouseLeave={onHideTip}
-                        onFocus={handleTipEnter(title)}
-                        onBlur={onHideTip}
-                      >
-                        <PageIcon name={getPageIcon(page)} />
-                        <span className="lbl">{title}</span>
-                      </Link>,
-                    ];
-                  })}
-                </div>
-                {currentApp.effectivePermissions?.includes("hr.attendance.requests.approve") && (
-                  <Link
-                    href={`/app/${currentAppId}/cham-cong/approvals`}
-                    className={`nav-link ${pathname === `/app/${currentAppId}/cham-cong/approvals` ? "active" : ""}`}
-                    aria-current={pathname === `/app/${currentAppId}/cham-cong/approvals` ? "page" : undefined}
-                    onClick={onClose}
-                  >
-                    <PageIcon name="check" />
-                    <span className="lbl">Việc cần duyệt</span>
-                  </Link>
-                )}
-              </>
+            {hasAttendanceFeature && currentAppId && (
+              <NavSection
+                section={buildAttendanceNavSection({
+                  appId: currentAppId,
+                  app: currentApp,
+                  pathname,
+                  effectivePermissions: currentApp.effectivePermissions,
+                })}
+                onClose={onClose}
+                handleTipEnter={handleTipEnter}
+                onHideTip={onHideTip}
+              />
             )}
-            {hasPayrollFeature && (
-              <Link
-                href={`/app/${currentAppId}/tien-luong`}
-                className={`nav-link ${isAppPayrollActive ? "active" : ""}`}
-                aria-current={isAppPayrollActive ? "page" : undefined}
-                data-tip="Tiền lương"
-                onClick={onClose}
-                onMouseEnter={handleTipEnter("Tiền lương")}
-                onMouseLeave={onHideTip}
-                onFocus={handleTipEnter("Tiền lương")}
-                onBlur={onHideTip}
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  aria-hidden="true"
-                >
-                  <rect x="2" y="5" width="20" height="14" rx="2" />
-                  <circle cx="12" cy="12" r="3" />
-                </svg>
-                <span className="lbl">Tiền lương</span>
-              </Link>
+            {hasPayrollFeature && currentAppId && (
+              <NavSection
+                section={buildPayrollNavSection({
+                  appId: currentAppId,
+                  pathname,
+                  effectivePermissions: currentApp.effectivePermissions,
+                })}
+                onClose={onClose}
+                handleTipEnter={handleTipEnter}
+                onHideTip={onHideTip}
+              />
             )}
             {canAskAi && (
               <Link
@@ -550,8 +487,6 @@ export default function Sidebar({
 
         {surface !== "app" && (
           <>
-            {/* Nhóm HỆ THỐNG */}
-            <div className="nav-group-label">HỆ THỐNG</div>
             <Link
               href="/apps"
               className={`nav-link ${isAppsActive ? "active" : isInsideApp ? "in-app" : ""}`}
@@ -670,7 +605,6 @@ export default function Sidebar({
       <div className="side-dock">
         {surface === "app" && (
           <nav className="side-system-nav" aria-label="Điều hướng hệ thống">
-            <div className="nav-group-label">HỆ THỐNG</div>
             <a
               href={controlAppsHref}
               className="nav-link"

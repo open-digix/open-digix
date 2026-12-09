@@ -18,7 +18,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import HrOverview from "./page";
 import { HrOverviewBody } from "./HrOverviewBody";
-import { HrModulesCard, HrTasksCard } from "./HrOverviewCards";
+import { HrModulesCard, HrProcessCard, HrTasksCard } from "./HrOverviewCards";
 
 const mocks = vi.hoisted(() => ({
   runtime: vi.fn(),
@@ -27,6 +27,8 @@ const mocks = vi.hoisted(() => ({
   payrollAccess: vi.fn(),
   periods: vi.fn(),
   detail: vi.fn(),
+  ruleSets: vi.fn(),
+  attendanceMonth: vi.fn(),
 }));
 
 vi.mock("@/lib/app-config/client", () => ({ getRuntimeDetailed: mocks.runtime }));
@@ -34,11 +36,13 @@ vi.mock("@/lib/attendance/availability", () => ({ attendanceUiEnabled: () => tru
 vi.mock("@/lib/attendance/actions", () => ({
   listAttendanceApprovalInbox: mocks.inbox,
   listAttendancePeriods: mocks.attendancePeriods,
+  listAttendance: mocks.attendanceMonth,
 }));
 vi.mock("@/lib/payroll/actions", () => ({
   getPayrollAccessAction: mocks.payrollAccess,
   listPeriodsAction: mocks.periods,
   getPeriodDetailAction: mocks.detail,
+  listRuleSetsAction: mocks.ruleSets,
 }));
 
 const APP_ID = "11111111-1111-4111-8111-111111111111";
@@ -74,7 +78,7 @@ describe("HR overview", () => {
     render(await page());
 
     expect(screen.getByRole("link", { name: "Phiếu của tôi" }))
-      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong?tab=my_payslips`);
+      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong/phieu-cua-toi`);
     expect(screen.queryByText(/kỳ lương được phép xem/)).toBeNull();
     expect(mocks.periods).not.toHaveBeenCalled();
     expect(mocks.inbox).toHaveBeenCalledWith(APP_ID);
@@ -106,7 +110,7 @@ describe("HR overview", () => {
     });
     render(await page());
     expect(screen.getByRole("link", { name: "Mở lần tính theo mã" }))
-      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong?tab=run_detail`);
+      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong/ky-luong?tab=run_detail`);
     expect(mocks.periods).not.toHaveBeenCalled();
     expect(mocks.detail).not.toHaveBeenCalled();
   });
@@ -166,7 +170,7 @@ describe("HR overview", () => {
     expect(screen.getByRole("heading", { name: "Chấm công" })).toBeTruthy();
     expect(screen.getByText(/1 kỳ công đã có phiên xác nhận/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Rà soát lần tính đang chờ duyệt" }))
-      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong?tab=run_detail&period=period-a&run=run-a`);
+      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong/ky-luong?tab=run_detail&period=period-a&run=run-a`);
     expect(mocks.detail).toHaveBeenCalledWith(APP_ID, "period-a");
   });
 
@@ -218,7 +222,7 @@ describe("HR overview", () => {
     expect(screen.getByRole("link", { name: /Kỳ từ 1\/12\/2026/ }))
       .toHaveAttribute("href", `/app/${APP_ID}/cham-cong/periods?period=attendance-a`);
     expect(screen.getByRole("link", { name: "Tháng 12 · lần #2 →" }))
-      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong?tab=run_detail&period=period-a&run=run-a`);
+      .toHaveAttribute("href", `/app/${APP_ID}/tien-luong/ky-luong?tab=run_detail&period=period-a&run=run-a`);
     expect(screen.queryByRole("link", { name: /Tháng 11 · lần/ })).toBeNull();
     expect(mocks.detail).toHaveBeenCalledWith(APP_ID, "period-a");
     expect(mocks.detail).toHaveBeenCalledWith(APP_ID, "period-b");
@@ -332,5 +336,152 @@ describe("HR overview", () => {
 
     expect(await HrTasksCard({ appId: APP_ID })).toBeNull();
     expect(await HrModulesCard({ appId: APP_ID })).toBeNull();
+    expect(await HrProcessCard({ appId: APP_ID })).toBeNull();
+  });
+
+  it("shows payroll management steps with live status and links in the P card", async () => {
+    mocks.runtime.mockResolvedValue({
+      ok: true,
+      app: { name: "Nhân sự MẪU THỬ", features: [{ id: "hr.payroll" }], effectivePermissions: [], pages: [] },
+    });
+    mocks.payrollAccess.mockResolvedValue({
+      ok: true,
+      data: {
+        membershipId: "member-a",
+        permissions: [
+          "hr.payroll.rules.read",
+          "hr.payroll.periods.read",
+          "hr.payroll.inputs.read",
+          "hr.payroll.runs.read",
+          "hr.payroll.payslips.read",
+        ],
+      },
+    });
+    mocks.ruleSets.mockResolvedValue({
+      ok: true,
+      data: [{ id: "rs1", status: "approved" }, { id: "rs2", status: "draft" }],
+    });
+    mocks.periods.mockResolvedValue({
+      ok: true,
+      data: [{ id: "p1", name: "12/2026 MẪU THỬ", status: "open" }],
+    });
+    mocks.detail.mockResolvedValue({
+      ok: true,
+      data: {
+        inputBatches: [{ id: "b1" }],
+        runs: [{ id: "r1", runNo: 2, status: "submitted", blockedCount: 1 }],
+      },
+    });
+    mocks.inbox.mockResolvedValue({ ok: false, status: 403 });
+
+    render((await HrProcessCard({ appId: APP_ID }))!);
+
+    const card = screen.getByTestId("hpdi-p-hr-process");
+    expect(card).toHaveTextContent("1. Bộ quy tắc lương");
+    expect(card).toHaveTextContent("1 đã duyệt · 1 chờ duyệt");
+    expect(card).toHaveTextContent("Kỳ 12/2026 MẪU THỬ · đang mở");
+    expect(card).toHaveTextContent("1 lô đã nạp");
+    expect(card).toHaveTextContent("Lần tính #2: chờ duyệt · 1 dòng bị chặn");
+    // Mọi bước dùng cùng nút "Mở" để các dòng đều nhau.
+    const links = screen.getAllByRole("link", { name: "Mở" }).map((link) => link.getAttribute("href"));
+    expect(links).toEqual([
+      `/app/${APP_ID}/tien-luong/bo-quy-tac`,
+      `/app/${APP_ID}/tien-luong/ky-luong?period=p1`,
+      `/app/${APP_ID}/tien-luong/nhap-thu-cong?period=p1`,
+      `/app/${APP_ID}/tien-luong/ky-luong?tab=run_detail&period=p1&run=r1`,
+      `/app/${APP_ID}/tien-luong/phieu-cua-toi?period=p1`,
+    ]);
+  });
+
+  it("shows attendance steps (shift → assignment → clock-in → requests → periods) in the P card", async () => {
+    mocks.runtime.mockResolvedValue({
+      ok: true,
+      app: {
+        name: "Nhân sự MẪU THỬ",
+        features: [{ id: "hr.attendance" }],
+        effectivePermissions: ["hr.attendance.periods.review"],
+        pages: [],
+      },
+    });
+    mocks.inbox.mockResolvedValue({ ok: true, data: [] });
+    mocks.attendancePeriods.mockResolvedValue({
+      ok: true,
+      data: [{ id: "k1", latestRevision: 0 }, { id: "k2", latestRevision: 1 }],
+    });
+    mocks.attendanceMonth.mockResolvedValue({
+      ok: true,
+      data: {
+        shifts: [{ id: "s1" }, { id: "s2" }],
+        assignments: [{ id: "a1" }],
+        events: [],
+        requests: [{ status: "submitted" }, { status: "submitted" }, { status: "rejected" }],
+        periods: [],
+        readable: { shifts: true, assignments: true, events: true, requests: true, periods: true },
+      },
+    });
+    mocks.payrollAccess.mockResolvedValue({ ok: false, status: 403 });
+
+    render((await HrProcessCard({ appId: APP_ID }))!);
+
+    const group = screen.getByTestId("hpdi-p-hr-process-attendance");
+    expect(group).toHaveTextContent("1. Ca làm việc");
+    expect(group).toHaveTextContent("2 ca");
+    expect(group).toHaveTextContent("1 lượt phân ca trong tháng");
+    expect(group).toHaveTextContent("Chưa có lượt chấm công trong tháng này.");
+    expect(group).toHaveTextContent("2 chờ duyệt · 1 bị từ chối");
+    expect(group).toHaveTextContent("5. Kỳ công");
+    expect(group).toHaveTextContent("1 kỳ chưa xác nhận / 2 kỳ");
+    expect(screen.queryByTestId("hpdi-p-hr-process-payroll")).toBeNull();
+    expect(screen.getByTestId("hpdi-p-hr-process"))
+      .toHaveTextContent("không tự duyệt đơn chấm công của chính mình");
+    const links = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
+    expect(links).toEqual([
+      `/app/${APP_ID}/cham-cong/shifts`,
+      `/app/${APP_ID}/cham-cong/assignments`,
+      `/app/${APP_ID}/cham-cong/events`,
+      `/app/${APP_ID}/cham-cong/requests`,
+      `/app/${APP_ID}/cham-cong/periods`,
+    ]);
+  });
+
+  it("keeps every payroll step in order even before the first payroll period exists", async () => {
+    mocks.runtime.mockResolvedValue({
+      ok: true,
+      app: { name: "Nhân sự MẪU THỬ", features: [{ id: "hr.payroll" }], effectivePermissions: [], pages: [] },
+    });
+    mocks.payrollAccess.mockResolvedValue({
+      ok: true,
+      data: {
+        membershipId: "member-a",
+        permissions: ["hr.payroll.rules.read", "hr.payroll.periods.read", "hr.payroll.inputs.read", "hr.payroll.runs.read"],
+      },
+    });
+    mocks.ruleSets.mockResolvedValue({ ok: true, data: [] });
+    mocks.periods.mockResolvedValue({ ok: true, data: [] });
+    mocks.inbox.mockResolvedValue({ ok: false, status: 403 });
+
+    render((await HrProcessCard({ appId: APP_ID }))!);
+
+    const group = screen.getByTestId("hpdi-p-hr-process-payroll");
+    expect(group).toHaveTextContent("1. Bộ quy tắc lương");
+    expect(group).toHaveTextContent("2. Kỳ lương");
+    expect(group).toHaveTextContent("3. Đầu vào lương");
+    expect(group).toHaveTextContent("4. Tính & duyệt lương");
+    expect(screen.getAllByText("Cần có kỳ lương trước.")).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: "Mở" })).toHaveLength(2);
+  });
+
+  it("leaves a payslip-only member's P zone empty (payslips stay in the D card)", async () => {
+    mocks.runtime.mockResolvedValue({
+      ok: true,
+      app: { name: "Nhân sự MẪU THỬ", features: [{ id: "hr.payroll" }], effectivePermissions: [], pages: [] },
+    });
+    mocks.payrollAccess.mockResolvedValue({
+      ok: true,
+      data: { membershipId: "member-a", permissions: ["hr.payroll.payslips.read"] },
+    });
+    mocks.inbox.mockResolvedValue({ ok: false, status: 403 });
+
+    expect(await HrProcessCard({ appId: APP_ID })).toBeNull();
   });
 });

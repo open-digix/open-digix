@@ -201,7 +201,9 @@
 
 .ws-root .side-system-nav {
   flex: none;
-  padding: 0 12px 12px;
+  /* Không còn nhãn "HỆ THỐNG": dùng đường kẻ mảnh để tách khỏi menu app. */
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--ws-sidebar-border);
 }
 
 /* Ghim khối HỆ THỐNG + phiên bản ở đáy: dù vùng cuộn là .side-nav hay cả sidebar
@@ -230,6 +232,7 @@
   position: absolute;
   left: 0;
   right: 0;
+  /* Vùng mờ kết thúc ngay trên đường kẻ của khối hệ thống. */
   bottom: 0;
   height: 96px;
   background: linear-gradient(
@@ -244,7 +247,7 @@
 .ws-root .side-nav-more-btn {
   position: absolute;
   left: 50%;
-  bottom: 6px;
+  bottom: 2px;
   width: 28px;
   height: 28px;
   margin-left: -14px;
@@ -296,6 +299,16 @@
   background: var(--ws-accent);
   pointer-events: none;
   transition: transform 180ms ease-out;
+}
+
+.ws-root .nav-app-name {
+  padding: 18px 16px 4px;
+  color: var(--ws-sidebar-text);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ws-root .nav-group-label {
@@ -2442,8 +2455,15 @@
     border-top: 1px solid var(--ws-sidebar-border);
   }
   .ws-root.mini .nav-group-label:first-child,
-  .ws-root:not(.pinned):not(.peek) .nav-group-label:first-child {
+  .ws-root:not(.pinned):not(.peek) .nav-group-label:first-child,
+  .ws-root.mini .nav-app-name + .nav-group-label,
+  .ws-root:not(.pinned):not(.peek) .nav-app-name + .nav-group-label {
     border-top: 0;
+  }
+  /* Sidebar thu nhỏ chỉ có icon: ẩn tên app. */
+  .ws-root.mini .nav-app-name,
+  .ws-root:not(.pinned):not(.peek) .nav-app-name {
+    display: none;
   }
   .ws-root.mini .nav-link,
   .ws-root:not(.pinned):not(.peek) .nav-link {
@@ -5626,7 +5646,8 @@
   margin-bottom: 12px;
 }
 
-.ws-root .nav-attendance-pages {
+.ws-root .nav-attendance-pages,
+.ws-root .nav-subpages {
   margin-left: 16px;
   padding-left: 8px;
   border-left: 1px solid var(--ws-sidebar-border);
@@ -5649,12 +5670,15 @@
   color: inherit;
 }
 
-.ws-root .nav-attendance-pages .nav-link {
+.ws-root .nav-attendance-pages .nav-link,
+.ws-root .nav-subpages .nav-link {
   font-size: 12px;
 }
 
 .ws-root.mini .nav-attendance-pages,
-.ws-root:not(.pinned):not(.peek) .nav-attendance-pages {
+.ws-root:not(.pinned):not(.peek) .nav-attendance-pages,
+.ws-root.mini .nav-subpages,
+.ws-root:not(.pinned):not(.peek) .nav-subpages {
   margin-left: 0;
   padding-left: 0;
   border-left: 0;
@@ -5968,4 +5992,91 @@
   .issue-focus {
     animation: none;
   }
+}
+
+/* ---- Tổng quan HPDI: mỗi vùng là một hàng, thẻ xếp lưới đều ---- */
+.ws-root .hpdi-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ws-root .hpdi-zone-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ws-root .hpdi-zone-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ws-root .hpdi-zone-key {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--ws-bg-soft);
+  border: 1px solid var(--ws-border);
+  color: var(--ws-accent);
+  font-size: 12px;
+  font-weight: 800;
+  align-self: center;
+}
+
+.ws-root .hpdi-zone-name {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ws-ink);
+}
+
+.ws-root .hpdi-zone-hint {
+  font-size: 12px;
+  color: var(--ws-muted);
+}
+
+.ws-root .hpdi-zone-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.ws-root .hpdi-zone-grid.is-mobile {
+  grid-template-columns: 1fr;
+}
+
+/* Tiêu đề hàng đã ghi vùng -> ẩn nhãn vùng lặp lại trên từng thẻ. */
+.ws-root .hpdi-zone-grid [data-zone-badge] {
+  display: none;
+}
+
+/* Thẻ nhiều nội dung (vd. Quy trình nhân sự) chiếm trọn hàng. */
+.ws-root .hpdi-zone-grid > .hpdi-card-wide {
+  grid-column: 1 / -1;
+}
+
+.ws-root .hpdi-card-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px 16px;
+  align-items: start;
+}
+
+.ws-root .hpdi-guards summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ws-text);
+}
+
+.ws-root .hpdi-guards ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
 }

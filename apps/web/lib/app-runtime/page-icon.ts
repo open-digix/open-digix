@@ -39,6 +39,8 @@ export const PAGE_ICONS = [
   ["calendar-check", "Kỳ công"],
   ["sliders", "Bộ quy tắc lương"],
   ["receipt", "Phiếu lương"],
+  ["wallet", "Kỳ lương"],
+  ["file-input", "Nhập thủ công"],
 ] as const;
 
 export type PageIconName = (typeof PAGE_ICONS)[number][0];
