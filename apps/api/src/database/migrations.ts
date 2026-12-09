@@ -41,6 +41,7 @@ import { payrollFoundationMigration } from './migrations/0021-payroll-foundation
 import { payrollRuleSetRejectMigration } from './migrations/0022-payroll-rule-set-reject';
 import { employeeImportsMigration } from './migrations/0022-employee-imports';
 import { employeeSoftDeleteMigration } from './migrations/0023-employee-soft-delete';
+import { businessRecordCodesMigration } from './migrations/0024-business-record-codes';
 
 export interface Migration {
   id: string;
@@ -76,4 +77,5 @@ export const migrations: readonly Migration[] = [
   payrollRuleSetRejectMigration,
   employeeImportsMigration,
   employeeSoftDeleteMigration,
+  businessRecordCodesMigration,
 ];

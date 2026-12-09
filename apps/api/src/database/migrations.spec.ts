@@ -43,7 +43,17 @@ describe('database migrations', () => {
       '0022_payroll_rule_set_reject',
       '0022_employee_imports',
       '0023_employee_soft_delete',
+      '0024_business_record_codes',
     ]);
+  });
+
+  it('assigns tenant/app-scoped record codes on the server with a unique constraint', () => {
+    const sql = migrations.at(-1)?.sql ?? '';
+    expect(sql).toContain('PARTITION BY tenant_id, application_id');
+    expect(sql).toContain('UNIQUE (tenant_id, application_id, record_code)');
+    expect(sql).toContain('BEFORE INSERT OR UPDATE ON business_records');
+    expect(sql).toContain('ON CONFLICT (tenant_id, application_id)');
+    expect(sql).toContain('applications_immutable_key');
   });
 
   it.each([
