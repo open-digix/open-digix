@@ -686,7 +686,6 @@ export default function NewAppWizard({
                               >
                                 {feat.label || getFeatureLabel(feat.id)}
                               </label>
-                              <code style={{ fontSize: 12, color: "var(--ws-muted)" }}>{feat.id}</code>
                               {!isSupported && (
                                 <span className="badge warning" style={{ fontSize: 11 }}>
                                   {feat.status}
@@ -772,7 +771,7 @@ export default function NewAppWizard({
             <div>
               <div className="eyebrow">BƯỚC 03 / 03</div>
               <h2 id="step3-heading">Thông tin ứng dụng</h2>
-              <p>Hoàn tất đặt tên và mã định danh để khởi tạo bản nháp v2.5</p>
+              <p>Hoàn tất đặt tên và mã ứng dụng để khởi tạo ứng dụng mới.</p>
             </div>
           </header>
 
@@ -862,7 +861,7 @@ export default function NewAppWizard({
             {/* Mã ứng dụng (appKey) */}
             <div>
               <label htmlFor="app-key-input" style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
-                Mã định danh ứng dụng (appKey) <span style={{ color: "var(--ws-danger)" }}>*</span>
+                Mã ứng dụng <span style={{ color: "var(--ws-danger)" }}>*</span>
               </label>
               <input
                 id="app-key-input"

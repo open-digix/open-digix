@@ -127,6 +127,12 @@ export const ACTION_LABELS: Record<string, string> = {
   import: "nhập dữ liệu",
   compute: "tính lương",
   update: "cập nhật",
+  delete: "xóa",
+  restore: "khôi phục",
+  list: "xem danh sách",
+  export: "xuất dữ liệu",
+  close: "đóng",
+  reopen: "mở lại",
   link_account: "liên kết tài khoản",
 };
 
