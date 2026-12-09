@@ -561,6 +561,7 @@ export class AttendanceService {
       endsAt: string;
       timeZone: string;
       ruleVersion: string;
+      lateGraceMinutes?: number;
     },
   ) {
     assertInterval(input.startsAt, input.endsAt);
@@ -571,16 +572,49 @@ export class AttendanceService {
         'A reviewed rule version is required.',
       );
     }
-    const row = await this.repository.createPeriod({
-      ...scope,
-      ...input,
-      versionId: await this.version(scope),
+    const grace =
+      input.lateGraceMinutes ??
+      (input.ruleVersion === VIETNAM_ATTENDANCE_POLICY.version
+        ? VIETNAM_ATTENDANCE_POLICY.lateGraceMinutes
+        : 0);
+    if (!Number.isSafeInteger(grace) || grace < 0) {
+      throw new UnprocessableEntityException(
+        'lateGraceMinutes must be a non-negative integer.',
+      );
+    }
+    if (
+      input.ruleVersion === VIETNAM_ATTENDANCE_POLICY.version &&
+      grace !== VIETNAM_ATTENDANCE_POLICY.lateGraceMinutes
+    ) {
+      throw new UnprocessableEntityException(
+        'This published rule version has a fixed grace threshold.',
+      );
+    }
+    const versionId = await this.version(scope);
+    const row = await this.repository.transaction(async (client) => {
+      await this.repository.lockApp(client, scope);
+      const existing = await this.repository.ruleGrace(
+        scope,
+        input.ruleVersion,
+        client,
+      );
+      if (existing !== null && existing !== grace) {
+        conflict(
+          'RULE_VERSION_CONFLICT',
+          'A rule version already uses a different grace threshold.',
+        );
+      }
+      return this.repository.createPeriod(
+        { ...scope, ...input, lateGraceMinutes: grace, versionId },
+        client,
+      );
     });
     return {
       id: row.id,
       startsAt: row.starts_at.toISOString(),
       endsAt: row.ends_at.toISOString(),
       ruleVersion: row.rule_version,
+      lateGraceMinutes: grace,
     };
   }
 
@@ -604,7 +638,12 @@ export class AttendanceService {
     );
     this.assertAssignmentsWithinPeriod(assignments, from, to);
     await this.requireSources(scope, assignments, events, requests);
-    return reconcile(assignments, events, requests);
+    return reconcile(
+      assignments,
+      events,
+      requests,
+      period.late_grace_minutes ?? 0,
+    );
   }
 
   async confirmPeriod(scope: ActorScope, id: string) {
@@ -646,6 +685,7 @@ export class AttendanceService {
         assignments,
         events,
         requests,
+        period.late_grace_minutes ?? 0,
       );
       if (previous) {
         const unchanged = confirmSnapshot(
@@ -655,6 +695,7 @@ export class AttendanceService {
           assignments,
           events,
           requests,
+          period.late_grace_minutes ?? 0,
         );
         if (unchanged.checksum === previous.checksum) {
           return {
@@ -721,6 +762,7 @@ export class AttendanceService {
         assignments,
         events,
         requests,
+        period.late_grace_minutes ?? 0,
       );
       const oldShape = { ...snapshot, revision: previous.revision };
       const oldHash = attendanceChecksum(oldShape);

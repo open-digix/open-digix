@@ -65,7 +65,10 @@ The present `app_shares` material-ID example cannot be reused unchanged.
 1. **Q4 baseline approved (2026-12-06):** monthly calendar periods in the
    worksite IANA time zone; overnight shifts use actual instants across DST;
    missing clock evidence is an exception, never an inferred absence/pay
-   deduction; late/early grace is policy-configured; leave/overtime affect
+   deduction; late/early grace is pinned to the period's rule version (default
+   0 minutes for tenant versions, 5 minutes for the immutable `vn-office-v1`
+   baseline); review and confirmed lines report both indicators without
+   changing observed minutes; leave/overtime affect
    attendance only after approval; request creator cannot approve their own
    request; confirmed snapshots are immutable and late corrections create an
    audited new revision. Each tenant still needs explicit rule values for

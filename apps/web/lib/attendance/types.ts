@@ -55,6 +55,7 @@ export interface Period {
   startsAt: string;
   endsAt: string;
   ruleVersion: string;
+  lateGraceMinutes?: number;
   latestRevision: number;
 }
 export interface AttendanceReadable {
@@ -89,6 +90,13 @@ export interface Review {
     eventIds: string[];
     approvedRequestIds: string[];
     observedMinutes: number;
+    punctuality?: {
+      lateMinutes: number;
+      earlyMinutes: number;
+      graceMinutes: number;
+      lateWithinGrace: boolean;
+      earlyWithinGrace: boolean;
+    } | null;
   }>;
   exceptions: Array<{
     code: string;

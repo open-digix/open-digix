@@ -104,6 +104,15 @@ function setup() {
       ends_at: new Date(assignment.endsAt),
       application_version_id: 'version-a',
       rule_version: 'approved-v1',
+      late_grace_minutes: 0,
+    }),
+    ruleGrace: jest.fn().mockResolvedValue(null),
+    createPeriod: jest.fn().mockResolvedValue({
+      id: 'period-a',
+      starts_at: new Date(assignment.startsAt),
+      ends_at: new Date(assignment.endsAt),
+      rule_version: 'tenant-v1',
+      late_grace_minutes: 3,
     }),
     latestSnapshot: jest.fn().mockResolvedValue(null),
     saveSnapshot: jest.fn().mockResolvedValue({
@@ -222,6 +231,62 @@ describe('AttendanceService Vietnam period cutoff', () => {
       ConflictException,
     );
     expect(repo.saveSnapshot).not.toHaveBeenCalled();
+  });
+});
+
+describe('AttendanceService versioned grace', () => {
+  const input = {
+    startsAt: '2026-12-01T00:00:00Z',
+    endsAt: '2027-01-01T00:00:00Z',
+    timeZone: 'UTC',
+    ruleVersion: 'tenant-v1',
+    lateGraceMinutes: 3,
+  };
+
+  it('pins a tenant threshold at period creation and rejects reuse of a changed version', async () => {
+    const { service, repo } = setup();
+    await service.createPeriod(actor, input);
+    expect(repo.createPeriod).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ruleVersion: 'tenant-v1',
+        lateGraceMinutes: 3,
+      }),
+      expect.anything(),
+    );
+    repo.ruleGrace.mockResolvedValue(3);
+    await service.createPeriod(actor, input);
+    repo.ruleGrace.mockResolvedValue(5);
+    await expect(service.createPeriod(actor, input)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(repo.createPeriod).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses the pinned threshold in review and confirmation', async () => {
+    const { service, repo } = setup();
+    repo.period.mockResolvedValue({
+      id: 'period-a',
+      starts_at: new Date('2026-12-05T00:00:00Z'),
+      ends_at: new Date('2026-12-06T00:00:00Z'),
+      rule_version: 'tenant-v2',
+      late_grace_minutes: 5,
+    });
+    repo.events.mockResolvedValue([
+      { ...events[0], eventAt: '2026-12-05T09:05:00Z' },
+      { ...events[1], eventAt: '2026-12-05T16:55:00Z' },
+    ]);
+    const reviewed = await service.reviewPeriod(actor, 'period-a');
+    expect(reviewed.lines[0].punctuality).toMatchObject({
+      lateMinutes: 5,
+      earlyMinutes: 5,
+      lateWithinGrace: true,
+      earlyWithinGrace: true,
+    });
+    const confirmed = await service.confirmPeriod(actor, 'period-a');
+    expect(confirmed.snapshot.ruleVersion).toBe('tenant-v2');
+    expect(confirmed.snapshot.lines[0].punctuality).toEqual(
+      reviewed.lines[0].punctuality,
+    );
   });
 });
 

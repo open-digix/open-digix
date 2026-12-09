@@ -180,11 +180,22 @@ export function periodBody(value: unknown) {
   assertInterval(startsAt, endsAt);
   const timeZone = text(input.timeZone, 'timeZone', 80);
   assertTimeZone(timeZone);
+  if (
+    input.lateGraceMinutes !== undefined &&
+    (typeof input.lateGraceMinutes !== 'number' ||
+      !Number.isSafeInteger(input.lateGraceMinutes) ||
+      input.lateGraceMinutes < 0)
+  ) {
+    throw new UnprocessableEntityException(
+      'lateGraceMinutes must be a non-negative integer.',
+    );
+  }
   return {
     startsAt,
     endsAt,
     timeZone,
     ruleVersion: text(input.ruleVersion, 'ruleVersion', 80),
+    lateGraceMinutes: input.lateGraceMinutes,
   };
 }
 

@@ -186,4 +186,67 @@ describe('attendance contract', () => {
     expect(result.exceptions).toEqual([]);
     expect(result.lines[0].observedMinutes).toBe(120);
   });
+
+  it('reports grace boundaries without crediting missing time or blocking confirmation', () => {
+    const shifted = [
+      { ...events[0], eventAt: '2026-12-05T22:05:00+07:00' },
+      { ...events[1], eventAt: '2026-12-06T05:55:00+07:00' },
+    ];
+    const reviewed = reconcile([assignment], shifted, [], 5);
+    expect(reviewed.lines[0]).toMatchObject({
+      observedMinutes: 470,
+      punctuality: {
+        lateMinutes: 5,
+        earlyMinutes: 5,
+        graceMinutes: 5,
+        lateWithinGrace: true,
+        earlyWithinGrace: true,
+      },
+    });
+    expect(reviewed.exceptions).toEqual([]);
+    expect(
+      confirmSnapshot('p', 1, 'tenant-v1', [assignment], shifted, [], 0)
+        .snapshot.lines[0].punctuality,
+    ).toMatchObject({
+      lateMinutes: 5,
+      earlyMinutes: 5,
+      lateWithinGrace: false,
+      earlyWithinGrace: false,
+    });
+    expect(
+      confirmSnapshot('p', 1, 'tenant-v2', [assignment], shifted, [], 5)
+        .snapshot.lines[0].punctuality,
+    ).toEqual(reviewed.lines[0].punctuality);
+  });
+
+  it('does not infer punctuality for missing punch or approved leave', () => {
+    expect(
+      reconcile([assignment], events.slice(0, 1), [], 5).lines[0],
+    ).toMatchObject({ punctuality: null });
+    expect(
+      reconcile([assignment], [], [{ ...request, type: 'leave' }], 5).lines[0]
+        .punctuality,
+    ).toBeNull();
+    expect(() => reconcile([assignment], events, [], -1)).toThrow(
+      UnprocessableEntityException,
+    );
+  });
+
+  it('does not count a fixed break as early departure', () => {
+    const day = {
+      ...assignment,
+      startsAt: '2026-12-05T08:00:00+07:00',
+      endsAt: '2026-12-05T17:00:00+07:00',
+    };
+    const punched = [
+      { ...events[0], eventAt: day.startsAt },
+      { ...events[1], eventAt: day.endsAt },
+    ];
+    expect(reconcile([day], punched, [], 0).lines[0].punctuality).toMatchObject(
+      {
+        lateMinutes: 0,
+        earlyMinutes: 0,
+      },
+    );
+  });
 });
