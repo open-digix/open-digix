@@ -60,7 +60,8 @@ async function renderHrOverview() {
     searchParams: Promise.resolve({}),
   });
   const content = page.props.children;
-  render(await content.type(content.props));
+  const body = await content.type(content.props);
+  render(await body.type(body.props));
 }
 
 describe("entry for members with no generic HR pages", () => {

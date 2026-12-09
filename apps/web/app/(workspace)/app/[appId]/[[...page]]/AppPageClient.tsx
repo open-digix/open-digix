@@ -16,7 +16,8 @@
 
 "use client";
 
-import { useMemo, useEffect } from "react";
+import { useMemo, useEffect, type ReactNode } from "react";
+import type { HpdiZone } from "@/components/app-runtime/layouts/HpdiOverviewLayout";
 import type { PublishedAppV25 } from "@/lib/app-runtime/types";
 import type { ListIncomingSharesResult } from "@/lib/app-sharing/types";
 import { ApiDataSource } from "@/lib/app-runtime/api-data-source";
@@ -31,6 +32,8 @@ interface AppPageClientProps {
   recordId?: string;
   roleId?: string;
   initialIncomingShares?: ListIncomingSharesResult;
+  /** Thẻ góp vào các vùng H/P/D/I của trang Tổng quan (vd. Nhân sự của app trộn). */
+  overviewZoneAddons?: Partial<Record<HpdiZone, ReactNode>>;
 }
 
 export default function AppPageClient({
@@ -42,6 +45,7 @@ export default function AppPageClient({
   recordId,
   roleId,
   initialIncomingShares,
+  overviewZoneAddons,
 }: AppPageClientProps) {
   useEffect(() => {
     if (app?.name) {
@@ -66,6 +70,8 @@ export default function AppPageClient({
         roleId={roleId}
         initialIncomingShares={initialIncomingShares}
         skipClientRoleFilter
+        hidePageTabs
+        overviewZoneAddons={overviewZoneAddons}
       />
     </div>
   );

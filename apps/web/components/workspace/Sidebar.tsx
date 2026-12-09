@@ -16,7 +16,7 @@
 
 "use client";
 
-import { useEffect, useLayoutEffect, useState, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useState, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -26,6 +26,7 @@ import { buildSurfaceUrl } from "../../lib/surface";
 import { useSurface } from "./SurfaceProvider";
 import { getPageIcon } from "../../lib/app-runtime/page-icon";
 import PageIcon from "../common/PageIcon";
+import packageJson from "../../package.json";
 import { attendancePageView } from "../../lib/app-runtime/attendance-pages";
 import {
   isDedicatedHrPage,
@@ -46,6 +47,35 @@ interface SidebarProps {
   onFocusOut?: (e: React.FocusEvent<HTMLElement>) => void;
   onShowTip?: (text: string, target: HTMLElement) => void;
   onHideTip?: () => void;
+}
+
+const DOMAIN_GROUPS: Array<{ key: string; label: string | null }> = [
+  // Trang Tổng quan (HPDI) đứng đầu, không cần tiêu đề nhóm.
+  { key: "overview", label: null },
+  { key: "erp", label: "MUA HÀNG & KHO" },
+  { key: "crm", label: "BÁN HÀNG" },
+  { key: "other", label: "CHUNG" },
+];
+
+type SidebarPage = ReturnType<typeof normalizeApp>["pages"][number];
+
+/** Chia trang theo mảng nghiệp vụ (giống nhóm NHÂN SỰ), giữ thứ tự trong từng nhóm. */
+function groupPagesByDomain(pages: SidebarPage[]) {
+  const domainOf = (page: SidebarPage) => {
+    if (page.layout === "hpdi_overview") return "overview";
+    const domains = new Set(
+      page.components
+        .map((component) => component.featureId?.split(".")[0])
+        .filter((domain): domain is string => Boolean(domain)),
+    );
+    if (domains.size !== 1) return "other";
+    const [domain] = [...domains];
+    return domain === "erp" || domain === "crm" ? domain : "other";
+  };
+  return DOMAIN_GROUPS.map((group) => ({
+    ...group,
+    pages: pages.filter((page) => domainOf(page) === group.key),
+  })).filter((group) => group.pages.length > 0);
 }
 
 export default function Sidebar({
@@ -81,6 +111,10 @@ export default function Sidebar({
   const runtimeMeta = useRuntimeMeta(currentAppId);
   const currentApp = runtimeMeta?.app ?? null;
 
+  const hasSharedOverview = Boolean(
+    currentApp?.features?.some((f) => /^(erp|crm)\./.test(f.id)) &&
+      currentApp?.pages?.some((page) => page.layout === "hpdi_overview"),
+  );
   const hasPayrollFeature = Boolean(
     currentApp?.features?.some((f) => f.id === "hr.payroll"),
   );
@@ -107,6 +141,7 @@ export default function Sidebar({
     x: number;
     y: number;
   } | null>(null);
+  const [hasMoreBelow, setHasMoreBelow] = useState(false);
   const isExpanded = Boolean(isPinned || isPeek || isOpen);
   const wasExpandedRef = useRef<boolean>(isExpanded);
 
@@ -148,8 +183,11 @@ export default function Sidebar({
     const updatePosition = () => {
       const navRect = nav.getBoundingClientRect();
       const iconRect = icon.getBoundingClientRect();
-      const x = iconRect.left - navRect.left + iconRect.width / 2 - 17;
-      const y = iconRect.top - navRect.top + iconRect.height / 2 - 17;
+      // Chỉ báo nằm trong vùng cuộn của nav -> cộng phần đã cuộn.
+      const x =
+        iconRect.left - navRect.left + nav.scrollLeft + iconRect.width / 2 - 17;
+      const y =
+        iconRect.top - navRect.top + nav.scrollTop + iconRect.height / 2 - 17;
       setActiveIconPosition((previous) =>
         previous?.x === x && previous.y === y ? previous : { x, y },
       );
@@ -164,6 +202,26 @@ export default function Sidebar({
     observer.observe(icon);
     return () => observer.disconnect();
   }, [pathname, currentApp, currentAppId, isExpanded, surface]);
+
+  // Thanh cuộn bị ẩn: theo dõi còn mục bên dưới để hiện dấu hiệu cuộn.
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const update = () =>
+      setHasMoreBelow(nav.scrollHeight - nav.scrollTop - nav.clientHeight > 4);
+    update();
+    nav.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(nav);
+    if (nav.firstElementChild) observer?.observe(nav.firstElementChild);
+    return () => {
+      nav.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      observer?.disconnect();
+    };
+  }, [pathname, currentApp, isExpanded, surface]);
 
   const isActive = (path: string) => {
     return pathname === path || pathname.startsWith(path + "/");
@@ -285,12 +343,6 @@ export default function Sidebar({
         {/* Nhóm ứng dụng hiện tại (nếu đang trong /app/[appId]) */}
         {currentAppId && currentApp && (
           <div className="nav-app-group">
-            <div
-              className="nav-group-label"
-              style={{ textTransform: "uppercase" }}
-            >
-              {currentApp.name}
-            </div>
             {(() => {
               const normalized = normalizeApp(currentApp);
               const hasHr = currentApp.features?.some((feature) =>
@@ -308,47 +360,60 @@ export default function Sidebar({
               const otherPages = menuPages.filter(
                 (page) => !employeePages.includes(page),
               );
-              return otherPages.map((page, index) => {
-                const pageSlug = page.path || page.id;
-                const pageHref = `/app/${currentAppId}/${pageSlug}`;
-                const pageTitle = page.label || page.id;
-                const isPageActive =
-                  pathname === pageHref ||
-                  pathname === `/app/${currentAppId}/${page.id}` ||
-                  (pathname === `/app/${currentAppId}` && index === 0);
+              const groups = groupPagesByDomain(otherPages);
+              return groups.map((group) => (
+                <Fragment key={group.key}>
+                  {group.label && (
+                    <div className="nav-group-label">{group.label}</div>
+                  )}
+                  {group.pages.map((page) => {
+                    // Trang đầu tiên theo thứ tự gốc là trang mặc định của app.
+                    const index = otherPages.indexOf(page);
+                    const pageSlug = page.path || page.id;
+                    const pageHref = `/app/${currentAppId}/${pageSlug}`;
+                    const pageTitle = page.label || page.id;
+                    const isPageActive =
+                      pathname === pageHref ||
+                      pathname === `/app/${currentAppId}/${page.id}` ||
+                      (pathname === `/app/${currentAppId}` && index === 0);
 
-                return (
-                  <Link
-                    key={page.id}
-                    href={pageHref}
-                    className={`nav-link ${isPageActive ? "active" : ""}`}
-                    aria-current={isPageActive ? "page" : undefined}
-                    data-tip={pageTitle}
-                    onClick={onClose}
-                    onMouseEnter={handleTipEnter(pageTitle)}
-                    onMouseLeave={onHideTip}
-                    onFocus={handleTipEnter(pageTitle)}
-                    onBlur={onHideTip}
-                  >
-                    <PageIcon name={getPageIcon(page)} />
-                    <span className="lbl">{pageTitle}</span>
-                  </Link>
-                );
-              });
+                    return (
+                      <Link
+                        key={page.id}
+                        href={pageHref}
+                        className={`nav-link ${isPageActive ? "active" : ""}`}
+                        aria-current={isPageActive ? "page" : undefined}
+                        data-tip={pageTitle}
+                        onClick={onClose}
+                        onMouseEnter={handleTipEnter(pageTitle)}
+                        onMouseLeave={onHideTip}
+                        onFocus={handleTipEnter(pageTitle)}
+                        onBlur={onHideTip}
+                      >
+                        <PageIcon name={getPageIcon(page)} />
+                        <span className="lbl">{pageTitle}</span>
+                      </Link>
+                    );
+                  })}
+                </Fragment>
+              ));
             })()}
             {(hasAttendanceFeature || hasPayrollFeature ||
               currentApp.features?.some((feature) => feature.id === "hr.employees")) && (
               <>
                 <div className="nav-group-label">NHÂN SỰ</div>
+                {/* App trộn đã có Tổng quan chung (gồm khối Nhân sự) ở đầu menu. */}
+                {!hasSharedOverview && (
                 <Link
                   href={`/app/${currentAppId}/nhan-su/tong-quan`}
                   className={`nav-link ${pathname === `/app/${currentAppId}/nhan-su/tong-quan` ? "active" : ""}`}
                   aria-current={pathname === `/app/${currentAppId}/nhan-su/tong-quan` ? "page" : undefined}
                   onClick={onClose}
                 >
-                  <PageIcon name="users" />
+                  <PageIcon name="dashboard" />
                   <span className="lbl">Tổng quan nhân sự</span>
                 </Link>
+                )}
               </>
             )}
             {normalizeApp(currentApp).pages
@@ -392,7 +457,7 @@ export default function Sidebar({
                   onFocus={handleTipEnter("Chấm công")}
                   onBlur={onHideTip}
                 >
-                  <PageIcon name="clock" />
+                  <PageIcon name="timer" />
                   <span className="lbl">Chấm công</span>
                 </Link>
                 <div
@@ -583,8 +648,36 @@ export default function Sidebar({
         )}
       </nav>
 
+      {/* Báo còn chức năng bên dưới (thanh cuộn đã ẩn). */}
+      <div className="side-nav-more" hidden={!hasMoreBelow}>
+        <button
+          type="button"
+          className="side-nav-more-btn"
+          aria-label="Còn chức năng bên dưới, cuộn xuống"
+          title="Còn chức năng bên dưới"
+          onClick={() =>
+            navRef.current?.scrollBy({
+              top: Math.max(120, (navRef.current?.clientHeight ?? 0) * 0.6),
+              behavior: "smooth",
+            })
+          }
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+      </div>
+
       <div className="side-bottom">
-        <div className="side-foot">DigiX Lab v0.0.3</div>
+        <div className="side-foot">DigiX Lab v{packageJson.version}</div>
       </div>
     </aside>
   );

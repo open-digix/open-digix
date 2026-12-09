@@ -32,7 +32,14 @@ export interface HpdiOverviewLayoutProps {
   viewport?: "1280" | "375";
   aiEnabled?: boolean;
   resourcePagePaths?: Record<string, string>;
+  /**
+   * Thẻ do phân hệ khác góp vào Tổng quan (vd. Nhân sự), đặt ĐẦU vùng H/P/D/I
+   * tương ứng để trang đọc liền mạch thay vì một khối tách rời bên dưới.
+   */
+  zoneAddons?: Partial<Record<HpdiZone, React.ReactNode>>;
 }
+
+export type HpdiZone = "H" | "P" | "D" | "I";
 
 function classifyZone(comp: NormalizedComponent): "H" | "P" | "D" | "I" {
   if (comp.zone === "H" || comp.zone === "P" || comp.zone === "D" || comp.zone === "I") {
@@ -63,8 +70,12 @@ export default function HpdiOverviewLayout({
   viewport = "1280",
   aiEnabled = true,
   resourcePagePaths,
+  zoneAddons,
 }: HpdiOverviewLayoutProps) {
-  if (components.length === 0) {
+  const hasAddons = Boolean(
+    zoneAddons && Object.values(zoneAddons).some(Boolean),
+  );
+  if (components.length === 0 && !hasAddons) {
     return (
       <div
         className="panel"
@@ -103,13 +114,15 @@ export default function HpdiOverviewLayout({
     >
       {(["H", "P", "D", "I"] as const).map((zoneKey) => {
         const list = zones[zoneKey];
-        if (list.length === 0) return null;
+        const addon = zoneAddons?.[zoneKey];
+        if (list.length === 0 && !addon) return null;
         return (
           <div
             key={zoneKey}
             data-testid={`hpdi-zone-${zoneKey}`}
             style={{ display: "flex", flexDirection: "column", gap: 12 }}
           >
+            {addon}
             {list.map((comp) => (
               <RenderDynamicComponent
                 key={comp.id}

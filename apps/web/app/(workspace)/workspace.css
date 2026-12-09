@@ -31,7 +31,6 @@
   --danger: var(--ws-danger);
   --warning: var(--ws-warning);
   --shadow: var(--ws-shadow);
-  --ws-nav-hover: rgb(255 255 255 / 5%);
 }
 
 .ws-root,
@@ -186,6 +185,89 @@
 .ws-root .side-nav {
   position: relative;
   padding: 0 12px;
+  /* Sidebar cao 100vh và overflow: hidden -> menu dài phải tự cuộn. */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Ẩn thanh cuộn; dùng .side-nav-more để báo còn mục bên dưới. */
+  scrollbar-width: none;
+}
+
+.ws-root .side-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.ws-root .side-nav-more {
+  position: relative;
+  flex: none;
+  height: 0;
+}
+
+.ws-root .side-nav-more[hidden] {
+  display: none;
+}
+
+.ws-root .side-nav-more::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 96px;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    var(--ws-sidebar-bg) 65%,
+    var(--ws-sidebar-bg) 100%
+  );
+  pointer-events: none;
+}
+
+.ws-root .side-nav-more-btn {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 28px;
+  height: 28px;
+  margin-left: -14px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--ws-sidebar-border);
+  border-radius: 999px;
+  background: var(--ws-sidebar-bg);
+  color: var(--ws-sidebar-text);
+  cursor: pointer;
+  animation: ws-side-nav-more-bounce 1.6s ease-in-out infinite;
+}
+
+.ws-root .side-nav-more-btn:hover,
+.ws-root .side-nav-more-btn:focus-visible {
+  color: var(--ws-accent);
+  border-color: var(--ws-accent);
+}
+
+.ws-root .side-nav-more-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+@keyframes ws-side-nav-more-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-root .side-nav-more-btn {
+    animation: none;
+  }
 }
 
 .ws-root .nav-active-indicator {

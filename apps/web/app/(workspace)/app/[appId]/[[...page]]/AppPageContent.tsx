@@ -39,6 +39,11 @@ import {
   resolveRuntimeTargetAppId,
 } from "@/lib/app-runtime/target-app-id";
 import AppPageClient from "./AppPageClient";
+import { Suspense } from "react";
+import {
+  HrModulesCard,
+  HrTasksCard,
+} from "../nhan-su/tong-quan/HrOverviewCards";
 
 interface AppPageContentProps {
   params: Promise<{ appId: string; page?: string[] }>;
@@ -316,7 +321,15 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
           isHrLandingOverviewPage(runtimePage),
       )
     : undefined;
-  if (hasHrWorkspace && (!requestedPageSlug || legacyOverview)) {
+  // App trộn HR với ERP/CRM vẫn mở trang chung đầu tiên; chỉ app thuần HR
+  // mới vào thẳng Tổng quan nhân sự.
+  const hasBusinessFeature = runtimeApp.features.some((feature) =>
+    /^(erp|crm)\./.test(feature.id),
+  );
+  if (
+    hasHrWorkspace &&
+    ((!requestedPageSlug && !hasBusinessFeature) || legacyOverview)
+  ) {
     redirect(`/app/${appId}/nhan-su/tong-quan`);
   }
   // B11 resolves permissions from the current application membership. Use
@@ -487,9 +500,41 @@ export default async function AppPageContent({ params }: AppPageContentProps) {
     }
   }
 
+  // App trộn ERP/CRM + Nhân sự: trang Tổng quan chung hiện thêm khối Nhân sự
+  // (chỉ tải dữ liệu nhân sự khi đang mở đúng trang Tổng quan).
+  const activePage = visiblePages.find((item) => item.id === activePageId);
+  const showHrOnOverview =
+    hasHrWorkspace &&
+    hasBusinessFeature &&
+    !recordId &&
+    activePage?.layout === "hpdi_overview";
+  // Thẻ Nhân sự theo HPDI: việc cần xử lý vào vùng H, phân hệ vào vùng D.
+  const overviewZoneAddons = showHrOnOverview
+    ? {
+        H: (
+          <Suspense fallback={null}>
+            <HrTasksCard
+              appId={appId}
+              skipAttendanceInbox={activePage.components.some(
+                (component) =>
+                  component.featureId === "hr.attendance" &&
+                  component.type === "my_tasks",
+              )}
+            />
+          </Suspense>
+        ),
+        D: (
+          <Suspense fallback={null}>
+            <HrModulesCard appId={appId} />
+          </Suspense>
+        ),
+      }
+    : undefined;
+
   return (
     <AppPageClient
       app={app}
+      overviewZoneAddons={overviewZoneAddons}
       targetAppId={targetAppId}
       currentMembershipId={currentMembershipId}
       userRoles={roles}

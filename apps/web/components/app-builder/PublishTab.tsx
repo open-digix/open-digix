@@ -353,7 +353,7 @@ export default function PublishTab({
                 color: "var(--ws-muted)",
               }}
             >
-              Phiên bản đã xuất bản chỉ đọc để bảo toàn ứng dụng đang chạy. Để chỉnh sửa tiếp, hãy tạo bản nháp mới.
+              Ứng dụng đang chạy bản v{publishResult?.version ?? draft.version}.
             </p>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
