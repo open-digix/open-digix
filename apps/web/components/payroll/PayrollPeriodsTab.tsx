@@ -18,11 +18,12 @@
 
 import { canPayroll } from "../../lib/payroll/access";
 import { ruleSetLabel } from "../../lib/payroll/labels";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import WorkspaceLoadingSkeleton from "../workspace/WorkspaceLoadingSkeleton";
 import PayrollCreatePeriodForm from "./PayrollCreatePeriodForm";
 import {
   computePayrollRunAction,
+  getInputBatchAction,
   syncPeriodInputsAction,
 } from "../../lib/payroll/actions";
 import {
@@ -81,6 +82,11 @@ export default function PayrollPeriodsTab({
   const [isComputing, setIsComputing] = useState(false);
   const [selectedRuleSetId, setSelectedRuleSetId] = useState("");
   const [selectedBatchId, setSelectedBatchId] = useState("");
+  const [batchInputs, setBatchInputs] = useState<{
+    batchId: string;
+    keys: string[] | null;
+    error: string | null;
+  } | null>(null);
 
   const [notice, setNotice] = useState<{
     kind: "success" | "error" | "conflict";
@@ -88,6 +94,60 @@ export default function PayrollPeriodsTab({
   } | null>(null);
 
   const isClosed = periodDetail?.status === "closed";
+  const detailPeriodId = periodDetail?.id;
+  const inputBatchId =
+    periodDetail?.inputBatches.find((batch) => batch.id === selectedBatchId)
+      ?.id ??
+    periodDetail?.inputBatches[0]?.id ??
+    "";
+  const inputKeys =
+    batchInputs?.batchId === inputBatchId ? batchInputs.keys : null;
+  const compatibleRules =
+    inputKeys === null
+      ? []
+      : approvedRuleSets.filter((rule) =>
+          rule.inputs.every((input) => inputKeys.includes(input)),
+        );
+  const ruleSetId =
+    approvedRuleSets.find((rule) => rule.id === selectedRuleSetId)?.id ??
+    compatibleRules[0]?.id ??
+    approvedRuleSets[0]?.id ??
+    "";
+  const selectedRule = approvedRuleSets.find((rule) => rule.id === ruleSetId);
+  const missingInputs =
+    inputKeys === null
+      ? []
+      : (selectedRule?.inputs ?? []).filter(
+          (input) => !inputKeys.includes(input),
+        );
+
+  useEffect(() => {
+    if (!detailPeriodId || !inputBatchId || !canCompute) return;
+    let cancelled = false;
+    void getInputBatchAction(appId, detailPeriodId, inputBatchId).then(
+      (result) => {
+        if (cancelled) return;
+        if (!result.ok) {
+          setBatchInputs({
+            batchId: inputBatchId,
+            keys: null,
+            error: result.message,
+          });
+          return;
+        }
+        const [first, ...rest] = result.data.lines;
+        const keys = first
+          ? Object.keys(first.values).filter((key) =>
+              rest.every((line) => Object.hasOwn(line.values, key)),
+            )
+          : [];
+        setBatchInputs({ batchId: inputBatchId, keys, error: null });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [appId, detailPeriodId, inputBatchId, canCompute]);
 
   const handleSyncSources = async () => {
     if (!periodDetail || isClosed || isSyncing) return;
@@ -111,6 +171,11 @@ export default function PayrollPeriodsTab({
         text: `Đã đồng bộ lô đầu vào (${res.data.lineCount} dòng).`,
       });
       await onRefreshDetail();
+    } catch {
+      setNotice({
+        kind: "error",
+        text: "Không thể lấy dữ liệu nguồn. Vui lòng thử lại hoặc nhập thủ công.",
+      });
     } finally {
       setIsSyncing(false);
     }
@@ -118,9 +183,6 @@ export default function PayrollPeriodsTab({
 
   const handleCompute = async () => {
     if (!periodDetail || isClosed || isComputing) return;
-    const ruleSetId = selectedRuleSetId || approvedRuleSets[0]?.id || "";
-    const inputBatchId =
-      selectedBatchId || periodDetail.inputBatches[0]?.id || "";
     if (!ruleSetId) {
       setNotice({
         kind: "error",
@@ -132,6 +194,16 @@ export default function PayrollPeriodsTab({
       setNotice({
         kind: "error",
         text: "Cần nhập ít nhất một lô đầu vào trước khi tính lương.",
+      });
+      return;
+    }
+    if (inputKeys === null || missingInputs.length > 0) {
+      setNotice({
+        kind: "error",
+        text:
+          inputKeys === null
+            ? "Chưa kiểm tra được dữ liệu của lô đầu vào."
+            : `Lô đầu vào thiếu: ${missingInputs.join(", ")}. Hãy chọn bộ quy tắc phù hợp.`,
       });
       return;
     }
@@ -210,7 +282,13 @@ export default function PayrollPeriodsTab({
         >
           <div>
             <h2 style={{ margin: 0, fontSize: 16 }}>Danh sách kỳ lương</h2>
-            <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--ws-muted)" }}>
+            <p
+              style={{
+                margin: "4px 0 0",
+                fontSize: 13,
+                color: "var(--ws-muted)",
+              }}
+            >
               Chọn một kỳ để xem lô đầu vào và các lần tính lương.
             </p>
           </div>
@@ -238,11 +316,15 @@ export default function PayrollPeriodsTab({
         )}
 
         {loadingPeriods ? (
-          <WorkspaceLoadingSkeleton label="Đang tải danh sách kỳ lương" fullPage={false} variant="table" />
+          <WorkspaceLoadingSkeleton
+            label="Đang tải danh sách kỳ lương"
+            fullPage={false}
+            variant="table"
+          />
         ) : periods.length === 0 ? (
           <p style={{ color: "var(--ws-muted)", margin: 0 }}>
             Chưa có kỳ lương nào.
-            {canCreatePeriod ? " Bấm \"Tạo kỳ\" để bắt đầu." : ""}
+            {canCreatePeriod ? ' Bấm "Tạo kỳ" để bắt đầu.' : ""}
           </p>
         ) : (
           <div style={{ overflowX: "auto" }}>
@@ -273,7 +355,8 @@ export default function PayrollPeriodsTab({
                       </td>
                       <td>{p.name}</td>
                       <td>
-                        {formatIsoDateVi(p.startDate)} → {formatIsoDateVi(p.endDate)}
+                        {formatIsoDateVi(p.startDate)} →{" "}
+                        {formatIsoDateVi(p.endDate)}
                       </td>
                       <td>
                         <span
@@ -304,7 +387,12 @@ export default function PayrollPeriodsTab({
       {selectedPeriodId && (
         <section className="panel" style={{ padding: 20 }}>
           {loadingDetail || !periodDetail ? (
-            <WorkspaceLoadingSkeleton label="Đang tải chi tiết kỳ lương" fullPage={false} variant="table" rows={3} />
+            <WorkspaceLoadingSkeleton
+              label="Đang tải chi tiết kỳ lương"
+              fullPage={false}
+              variant="table"
+              rows={3}
+            />
           ) : (
             <div style={{ display: "grid", gap: 20 }}>
               <div
@@ -320,7 +408,13 @@ export default function PayrollPeriodsTab({
                   <h2 style={{ margin: 0, fontSize: 16 }}>
                     Chi tiết kỳ: {periodDetail.code} — {periodDetail.name}
                   </h2>
-                  <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--ws-muted)" }}>
+                  <p
+                    style={{
+                      margin: "4px 0 0",
+                      fontSize: 13,
+                      color: "var(--ws-muted)",
+                    }}
+                  >
                     {formatIsoDateVi(periodDetail.startDate)} →{" "}
                     {formatIsoDateVi(periodDetail.endDate)}
                   </p>
@@ -351,33 +445,39 @@ export default function PayrollPeriodsTab({
                     Các lô đầu vào ({periodDetail.inputBatches.length})
                   </h3>
                   {canImport && (
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    <button
-                      type="button"
-                      className="button primary"
-                      disabled={isClosed}
-                      onClick={() => onOpenManualInput(periodDetail.id)}
-                      data-testid="btn-open-manual-input"
-                    >
-                      Nhập thủ công
-                    </button>
-                    <button
-                      type="button"
-                      className="button secondary"
-                      disabled={isClosed || isSyncing}
-                      onClick={() => void handleSyncSources()}
-                      data-testid="btn-sync-sources"
-                    >
-                      {isSyncing
-                        ? "Đang lấy dữ liệu..."
-                        : "Lấy từ Chấm công/Nhân sự"}
-                    </button>
-                  </div>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className="button primary"
+                        disabled={isClosed}
+                        onClick={() => onOpenManualInput(periodDetail.id)}
+                        data-testid="btn-open-manual-input"
+                      >
+                        Nhập thủ công
+                      </button>
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={isClosed || isSyncing}
+                        onClick={() => void handleSyncSources()}
+                        data-testid="btn-sync-sources"
+                      >
+                        {isSyncing
+                          ? "Đang lấy dữ liệu..."
+                          : "Lấy từ Chấm công/Nhân sự"}
+                      </button>
+                    </div>
                   )}
                 </div>
 
                 {periodDetail.inputBatches.length === 0 ? (
-                  <p style={{ color: "var(--ws-muted)", fontSize: 13, margin: 0 }}>
+                  <p
+                    style={{
+                      color: "var(--ws-muted)",
+                      fontSize: 13,
+                      margin: 0,
+                    }}
+                  >
                     Chưa có lô đầu vào nào trong kỳ này.
                   </p>
                 ) : (
@@ -408,80 +508,103 @@ export default function PayrollPeriodsTab({
 
               {canCompute && (
                 <>
-              {/* Khối Tính lương */}
-              <div
-                style={{
-                  padding: 14,
-                  borderRadius: 8,
-                  border: "1px solid var(--ws-border)",
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                  gap: 12,
-                  alignItems: "end",
-                }}
-              >
-                <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-                  <span>Bộ quy tắc đã duyệt</span>
-                  <select
-                    className="input"
-                    disabled={isClosed}
-                    value={selectedRuleSetId || approvedRuleSets[0]?.id || ""}
-                    onChange={(e) => setSelectedRuleSetId(e.target.value)}
-                    data-testid="select-compute-ruleset"
+                  {/* Khối Tính lương */}
+                  <div
+                    style={{
+                      padding: 14,
+                      borderRadius: 8,
+                      border: "1px solid var(--ws-border)",
+                      display: "grid",
+                      gridTemplateColumns:
+                        "repeat(auto-fit, minmax(220px, 1fr))",
+                      gap: 12,
+                      alignItems: "end",
+                    }}
                   >
-                    {approvedRuleSets.length === 0 ? (
-                      <option value="">Chưa có bộ quy tắc đã duyệt</option>
-                    ) : (
-                      approvedRuleSets.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {ruleSetLabel(r)}
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </label>
+                    <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                      <span>Bộ quy tắc đã duyệt</span>
+                      <select
+                        className="input"
+                        disabled={isClosed}
+                        value={ruleSetId}
+                        onChange={(e) => setSelectedRuleSetId(e.target.value)}
+                        data-testid="select-compute-ruleset"
+                      >
+                        {approvedRuleSets.length === 0 ? (
+                          <option value="">Chưa có bộ quy tắc đã duyệt</option>
+                        ) : (
+                          approvedRuleSets.map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {ruleSetLabel(r)}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                    </label>
 
-                <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
-                  <span>Lô đầu vào</span>
-                  <select
-                    className="input"
-                    disabled={isClosed}
-                    value={
-                      selectedBatchId || periodDetail.inputBatches[0]?.id || ""
-                    }
-                    onChange={(e) => setSelectedBatchId(e.target.value)}
-                    data-testid="select-compute-batch"
-                  >
-                    {periodDetail.inputBatches.length === 0 ? (
-                      <option value="">Chưa có lô đầu vào</option>
-                    ) : (
-                      periodDetail.inputBatches.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {formatSourceTypeVi(b.sourceType)} · {b.lineCount} dòng ·{" "}
-                          {new Date(b.createdAt).toLocaleString("vi-VN")}
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </label>
+                    <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
+                      <span>Lô đầu vào</span>
+                      <select
+                        className="input"
+                        disabled={isClosed}
+                        value={inputBatchId}
+                        onChange={(e) => {
+                          setSelectedBatchId(e.target.value);
+                          setSelectedRuleSetId("");
+                        }}
+                        data-testid="select-compute-batch"
+                      >
+                        {periodDetail.inputBatches.length === 0 ? (
+                          <option value="">Chưa có lô đầu vào</option>
+                        ) : (
+                          periodDetail.inputBatches.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {formatSourceTypeVi(b.sourceType)} · {b.lineCount}{" "}
+                              dòng ·{" "}
+                              {new Date(b.createdAt).toLocaleString("vi-VN")}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                    </label>
 
-                <div>
-                  <button
-                    type="button"
-                    className="button primary"
-                    disabled={
-                      isClosed ||
-                      isComputing ||
-                      approvedRuleSets.length === 0 ||
-                      periodDetail.inputBatches.length === 0
-                    }
-                    onClick={() => void handleCompute()}
-                    data-testid="btn-compute-payroll"
-                  >
-                    {isComputing ? "Đang tính..." : "Tính lương"}
-                  </button>
-                </div>
-              </div>
+                    <div>
+                      <button
+                        type="button"
+                        className="button primary"
+                        disabled={
+                          isClosed ||
+                          isComputing ||
+                          inputKeys === null ||
+                          missingInputs.length > 0 ||
+                          approvedRuleSets.length === 0 ||
+                          periodDetail.inputBatches.length === 0
+                        }
+                        onClick={() => void handleCompute()}
+                        data-testid="btn-compute-payroll"
+                      >
+                        {isComputing ? "Đang tính..." : "Tính lương"}
+                      </button>
+                    </div>
+                    {batchInputs?.batchId === inputBatchId &&
+                      batchInputs.error && (
+                        <p
+                          role="alert"
+                          style={{ margin: 0, color: "var(--ws-danger)" }}
+                        >
+                          {batchInputs.error}
+                        </p>
+                      )}
+                    {missingInputs.length > 0 && (
+                      <p
+                        role="alert"
+                        style={{ margin: 0, color: "var(--ws-danger)" }}
+                      >
+                        Lô đầu vào thiếu {missingInputs.join(", ")}. Chọn bộ quy
+                        tắc khác.
+                      </p>
+                    )}
+                  </div>
                 </>
               )}
 
@@ -491,7 +614,13 @@ export default function PayrollPeriodsTab({
                   Danh sách lần tính ({periodDetail.runs.length})
                 </h3>
                 {periodDetail.runs.length === 0 ? (
-                  <p style={{ color: "var(--ws-muted)", fontSize: 13, margin: 0 }}>
+                  <p
+                    style={{
+                      color: "var(--ws-muted)",
+                      fontSize: 13,
+                      margin: 0,
+                    }}
+                  >
                     Chưa có lần tính lương nào trong kỳ này.
                   </p>
                 ) : (
@@ -522,7 +651,12 @@ export default function PayrollPeriodsTab({
                             </td>
                             <td>
                               {run.blockedCount > 0 ? (
-                                <span style={{ color: "var(--ws-danger)", fontWeight: 600 }}>
+                                <span
+                                  style={{
+                                    color: "var(--ws-danger)",
+                                    fontWeight: 600,
+                                  }}
+                                >
                                   {run.blockedCount}
                                 </span>
                               ) : (

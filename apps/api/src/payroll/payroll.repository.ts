@@ -47,11 +47,16 @@ export function payrollNotFound(): never {
   });
 }
 
-export function payrollConflict(code: string, message?: string): never {
+export function payrollConflict(
+  code: string,
+  message?: string,
+  reason?: string,
+): never {
   throw new ConflictException({
     error: {
       code,
       message: message ?? 'Payroll operation conflicts with current state.',
+      ...(reason ? { reason } : {}),
     },
   });
 }
@@ -491,6 +496,31 @@ export class PayrollRepository {
       ],
     );
     return batch;
+  }
+
+  async matchingSourceBatch(
+    client: PoolClient,
+    scope: PayrollScope,
+    periodId: string,
+    sourceRef: string,
+    sourceRevision: string,
+    checksum: string,
+  ) {
+    const result = await client.query<Row>(
+      `SELECT ${BATCH_COLUMNS} FROM payroll_input_batches
+       WHERE tenant_id=$1 AND application_id=$2 AND period_id=$3
+         AND source_ref=$4 AND source_revision=$5 AND checksum=$6
+       ORDER BY created_at ASC LIMIT 1`,
+      [
+        scope.tenantId,
+        scope.appId,
+        periodId,
+        sourceRef,
+        sourceRevision,
+        checksum,
+      ],
+    );
+    return result.rows[0] ? mapBatch(result.rows[0]) : null;
   }
 
   // ---------- runs ----------

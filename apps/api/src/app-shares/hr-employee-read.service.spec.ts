@@ -105,6 +105,37 @@ function setup() {
 }
 
 describe('PostgreSQL C2 Employee read service (isolated port)', () => {
+  it.each([
+    [true, true],
+    [false, false],
+  ])(
+    'issues payroll identity fields only for a payroll target (%s)',
+    async (enabled, expected) => {
+      const { service, query } = setup();
+      query.mockResolvedValueOnce({ rows: [{ enabled }] });
+      query.mockResolvedValueOnce({ rows: [{ id: 'new-grant' }] });
+      await expect(
+        service.grant(
+          {
+            tenantId: input.employee.tenantId,
+            membershipId: input.actorMembershipId,
+          },
+          {
+            sourceAppId: input.employee.sourceAppId,
+            targetAppId: input.targetAppId,
+            employeeIds: [input.employee.employeeId],
+            targetRoles: ['employee'],
+            expiresAt: '2099-01-01T00:00:00Z',
+          },
+        ),
+      ).resolves.toBe('new-grant');
+      const calls = query.mock.calls as unknown as [string, unknown[]][];
+      const fields = calls[1][1][4] as string[];
+      expect(fields.includes('employeeCode')).toBe(expected);
+      expect(fields.includes('fullName')).toBe(expected);
+    },
+  );
+
   it('uses the current app Employee record without a cross-app grant', async () => {
     const { service, query, get, record } = setup();
     const local = {
