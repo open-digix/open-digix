@@ -28,6 +28,7 @@ describe('Attendance integration runtime registration', () => {
       '0020_attendance_foundation',
       '0021_attendance_employee_read_grants',
       '0024_attendance_shift_templates',
+      '0025_attendance_daily_schedule',
     ]);
     const attendanceMigrations = migrations.filter(({ id }) =>
       attendanceMigrationIds.has(id),
@@ -38,6 +39,7 @@ describe('Attendance integration runtime registration', () => {
             '0020_attendance_foundation',
             '0021_attendance_employee_read_grants',
             '0024_attendance_shift_templates',
+            '0025_attendance_daily_schedule',
           ]
         : [],
     );

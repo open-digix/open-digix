@@ -36,6 +36,7 @@ import { draftRoleAclBackfillMigration } from './migrations/0019-draft-role-acl'
 import { attendanceRuntimeEnabled } from '../attendance/attendance.integration-gate';
 import { attendanceMigration } from '../attendance/attendance.migration';
 import { attendanceSchedulingMigration } from '../attendance/attendance-scheduling.migration';
+import { attendanceDailyMigration } from '../attendance/attendance-daily.migration';
 import { attendanceEmployeeShareMigration } from '../app-shares/hr-employee-read.migration';
 import { employeeAssignmentsAndMembershipLinksMigration } from './migrations/0020-employee-assignments-and-membership-links';
 import { payrollFoundationMigration } from './migrations/0021-payroll-foundation';
@@ -78,4 +79,5 @@ export const migrations: readonly Migration[] = [
   employeeImportsMigration,
   employeeSoftDeleteMigration,
   ...(attendanceRuntimeEnabled() ? [attendanceSchedulingMigration] : []),
+  ...(attendanceRuntimeEnabled() ? [attendanceDailyMigration] : []),
 ];

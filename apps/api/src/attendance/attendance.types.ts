@@ -53,6 +53,28 @@ export interface ShiftTemplate {
   breakEndsAt: string | null;
 }
 
+/** One assignment and one shift ID, including overnight shifts. */
+export interface DailyShift {
+  id: string;
+  assignmentId: string;
+  applicationVersionId: string;
+  sourceVersion: number;
+  employeeRef: EmployeeRef;
+  localStartDate: string;
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
+  templateId: string | null;
+  /** The existing template has no version; this is a content fingerprint. */
+  templateVersion: null;
+  templateFingerprint: string | null;
+  batchId: string | null;
+  breakSnapshot: { startsAt: string; endsAt: string } | null;
+  status: 'active' | 'cancelled';
+  lockVersion: number;
+  ruleVersion: null;
+}
+
 export interface Assignment {
   id: string;
   shiftId: string;
