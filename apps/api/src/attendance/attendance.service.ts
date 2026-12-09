@@ -48,6 +48,7 @@ import {
   validateShiftTemplate,
   type ShiftTemplateInput,
 } from './attendance.schedule';
+import { createHash } from 'node:crypto';
 
 interface ActorScope {
   tenantId: string;
@@ -208,6 +209,17 @@ export class AttendanceService {
             ...scope,
             name: template.name,
             timeZone: template.timeZone,
+            templateId,
+            templateFingerprint: createHash('sha256')
+              .update(JSON.stringify(template))
+              .digest('hex'),
+            breakSnapshot:
+              template.breakStartsAt && template.breakEndsAt
+                ? {
+                    startsAt: template.breakStartsAt,
+                    endsAt: template.breakEndsAt,
+                  }
+                : null,
             ...occurrence,
           },
           client,

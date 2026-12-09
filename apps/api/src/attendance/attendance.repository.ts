@@ -199,14 +199,19 @@ export class AttendanceRepository {
       timeZone: string;
       startsAt: string;
       endsAt: string;
+      templateId?: string;
+      templateFingerprint?: string;
+      breakSnapshot?: { startsAt: string; endsAt: string } | null;
     },
     client?: PoolClient,
   ): Promise<Shift | null> {
     const result = await (client ?? this.pool).query<ShiftRow>(
       `INSERT INTO attendance_shifts
-         (tenant_id, application_id, application_version_id, name,
-          time_zone, starts_at, ends_at, created_by_membership_id)
-       SELECT $1, $2, v.id, $3, $4, $5, $6, $7
+          (tenant_id, application_id, application_version_id, name,
+           time_zone, starts_at, ends_at, created_by_membership_id,
+           local_start_date, template_id, template_fingerprint, break_snapshot)
+        SELECT $1, $2, v.id, $3, $4, $5, $6, $7,
+          ($5::timestamptz AT TIME ZONE $4)::date, $8, $9, $10
        FROM application_versions v
        WHERE v.tenant_id=$1 AND v.application_id=$2 AND v.status='published'
        ORDER BY v.version DESC LIMIT 1
@@ -219,6 +224,9 @@ export class AttendanceRepository {
         scope.startsAt,
         scope.endsAt,
         scope.actorMembershipId,
+        scope.templateId ?? null,
+        scope.templateFingerprint ?? null,
+        JSON.stringify(scope.breakSnapshot ?? null),
       ],
     );
     return result.rows[0] ? toShift(result.rows[0]) : null;
@@ -305,10 +313,13 @@ export class AttendanceRepository {
     client?: PoolClient,
   ): Promise<Assignment[]> {
     const result = await (client ?? this.pool).query<AssignmentRow>(
-      `SELECT * FROM attendance_assignments
-       WHERE tenant_id=$1 AND application_id=$2
-         AND starts_at < $4 AND ends_at > $3
-       ORDER BY starts_at, id LIMIT 1000`,
+      `SELECT a.* FROM attendance_assignments a
+        JOIN attendance_shifts s ON s.tenant_id=a.tenant_id
+          AND s.application_id=a.application_id AND s.id=a.shift_id
+        WHERE a.tenant_id=$1 AND a.application_id=$2
+          AND s.schedule_status='active'
+          AND a.starts_at < $4 AND a.ends_at > $3
+        ORDER BY a.starts_at, a.id LIMIT 1000`,
       [scope.tenantId, scope.applicationId, from, to],
     );
     return result.rows.map(toAssignment);
@@ -322,11 +333,14 @@ export class AttendanceRepository {
     client: PoolClient,
   ): Promise<Assignment[]> {
     const result = await client.query<AssignmentRow>(
-      `SELECT * FROM attendance_assignments
-       WHERE tenant_id=$1 AND application_id=$2
-         AND source_application_id=$3 AND employee_id=$4
-         AND starts_at < $6 AND ends_at > $5
-       ORDER BY starts_at, id LIMIT 1000`,
+      `SELECT a.* FROM attendance_assignments a
+        JOIN attendance_shifts s ON s.tenant_id=a.tenant_id
+          AND s.application_id=a.application_id AND s.id=a.shift_id
+        WHERE a.tenant_id=$1 AND a.application_id=$2
+          AND s.schedule_status='active'
+          AND a.source_application_id=$3 AND a.employee_id=$4
+          AND a.starts_at < $6 AND a.ends_at > $5
+        ORDER BY a.starts_at, a.id LIMIT 1000`,
       [
         scope.tenantId,
         scope.applicationId,
