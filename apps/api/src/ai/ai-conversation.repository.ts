@@ -20,6 +20,10 @@ import type {
   AiConversationMessage,
   AiConversationSummary,
 } from './ai-api.contract';
+import {
+  toAiActionProposalView,
+  type AiActionProposal,
+} from './ai-action-proposal.repository';
 
 export type {
   AiConversationDetail,
@@ -48,6 +52,59 @@ type ProposalStateRow = {
   executed_at: Date | string | null;
   updated_at: Date | string;
 };
+
+type ProposalRecoveryRow = ProposalStateRow & {
+  tenant_id: string;
+  application_id: string;
+  membership_id: string;
+  conversation_id: string | null;
+  tool: string;
+  domain: string;
+  operation: string;
+  target_id: string | null;
+  payload: Record<string, unknown>;
+  batch_items: AiActionProposal['batchItems'];
+  before_snapshot: Record<string, unknown> | null;
+  expected_version: number | null;
+  proposal_checksum: string;
+  idempotency_key: string;
+  expires_at: Date | string;
+  created_at: Date | string;
+  executed_at: Date | string | null;
+};
+
+function proposalForRecovery(row: ProposalRecoveryRow): AiActionProposal {
+  const iso = (value: Date | string) => new Date(value).toISOString();
+  return {
+    id: row.id,
+    tenantId: row.tenant_id,
+    applicationId: row.application_id,
+    membershipId: row.membership_id,
+    conversationId: row.conversation_id,
+    tool: row.tool as AiActionProposal['tool'],
+    domain: row.domain,
+    operation: row.operation,
+    targetId: row.target_id,
+    payload: row.payload,
+    batchItems: row.batch_items,
+    beforeSnapshot: row.before_snapshot,
+    expectedVersion: row.expected_version,
+    proposalChecksum: row.proposal_checksum,
+    idempotencyKey: row.idempotency_key,
+    status: row.status as AiActionProposal['status'],
+    approverMembershipId: row.approver_membership_id,
+    approvedAt: row.approved_at ? iso(row.approved_at) : null,
+    rejectionReason: row.rejection_reason,
+    resultRecordId: row.result_record_id,
+    resultVersion: row.result_version,
+    errorCode: row.error_code,
+    errorMessage: row.error_message,
+    expiresAt: iso(row.expires_at),
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
+    executedAt: row.executed_at ? iso(row.executed_at) : null,
+  };
+}
 
 function mapSummary(row: SummaryRow): AiConversationSummary {
   return {
@@ -130,9 +187,57 @@ export class AiConversationRepository {
     const proposalStateById = new Map(
       proposalStates.rows.map((row) => [row.id, row]),
     );
+    let messageRows = messages.rows;
+
+    // Older action previews could create the conversation and proposal in
+    // separate requests before the paired chat messages were persisted. If
+    // that happened, reopening history used to show the empty welcome state
+    // even though the proposal itself was still linked to the conversation.
+    // Recover a read-only view from the proposal so existing conversations
+    // remain usable; new writes still persist the normal user/assistant pair.
+    if (!messageRows.length && proposalStates.rows.length) {
+      const recovery = await this.pool.query<ProposalRecoveryRow>(
+        `SELECT id, tenant_id, application_id, membership_id, conversation_id,
+                tool, domain, operation, target_id, payload, batch_items,
+                before_snapshot, expected_version, proposal_checksum,
+                idempotency_key, status, approver_membership_id,
+                approved_at, rejection_reason, result_record_id,
+                result_version, error_code, error_message, expires_at,
+                created_at, updated_at, executed_at
+         FROM ai_action_proposals
+         WHERE tenant_id = $1 AND application_id = $2
+           AND conversation_id = $3 AND membership_id = $4
+         ORDER BY created_at ASC, id ASC`,
+        [tenantId, applicationId, conversationId, membershipId],
+      );
+      messageRows = recovery.rows.flatMap((row) => {
+        const proposal = proposalForRecovery(row);
+        return [
+          {
+            id: `recovered-${row.id}-user`,
+            role: 'user' as const,
+            status: null,
+            content: conversation.rows[0].title,
+            response: null,
+            createdAt: proposal.createdAt,
+          },
+          {
+            id: `recovered-${row.id}-assistant`,
+            role: 'assistant' as const,
+            status: null,
+            content: `AI đề xuất ${proposal.tool}`,
+            response: {
+              status: 'action_proposal',
+              proposal: toAiActionProposalView(proposal),
+            },
+            createdAt: proposal.createdAt,
+          },
+        ];
+      });
+    }
     return {
       ...mapSummary(conversation.rows[0]),
-      messages: messages.rows.map((row) => {
+      messages: messageRows.map((row) => {
         const response = row.response;
         const storedProposal =
           response &&
