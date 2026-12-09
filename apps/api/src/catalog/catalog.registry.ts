@@ -163,7 +163,7 @@ export const CATALOG_FEATURES = Object.freeze([
       action('hr.employees', 'employees', 'link_account'),
     ],
     dependencies: [],
-    components: ['form', 'table', 'detail', 'action'],
+    components: ['form', 'table', 'detail', 'action', 'context_assistant'],
     status: 'supported',
   }),
   ...(attendanceRuntimeEnabled()
@@ -192,7 +192,7 @@ export const CATALOG_FEATURES = Object.freeze([
             action('hr.attendance', 'periods', 'reconcile'),
           ],
           dependencies: ['hr.employees'],
-          components: ['table', 'detail', 'action', 'my_tasks'],
+          components: ['table', 'detail', 'action', 'my_tasks', 'context_assistant'],
           status: 'supported',
         }),
       ]
@@ -218,7 +218,7 @@ export const CATALOG_FEATURES = Object.freeze([
       action('hr.payroll', 'payslips', 'read'),
     ],
     dependencies: [],
-    components: ['form', 'table', 'detail', 'action'],
+    components: ['form', 'table', 'detail', 'action', 'context_assistant'],
     status: 'supported',
   }),
 ] satisfies readonly CatalogFeature[]);

@@ -42,6 +42,8 @@ interface Fixture {
   pages: {
     path: string;
     components: {
+      id?: string;
+      label?: string;
       resource: string;
       featureId?: string;
       action?: string;
@@ -304,6 +306,29 @@ describe('AppV2Validator', () => {
     value.pages[2].components[0].resource = 'receipts';
     has(value, 'READ_ONLY_COMPONENT_ACTION', '/pages/2/components/0/action');
   });
+
+  it.each(['hr.employees', 'hr.payroll', ...(catalog.features.some((f) => f.id === 'hr.attendance') ? ['hr.attendance'] : [])])(
+    'accepts the default HR context assistant for %s',
+    (featureId) => {
+      const value = load('erp-a-app-v2.5.json');
+      const feature = catalog.features.find((f) => f.id === featureId)!;
+      const resource = feature.resources[0];
+      if (featureId === 'hr.attendance') {
+        value.features.push({ id: 'hr.employees', version: 1 });
+      }
+      value.features.push({ id: featureId, version: feature.version });
+      value.roles[0].permissions.push(`${featureId}.${resource}.read`);
+      value.pages[0].components.push({
+        id: `hr_context_${featureId.replace('.', '_')}`,
+        type: 'context_assistant',
+        featureId,
+        resource,
+        zone: 'I',
+        label: 'Trợ lý ngữ cảnh Nhân sự',
+      });
+      expect(validate(value, draft).issues).toEqual([]);
+    },
+  );
 
   it('checks visible roles, page identity, order, zone and component version', () => {
     const value = load('crm-a-app-v2.5.json');
