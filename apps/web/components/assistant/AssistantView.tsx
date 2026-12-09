@@ -18,6 +18,7 @@
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import Link from "next/link";
+import { notifyEmployeeRecordsChanged } from "@/lib/employees/records-changed";
 import AssistantHistory from "./AssistantHistory";
 import ConfirmDialog from "../common/ConfirmDialog";
 import {
@@ -993,6 +994,16 @@ export default function AssistantView({
           status: "answered",
           answer: text,
         });
+        if (response.data.status === "executed") {
+          const created = Number(proposalToConfirm.tool === "employees.create") +
+            (proposalToConfirm.batchItems ?? []).filter(
+              (item) => typeof item === "object" && item !== null &&
+                "tool" in item && item.tool === "employees.create",
+            ).length;
+          if (created > 0) {
+            notifyEmployeeRecordsChanged({ appId: proposalToConfirm.appId, created });
+          }
+        }
       }
     } finally {
       setActionBusy(false);
