@@ -199,6 +199,11 @@
   display: none;
 }
 
+.ws-root .side-system-nav {
+  flex: none;
+  padding: 0 12px 12px;
+}
+
 .ws-root .side-nav-more {
   position: relative;
   flex: none;

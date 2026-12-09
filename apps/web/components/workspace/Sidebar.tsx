@@ -507,33 +507,7 @@ export default function Sidebar({
           </div>
         )}
 
-        {surface === "app" ? (
-          <>
-            <div className="nav-group-label">HỆ THỐNG</div>
-            <a
-              href={controlAppsHref}
-              className="nav-link"
-              data-tip="Về trang quản lý"
-              onClick={onClose}
-              onMouseEnter={handleTipEnter("Về trang quản lý")}
-              onMouseLeave={onHideTip}
-              onFocus={handleTipEnter("Về trang quản lý")}
-              onBlur={onHideTip}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                aria-hidden="true"
-              >
-                <path d="M19 12H5" />
-                <polyline points="12 19 5 12 12 5" />
-              </svg>
-              <span className="lbl">Về trang quản lý</span>
-            </a>
-          </>
-        ) : (
+        {surface !== "app" && (
           <>
             {/* Nhóm HỆ THỐNG */}
             <div className="nav-group-label">HỆ THỐNG</div>
@@ -651,6 +625,34 @@ export default function Sidebar({
           </svg>
         </button>
       </div>
+
+      {surface === "app" && (
+        <nav className="side-system-nav" aria-label="Điều hướng hệ thống">
+          <div className="nav-group-label">HỆ THỐNG</div>
+          <a
+            href={controlAppsHref}
+            className="nav-link"
+            data-tip="Về trang quản lý"
+            onClick={onClose}
+            onMouseEnter={handleTipEnter("Về trang quản lý")}
+            onMouseLeave={onHideTip}
+            onFocus={handleTipEnter("Về trang quản lý")}
+            onBlur={onHideTip}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              aria-hidden="true"
+            >
+              <path d="M19 12H5" />
+              <polyline points="12 19 5 12 12 5" />
+            </svg>
+            <span className="lbl">Về trang quản lý</span>
+          </a>
+        </nav>
+      )}
 
       <div className="side-bottom">
         <div className="side-foot">DigiX Lab v{packageJson.version}</div>
