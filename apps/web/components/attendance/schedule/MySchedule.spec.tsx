@@ -130,9 +130,26 @@ describe("AttendanceSchedule — lịch của đội", () => {
   beforeEach(() => {
     team.mockReset();
     templates.mockReset().mockResolvedValue({ ok: true, data: [] });
-    assignedTeams.mockReset().mockResolvedValue({ ok: true, data: [] });
+    assignedTeams.mockReset().mockResolvedValue({
+      ok: true,
+      data: { items: [], allTeams: false },
+    });
     replace.mockReset();
     search = "";
+  });
+
+  it("hiện bảng khung khi lịch đang tải", () => {
+    team.mockReturnValue(new Promise(() => {}));
+    render(
+      <AttendanceSchedule
+        appId={FIXTURE_APP_ID}
+        today="2026-12-09"
+        canChange={false}
+      />,
+    );
+    const loading = screen.getByRole("status", { name: "Đang tải lịch ca" });
+    expect(within(loading).getByRole("table", { hidden: true })).toBeInTheDocument();
+    expect(screen.queryByText("Đang tải lịch ca…")).not.toBeInTheDocument();
   });
 
   it("chỉ tải khoảng đang nhìn thấy và hiện lưới", async () => {
@@ -148,7 +165,6 @@ describe("AttendanceSchedule — lịch của đội", () => {
       <AttendanceSchedule
         appId={FIXTURE_APP_ID}
         today="2026-12-09"
-        canPlan={false}
         canChange={false}
       />,
     );
@@ -160,6 +176,10 @@ describe("AttendanceSchedule — lịch của đội", () => {
       undefined,
     );
     expect(screen.queryByText("Phân lịch theo mẫu ca")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Xem trước" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Nhóm được giao")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Điều hướng lịch" })).getByText("Tháng 12/2026")).toBeInTheDocument();
+    expect(screen.queryByText(/Chưa có ca được phép xem/)).not.toBeInTheDocument();
   });
 
   it("mất quyền (403) thì không giữ dữ liệu cũ", async () => {
@@ -173,7 +193,6 @@ describe("AttendanceSchedule — lịch của đội", () => {
       <AttendanceSchedule
         appId={FIXTURE_APP_ID}
         today="2026-12-09"
-        canPlan
         canChange
       />,
     );
@@ -181,6 +200,49 @@ describe("AttendanceSchedule — lịch của đội", () => {
       "không có quyền",
     );
     expect(screen.queryByRole("grid")).not.toBeInTheDocument();
+  });
+
+  it("báo phạm vi người duyệt khi chưa có ca và chưa được giao nhóm", async () => {
+    team.mockResolvedValue({
+      ok: true,
+      data: { items: [], employees: [], nextCursor: null },
+    });
+    render(
+      <AttendanceSchedule
+        appId={FIXTURE_APP_ID}
+        today="2026-12-09"
+        canChange={false}
+      />,
+    );
+    expect(await screen.findByText(/Chưa có ca được phép xem/)).toHaveTextContent(
+      "nhân viên chọn bạn làm người duyệt hoặc nhóm được quản trị cấp quyền",
+    );
+  });
+
+  it("quản trị xem toàn bộ lịch dù chưa có nhóm được giao", async () => {
+    assignedTeams.mockResolvedValue({
+      ok: true,
+      data: { items: [], allTeams: true },
+    });
+    team.mockResolvedValue({
+      ok: true,
+      data: {
+        items: FIXTURE_SHIFTS,
+        employees: FIXTURE_EMPLOYEES,
+        nextCursor: null,
+      },
+    });
+    render(
+      <AttendanceSchedule
+        appId={FIXTURE_APP_ID}
+        today="2026-12-09"
+        canChange={false}
+      />,
+    );
+    expect(await screen.findByRole("grid")).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: "Tất cả nhóm" })).toBeInTheDocument();
+    expect(screen.queryByText(/Chưa có ca được phép xem/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/\+1 ngày/).length).toBeGreaterThan(0);
   });
 
   it("đổi bộ lọc danh sách ghi vào URL", async () => {
@@ -197,7 +259,6 @@ describe("AttendanceSchedule — lịch của đội", () => {
       <AttendanceSchedule
         appId={FIXTURE_APP_ID}
         today="2026-12-09"
-        canPlan={false}
         canChange={false}
       />,
     );
@@ -214,7 +275,10 @@ describe("AttendanceSchedule — lịch của đội", () => {
   it("chỉ chọn nhóm được cấp và tải lại lịch theo nhóm", async () => {
     assignedTeams.mockResolvedValue({
       ok: true,
-      data: [{ teamId: "dept-1", sourceAppId: FIXTURE_APP_ID }],
+      data: {
+        items: [{ teamId: "dept-1", sourceAppId: FIXTURE_APP_ID }],
+        allTeams: false,
+      },
     });
     team.mockResolvedValue({
       ok: true,
@@ -228,14 +292,14 @@ describe("AttendanceSchedule — lịch của đội", () => {
       <AttendanceSchedule
         appId={FIXTURE_APP_ID}
         today="2026-12-09"
-        canPlan={false}
         canChange={false}
       />,
     );
     await screen.findByRole("option", { name: "dept-1" });
+    expect(screen.queryByText(/Chưa có ca được phép xem/)).not.toBeInTheDocument();
     await userEvent
       .setup()
-      .selectOptions(screen.getByLabelText("Nhóm/đơn vị được giao"), "dept-1");
+      .selectOptions(screen.getByLabelText("Nhóm được giao"), "dept-1");
     await waitFor(() =>
       expect(team).toHaveBeenLastCalledWith(
         FIXTURE_APP_ID,

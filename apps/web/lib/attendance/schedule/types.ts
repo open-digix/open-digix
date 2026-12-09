@@ -32,6 +32,11 @@ export interface ScheduleTeam {
   teamId: string;
 }
 
+export interface ScheduleTeamsResult {
+  items: ScheduleTeam[];
+  allTeams: boolean;
+}
+
 export interface ScheduleEmployee {
   employeeRef: ScheduleEmployeeRef;
   employeeCode: string;

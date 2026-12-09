@@ -28,7 +28,7 @@ import type {
   SchedulePreviewInput,
   SchedulePreviewOutcome,
   ScheduleResult,
-  ScheduleTeam,
+  ScheduleTeamsResult,
   ShiftHistoryEntry,
   ShiftTemplate,
 } from "./types";
@@ -216,12 +216,12 @@ export async function listShiftTemplates(
 
 export async function listScheduleTeams(
   appId: string,
-): Promise<ScheduleResult<ScheduleTeam[]>> {
+): Promise<ScheduleResult<ScheduleTeamsResult>> {
   return run(async () => {
-    const result = await apiCall<{ items: ScheduleTeam[] }>(
+    const result = await apiCall<ScheduleTeamsResult>(
       `${base(appId)}/schedule/teams`,
     );
-    return result.items;
+    return result;
   });
 }
 

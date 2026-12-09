@@ -328,6 +328,26 @@ export class AttendanceDailyService {
     return this.employee(scope, shift.employeeRef, shift.startsAt);
   }
 
+  private async canReadTeamShift(
+    scope: DailyScope,
+    shift: DailyShift,
+    projection: EmployeeProjection,
+  ): Promise<boolean> {
+    if (
+      scope.isTenantAdmin ||
+      projection.approverMembershipId === scope.actorMembershipId
+    )
+      return true;
+    return (
+      !!projection.departmentRef &&
+      (await this.repo.hasTeamScope(
+        scope,
+        shift.employeeRef.sourceAppId,
+        projection.departmentRef,
+      ))
+    );
+  }
+
   async createCalendar(
     scope: DailyScope,
     input: {
@@ -373,7 +393,10 @@ export class AttendanceDailyService {
   }
 
   async teams(scope: DailyScope) {
-    return { items: await this.repo.teams(scope) };
+    return {
+      items: await this.repo.teams(scope),
+      allTeams: scope.isTenantAdmin === true,
+    };
   }
 
   async list(
@@ -389,6 +412,7 @@ export class AttendanceDailyService {
   ) {
     if (
       !self &&
+      !scope.isTenantAdmin &&
       query.teamId &&
       !(await this.repo.hasAnyTeamScope(scope, query.teamId))
     )
@@ -419,12 +443,7 @@ export class AttendanceDailyService {
             shift.employeeRef.employeeId === ref?.employeeId) ||
           (!self &&
             (!query.teamId || projection.departmentRef === query.teamId) &&
-            !!projection.departmentRef &&
-            (await this.repo.hasTeamScope(
-              scope,
-              shift.employeeRef.sourceAppId,
-              projection.departmentRef,
-            )))
+            (await this.canReadTeamShift(scope, shift, projection)))
         )
           items.push(shift);
       } catch (error) {
@@ -464,15 +483,7 @@ export class AttendanceDailyService {
       )
         throw new NotFoundException('Daily shift not found.');
     }
-    if (
-      !self &&
-      (!projection.departmentRef ||
-        !(await this.repo.hasTeamScope(
-          scope,
-          shift.employeeRef.sourceAppId,
-          projection.departmentRef,
-        )))
-    )
+    if (!self && !(await this.canReadTeamShift(scope, shift, projection)))
       throw new NotFoundException('Daily shift not found.');
     return { ...shift, history: await this.repo.history(scope, id) };
   }

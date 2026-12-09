@@ -33,6 +33,7 @@ export class AttendanceDailyController {
       tenantId: context.membership.tenant.id,
       applicationId: parseAppId(appId),
       actorMembershipId: context.membership.id,
+      isTenantAdmin: context.membership.roles.includes('tenant_admin'),
     };
   }
 

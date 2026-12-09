@@ -20,10 +20,10 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "./LichCa.module.css";
-import ScheduleBatchForm from "./ScheduleBatchForm";
 import ScheduleDayView from "./ScheduleDayView";
 import ScheduleGrid from "./ScheduleGrid";
 import ScheduleList from "./ScheduleList";
+import ScheduleSkeleton from "./ScheduleSkeleton";
 import ShiftDetailPanel from "./ShiftDetailPanel";
 import {
   listSchedule,
@@ -52,8 +52,12 @@ import type {
 export interface AttendanceScheduleProps {
   appId: string;
   today: string;
-  canPlan: boolean;
   canChange: boolean;
+}
+
+function displayDate(value: string): string {
+  const [year, month, day] = value.split("-");
+  return `${day}/${month}/${year}`;
 }
 
 /**
@@ -63,7 +67,6 @@ export interface AttendanceScheduleProps {
 export default function AttendanceSchedule({
   appId,
   today,
-  canPlan,
   canChange,
 }: AttendanceScheduleProps) {
   const router = useRouter();
@@ -75,6 +78,12 @@ export default function AttendanceSchedule({
     [params, today],
   );
   const range = visibleRange(state.view, state.month, state.date);
+  const periodLabel =
+    state.view === "thang" || state.view === "danh-sach"
+      ? `Tháng ${Number(state.month.slice(5))}/${state.month.slice(0, 4)}`
+      : state.view === "tuan"
+        ? `${displayDate(range.fromDate)} – ${displayDate(range.toDate)}`
+        : displayDate(range.fromDate);
   const [loaded, setLoaded] = useState<{
     key: string;
     data: ScheduleListResult | null;
@@ -84,12 +93,15 @@ export default function AttendanceSchedule({
   const [teamOptions, setTeamOptions] = useState<{
     appId: string;
     items: ScheduleTeam[];
+    allTeams: boolean;
+    error: string | null;
   } | null>(null);
   const [teamSelection, setTeamSelection] = useState<{
     appId: string;
     id: string;
   } | null>(null);
   const teams = teamOptions?.appId === appId ? teamOptions.items : [];
+  const allTeams = teamOptions?.appId === appId && teamOptions.allTeams;
   const teamId = teamSelection?.appId === appId ? teamSelection.id : "";
   const [open, setOpen] = useState<{
     shift: DailyShift;
@@ -137,14 +149,19 @@ export default function AttendanceSchedule({
     let active = true;
     void listScheduleTeams(appId).then((result) => {
       if (active)
-        setTeamOptions({ appId, items: result.ok ? result.data : [] });
+        setTeamOptions({
+          appId,
+          items: result.ok ? result.data.items : [],
+          allTeams: result.ok ? result.data.allTeams : false,
+          error: result.ok ? null : result.message,
+        });
     });
     return () => {
       active = false;
     };
   }, [appId]);
 
-  // Mẫu ca dùng cho form phân lịch và để hiện tên mẫu trong chi tiết ca.
+  // Mẫu ca dùng để hiện tên mẫu trong chi tiết ca.
   useEffect(() => {
     let active = true;
     void listShiftTemplates(appId).then((result) => {
@@ -192,92 +209,90 @@ export default function AttendanceSchedule({
         <div>
           <div className="eyebrow">NHÂN SỰ · CHẤM CÔNG</div>
           <h1 id="lich-ca-title">Lịch ca</h1>
-          <p>Phân lịch theo mẫu ca và xem ca của từng nhân viên theo ngày.</p>
+          <p>Xem ca của từng nhân viên theo ngày.</p>
         </div>
       </header>
 
-      {canPlan && (
-        <ScheduleBatchForm
-          appId={appId}
-          templates={templates}
-          employees={data?.employees ?? []}
-          defaultMonthStart={range.fromDate}
-          onApplied={() => setReloadKey((value) => value + 1)}
-          teamId={teamId || undefined}
-        />
-      )}
-
-      <div className={styles.toolbar}>
-        <label>
-          Nhóm/đơn vị được giao
-          <select
-            value={teamId}
-            onChange={(event) =>
-              setTeamSelection({ appId, id: event.target.value })
-            }
-          >
-            <option value="">Tất cả nhóm được giao</option>
-            {teams.map((team) => (
-              <option
-                key={`${team.sourceAppId}:${team.teamId}`}
-                value={team.teamId}
+      <div className={`${styles.toolbar} ${styles.scheduleToolbar}`}>
+        <div className={styles.toolbarPrimary}>
+          <nav className={styles.viewSwitch} aria-label="Kiểu xem">
+            {SCHEDULE_VIEWS.map((view) => (
+              <Link
+                key={view}
+                href={`${pathname}?${serializeScheduleUrl({ ...state, view, page: 1 })}`}
+                aria-current={state.view === view ? "page" : undefined}
+                scroll={false}
               >
-                {team.teamId}
-              </option>
+                {SCHEDULE_VIEW_LABELS[view]}
+              </Link>
             ))}
-          </select>
-        </label>
-        <nav className={styles.viewSwitch} aria-label="Kiểu xem">
-          {SCHEDULE_VIEWS.map((view) => (
-            <Link
-              key={view}
-              href={`${pathname}?${serializeScheduleUrl({ ...state, view, page: 1 })}`}
-              aria-current={state.view === view ? "page" : undefined}
-              scroll={false}
-            >
-              {SCHEDULE_VIEW_LABELS[view]}
-            </Link>
-          ))}
-        </nav>
-        <button
-          type="button"
-          className="button secondary"
-          onClick={() => step(-1)}
-        >
-          ← Trước
-        </button>
-        <span aria-live="polite">
-          {range.fromDate === range.toDate
-            ? range.fromDate
-            : `${range.fromDate} → ${range.toDate}`}
-        </span>
-        <button
-          type="button"
-          className="button secondary"
-          onClick={() => step(1)}
-        >
-          Sau →
-        </button>
-        <button
-          type="button"
-          className="button secondary"
-          disabled={loading}
-          onClick={() => setReloadKey((value) => value + 1)}
-        >
-          Tải lại
-        </button>
+          </nav>
+          <div className={styles.periodNav} role="group" aria-label="Điều hướng lịch">
+            <button type="button" className="button secondary" onClick={() => step(-1)}>
+              ← Trước
+            </button>
+            <strong className={styles.periodLabel} aria-live="polite">
+              {periodLabel}
+            </strong>
+            <button type="button" className="button secondary" onClick={() => step(1)}>
+              Sau →
+            </button>
+          </div>
+        </div>
+        <div className={styles.toolbarActions}>
+          {(allTeams || teams.length > 0) && (
+            <label className={styles.teamFilter}>
+              <span>{allTeams ? "Nhóm/đơn vị" : "Nhóm được giao"}</span>
+              <select
+                value={teamId}
+                onChange={(event) =>
+                  setTeamSelection({ appId, id: event.target.value })
+                }
+              >
+                <option value="">{allTeams ? "Tất cả nhóm" : "Tất cả ca được xem"}</option>
+                {teams.map((team) => (
+                  <option
+                    key={`${team.sourceAppId}:${team.teamId}`}
+                    value={team.teamId}
+                  >
+                    {team.teamId}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button
+            type="button"
+            className="button secondary"
+            disabled={loading}
+            onClick={() => setReloadKey((value) => value + 1)}
+          >
+            Tải lại
+          </button>
+        </div>
       </div>
       <p className={styles.hint}>
-        Ca qua đêm thuộc ngày bắt đầu và ghi “+1 ngày”. Bấm vào ô (hoặc dùng
-        phím mũi tên rồi Enter) để xem chi tiết.
+        Ca qua đêm hiển thị ở ngày bắt đầu (+1 ngày). Chọn ô để xem chi tiết;
+        dùng phím mũi tên và Enter khi thao tác bàn phím.
       </p>
+      {teamOptions?.appId === appId && teamOptions.error && (
+        <p role="alert" className={`${styles.notice} ${styles.error}`}>
+          Không tải được phạm vi nhóm: {teamOptions.error}
+        </p>
+      )}
+      {teamOptions?.appId === appId && !teamOptions.error && !allTeams && teams.length === 0 && data && data.items.length === 0 && (
+        <p role="status" className={styles.notice}>
+          Chưa có ca được phép xem trong khoảng này. Bạn có thể xem ca của nhân viên
+          chọn bạn làm người duyệt hoặc nhóm được quản trị cấp quyền.
+        </p>
+      )}
 
       {error && (
         <p role="alert" className={`${styles.notice} ${styles.error}`}>
           {error}
         </p>
       )}
-      {loading && !data && <p className={styles.hint}>Đang tải lịch ca…</p>}
+      {loading && !data && <ScheduleSkeleton days={days} view={state.view} />}
 
       {data && (state.view === "thang" || state.view === "tuan") && (
         <ScheduleGrid

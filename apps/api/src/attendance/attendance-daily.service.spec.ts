@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
-import { ConflictException, ForbiddenException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { AttendanceDailyService } from './attendance-daily.service';
 import type { AttendanceDailyRepository } from './attendance-daily.repository';
 import type { AttendanceRepository } from './attendance.repository';
@@ -39,6 +43,7 @@ function setup() {
     calendars: jest.fn().mockResolvedValue([]),
     hasTeamScope: jest.fn().mockResolvedValue(true),
     hasAnyTeamScope: jest.fn().mockResolvedValue(true),
+    teams: jest.fn().mockResolvedValue([]),
     existing: jest.fn().mockResolvedValue([]),
     blockedPeriod: jest.fn().mockResolvedValue(false),
     batch: jest.fn().mockResolvedValue(null),
@@ -240,6 +245,166 @@ describe('daily schedule preview and apply', () => {
     repo.hasTeamScope.mockResolvedValue(false);
     await expect(service.detail(scope, 'outside')).rejects.toThrow();
     expect(repo.history).not.toHaveBeenCalled();
+  });
+
+  it('lets a tenant admin with route permission read the app schedule without team grants', async () => {
+    const { service, repo } = setup();
+    const shift = {
+      id: 'shift-1',
+      employeeRef: employee,
+      startsAt: '2028-02-29T15:00:00.000Z',
+    };
+    repo.list.mockResolvedValue({ items: [shift], nextCursor: null });
+    repo.detail.mockResolvedValue(shift);
+    repo.hasTeamScope.mockResolvedValue(false);
+    repo.hasAnyTeamScope.mockResolvedValue(false);
+    const adminScope = { ...scope, isTenantAdmin: true };
+
+    expect(await service.teams(adminScope)).toMatchObject({ allTeams: true });
+    expect(
+      await service.list(adminScope, {
+        fromDate: '2028-02-01',
+        toDate: '2028-02-29',
+        limit: 50,
+        cursor: null,
+        teamId: 'dept-1',
+      }),
+    ).toMatchObject({ items: [{ id: 'shift-1' }] });
+    expect(await service.detail(adminScope, 'shift-1')).toMatchObject({
+      id: 'shift-1',
+    });
+    expect(repo.hasTeamScope).not.toHaveBeenCalled();
+    expect(repo.hasAnyTeamScope).not.toHaveBeenCalled();
+
+    expect(await service.teams(scope)).toMatchObject({ allTeams: false });
+    await expect(
+      service.list(scope, {
+        fromDate: '2028-02-01',
+        toDate: '2028-02-29',
+        limit: 50,
+        cursor: null,
+        teamId: 'dept-1',
+      }),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(service.detail(scope, 'shift-1')).rejects.toThrow();
+  });
+
+  it('lets an assigned approver read only their employee schedule without a team grant', async () => {
+    const { service, repo, source } = setup();
+    const shift = {
+      id: 'approved-employee-shift',
+      employeeRef: employee,
+      startsAt: '2028-02-29T15:00:00.000Z',
+    };
+    repo.list.mockResolvedValue({ items: [shift], nextCursor: null });
+    repo.detail.mockResolvedValue(shift);
+    repo.hasTeamScope.mockResolvedValue(false);
+    repo.hasAnyTeamScope.mockResolvedValue(false);
+    source.source.resolve.mockResolvedValue({
+      ref: employee,
+      status: 'active',
+      effectiveFrom: '2020-01-01T00:00:00Z',
+      effectiveTo: null,
+      sourceVersion: 3,
+      grantId: 'grant',
+      departmentRef: 'dept-1',
+      approverMembershipId: scope.actorMembershipId,
+    });
+
+    const query = {
+      fromDate: '2028-02-01',
+      toDate: '2028-02-29',
+      limit: 50,
+      cursor: null,
+    };
+    expect(await service.list(scope, query)).toMatchObject({
+      items: [{ id: shift.id }],
+    });
+    expect(await service.detail(scope, shift.id)).toMatchObject({
+      id: shift.id,
+    });
+    expect(repo.hasTeamScope).not.toHaveBeenCalled();
+    expect(repo.history).toHaveBeenCalledWith(scope, shift.id);
+
+    // Removing the approver relationship revokes both views on the next read.
+    source.source.resolve.mockResolvedValueOnce({
+      ref: employee,
+      status: 'active',
+      effectiveFrom: '2020-01-01T00:00:00Z',
+      effectiveTo: null,
+      sourceVersion: 4,
+      grantId: 'grant',
+      departmentRef: 'dept-1',
+      approverMembershipId: null,
+    });
+    expect(await service.list(scope, query)).toEqual({
+      items: [],
+      nextCursor: null,
+    });
+    source.source.resolve.mockResolvedValue({
+      ref: employee,
+      status: 'active',
+      effectiveFrom: '2020-01-01T00:00:00Z',
+      effectiveTo: null,
+      sourceVersion: 4,
+      grantId: 'grant',
+      departmentRef: 'dept-1',
+      approverMembershipId: null,
+    });
+    await expect(service.detail(scope, shift.id)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('does not let the approver relation bypass employee sharing or the self endpoint', async () => {
+    const { service, repo, source } = setup();
+    const shift = {
+      id: 'other-employee-shift',
+      employeeRef: employee,
+      startsAt: '2028-02-29T15:00:00.000Z',
+    };
+    repo.detail.mockResolvedValue(shift);
+    repo.list.mockResolvedValue({ items: [shift], nextCursor: null });
+    repo.hasTeamScope.mockResolvedValue(false);
+    source.source.resolve.mockResolvedValue({
+      ref: { ...employee, tenantId: 'another-tenant' },
+      status: 'active',
+      effectiveFrom: '2020-01-01T00:00:00Z',
+      effectiveTo: null,
+      sourceVersion: 3,
+      grantId: 'grant',
+      departmentRef: 'dept-1',
+      approverMembershipId: scope.actorMembershipId,
+    });
+    expect(
+      await service.list(scope, {
+        fromDate: '2028-02-01',
+        toDate: '2028-02-29',
+        limit: 50,
+        cursor: null,
+      }),
+    ).toEqual({ items: [], nextCursor: null });
+    await expect(service.detail(scope, shift.id)).rejects.toThrow(
+      ForbiddenException,
+    );
+
+    source.source.resolve.mockResolvedValue({
+      ref: employee,
+      status: 'active',
+      effectiveFrom: '2020-01-01T00:00:00Z',
+      effectiveTo: null,
+      sourceVersion: 3,
+      grantId: 'grant',
+      departmentRef: 'dept-1',
+      approverMembershipId: scope.actorMembershipId,
+    });
+    source.source.selfEmployeeRef.mockResolvedValue({
+      ...employee,
+      employeeId: 'self',
+    });
+    await expect(service.detail(scope, shift.id, true)).rejects.toThrow(
+      NotFoundException,
+    );
   });
 
   it('returns related requests for the self employee only', async () => {
