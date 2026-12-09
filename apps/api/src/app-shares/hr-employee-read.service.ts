@@ -48,6 +48,7 @@ const fieldsRequired = [
   'departmentRef',
   'positionRef',
 ] as const;
+const payrollIdentityFields = ['employeeCode', 'fullName'] as const;
 
 // Local attendance uses the app ID as its stable source marker, rather than
 // creating a cross-application grant for data owned by the same app.
@@ -374,6 +375,17 @@ export class HrEmployeeReadService implements C2EmployeeReadPort {
       actor.tenantId,
       input.targetAppId,
     );
+    const payrollTarget = await this.pool.query<{ enabled: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM (
+           SELECT definition FROM application_versions
+           WHERE tenant_id=$1 AND application_id=$2 AND status='published'
+           ORDER BY version DESC LIMIT 1
+         ) published
+         WHERE definition->'features' @> '[{"id":"hr.payroll"}]'::jsonb
+       ) AS enabled`,
+      [actor.tenantId, input.targetAppId],
+    );
     for (const employeeId of input.employeeIds) {
       await this.employees.get({
         tenantId: actor.tenantId,
@@ -393,7 +405,10 @@ export class HrEmployeeReadService implements C2EmployeeReadPort {
         input.sourceAppId,
         input.targetAppId,
         input.employeeIds,
-        [...fieldsRequired],
+        [
+          ...fieldsRequired,
+          ...(payrollTarget.rows[0]?.enabled ? payrollIdentityFields : []),
+        ],
         input.targetRoles,
         input.expiresAt,
         actor.membershipId,

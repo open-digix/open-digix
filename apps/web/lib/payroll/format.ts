@@ -144,7 +144,16 @@ export function formatPayrollErrorVi(
 ): string {
   switch (code) {
     case "PAYROLL_SOURCE_BLOCKED":
-      return "Chưa kết nối nguồn Chấm công/Nhân sự — dùng nhập thủ công";
+      switch (details?.reason) {
+        case "not_granted":
+          return "Chưa cấp quyền nguồn Nhân sự cho người thực hiện. Bạn vẫn có thể nhập thủ công.";
+        case "not_closed":
+          return "Kỳ công chưa được xác nhận cho kỳ lương này. Bạn vẫn có thể nhập thủ công.";
+        case "not_connected":
+          return "Nguồn Chấm công/Nhân sự chưa được cấu hình. Bạn vẫn có thể nhập thủ công.";
+        default:
+          return "Nguồn Chấm công/Nhân sự chưa sẵn sàng. Bạn vẫn có thể nhập thủ công.";
+      }
     case "PAYROLL_SELF_APPROVAL":
       return "Bạn đã lập hoặc gửi lần tính này nên không thể tự duyệt";
     case "VERSION_CONFLICT":
@@ -162,7 +171,7 @@ export function formatPayrollErrorVi(
     case "PAYROLL_RUN_HAS_BLOCKED_LINES":
       return "Còn dòng bị chặn — hãy xử lý trước khi gửi duyệt.";
     case "PAYROLL_SOURCE_EMPTY":
-      return "Nguồn dữ liệu trống, không có dòng nhân viên nào.";
+      return "Nguồn không có dữ liệu nhân viên cho kỳ này. Bạn vẫn có thể nhập thủ công.";
     case "PAYROLL_MEMBERSHIP_INVALID":
       return "Tài khoản liên kết không phải thành viên đang hoạt động của doanh nghiệp.";
     case "IDEMPOTENCY_KEY_REUSED":
