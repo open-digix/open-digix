@@ -22,6 +22,7 @@ import {
   listAttendanceApprovalInbox,
 } from "@/lib/attendance/actions";
 import type { Request } from "@/lib/attendance/types";
+import WorkspaceLoadingSkeleton from "../workspace/WorkspaceLoadingSkeleton";
 
 export default function AttendanceTasks({
   appId,
@@ -89,7 +90,7 @@ export default function AttendanceTasks({
       {!appId || readOnlyPreview ? (
         <p>Hộp việc chỉ khả dụng trong ứng dụng đang vận hành.</p>
       ) : !current ? (
-        <p role="status">Đang tải việc được giao…</p>
+        <WorkspaceLoadingSkeleton label="Đang tải việc được giao" fullPage={false} variant="table" rows={2} />
       ) : current.error ? (
         <p role="alert">{current.error}</p>
       ) : current.items.length === 0 ? (

@@ -37,6 +37,7 @@ import AttendancePeriods from "./AttendancePeriods";
 import AttendanceShifts from "./AttendanceShifts";
 import AttendanceEvents from "./AttendanceEvents";
 import AttendanceApprovals from "./AttendanceApprovals";
+import WorkspaceLoadingSkeleton from "../workspace/WorkspaceLoadingSkeleton";
 
 function monthRange(year: number, month: number) {
   const from = new Date(Date.UTC(year, month - 1, 1, -7)).toISOString();
@@ -222,9 +223,7 @@ export default function AttendanceWorkspace({
         </button>
       </div>
       {loading && (
-        <p role="status" className={styles.notice}>
-          Đang tải dữ liệu có quyền…
-        </p>
+        <WorkspaceLoadingSkeleton label="Đang cập nhật dữ liệu chấm công" fullPage={false} variant="table" rows={2} />
       )}
       {message && (
         <p role="status" className={styles.notice}>

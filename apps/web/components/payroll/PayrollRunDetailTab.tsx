@@ -32,6 +32,7 @@ import {
   PAYROLL_DEMO_NOTICE,
 } from "../../lib/payroll/format";
 import { inputLabel } from "../../lib/payroll/labels";
+import WorkspaceLoadingSkeleton from "../workspace/WorkspaceLoadingSkeleton";
 import type {
   PayrollAccess,
   PayrollInputBatchDetail,
@@ -146,13 +147,7 @@ export default function PayrollRunDetailTab({
   }, [runDetail, periodRuns]);
 
   if (loading) {
-    return (
-      <div className="panel" style={{ padding: 24 }}>
-        <p style={{ margin: 0, color: "var(--ws-muted)" }}>
-          Đang tải chi tiết lần tính...
-        </p>
-      </div>
-    );
+    return <WorkspaceLoadingSkeleton label="Đang tải chi tiết lần tính" fullPage={false} variant="table" rows={4} />;
   }
 
   if (!runDetail) {

@@ -26,6 +26,7 @@ import {
   validateRuleSetAction,
 } from "../../lib/payroll/actions";
 import ConfirmDialog from "../common/ConfirmDialog";
+import WorkspaceLoadingSkeleton from "../workspace/WorkspaceLoadingSkeleton";
 import { formatRoundingVi, generateUuid } from "../../lib/payroll/format";
 import {
   codeFromName,
@@ -365,9 +366,7 @@ export default function PayrollRuleSetsTab({
           Danh sách bộ quy tắc ({ruleSets.length})
         </h2>
         {loading ? (
-          <p style={{ margin: 0, color: "var(--ws-muted)" }}>
-            Đang tải danh sách bộ quy tắc...
-          </p>
+          <WorkspaceLoadingSkeleton label="Đang tải danh sách bộ quy tắc" fullPage={false} variant="table" />
         ) : ruleSets.length === 0 ? (
           <p style={{ margin: 0, color: "var(--ws-muted)" }}>
             Chưa có bộ quy tắc nào.

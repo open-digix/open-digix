@@ -66,6 +66,43 @@ describe("Payroll UI components (MVP)", () => {
     vi.clearAllMocks();
   });
 
+  it("renders accessible table skeletons for payroll loading states", () => {
+    const noop = async () => {};
+    const periods = render(<PayrollPeriodsTab
+      appId={APP_ID} periods={[]} selectedPeriodId={null} periodDetail={null}
+      loadingPeriods loadingDetail={false} onSelectPeriod={noop} onRefreshPeriods={noop} onRefreshDetail={noop}
+      onOpenManualInput={noop} onOpenRunDetail={noop} approvedRuleSets={[]}
+    />);
+    expect(screen.getByTestId("workspace-loading-skeleton")).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByText("Đang tải danh sách kỳ lương...")).toBeNull();
+    periods.unmount();
+
+    render(<PayrollPeriodsTab
+      appId={APP_ID} periods={[]} selectedPeriodId="period-a" periodDetail={null}
+      loadingPeriods={false} loadingDetail onSelectPeriod={noop} onRefreshPeriods={noop} onRefreshDetail={noop}
+      onOpenManualInput={noop} onOpenRunDetail={noop} approvedRuleSets={[]}
+    />);
+    expect(screen.getByTestId("workspace-loading-skeleton")).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("replaces rule, run, and payslip loading text with skeletons", () => {
+    const noop = async () => {};
+    const rules = render(<PayrollRuleSetsTab appId={APP_ID} ruleSets={[]} loading onRefresh={noop} />);
+    expect(screen.getByTestId("workspace-loading-skeleton")).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByText("Đang tải danh sách bộ quy tắc...")).toBeNull();
+    rules.unmount();
+
+    const run = render(<PayrollRunDetailTab appId={APP_ID} runDetail={null} loading periodRuns={[]}
+      onRefreshRun={noop} onRefreshPeriod={noop} />);
+    expect(screen.getByTestId("workspace-loading-skeleton")).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByText("Đang tải chi tiết lần tính...")).toBeNull();
+    run.unmount();
+
+    render(<PayrollMyPayslipsTab payslips={[]} loading error={null} onReload={noop} />);
+    expect(screen.getByTestId("workspace-loading-skeleton")).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByText("Đang tải phiếu lương của bạn...")).toBeNull();
+  });
+
   it("bang tinh voi dong bi chan khong hien 0 va khoa nut Gui duyet", async () => {
     mockGetInputBatchAction.mockResolvedValue({
       ok: true,
