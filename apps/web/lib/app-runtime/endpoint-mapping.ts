@@ -917,6 +917,30 @@ export const ENDPOINT_DEFINITIONS: EndpointDefinition[] = [
       };
     },
   },
+  // 32b. HR Employees - Gắn tài khoản (thành viên) có sẵn trong doanh nghiệp vào hồ sơ
+  {
+    featureId: "hr.employees",
+    resource: "employees",
+    operation: "action",
+    actionName: "link-account",
+    build: ({ appId, id, payload, idempotencyKey, expectedVersion }) => {
+      const cleanAppId = validateAndEncodePathId(appId, "appId");
+      const cleanId = validateAndEncodePathId(id, "employeeId");
+      const raw = payload || {};
+      const body = {
+        membershipId: String(raw.membershipId || "").trim(),
+        expectedVersion: Number(expectedVersion ?? raw.expectedVersion ?? raw.lockVersion),
+      };
+      const headers: Record<string, string> = {};
+      if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+      return {
+        path: `/v1/apps/${cleanAppId}/employees/${cleanId}/actions/link-account`,
+        method: "POST",
+        headers,
+        body,
+      };
+    },
+  },
   // 33. HR Employees - Provision account and link
   {
     featureId: "hr.employees",
