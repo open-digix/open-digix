@@ -415,6 +415,339 @@
   margin: 0 0 12px;
 }
 
+.periodHeader {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--ws-border);
+}
+
+.periodHeader p {
+  margin: 8px 0 0;
+  color: var(--ws-text-muted);
+  font-size: 14px;
+}
+
+.periodHeader .periodEyebrow {
+  margin: 0 0 8px;
+  color: var(--ws-accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .1em;
+}
+
+.periodCreate {
+  padding: 12px 16px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--ws-bg-soft);
+}
+
+.periodCreate summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.periodCreate form {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+}
+
+.periodOverview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.periodOverview > div {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--ws-bg-soft);
+}
+
+.periodOverviewLabel {
+  color: var(--ws-text-muted);
+  font-size: 12px;
+}
+
+.periodOverview strong {
+  font-size: 15px;
+}
+
+.periodActions,
+.periodViews {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.periodActions {
+  padding: 16px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+}
+
+.periodActionHint {
+  color: var(--ws-text-muted);
+  font-size: 13px;
+}
+
+.periodReconcile {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.periodViews {
+  gap: 4px;
+  border-bottom: 1px solid var(--ws-border);
+}
+
+.periodViews button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ws-text-muted);
+  font-weight: 600;
+}
+
+.periodViews button[aria-current="page"] {
+  border-bottom-color: var(--ws-accent);
+  color: var(--ws-text);
+}
+
+.periodReview {
+  display: grid;
+  gap: 18px;
+}
+
+.periodReviewWarning,
+.periodReviewReady {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--ws-warning);
+}
+
+.periodReviewWarning svg,
+.periodReviewReady svg,
+.periodReviewFootnote svg,
+.periodExceptions li > svg {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+}
+
+.periodReviewWarning > div,
+.periodReviewReady > div {
+  display: grid;
+  gap: 4px;
+}
+
+.periodReviewReady {
+  color: var(--ws-success);
+}
+
+.periodReviewWarning span,
+.periodReviewReady span {
+  color: inherit;
+  font-size: 14px;
+}
+
+.periodReviewStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.periodReviewStats > div {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--ws-bg-surface-2);
+}
+
+.periodReviewStats strong {
+  font-size: 23px;
+  font-variant-numeric: tabular-nums;
+}
+
+.periodReviewStats span,
+.periodReviewFootnote {
+  color: var(--ws-text-muted);
+  font-size: 13px;
+}
+
+.periodReviewFootnote {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: -8px 0 0;
+  color: var(--ws-info);
+  line-height: 1.5;
+}
+
+.periodReviewFootnote svg {
+  width: 18px;
+  height: 18px;
+  flex-basis: 18px;
+}
+
+.periodReview h3 {
+  margin: 0 0 10px;
+}
+
+.periodExceptions {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.periodExceptions li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--ws-border);
+}
+
+.periodExceptions li > svg {
+  color: var(--ws-warning);
+}
+
+.periodExceptionText {
+  display: grid;
+  gap: 4px;
+}
+
+.periodExceptions li strong {
+  color: var(--ws-warning);
+}
+
+.periodExceptions li span {
+  font-size: 14px;
+}
+
+.periodExceptionLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.periodExceptionLinks a {
+  color: var(--ws-info);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.periodEmployeeSummary > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+}
+
+.periodEmployeeSummary span {
+  color: var(--ws-text-muted);
+  font-size: 13px;
+}
+
+.periodEmployeeTable .tableScroll {
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+}
+
+.periodSources {
+  padding: 12px 16px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+}
+
+.periodSources > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.periodDataNotice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--ws-accent);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.periodDataNotice svg {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  color: var(--ws-accent);
+}
+
+.matrixLayout {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.matrixLayout > .tableScroll {
+  flex: 1;
+  min-width: 0;
+}
+
+.matrixDetail {
+  flex: 0 0 min(320px, 35%);
+  max-height: 65vh;
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--ws-border);
+  border-radius: 10px;
+  background: var(--ws-bg-soft);
+}
+
+.matrixDetail h4 {
+  margin: 12px 0;
+}
+
+@media (max-width: 640px) {
+  .periodOverview {
+    grid-template-columns: 1fr;
+  }
+
+  .periodReviewStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .matrixLayout {
+    flex-direction: column;
+  }
+
+  .matrixDetail {
+    flex: none;
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
+
 .eventCount {
   margin: 0;
   color: var(--ws-text-muted);

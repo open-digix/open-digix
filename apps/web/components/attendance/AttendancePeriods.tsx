@@ -21,6 +21,7 @@ import { useEffect, useState } from "react";
 import {
   confirmAttendancePeriod,
   createAttendancePeriod,
+  decideAttendanceEvent,
   getAttendanceEventDetail,
   getAttendanceRequestDetail,
   getAttendanceTimesheetMatrix,
@@ -108,6 +109,18 @@ function minutesLabel(observed: number, adjusted: number | null | undefined) {
     : `${observed} → ${adjusted}`;
 }
 
+function PeriodDataNotice({ message, role = "note" }: { message: string; role?: "note" | "alert" }) {
+  return (
+    <div className={styles.periodDataNotice} role={role}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 11v5M12 8h.01" strokeLinecap="round" />
+      </svg>
+      <span>{message}</span>
+    </div>
+  );
+}
+
 function AdjustmentList({ adjustments }: { adjustments?: TimesheetItem["adjustments"] }) {
   if (!adjustments?.length) return null;
   return <ul aria-label="Bút toán điều chỉnh">
@@ -157,6 +170,8 @@ export default function AttendancePeriods({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [reason, setReason] = useState("");
+  const [decision, setDecision] = useState<{ eventId: string; action: "exclude" | "restore" } | null>(null);
+  const [decisionReason, setDecisionReason] = useState("");
   const [customRule, setCustomRule] = useState(false);
   const [customVersion, setCustomVersion] = useState("");
   const [customGrace, setCustomGrace] = useState(0);
@@ -168,6 +183,7 @@ export default function AttendancePeriods({
   const [matrixMessage, setMatrixMessage] = useState("");
   const [openCell, setOpenCell] = useState<{ row: number; date: string } | null>(null);
   const [employees, setEmployees] = useState<{ id: string; employeeCode: string; fullName: string }[]>([]);
+  const [activeView, setActiveView] = useState<"matrix" | "shifts" | "review">("matrix");
   useEffect(() => {
     if (!canReview) return;
     let active = true;
@@ -191,6 +207,7 @@ export default function AttendancePeriods({
   const period = periods.find((item) => item.id === selectedPeriod);
   // A revoked share or changed app must not leave an old review visible.
   const currentReview = period ? review : null;
+  const exceptionCount = currentReview?.exceptions.length ?? null;
 
   async function mutate(
     action: () => Promise<{ ok: boolean; message?: string }>,
@@ -200,8 +217,12 @@ export default function AttendancePeriods({
     setBusy(true);
     try {
       const result = await action();
-      setReview(null);
       if (result.ok) {
+        setReview(null);
+        setMatrix(null);
+        setTimesheet(null);
+        setActiveView("matrix");
+        setReason("");
         await refresh();
         setMessage(success);
       } else {
@@ -219,6 +240,7 @@ export default function AttendancePeriods({
       const result = await reviewAttendancePeriod(appId, period.id);
       if (result.ok) {
         setReview(result.data);
+        setActiveView("review");
         setMessage(
           result.data.exceptions.length
             ? "Còn ngoại lệ; chưa thể xác nhận bảng công."
@@ -227,6 +249,34 @@ export default function AttendancePeriods({
       } else {
         setReview(null);
         setMessage(result.message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveEventDecision() {
+    if (!period || !decision || busy || decisionReason.trim().length < 10) return;
+    setBusy(true);
+    try {
+      const result = await decideAttendanceEvent(
+        appId, period.id, decision.eventId, decision.action, decisionReason.trim(),
+      );
+      if (!result.ok) {
+        setMessage(result.message);
+        return;
+      }
+      const updated = await reviewAttendancePeriod(appId, period.id);
+      if (updated.ok) {
+        setReview(updated.data);
+        setMatrix(null);
+        setTimesheet(null);
+        setMessage("Đã lưu quyết định và đối soát lại.");
+        setDecision(null);
+        setDecisionReason("");
+      } else {
+        setReview(null);
+        setMessage(updated.message);
       }
     } finally {
       setBusy(false);
@@ -268,16 +318,45 @@ export default function AttendancePeriods({
     }
   }
 
+  useEffect(() => {
+    if (!canReview || !period || activeView !== "matrix" || matrix?.periodId === period.id) return;
+    let active = true;
+    const periodId = period.id;
+    void Promise.resolve().then(() => {
+      if (!active) return null;
+      setMatrixBusy(true);
+      return getAttendanceTimesheetMatrix(appId, periodId, 0);
+    }).then((result) => {
+      if (!active) return;
+      if (result?.ok) {
+        setMatrix({ periodId, page: result.data, offset: 0 });
+        setMatrixMessage("");
+      } else {
+        setMatrixMessage(result?.message ?? "Không thể tải ma trận bảng công.");
+      }
+    }).finally(() => {
+      if (active) setMatrixBusy(false);
+    });
+    return () => { active = false; };
+  }, [appId, period, canReview, activeView, matrix?.periodId]);
+
   return (
     <section className={styles.card}>
-      <h2>Kỳ công và đối soát</h2>
+      <header className={styles.periodHeader}>
+        <div>
+          <p className={styles.periodEyebrow}>QUẢN LÝ CHẤM CÔNG</p>
+          <h2>Kỳ công và đối soát</h2>
+          <p>Kiểm tra nguồn chấm công, xử lý ngoại lệ rồi xác nhận bảng công.</p>
+        </div>
+      </header>
       {!canCreate && !canReview && !canConfirm && !canReconcile && (
         <p>
           {periods.length} kỳ công được phép xem. Xác nhận công yêu cầu quyền
           quản lý.
         </p>
       )}
-      {canCreate && (
+      {canCreate && <details className={styles.periodCreate}>
+        <summary>Tạo kỳ công mới</summary>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -345,12 +424,15 @@ export default function AttendancePeriods({
             Tạo kỳ công
           </button>
         </form>
-      )}
+      </details>}
       <label>
         Kỳ công
         <select value={period?.id ?? ""} onChange={(event) => {
           setSelectedPeriod(event.target.value);
+          setActiveView("matrix");
           setReview(null);
+          setDecision(null);
+          setDecisionReason("");
           setTimesheet(null);
           setTimesheetMessage("");
           setMatrix(null);
@@ -367,6 +449,22 @@ export default function AttendancePeriods({
           ))}
         </select>
       </label>
+      {period && (
+        <div className={styles.periodOverview}>
+          <div>
+            <span className={styles.periodOverviewLabel}>Trạng thái</span>
+            <strong>{period.latestRevision > 0 ? `Đã xác nhận · phiên ${period.latestRevision}` : "Chưa xác nhận"}</strong>
+          </div>
+          <div>
+            <span className={styles.periodOverviewLabel}>Quy tắc</span>
+            <strong>{attendancePolicyVersionLabel(period.ruleVersion)}</strong>
+          </div>
+          <div>
+            <span className={styles.periodOverviewLabel}>Ngoại lệ</span>
+            <strong>{exceptionCount === null ? "Chưa đối soát" : exceptionCount}</strong>
+          </div>
+        </div>
+      )}
       {period && (
         <Link
           href={`/app/${appId}/cham-cong/periods?period=${encodeURIComponent(period.id)}`}
@@ -389,24 +487,83 @@ export default function AttendancePeriods({
           )}
         </div>
       )}
-      {canReview && (
-        <button
-          disabled={!period || busy}
-          onClick={() => void reviewSelected()}
-        >
-          Đối soát
-        </button>
-      )}
+      {period && <div className={styles.periodActions}>
+        {canReview && (
+          <button disabled={busy} onClick={() => void reviewSelected()}>
+            Đối soát
+          </button>
+        )}
+        {period.latestRevision === 0 && canConfirm && (
+          <button
+            disabled={busy || (canReview && (!currentReview || currentReview.exceptions.length > 0))}
+            title={canReview && (!currentReview || currentReview.exceptions.length > 0)
+              ? "Cần đối soát và xử lý hết ngoại lệ trước khi xác nhận."
+              : undefined}
+            onClick={() =>
+              void mutate(
+                () => confirmAttendancePeriod(appId, period.id),
+                "Đã xác nhận bảng công. Chưa phải đã tính lương.",
+              )
+            }
+          >
+            Xác nhận bảng công
+          </button>
+        )}
+        {period.latestRevision > 0 && canReconcile && (
+          <div className={styles.periodReconcile}>
+            <label>
+              Lý do đối soát kỳ đã chốt
+              <input required minLength={10} value={reason} onChange={(event) => setReason(event.target.value)} />
+            </label>
+            <button
+              disabled={busy || reason.trim().length < 10 ||
+                (canReview && (!currentReview || currentReview.exceptions.length > 0))}
+              onClick={() =>
+                void mutate(
+                  () => reconcileAttendancePeriod(appId, period.id, {
+                    expectedRevision: period.latestRevision,
+                    reason,
+                  }),
+                  "Đã tạo phiên đối soát mới; bản chốt cũ vẫn được giữ.",
+                )
+              }
+            >
+              Lập phiên đối soát
+            </button>
+          </div>
+        )}
+        {canReview && period.latestRevision === 0 && !currentReview && canConfirm && (
+          <span className={styles.periodActionHint}>Đối soát trước khi xác nhận.</span>
+        )}
+        {exceptionCount !== null && exceptionCount > 0 && activeView !== "review" && (
+          <span className={styles.periodActionHint}>Còn {exceptionCount} ngoại lệ cần xử lý.</span>
+        )}
+      </div>}
       {canReview && period && (
+        <nav className={styles.periodViews} aria-label="Góc nhìn bảng công">
+          <button type="button" aria-current={activeView === "matrix" ? "page" : undefined}
+            onClick={() => setActiveView("matrix")}>Xem ma trận nhân viên × ngày</button>
+          <button type="button" aria-current={activeView === "shifts" ? "page" : undefined}
+            onClick={() => {
+              setActiveView("shifts");
+              if (!timesheet || timesheet.periodId !== period.id) void loadTimesheet(0);
+            }}>Xem bảng công chi tiết</button>
+          <button type="button" aria-current={activeView === "review" ? "page" : undefined}
+            onClick={() => setActiveView("review")}>
+            Kết quả đối soát{exceptionCount !== null ? ` (${exceptionCount} ngoại lệ)` : ""}
+          </button>
+        </nav>
+      )}
+      {canReview && period && activeView === "shifts" && (
         <div>
           <button disabled={timesheetBusy} onClick={() => void loadTimesheet(0)}>
-            Xem bảng công chi tiết
+            Tải lại bảng chi tiết
           </button>
           {timesheetBusy && <p role="status">Đang lấy trang bảng công…</p>}
-          {timesheetMessage && <p role="alert">{timesheetMessage}</p>}
+          {timesheetMessage && <PeriodDataNotice message={timesheetMessage} role="alert" />}
           {timesheet?.periodId === period.id && (
             <div>
-              <p>Nguồn của các ca trên trang đã được kiểm tra · Quy tắc {attendancePolicyVersionLabel(timesheet.page.ruleVersion)}. Phút quan sát chưa phải công được công nhận.</p>
+              <PeriodDataNotice message={`Nguồn của các ca trên trang đã được kiểm tra · Quy tắc ${attendancePolicyVersionLabel(timesheet.page.ruleVersion)}. Phút quan sát chưa phải công được công nhận.`} />
               <div className={styles.tableScroll}><table>
                 <thead><tr><th>Nhân viên</th><th>Ca</th><th>Phút quan sát</th><th>Phút sau điều chỉnh</th><th>Ngoại lệ</th><th>Nguồn</th></tr></thead>
                 <tbody>{timesheet.page.items.map(({ assignment, line, exceptions, adjustments }) => (
@@ -430,16 +587,17 @@ export default function AttendancePeriods({
           )}
         </div>
       )}
-      {canReview && period && (
+      {canReview && period && activeView === "matrix" && (
         <div>
           <button disabled={matrixBusy} onClick={() => void loadMatrix(0)}>
-            Xem ma trận nhân viên × ngày
+            Tải lại ma trận
           </button>
           {matrixBusy && <p role="status">Đang lấy ma trận bảng công…</p>}
-          {matrixMessage && <p role="alert">{matrixMessage}</p>}
+          {matrixMessage && <PeriodDataNotice message={matrixMessage} role="alert" />}
           {matrix?.periodId === period.id && (
             <div>
               <p>Mỗi ô là phút quan sát của ca bắt đầu trong ngày đó (→ phút sau bút toán nếu có). (!) là còn ngoại lệ, – là không có ca. Bấm vào ô để xem nguồn và bút toán bên dưới bảng. Quy tắc {attendancePolicyVersionLabel(matrix.page.ruleVersion)}. Chưa phải ngày công hay phút trả lương.</p>
+              <div className={styles.matrixLayout}>
               <div className={styles.tableScroll}><table aria-label="Ma trận bảng công">
                 <thead><tr>
                   <th>Nhân viên</th>
@@ -480,7 +638,8 @@ export default function AttendancePeriods({
                 const cell = row?.cells.find((item) => item.date === openCell?.date);
                 if (!row || !cell || !openCell) return null;
                 return (
-                  <section aria-label="Chi tiết ô bảng công">
+                  <aside className={styles.matrixDetail} aria-label="Chi tiết ô bảng công">
+                    <button type="button" onClick={() => setOpenCell(null)} aria-label="Đóng chi tiết ngày">Đóng</button>
                     <h4>{employeeDisplay(row.employee, matrix.offset + openCell.row + 1)} · ngày {cell.date}</h4>
                     {cell.shifts.map((item) => (
                       <div key={item.assignment.id}>
@@ -489,9 +648,10 @@ export default function AttendancePeriods({
                         <TimesheetSources appId={appId} item={item} />
                       </div>
                     ))}
-                  </section>
+                  </aside>
                 );
               })()}
+              </div>
               {!matrix.page.rows.length && <p>Không có nhân viên có ca trong kỳ này.</p>}
               <p>Trang {Math.floor(matrix.offset / 20) + 1}</p>
               <button disabled={matrixBusy || matrix.offset === 0} onClick={() => void loadMatrix(Math.max(0, matrix.offset - 20))}>Trang trước</button>
@@ -500,14 +660,148 @@ export default function AttendancePeriods({
           )}
         </div>
       )}
-      {message && <p role="status" className={styles.notice}>{message}</p>}
-      {currentReview && period && (
-        <div>
-              {currentReview.summary && (
-                <p>Tổng hợp toàn kỳ: {currentReview.summary.lineCount} ca, {currentReview.summary.observedMinutes} phút quan sát{currentReview.summary.adjustedMinutes !== null && currentReview.summary.adjustedMinutes !== undefined ? `, ${currentReview.summary.adjustedMinutes} phút sau điều chỉnh` : ""}, {currentReview.summary.exceptionCount} ngoại lệ · Quy tắc {attendancePolicyVersionLabel(currentReview.summary.ruleVersion)}. Chưa quy đổi thành ngày công hoặc tiền lương.</p>
+      {message && !(currentReview && activeView === "review") && (
+        <p role="status" className={styles.notice}>{message}</p>
+      )}
+      {canReview && period && activeView === "review" && !currentReview && (
+        <p className={styles.notice}>Bấm Đối soát để xem tổng hợp và các ngoại lệ của kỳ này.</p>
+      )}
+      {currentReview && period && activeView === "review" && (
+        <div className={styles.periodReview}>
+              <div className={currentReview.exceptions.length ? styles.periodReviewWarning : styles.periodReviewReady} role="status">
+                {currentReview.exceptions.length ? (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                    <path d="M12 3 2 21h20L12 3Z" strokeLinejoin="round" />
+                    <path d="M12 9v5m0 3h.01" strokeLinecap="round" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="m8 12 3 3 5-6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                )}
+                <div>
+                  <strong>{currentReview.exceptions.length
+                    ? "Chưa thể xác nhận bảng công"
+                    : "Đã đối soát · Không còn ngoại lệ"}</strong>
+                  <span>{currentReview.exceptions.length
+                    ? `${currentReview.exceptions.length} ngoại lệ cần xử lý trước khi xác nhận.`
+                    : "Không còn ngoại lệ trong dữ liệu đối soát hiện tại."}</span>
+                </div>
+              </div>
+              <div className={styles.periodReviewStats} aria-label="Tổng hợp toàn kỳ">
+                <div><strong>{currentReview.summary?.lineCount ?? currentReview.lines.length}</strong><span>Ca được đối soát</span></div>
+                <div><strong>{(currentReview.summary?.observedMinutes ??
+                  currentReview.lines.reduce((sum, line) => sum + line.observedMinutes, 0)).toLocaleString("vi-VN")}</strong><span>Phút quan sát</span></div>
+                <div><strong>{currentReview.exceptions.length}</strong><span>Ngoại lệ</span></div>
+              </div>
+              <p className={styles.periodReviewFootnote}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 11v5M12 8h.01" strokeLinecap="round" />
+                </svg>
+                <span>
+                  Quy tắc {attendancePolicyVersionLabel(currentReview.summary?.ruleVersion ?? period.ruleVersion)} · Phút quan sát chưa quy đổi thành ngày công hoặc tiền lương.
+                  {currentReview.summary?.adjustedMinutes !== null && currentReview.summary?.adjustedMinutes !== undefined
+                    ? ` Sau điều chỉnh: ${currentReview.summary.adjustedMinutes.toLocaleString("vi-VN")} phút.`
+                    : ""}
+                </span>
+              </p>
+              {currentReview.exceptions.length > 0 && (
+                <section aria-label="Ngoại lệ cần xử lý">
+                  <h3>Ngoại lệ cần xử lý</h3>
+                  <ul aria-label="Ngoại lệ" className={styles.periodExceptions}>
+                    {currentReview.exceptions.map((issue, index) => (
+                      <li key={`${issue.code}-${issue.assignmentId ?? issue.eventId ?? index}`}>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                          <path d="M12 3 2 21h20L12 3Z" strokeLinejoin="round" />
+                          <path d="M12 9v5m0 3h.01" strokeLinecap="round" />
+                        </svg>
+                        <div className={styles.periodExceptionText}>
+                          <strong>{attendanceExceptionLabel(issue.code)}</strong>
+                          <span>{employeeDisplay(issue.employee)}</span>
+                          {issue.code === "UNSCHEDULED" && issue.eventId && (
+                            <span>
+                              {(() => {
+                                const event = issue.event ?? events.find((item) => item.id === issue.eventId);
+                                return event
+                                  ? `${attendanceEventKindLabel(event.kind)} · ${attendanceDateTimeLabel(event.eventAt)}`
+                                  : `Mã sự kiện: ${issue.eventId}`;
+                              })()}
+                            </span>
+                          )}
+                        </div>
+                        <div className={styles.periodExceptionLinks}>
+                          <Link href={`/app/${appId}/cham-cong/events`}>Xem sự kiện</Link>
+                          <Link href={`/app/${appId}/cham-cong/requests`}>Xem đơn chấm công</Link>
+                          {issue.code === "UNSCHEDULED" && issue.eventId && canConfirm && (
+                            <button type="button" disabled={busy} onClick={() => {
+                              setDecision({ eventId: issue.eventId!, action: "exclude" });
+                              setDecisionReason("");
+                            }}>Loại trừ lượt chấm nhầm</button>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               )}
-              {Boolean(currentReview.summary?.employees?.length) && (
-                <div className={styles.tableScroll}><table aria-label="Tổng hợp theo nhân viên">
+              {!!currentReview.excludedEvents?.length && (
+                <section aria-label="Lượt chấm đã loại trừ">
+                  <h3>Lượt chấm đã loại trừ</h3>
+                  <ul className={styles.periodExceptions}>
+                    {currentReview.excludedEvents.map(({ event, decision: saved }) => (
+                      <li key={event.id}>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                          <circle cx="12" cy="12" r="9" />
+                          <path d="m8 12 3 3 5-6" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        <div className={styles.periodExceptionText}>
+                          <strong>{employeeDisplay(event.employee)} · {attendanceEventKindLabel(event.kind)} · {attendanceDateTimeLabel(event.eventAt)}</strong>
+                          <span>Lý do: {saved.reason}</span>
+                          <span>Người xử lý: {saved.actorMembershipId} · {attendanceDateTimeLabel(saved.createdAt)}</span>
+                          <span>Mã sự kiện: {event.id}</span>
+                        </div>
+                        {canConfirm && <button type="button" disabled={busy} onClick={() => {
+                          setDecision({ eventId: event.id, action: "restore" });
+                          setDecisionReason("");
+                        }}>Khôi phục lượt chấm</button>}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {decision && (
+                <form onSubmit={(event) => { event.preventDefault(); void saveEventDecision(); }}>
+                  <label>
+                    Lý do {decision.action === "exclude" ? "loại trừ" : "khôi phục"} (ít nhất 10 ký tự)
+                    <input required minLength={10} maxLength={500} value={decisionReason}
+                      onChange={(event) => setDecisionReason(event.target.value)} />
+                  </label>
+                  <button type="submit" disabled={busy || decisionReason.trim().length < 10}>
+                    {decision.action === "exclude" ? "Xác nhận loại trừ" : "Xác nhận khôi phục"}
+                  </button>
+                  <button type="button" onClick={() => setDecision(null)}>Hủy</button>
+                </form>
+              )}
+              {currentReview.summary?.employees?.length === 1 && (
+                <section aria-label="Tổng hợp theo nhân viên" className={styles.periodEmployeeSummary}>
+                  <h3>Nhân viên</h3>
+                  <div>
+                    <strong>{employeeDisplay(currentReview.summary.employees[0].employee)}</strong>
+                    <span>{currentReview.summary.employees[0].shiftCount} ca · {currentReview.summary.employees[0].observedMinutes.toLocaleString("vi-VN")} phút quan sát
+                      {currentReview.summary.employees[0].adjustedMinutes !== null && currentReview.summary.employees[0].adjustedMinutes !== undefined
+                        ? ` · ${currentReview.summary.employees[0].adjustedMinutes.toLocaleString("vi-VN")} phút sau điều chỉnh`
+                        : ""}
+                      {" · "}{currentReview.summary.employees[0].exceptionCount} ngoại lệ
+                    </span>
+                  </div>
+                </section>
+              )}
+              {Boolean(currentReview.summary?.employees && currentReview.summary.employees.length > 1) && (
+                <section className={styles.periodEmployeeTable}>
+                  <h3>Tổng hợp theo nhân viên</h3>
+                  <div className={styles.tableScroll}><table aria-label="Tổng hợp theo nhân viên">
                   <thead><tr><th>Nhân viên</th><th>Số ca</th><th>Phút quan sát</th><th>Sau điều chỉnh</th><th>Ngoại lệ</th></tr></thead>
                   <tbody>{currentReview.summary?.employees?.map((row, index) => (
                     <tr key={`${row.employee.sourceAppId}:${row.employee.employeeId}`}>
@@ -518,9 +812,11 @@ export default function AttendancePeriods({
                       <td>{row.exceptionCount}</td>
                     </tr>
                   ))}</tbody>
-                </table></div>
+                  </table></div>
+                </section>
               )}
-              <p>{currentReview.lines.length} dòng nguồn, {currentReview.exceptions.length} ngoại lệ.</p>
+              <details className={styles.periodSources}>
+                <summary>Xem {currentReview.lines.length} ca và bằng chứng đối soát</summary>
               <ul aria-label="Nguồn đối soát">
                 {currentReview.lines.map((line) => (
                   <li key={line.assignmentId}>
@@ -577,13 +873,7 @@ export default function AttendancePeriods({
                   </li>
                 ))}
               </ul>
-              <ul aria-label="Ngoại lệ">
-                {currentReview.exceptions.map((issue, index) => (
-                  <li key={`${issue.code}-${issue.assignmentId ?? index}`}>
-                    {attendanceExceptionLabel(issue.code)} · {employeeDisplay(issue.employee)}
-                  </li>
-                ))}
-              </ul>
+              </details>
         </div>
       )}
       {period && (canConfirm || canReconcile) && !canReview && (
@@ -591,56 +881,6 @@ export default function AttendancePeriods({
           Không có quyền xem đối soát; API sẽ kiểm tra ngoại lệ và nguồn trước
           khi ghi nhận.
         </p>
-      )}
-      {period && period.latestRevision > 0 && canReconcile && (
-        <div>
-          <label>
-            Lý do đối soát kỳ đã chốt
-            <input
-              required
-              minLength={10}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-            />
-          </label>
-          <button
-            disabled={
-              busy ||
-              reason.trim().length < 10 ||
-              (canReview &&
-                (!currentReview || currentReview.exceptions.length > 0))
-            }
-            onClick={() =>
-              void mutate(
-                () =>
-                  reconcileAttendancePeriod(appId, period.id, {
-                    expectedRevision: period.latestRevision,
-                    reason,
-                  }),
-                "Đã tạo phiên đối soát mới; bản chốt cũ vẫn được giữ.",
-              )
-            }
-          >
-            Lập phiên đối soát
-          </button>
-        </div>
-      )}
-      {period && period.latestRevision === 0 && canConfirm && (
-        <button
-          disabled={
-            busy ||
-            (canReview &&
-              (!currentReview || currentReview.exceptions.length > 0))
-          }
-          onClick={() =>
-            void mutate(
-              () => confirmAttendancePeriod(appId, period.id),
-              "Đã xác nhận bảng công. Chưa phải đã tính lương.",
-            )
-          }
-        >
-          Xác nhận bảng công
-        </button>
       )}
     </section>
   );

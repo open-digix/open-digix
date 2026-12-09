@@ -22,6 +22,7 @@ import { listShiftTemplates, createShiftTemplate, scheduleShiftTemplate } from "
 import {
   assignAttendanceShift,
   decideAttendanceRequest,
+  decideAttendanceEvent,
   listAttendance,
   listAttendanceEventPage,
   listAttendanceRequestPage,
@@ -53,6 +54,7 @@ vi.mock("@/lib/attendance/actions", () => ({
   recordAttendance: vi.fn(),
   createAttendanceRequest: vi.fn(),
   decideAttendanceRequest: vi.fn(),
+  decideAttendanceEvent: vi.fn(),
   createAttendancePeriod: vi.fn(),
   reviewAttendancePeriod: vi.fn(),
   confirmAttendancePeriod: vi.fn(),
@@ -103,6 +105,7 @@ describe("AttendanceWorkspace", () => {
     createTemplate.mockReset();
     scheduleTemplate.mockReset();
     vi.mocked(reviewAttendancePeriod).mockReset();
+    vi.mocked(decideAttendanceEvent).mockReset();
     vi.mocked(confirmAttendancePeriod).mockReset();
     vi.mocked(reconcileAttendancePeriod).mockReset();
   });
@@ -608,7 +611,11 @@ describe("AttendanceWorkspace", () => {
       data: { readable, shifts: [], assignments: [], events: [], requests: [], periods: [] },
     });
     render(<AttendanceWorkspace appId="app-a" view="periods" canCreatePeriod />);
-    expect(await screen.findByRole("button", { name: "Tạo kỳ công" })).toBeTruthy();
+    expect(await screen.findByText("Tạo kỳ công mới")).toBeTruthy();
+    expect(screen.getByText("Tạo kỳ công mới").closest("details")).not.toHaveAttribute("open");
+    await userEvent.setup().click(screen.getByText("Tạo kỳ công mới"));
+    expect(screen.getByText("Tạo kỳ công mới").closest("details")).toHaveAttribute("open");
+    expect(screen.getByRole("button", { name: "Tạo kỳ công" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Đối soát" })).toBeNull();
   });
 
@@ -683,9 +690,64 @@ describe("AttendanceWorkspace", () => {
     const confirm = await screen.findByRole("button", { name: "Xác nhận bảng công" });
     expect(confirm).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Đối soát" }));
-    expect(await screen.findByText(/1 ngoại lệ/)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Kết quả đối soát (1 ngoại lệ)" })).toBeTruthy();
+    expect(screen.getByText("Chưa thể xác nhận bảng công")).toBeTruthy();
+    expect(screen.getByText("Chưa thể xác nhận bảng công").closest('[role="status"]')?.querySelector("svg"))
+      .toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText(/Phút quan sát chưa quy đổi thành ngày công/).closest("p")?.querySelector("svg"))
+      .toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByRole("region", { name: "Ngoại lệ cần xử lý" })).toHaveTextContent("Thiếu giờ ra");
+    const exception = screen.getByRole("list", { name: "Ngoại lệ" }).querySelector("li");
+    expect(exception?.querySelector("strong")).toHaveTextContent("Thiếu giờ ra");
+    expect(exception?.querySelector("strong + span")).toHaveTextContent("Nhân viên liên quan");
+    expect(screen.getByRole("link", { name: "Xem sự kiện" })).toHaveAttribute("href", "/app/app-a/cham-cong/events");
+    expect(screen.getByRole("link", { name: "Xem đơn chấm công" })).toHaveAttribute("href", "/app/app-a/cham-cong/requests");
     expect(confirm).toBeDisabled();
     expect(confirmAttendancePeriod).not.toHaveBeenCalled();
+  });
+
+  it("requires a reason to exclude a stray punch and re-reviews before confirmation", async () => {
+    const employee = { sourceAppId: "hr-a", employeeId: "employee-a" };
+    const event = {
+      id: "event-a", employee, kind: "in" as const,
+      eventAt: "2026-01-05T01:00:00Z", receivedAt: "2026-01-05T01:00:00Z",
+      source: "web" as const, sourceKey: "source-a",
+    };
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [event], requests: [],
+      periods: [{ id: "period-a", startsAt: "2026-01-01T00:00:00Z",
+        endsAt: "2026-02-01T00:00:00Z", ruleVersion: "v1", latestRevision: 0 }],
+    } });
+    vi.mocked(reviewAttendancePeriod)
+      .mockResolvedValueOnce({ ok: true, data: {
+        lines: [], exceptions: [{ code: "UNSCHEDULED", employee, eventId: event.id }],
+      } })
+      .mockResolvedValueOnce({ ok: true, data: {
+        lines: [], exceptions: [], excludedEvents: [{
+          event, decision: { id: "decision-a", eventId: event.id, action: "exclude",
+            reason: "Lượt chấm nhầm ngoài ca", actorMembershipId: "manager-a",
+            createdAt: "2026-01-06T00:00:00Z" },
+        }],
+      } });
+    vi.mocked(decideAttendanceEvent).mockResolvedValue({
+      ok: true, data: { eventId: event.id, action: "exclude" },
+    });
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="periods" canReviewPeriod canConfirmPeriod
+      initialMonth="2026-01" initialPeriodId="period-a" />);
+    await user.click(await screen.findByRole("button", { name: "Đối soát" }));
+    expect(screen.getByRole("button", { name: "Xác nhận bảng công" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Loại trừ lượt chấm nhầm" }));
+    const submit = screen.getByRole("button", { name: "Xác nhận loại trừ" });
+    expect(submit).toBeDisabled();
+    await user.type(screen.getByLabelText(/Lý do loại trừ/), "Lượt chấm nhầm ngoài ca");
+    await user.click(submit);
+    expect(decideAttendanceEvent).toHaveBeenCalledWith(
+      "app-a", "period-a", "event-a", "exclude", "Lượt chấm nhầm ngoài ca",
+    );
+    expect(await screen.findByRole("region", { name: "Lượt chấm đã loại trừ" }))
+      .toHaveTextContent("Lượt chấm nhầm ngoài ca");
+    expect(screen.getByRole("button", { name: "Xác nhận bảng công" })).toBeEnabled();
   });
 
   it("shows a paged timesheet and checks source detail permissions separately", async () => {
@@ -712,6 +774,7 @@ describe("AttendanceWorkspace", () => {
       initialMonth="2026-01" initialPeriodId="period-a" />);
     await user.click(await screen.findByRole("button", { name: "Xem bảng công chi tiết" }));
     expect(await screen.findByText("480")).toBeTruthy();
+    expect(screen.getByRole("note")).toHaveTextContent("Phút quan sát chưa phải công được công nhận.");
     expect(timesheetPage).toHaveBeenCalledWith("app-a", "period-a", 0);
     await user.click(screen.getByText("Xem nguồn"));
     await user.click(screen.getByRole("button", { name: "Xem sự kiện 1" }));
@@ -754,15 +817,58 @@ describe("AttendanceWorkspace", () => {
     const user = userEvent.setup();
     render(<AttendanceWorkspace appId="app-a" view="periods" canReviewPeriod
       initialMonth="2026-01" initialPeriodId="period-a" />);
-    await user.click(await screen.findByRole("button", { name: "Xem ma trận nhân viên × ngày" }));
     const matrix = await screen.findByRole("table", { name: "Ma trận bảng công" });
+    expect(screen.getByRole("button", { name: "Xem ma trận nhân viên × ngày" })).toHaveAttribute("aria-current", "page");
     expect(timesheetMatrix).toHaveBeenCalledWith("app-a", "period-a", 0);
     expect(matrix.textContent).toContain("–");
     await user.click(screen.getByText("0 → 540"));
     expect(screen.getByText(/Camera cổng ra/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Đối soát" }));
-    const totals = await screen.findByRole("table", { name: "Tổng hợp theo nhân viên" });
+    const totals = await screen.findByRole("region", { name: "Tổng hợp theo nhân viên" });
     expect(totals.textContent).toContain("540");
+    expect(screen.queryByRole("table", { name: "Tổng hợp theo nhân viên" })).toBeNull();
+  });
+
+  it("keeps the employee summary as a table when a period has several employees", async () => {
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [], requests: [],
+      periods: [{ id: "period-a", startsAt: "2026-01-01T00:00:00Z",
+        endsAt: "2026-02-01T00:00:00Z", ruleVersion: "v1", latestRevision: 0 }],
+    } });
+    vi.mocked(reviewAttendancePeriod).mockResolvedValue({ ok: true, data: {
+      lines: [], exceptions: [],
+      summary: { lineCount: 2, observedMinutes: 960, adjustedMinutes: null,
+        exceptionCount: 0, ruleVersion: "v1", employees: [
+          { employee: { sourceAppId: "app-a", employeeId: "employee-a" },
+            shiftCount: 1, observedMinutes: 480, adjustedMinutes: null, exceptionCount: 0 },
+          { employee: { sourceAppId: "app-a", employeeId: "employee-b" },
+            shiftCount: 1, observedMinutes: 480, adjustedMinutes: null, exceptionCount: 0 },
+        ] },
+    } });
+    render(<AttendanceWorkspace appId="app-a" view="periods" canReviewPeriod
+      initialMonth="2026-01" initialPeriodId="period-a" />);
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Đối soát" }));
+
+    const table = await screen.findByRole("table", { name: "Tổng hợp theo nhân viên" });
+    expect(table.querySelectorAll("tbody tr")).toHaveLength(2);
+    expect(screen.getByLabelText("Tổng hợp toàn kỳ")).toHaveTextContent("960");
+  });
+
+  it("shows a compact notice when the matrix cannot be loaded", async () => {
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [], requests: [],
+      periods: [{ id: "period-a", startsAt: "2026-01-01T00:00:00Z",
+        endsAt: "2026-02-01T00:00:00Z", ruleVersion: "v1", latestRevision: 0 }],
+    } });
+    timesheetMatrix.mockResolvedValue({
+      ok: false, status: 403, code: "FORBIDDEN", message: "Không tìm thấy dữ liệu được phép xem.",
+    });
+    render(<AttendanceWorkspace appId="app-a" view="periods" canReviewPeriod
+      initialMonth="2026-01" initialPeriodId="period-a" />);
+
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent("Không tìm thấy dữ liệu được phép xem.");
+    expect(notice.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
   });
 
   it("renders exception cells in matrix without forbidden emoji symbols", async () => {

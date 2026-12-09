@@ -501,7 +501,7 @@ describe("Attendance Web → synthetic HTTP API (no production runtime)", () => 
     );
     await user.selectOptions(await screen.findByLabelText("Kỳ công"), periodId);
     await user.click(screen.getByRole("button", { name: "Đối soát" }));
-    expect(await screen.findByText(/1 ngoại lệ/)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Kết quả đối soát (1 ngoại lệ)" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Xác nhận bảng công" })).toBeDisabled();
     reviewExceptions = false;
     await user.click(screen.getByRole("button", { name: "Đối soát" }));
