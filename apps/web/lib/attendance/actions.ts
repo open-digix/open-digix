@@ -210,12 +210,19 @@ export async function assignAttendanceShift(
   shiftId: string,
   employee: { sourceAppId: string; employeeId: string },
 ): Promise<ActionResult<Assignment>> {
-  return run(() =>
+  const result = await run(() =>
     apiCall<Assignment>(`${base(appId)}/shifts/${id(shiftId)}/assignments`, {
       method: "POST",
       body: employee,
     }),
   );
+  if (!result.ok && result.code === "EMPLOYEE_NOT_ACTIVE") {
+    return {
+      ...result,
+      message: "Nhân viên không hoạt động hoặc chưa có hiệu lực tại thời điểm bắt đầu ca. Vui lòng kiểm tra trạng thái, ngày hiệu lực hồ sơ và thời gian ca.",
+    };
+  }
+  return result;
 }
 
 export async function recordAttendance(

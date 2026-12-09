@@ -65,6 +65,7 @@ const received: Received[] = [];
 let shareActive = true;
 let approvalPending = true;
 let reviewExceptions = true;
+let inactiveAssignment = false;
 let deniedReadResource: string | null = null;
 let activeRole: "employee" | "manager" | "period_reader" | "shift_reader" | "no_access" = "employee";
 let server: ReturnType<typeof createServer>;
@@ -146,7 +147,11 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   } else if (req.method === "POST" && route === "/shifts") {
     send(res, 201, { id: shiftId, ...data as object });
   } else if (req.method === "POST" && route === `/shifts/${shiftId}/assignments`) {
-    send(res, 201, { id: "assignment-a", employee: { tenantId, ...employee } });
+    if (inactiveAssignment) {
+      send(res, 404, { error: { code: "EMPLOYEE_NOT_ACTIVE" } });
+    } else {
+      send(res, 201, { id: "assignment-a", employee: { tenantId, ...employee } });
+    }
   } else if (req.method === "POST" && route === "/events") {
     send(res, 201, { id: "event-a", ...data as object, receivedAt: from });
   } else if (req.method === "POST" && route === "/requests") {
@@ -186,6 +191,7 @@ describe("Attendance Web → synthetic HTTP API (no production runtime)", () => 
     shareActive = true;
     approvalPending = true;
     reviewExceptions = true;
+    inactiveAssignment = false;
     deniedReadResource = null;
     activeRole = "employee";
     token.mockResolvedValue({ accessToken: "synthetic-web-token" });
@@ -229,6 +235,16 @@ describe("Attendance Web → synthetic HTTP API (no production runtime)", () => 
       .toMatchObject({ ok: true, data: { revision: 1 } });
     expect(received.find((item) => item.path.endsWith("/actions/approve"))?.body)
       .toEqual({ expectedVersion: 2 });
+  });
+
+  it("explains when an employee is not active at the shift start", async () => {
+    inactiveAssignment = true;
+    expect(await assignAttendanceShift(appId, shiftId, employee)).toMatchObject({
+      ok: false,
+      status: 404,
+      code: "EMPLOYEE_NOT_ACTIVE",
+      message: "Nhân viên không hoạt động hoặc chưa có hiệu lực tại thời điểm bắt đầu ca. Vui lòng kiểm tra trạng thái, ngày hiệu lực hồ sơ và thời gian ca.",
+    });
   });
 
   it("loads only the shifts resource for the shifts screen", async () => {
