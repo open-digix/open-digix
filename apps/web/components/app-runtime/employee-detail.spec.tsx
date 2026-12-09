@@ -71,6 +71,11 @@ describe("Employee detail", () => {
   });
 
   it("giu muc mat khau tam sau khi tai lai va cap lai mat khau theo luong quan tri", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
     const membershipId = "44444444-4444-4444-8444-444444444444";
     const employee = { id: "11111111-1111-4111-8111-111111111111", employeeCode: "EMP-001", fullName: "Nguyễn A", accountMembershipId: membershipId, employmentStatus: "active", lockVersion: 1 };
     const dataSource = { get: vi.fn().mockResolvedValue(employee), runAction: vi.fn().mockResolvedValue({ success: true, data: {} }), list: vi.fn() } as unknown as DataSource;
@@ -89,6 +94,10 @@ describe("Employee detail", () => {
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận" }));
     expect(await screen.findByText("New-Temp-123!")).toBeInTheDocument();
     expect(resetTenantMemberPasswordAction).toHaveBeenCalledWith(membershipId);
+    fireEvent.click(screen.getByTestId("btn-copy-employee-credentials"));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("Mật khẩu tạm: New-Temp-123!"),
+    );
   });
   it("chon nguoi duyet bang ten va email, giu nguyen lien ket tai khoan", async () => {
     vi.mocked(listEmployeeApproversAction).mockResolvedValueOnce({ ok: true, memberships: [{ membershipId: "33333333-3333-4333-8333-333333333333", name: "Trần Quản Lý", email: "manager@example.com" }] });
@@ -253,6 +262,11 @@ describe("Employee detail", () => {
   });
 
   it("cho phep quan tri vien tao tai khoan va nhan mat khau tam mot lan", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
     vi.mocked(listEmployeeRolesAction).mockResolvedValueOnce({ ok: true, roles: [
       { code: "designer", name: "Designer", isSystem: true },
       { code: "publisher", name: "Publisher", isSystem: true },
@@ -341,6 +355,15 @@ describe("Employee detail", () => {
     );
     expect(await screen.findByTestId("employee-provisioned-credentials")).toHaveTextContent(
       "Temp-12345!",
+    );
+    fireEvent.click(screen.getByTestId("btn-copy-employee-credentials"));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        "Tên đăng nhập: emp-001\nMật khẩu tạm: Temp-12345!",
+      ),
+    );
+    expect(screen.getByTestId("btn-copy-employee-credentials")).toHaveTextContent(
+      "Đã sao chép",
     );
   });
 

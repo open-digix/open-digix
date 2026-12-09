@@ -186,6 +186,7 @@ export default function RecordDetailView({
     username: string;
     temporaryPassword: string;
   } | null>(null);
+  const [copiedCredentials, setCopiedCredentials] = useState(false);
   const [resettingEmployeePassword, setResettingEmployeePassword] = useState(false);
   const [confirmEmployeePasswordReset, setConfirmEmployeePasswordReset] = useState(false);
   const [showDeleteEmployee, setShowDeleteEmployee] = useState(false);
@@ -915,6 +916,7 @@ export default function RecordDetailView({
           username: String(data.username || employeeProvisionForm.username),
           temporaryPassword,
         });
+        setCopiedCredentials(false);
         setActionSuccess("Đã tạo tài khoản và liên kết hồ sơ nhân viên.");
         await fetchRecord();
       } else if (res.status === 409 || res.code === "VERSION_CONFLICT") {
@@ -945,11 +947,30 @@ export default function RecordDetailView({
         return;
       }
       setProvisionedCredentials({ username: "", temporaryPassword: result.data.temporaryPassword });
+      setCopiedCredentials(false);
       setActionSuccess("Đã cấp lại mật khẩu tạm cho tài khoản nhân viên.");
     } catch {
       setErrorMessage("Không thể cấp lại mật khẩu tạm cho nhân viên.");
     } finally {
       setResettingEmployeePassword(false);
+    }
+  };
+
+  const handleCopyEmployeeCredentials = async () => {
+    const temporaryPassword = provisionedCredentials?.temporaryPassword;
+    if (!temporaryPassword) return;
+    const username = provisionedCredentials?.username?.trim();
+    const text = [
+      username ? `Tên đăng nhập: ${username}` : "",
+      `Mật khẩu tạm: ${temporaryPassword}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedCredentials(true);
+    } catch {
+      setCopiedCredentials(false);
     }
   };
 
@@ -2440,7 +2461,18 @@ export default function RecordDetailView({
             <div data-testid="employee-provisioned-credentials" style={{ display: "grid", gap: 8, fontSize: 14 }}>
               {provisionedCredentials.username && <div><strong>Tên đăng nhập:</strong> {provisionedCredentials.username}</div>}
               <div><strong>Mật khẩu tạm:</strong> <code>{provisionedCredentials.temporaryPassword}</code></div>
-              <p style={{ margin: 0, color: "var(--ws-muted)" }}>Hãy sao chép và gửi bảo mật cho nhân viên.</p>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="button secondary"
+                  style={{ padding: "4px 10px", fontSize: 12, height: "auto" }}
+                  onClick={() => void handleCopyEmployeeCredentials()}
+                  data-testid="btn-copy-employee-credentials"
+                >
+                  {copiedCredentials ? "Đã sao chép" : "Sao chép"}
+                </button>
+                <p style={{ margin: 0, color: "var(--ws-muted)" }}>Hãy sao chép và gửi bảo mật cho nhân viên.</p>
+              </div>
             </div>
           ) : (
             <p style={{ margin: "0 0 12px", color: "var(--ws-muted)", fontSize: 13 }}>Không thể xem lại mật khẩu tạm đã cấp trước đó.</p>
