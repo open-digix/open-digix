@@ -83,6 +83,7 @@ export default function RolesTab({
   const [newRoleInput, setNewRoleInput] = useState<string>("");
   const [newRoleError, setNewRoleError] = useState<string | null>(null);
   const [pendingDeleteIdx, setPendingDeleteIdx] = useState<number | null>(null);
+  const [permissionSearch, setPermissionSearch] = useState("");
   const [localUnlockedRoles, setLocalUnlockedRoles] = useState<Set<string>>(
     () => new Set(),
   );
@@ -246,6 +247,24 @@ export default function RolesTab({
       idx === safeSelectedIdx ? { ...r, permissions: nextPerms } : r,
     );
     onChangeRoles(next);
+  };
+
+  const handleToggleResourcePerms = (
+    actions: CatalogFeature["actions"],
+  ) => {
+    if (!canEditActivePermissions || safeSelectedIdx < 0 || !activeRole) return;
+    const permissions = actions.map((action) => action.permission);
+    const allSelected = permissions.every((permission) =>
+      activeRole.permissions.includes(permission),
+    );
+    const nextPerms = allSelected
+      ? activeRole.permissions.filter((permission) => !permissions.includes(permission))
+      : Array.from(new Set([...activeRole.permissions, ...permissions]));
+    onChangeRoles(
+      roles.map((role, idx) =>
+        idx === safeSelectedIdx ? { ...role, permissions: nextPerms } : role,
+      ),
+    );
   };
 
   const pendingDeleteRole =
@@ -469,6 +488,10 @@ export default function RolesTab({
                     ? "Quyền được tự động điền và cập nhật theo các chức năng đang bật. Bấm \"Tùy chỉnh quyền\" nếu muốn tự chọn tay."
                     : "Chọn các hành động mà vai trò này được phép thực hiện trong từng chức năng đã bật."}
                 </p>
+                <p style={{ margin: "8px 0 0", fontSize: 12, color: "var(--ws-muted)" }}>
+                  Các quyền bên dưới được cấp cho vai trò <strong>{getRoleLabel(activeRole.id)}</strong>.
+                  Tìm theo chức năng, dữ liệu, thao tác hoặc mã quyền.
+                </p>
               </div>
 
               {orphanPermissions.length > 0 && (
@@ -564,8 +587,45 @@ export default function RolesTab({
                   Chưa có chức năng nào được bật. Hãy bật chức năng ở thẻ &quot;Chức năng&quot; trước khi gán quyền.
                 </div>
               ) : (
+                <>
+                <label style={{ display: "block", marginBottom: 12 }}>
+                  <span style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                    Tìm quyền
+                  </span>
+                  <input
+                    type="search"
+                    className="input"
+                    value={permissionSearch}
+                    onChange={(event) => setPermissionSearch(event.target.value)}
+                    placeholder="Ví dụ: kỳ lương, phê duyệt, hr.payroll..."
+                    aria-label="Tìm quyền theo chức năng, dữ liệu, thao tác hoặc mã quyền"
+                  />
+                </label>
                 <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
                   {enabledCatalogFeatures.map((feat) => {
+                    const query = permissionSearch.trim().toLocaleLowerCase("vi");
+                    const groupedActions = new Map<string, typeof feat.actions>();
+                    feat.actions.forEach((action) => {
+                      const actions = groupedActions.get(action.resource) ?? [];
+                      groupedActions.set(action.resource, [...actions, action]);
+                    });
+                    const matchingGroups = Array.from(groupedActions.entries())
+                      .map(([resource, actions]) => [
+                        resource,
+                        actions.filter((action) =>
+                          [
+                            getFeatureLabel(feat.id),
+                            formatResourceLabel(resource, feat.id),
+                            formatActionLabel(action.action),
+                            action.permission,
+                          ]
+                            .join(" ")
+                            .toLocaleLowerCase("vi")
+                            .includes(query),
+                        ),
+                      ] as const)
+                      .filter(([, actions]) => actions.length > 0);
+                    if (matchingGroups.length === 0) return null;
                     const allSelected =
                       feat.actions.length > 0 &&
                       feat.actions.every((a) => activeRole.permissions.includes(a.permission));
@@ -594,7 +654,12 @@ export default function RolesTab({
                             marginBottom: 10,
                           }}
                         >
-                          <strong style={{ fontSize: 14 }}>{getFeatureLabel(feat.id)}</strong>
+                          <div>
+                            <strong style={{ fontSize: 14 }}>{getFeatureLabel(feat.id)}</strong>
+                            <div style={{ fontSize: 11, color: "var(--ws-muted)", marginTop: 2 }}>
+                              {feat.domain.toUpperCase()} · {feat.actions.length} quyền
+                            </div>
+                          </div>
                           {canEditActivePermissions && (
                             <button
                               type="button"
@@ -606,14 +671,28 @@ export default function RolesTab({
                             </button>
                           )}
                         </div>
-                        <div
-                          style={{
-                            display: "grid",
-                            gridTemplateColumns: "repeat(auto-fill, minmax(210px, 1fr))",
-                            gap: 8,
-                          }}
-                        >
-                          {feat.actions.map((act) => {
+                        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                          {matchingGroups.map(([resource, actions]) => {
+                            const resourceSelected = actions.every((action) =>
+                              activeRole.permissions.includes(action.permission),
+                            );
+                            return (
+                            <section key={resource} style={{ padding: 10, borderRadius: 8, border: "1px solid var(--ws-border)", background: "var(--ws-bg-surface)" }}>
+                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+                                <strong style={{ fontSize: 13 }}>{formatResourceLabel(resource, feat.id)}</strong>
+                                {canEditActivePermissions && (
+                                  <button
+                                    type="button"
+                                    className="button secondary"
+                                    style={{ padding: "2px 8px", fontSize: 11, height: "auto" }}
+                                    onClick={() => handleToggleResourcePerms(actions)}
+                                  >
+                                    {resourceSelected ? "Bỏ chọn nhóm" : "Chọn nhóm"}
+                                  </button>
+                                )}
+                              </div>
+                              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(210px, 1fr))", gap: 8 }}>
+                          {actions.map((act) => {
                             const permIndexInRole = activeRole.permissions.indexOf(act.permission);
                             const checked = permIndexInRole >= 0;
                             const isThisPermHighlighted =
@@ -647,11 +726,15 @@ export default function RolesTab({
                                   data-perm-index={checked ? permIndexInRole : undefined}
                                   data-testid={`perm-${activeRole.id}-${act.permission}`}
                                 />
-                                <span>
-                                  <strong>{formatResourceLabel(act.resource, feat.id)}:</strong>{" "}
-                                  {formatActionLabel(act.action)}
+                                <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                                  <strong>{formatActionLabel(act.action)}</strong>
+                                  <small style={{ color: "var(--ws-muted)", overflowWrap: "anywhere" }}>{act.permission}</small>
                                 </span>
                               </label>
+                            );
+                          })}
+                              </div>
+                            </section>
                             );
                           })}
                         </div>
@@ -659,6 +742,22 @@ export default function RolesTab({
                     );
                   })}
                 </div>
+                {enabledCatalogFeatures.every((feat) =>
+                  feat.actions.every((action) => {
+                    const query = permissionSearch.trim().toLocaleLowerCase("vi");
+                    return ![
+                      getFeatureLabel(feat.id),
+                      formatResourceLabel(action.resource, feat.id),
+                      formatActionLabel(action.action),
+                      action.permission,
+                    ].join(" ").toLocaleLowerCase("vi").includes(query);
+                  }),
+                ) && (
+                  <p role="status" style={{ color: "var(--ws-muted)", fontSize: 13 }}>
+                    Không tìm thấy quyền phù hợp.
+                  </p>
+                )}
+                </>
               )}
 
               <div
