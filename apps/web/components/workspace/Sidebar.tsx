@@ -37,7 +37,10 @@ import {
   isDedicatedHrPage,
   isEmployeePage,
 } from "../../lib/app-runtime/hr-navigation";
-import { ensureOverviewPage } from "../../lib/app-runtime/overview/compose";
+import {
+  ensureOverviewPage,
+  isOverviewPage,
+} from "../../lib/app-runtime/overview/compose";
 
 interface SidebarProps {
   roles: string[];
@@ -361,8 +364,10 @@ export default function Sidebar({
                 (page) => !isDedicatedHrPage(page),
               );
               const employeePages = hasHr
-                ? menuPages.filter(isEmployeePage)
-                : [];
+                 ? menuPages.filter(
+                     (page) => isEmployeePage(page) && !isOverviewPage(page),
+                   )
+                 : [];
               const otherPages = menuPages.filter(
                 (page) => !employeePages.includes(page),
               );
@@ -422,6 +427,7 @@ export default function Sidebar({
             {normalizeApp(ensureOverviewPage(currentApp)).pages
               .filter((page) =>
                 isEmployeePage(page) &&
+                !isOverviewPage(page) &&
                 !isDedicatedHrPage(page),
               )
               .map((page) => {
