@@ -169,6 +169,7 @@ export default function AttendancePeriods({
   const [review, setReview] = useState<Review | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [actionError, setActionError] = useState(false);
   const [reason, setReason] = useState("");
   const [decision, setDecision] = useState<{ eventId: string; action: "exclude" | "restore" } | null>(null);
   const [decisionReason, setDecisionReason] = useState("");
@@ -215,6 +216,7 @@ export default function AttendancePeriods({
   ) {
     if (busy) return;
     setBusy(true);
+    setActionError(false);
     try {
       const result = await action();
       if (result.ok) {
@@ -227,6 +229,7 @@ export default function AttendancePeriods({
         setMessage(success);
       } else {
         setMessage(result.message ?? "Không thể xử lý kỳ công.");
+        setActionError(true);
       }
     } finally {
       setBusy(false);
@@ -236,6 +239,7 @@ export default function AttendancePeriods({
   async function reviewSelected() {
     if (!period || !canReview || busy) return;
     setBusy(true);
+    setActionError(false);
     try {
       const result = await reviewAttendancePeriod(appId, period.id);
       if (result.ok) {
@@ -258,12 +262,14 @@ export default function AttendancePeriods({
   async function saveEventDecision() {
     if (!period || !decision || busy || decisionReason.trim().length < 10) return;
     setBusy(true);
+    setActionError(false);
     try {
       const result = await decideAttendanceEvent(
         appId, period.id, decision.eventId, decision.action, decisionReason.trim(),
       );
       if (!result.ok) {
         setMessage(result.message);
+        setActionError(true);
         return;
       }
       const updated = await reviewAttendancePeriod(appId, period.id);
@@ -439,6 +445,7 @@ export default function AttendancePeriods({
           setMatrixMessage("");
           setOpenCell(null);
           setMessage("");
+          setActionError(false);
         }}>
           <option value="">Chọn kỳ công</option>
           {periods.map((item) => (
@@ -537,6 +544,15 @@ export default function AttendancePeriods({
         )}
         {exceptionCount !== null && exceptionCount > 0 && activeView !== "review" && (
           <span className={styles.periodActionHint}>Còn {exceptionCount} ngoại lệ cần xử lý.</span>
+        )}
+        {actionError && message && (
+          <p role="alert" className={styles.periodActionError}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M12 3 2 21h20L12 3Z" strokeLinejoin="round" />
+              <path d="M12 9v5m0 3h.01" strokeLinecap="round" />
+            </svg>
+            <span>{message}</span>
+          </p>
         )}
       </div>}
       {canReview && period && (
@@ -702,7 +718,7 @@ export default function AttendancePeriods({
           )}
         </div>
       )}
-      {message && !(currentReview && activeView === "review") && (
+      {message && !actionError && !(currentReview && activeView === "review") && (
         <p role="status" className={styles.notice}>{message}</p>
       )}
       {canReview && period && activeView === "review" && !currentReview && (

@@ -642,6 +642,27 @@ describe("AttendanceWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Đối soát" })).toBeNull();
   });
 
+  it("shows the cutoff error while the reconciliation results are open", async () => {
+    list.mockResolvedValue({ ok: true, data: {
+      readable, shifts: [], assignments: [], events: [], requests: [],
+      periods: [{ id: "period-a", startsAt: "2026-12-01T00:00:00Z",
+        endsAt: "2027-01-01T00:00:00Z", ruleVersion: "vn-office-v1", latestRevision: 0 }],
+    } });
+    vi.mocked(reviewAttendancePeriod).mockResolvedValue({
+      ok: true, data: { lines: [], exceptions: [] },
+    });
+    vi.mocked(confirmAttendancePeriod).mockResolvedValue({
+      ok: false, status: 409, code: "PERIOD_CUTOFF_PENDING",
+      message: "Chưa qua hạn bổ sung công của kỳ nên chưa thể xác nhận kỳ công.",
+    });
+    const user = userEvent.setup();
+    render(<AttendanceWorkspace appId="app-a" view="periods"
+      canReviewPeriod canConfirmPeriod initialMonth="2026-12" initialPeriodId="period-a" />);
+    await user.click(await screen.findByRole("button", { name: "Đối soát" }));
+    await user.click(screen.getByRole("button", { name: "Xác nhận bảng công" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Chưa qua hạn bổ sung công");
+  });
+
   it("allows reconciliation without review permission with a reason and revision", async () => {
     list.mockResolvedValue({
       ok: true,
