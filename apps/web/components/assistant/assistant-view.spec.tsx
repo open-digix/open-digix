@@ -70,6 +70,8 @@ vi.mock("next/link", () => ({
 }));
 
 import AssistantView from "./AssistantView";
+import TableComponent from "../app-runtime/components/TableComponent";
+import type { DataSource, NormalizedComponent } from "@/lib/app-runtime/types";
 import * as assistantClient from "../../lib/assistant/client";
 
 const ERP_ID = "11111111-1111-4111-8111-111111111111";
@@ -849,6 +851,41 @@ describe("AssistantView Component (F09 B13b)", () => {
     expect(
       resultCards.some((c) => c.textContent?.includes("Tạo nhân viên đã xong.")),
     ).toBe(true);
+  });
+
+  it("tạo nhân viên qua AI chỉ tải lại bảng nhân viên cùng ứng dụng, không tải lại trang", async () => {
+    const list = vi.fn()
+      .mockResolvedValueOnce({ items: [{ id: "old", employeeCode: "NV-OLD", fullName: "Cũ" }] })
+      .mockResolvedValueOnce({ items: [{ id: "new", employeeCode: "NV001", fullName: "Nguyễn Văn A" }] });
+    const dataSource = { list } as unknown as DataSource;
+    const component: NormalizedComponent = {
+      id: "employee-list", type: "table", componentVersion: 1,
+      featureId: "hr.employees", resource: "employees", zone: "main", order: 0, hidden: false,
+    };
+    const otherList = vi.fn().mockResolvedValue({ items: [{ id: "item-1", name: "Vật tư" }] });
+    const otherComponent: NormalizedComponent = {
+      ...component, id: "materials-list", featureId: "inventory.materials", resource: "materials",
+    };
+    mockProposeAiAction.mockResolvedValueOnce({ ok: true, data: employeeProposal() });
+    mockConfirmAiAction.mockResolvedValueOnce({ ok: true, data: { status: "executed" } });
+    render(<>
+      <div data-testid="other-ui"><input aria-label="Không liên quan" defaultValue="giữ nguyên" /></div>
+      <TableComponent component={component} dataSource={dataSource} appId={ERP_ID} pageId="nhan-su" />
+      <TableComponent component={otherComponent} dataSource={{ list: otherList } as unknown as DataSource} appId={ERP_ID} />
+      <AssistantView initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]} />
+    </>);
+    expect((await screen.findAllByText("NV-OLD")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Vật tư")).length).toBeGreaterThan(0);
+    const otherUi = screen.getByTestId("other-ui");
+    const textarea = screen.getByTestId("assistant-query-input");
+    fireEvent.change(textarea, { target: { value: "Thêm nhân viên mới mã NV001 tên Nguyễn Văn A" } });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+    fireEvent.click(await screen.findByText("Xác nhận tạo"));
+    await waitFor(() => expect(mockConfirmAiAction).toHaveBeenCalled());
+    await waitFor(() => expect(within(screen.getByTestId("table-employee-list")).getAllByText("NV001").length).toBeGreaterThan(0));
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(otherList).toHaveBeenCalledTimes(1);
+    expect(otherUi).toBe(screen.getByTestId("other-ui"));
   });
 
   it("xác nhận chờ phê duyệt cấp 2 hiển thị trạng thái chờ duyệt và tin nhắn kết quả", async () => {
