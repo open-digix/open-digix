@@ -177,6 +177,9 @@ export default function RecordDetailView({
   const [employeeForm, setEmployeeForm] = useState<EmployeeEditForm | null>(null);
   const [submittingEmployee, setSubmittingEmployee] = useState(false);
   const [showProvisionEmployee, setShowProvisionEmployee] = useState(false);
+  const [showLinkEmployee, setShowLinkEmployee] = useState(false);
+  const [linkMembershipId, setLinkMembershipId] = useState("");
+  const [linkingEmployee, setLinkingEmployee] = useState(false);
   const [employeeProvisionForm, setEmployeeProvisionForm] = useState<EmployeeProvisionForm | null>(null);
   const [provisioningEmployee, setProvisioningEmployee] = useState(false);
   const [employeeRoles, setEmployeeRoles] = useState<{ code: string; name: string }[]>([]);
@@ -874,6 +877,57 @@ export default function RecordDetailView({
     setActionSuccess(null);
   };
 
+  const openEmployeeLink = async () => {
+    if (!record) return;
+    setEmployeeLookupError(null);
+    setLinkMembershipId("");
+    const members = await listEmployeeApproversAction(appId);
+    if (members.ok) setEmployeeApprovers(members.memberships);
+    else setEmployeeLookupError("Không thể tải danh sách thành viên của doanh nghiệp.");
+    setShowLinkEmployee(true);
+    setShowProvisionEmployee(false);
+    setErrorMessage(null);
+    setActionSuccess(null);
+  };
+
+  const handleLinkEmployee = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!record || !linkMembershipId || linkingEmployee) return;
+    const expectedVersion = Number(record.lockVersion ?? record.lock_version ?? 1);
+    setLinkingEmployee(true);
+    setAdvanceConflict(null);
+    setActionSuccess(null);
+    setErrorMessage(null);
+    const idempotencyKey =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `employee-link-${Date.now()}`;
+    try {
+      const res = await dataSource.runAction(
+        "employees",
+        "link-account",
+        { id: recordId, membershipId: linkMembershipId, expectedVersion },
+        { idempotencyKey, expectedVersion, featureId: "hr.employees" },
+      );
+      if (res.success) {
+        setShowLinkEmployee(false);
+        setLinkMembershipId("");
+        setActionSuccess("Đã gắn tài khoản có sẵn vào hồ sơ nhân viên.");
+        await fetchRecord();
+      } else if (res.status === 409 || res.code === "VERSION_CONFLICT") {
+        setAdvanceConflict(
+          employeeErrorVi(res.code, "Dữ liệu nhân viên đã thay đổi. Vui lòng tải lại bản ghi trước khi gắn tài khoản."),
+        );
+      } else {
+        setErrorMessage(employeeErrorVi(res.code, "Không thể gắn tài khoản cho nhân viên."));
+      }
+    } catch (err: unknown) {
+      setErrorMessage(employeeErrorVi((err as { code?: string }).code, "Không thể gắn tài khoản cho nhân viên."));
+    } finally {
+      setLinkingEmployee(false);
+    }
+  };
+
   const handleProvisionEmployee = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!employeeProvisionForm || !record || provisioningEmployee) return;
@@ -1173,6 +1227,9 @@ export default function RecordDetailView({
   // would reject the request with ROLE_REQUIRED.
   const isTenantAdmin = userRoles?.includes("tenant_admin") === true;
   const canProvisionEmployee = isTenantAdmin && (hasEmployeeLinkPerm || !currentRole);
+  // Gắn tài khoản có sẵn không tạo user Keycloak nên không cần Quản trị doanh nghiệp;
+  // backend kiểm quyền link_account và thành viên còn hoạt động.
+  const canLinkExistingEmployee = hasEmployeeLinkPerm || (isTenantAdmin && !currentRole);
   const employeeAccountLinked = Boolean(
     record?.accountLinked ??
       record?.accountMembershipId ??
@@ -1818,6 +1875,17 @@ export default function RecordDetailView({
                   <span className={`app-badge ${(record.accountLinked ?? Boolean(record.accountMembershipId || record.account_membership_id)) ? "published" : "draft"}`}>
                     {(record.accountLinked ?? Boolean(record.accountMembershipId || record.account_membership_id)) ? "Đã liên kết" : "Chưa liên kết"}
                   </span>
+                  {canLinkExistingEmployee && !employeeAccountLinked && (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => void openEmployeeLink()}
+                      style={{ padding: "4px 10px", fontSize: 12, height: "auto" }}
+                      data-testid="btn-link-existing-account"
+                    >
+                      Gắn tài khoản có sẵn
+                    </button>
+                  )}
                   {canProvisionEmployee && !employeeAccountLinked ? (
                     <button
                       type="button"
@@ -1827,7 +1895,7 @@ export default function RecordDetailView({
                     >
                       Tạo tài khoản
                     </button>
-                  ) : !employeeAccountLinked ? (
+                  ) : !employeeAccountLinked && !canLinkExistingEmployee ? (
                     <span
                       data-testid="employee-provision-permission-hint"
                       style={{ color: "var(--ws-muted)", fontSize: 12 }}
@@ -2490,6 +2558,42 @@ export default function RecordDetailView({
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {isEmployeeResource && canLinkExistingEmployee && !employeeAccountLinked && showLinkEmployee && (
+        <div className="panel" style={{ padding: 20, marginBottom: 20 }} data-testid="employee-link-panel">
+          <h4 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Gắn tài khoản có sẵn</h4>
+          <p style={{ margin: "4px 0 12px", fontSize: 12, color: "var(--ws-muted)" }}>
+            Chọn một thành viên đang hoạt động của doanh nghiệp để liên kết với hồ sơ này. Không tạo tài khoản mới; vai trò trong ứng dụng gán riêng ở Builder.
+          </p>
+          <form onSubmit={handleLinkEmployee}>
+            <label style={{ display: "grid", gap: 4, fontSize: 12, fontWeight: 600, maxWidth: 420 }}>
+              Thành viên *
+              <select
+                className="input"
+                required
+                value={linkMembershipId}
+                onChange={(event) => setLinkMembershipId(event.target.value)}
+                disabled={!!employeeLookupError || linkingEmployee}
+              >
+                <option value="">Chọn thành viên</option>
+                {employeeApprovers.map((member) => (
+                  <option key={member.membershipId} value={member.membershipId}>
+                    {member.name || member.email || "Thành viên chưa có tên"}
+                    {member.name && member.email ? ` · ${member.email}` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {employeeLookupError && <p role="alert">{employeeLookupError}</p>}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+              <button type="button" className="button secondary" onClick={() => setShowLinkEmployee(false)} disabled={linkingEmployee}>Hủy</button>
+              <button type="submit" className="button primary" disabled={linkingEmployee || !linkMembershipId || !!employeeLookupError}>
+                {linkingEmployee ? "Đang gắn..." : "Gắn tài khoản"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

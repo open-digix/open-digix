@@ -692,6 +692,24 @@ describe("Endpoint Mapping for CRM (B08 Contract)", () => {
             featureId: "hr.employees",
             resource: "employees",
             operation: "action",
+            actionName: "link-account",
+            id: employeeId,
+            expectedVersion: 3,
+            idempotencyKey: "employee-link-1",
+            payload: { membershipId: "55555555-5555-4555-8555-555555555555", extra: "bỏ" },
+          }),
+        ).toEqual({
+          path: `/v1/apps/${appId}/employees/${employeeId}/actions/link-account`,
+          method: "POST",
+          headers: { "Idempotency-Key": "employee-link-1" },
+          body: { membershipId: "55555555-5555-4555-8555-555555555555", expectedVersion: 3 },
+        });
+        expect(
+          resolveEndpoint({
+            appId,
+            featureId: "hr.employees",
+            resource: "employees",
+            operation: "action",
             actionName: "provision-account",
             id: employeeId,
             expectedVersion: 3,

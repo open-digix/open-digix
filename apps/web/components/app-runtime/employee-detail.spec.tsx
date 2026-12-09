@@ -117,6 +117,69 @@ describe("Employee detail", () => {
     expect(runAction.mock.calls.find((call) => call[1] === "update")?.[2]).not.toHaveProperty("accountMembershipId");
   });
 
+  it("gắn tài khoản có sẵn bằng tên/email, gửi đúng thành viên và phiên bản", async () => {
+    const memberId = "55555555-5555-4555-8555-555555555555";
+    vi.mocked(listEmployeeApproversAction).mockResolvedValueOnce({
+      ok: true,
+      memberships: [{ membershipId: memberId, name: "Nhân viên MẪU THỬ", email: "nv.mauthu@example.com" }],
+    });
+    const employee = { id: "11111111-1111-4111-8111-111111111111", employeeCode: "EMP-001", fullName: "Nguyễn A", accountMembershipId: null, lockVersion: 4 };
+    const linked = { ...employee, accountMembershipId: memberId, lockVersion: 5 };
+    const get = vi.fn().mockResolvedValueOnce(employee).mockResolvedValue(linked);
+    const runAction = vi.fn().mockResolvedValue({ success: true, data: linked });
+    render(
+      <RecordDetailView
+        appId="22222222-2222-4222-8222-222222222222" pageId="employees" recordId={employee.id}
+        resource="employees" featureId="hr.employees"
+        dataSource={{ get, runAction, list: vi.fn() } as unknown as DataSource}
+        currentRole={{ id: "hr_manager", permissions: ["hr.employees.employees.link_account", "hr.employees.employees.update"] }}
+      />,
+    );
+    // Không cần Quản trị doanh nghiệp: chỉ thấy nút gắn, không thấy nút tạo tài khoản mới.
+    fireEvent.click(await screen.findByTestId("btn-link-existing-account"));
+    expect(screen.queryByRole("button", { name: "Tạo tài khoản" })).toBeNull();
+    const panel = await screen.findByTestId("employee-link-panel");
+    const submit = within(panel).getByRole("button", { name: "Gắn tài khoản" });
+    expect(submit).toBeDisabled();
+    const select = within(panel).getByLabelText("Thành viên *");
+    expect(select).toContainHTML("Nhân viên MẪU THỬ · nv.mauthu@example.com");
+    fireEvent.change(select, { target: { value: memberId } });
+    fireEvent.submit(panel.querySelector("form") as HTMLFormElement);
+    await waitFor(() => expect(runAction).toHaveBeenCalledWith(
+      "employees", "link-account",
+      { id: employee.id, membershipId: memberId, expectedVersion: 4 },
+      expect.objectContaining({ expectedVersion: 4, featureId: "hr.employees", idempotencyKey: expect.any(String) }),
+    ));
+    expect(await screen.findByText("Đã gắn tài khoản có sẵn vào hồ sơ nhân viên.")).toBeInTheDocument();
+  });
+
+  it("báo lỗi tiếng Việt khi thành viên đã gắn với nhân viên khác", async () => {
+    vi.mocked(listEmployeeApproversAction).mockResolvedValueOnce({
+      ok: true,
+      memberships: [{ membershipId: "55555555-5555-4555-8555-555555555555", name: "Nhân viên MẪU THỬ", email: null }],
+    });
+    const employee = { id: "11111111-1111-4111-8111-111111111111", employeeCode: "EMP-001", fullName: "Nguyễn A", accountMembershipId: null, lockVersion: 1 };
+    const runAction = vi.fn((_: string, action: string) => Promise.resolve(
+      action === "link-account"
+        ? { success: false, status: 409, code: "MEMBERSHIP_ALREADY_LINKED", message: "English" }
+        : { success: true, data: {} },
+    ));
+    render(
+      <RecordDetailView
+        appId="22222222-2222-4222-8222-222222222222" pageId="employees" recordId={employee.id}
+        resource="employees" featureId="hr.employees"
+        dataSource={{ get: vi.fn().mockResolvedValue(employee), runAction, list: vi.fn() } as unknown as DataSource}
+        currentRole={{ id: "hr_manager", permissions: ["hr.employees.employees.link_account", "hr.employees.employees.update"] }}
+      />,
+    );
+    fireEvent.click(await screen.findByTestId("btn-link-existing-account"));
+    const panel = await screen.findByTestId("employee-link-panel");
+    fireEvent.change(within(panel).getByLabelText("Thành viên *"), { target: { value: "55555555-5555-4555-8555-555555555555" } });
+    fireEvent.submit(panel.querySelector("form") as HTMLFormElement);
+    expect(await screen.findByText("Thành viên này đã liên kết với nhân viên khác.")).toBeInTheDocument();
+    expect(screen.queryByText("English")).toBeNull();
+  });
+
   it("hien thi loi tieng Viet khi khong tai duoc role", async () => {
     vi.mocked(listEmployeeRolesAction).mockResolvedValueOnce({ ok: false, roles: [], error: "Không thể tải danh sách vai trò của ứng dụng." });
     const employee = { id: "11111111-1111-4111-8111-111111111111", employeeCode: "EMP-001", fullName: "Nguyễn A", accountMembershipId: null, workEmail: "a@example.com", lockVersion: 1 };
