@@ -285,8 +285,14 @@ export default function TableComponent({
       void loadFirstPage().then((updated) => {
         if (updated) {
           setImportRefreshNotice(
-            `Đã thêm ${detail.created} nhân viên. Danh sách đã cập nhật.` +
-            (searchTerm || statusFilter ? " Bộ lọc hiện tại có thể ẩn nhân viên mới." : "")
+            (detail.created
+              ? `Đã thêm ${detail.created} nhân viên. Danh sách đã cập nhật.`
+              : "Danh sách nhân viên đã cập nhật.") +
+            (searchTerm || statusFilter
+              ? detail.created
+                ? " Bộ lọc hiện tại có thể ẩn nhân viên mới."
+                : " Bộ lọc hiện tại có thể ẩn thay đổi."
+              : "")
           );
         }
       });

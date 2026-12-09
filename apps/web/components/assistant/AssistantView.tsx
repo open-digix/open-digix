@@ -995,13 +995,18 @@ export default function AssistantView({
           answer: text,
         });
         if (response.data.status === "executed") {
-          const created = Number(proposalToConfirm.tool === "employees.create") +
-            (proposalToConfirm.batchItems ?? []).filter(
-              (item) => typeof item === "object" && item !== null &&
-                "tool" in item && item.tool === "employees.create",
-            ).length;
-          if (created > 0) {
-            notifyEmployeeRecordsChanged({ appId: proposalToConfirm.appId, created });
+          const tools = [
+            proposalToConfirm.tool,
+            ...(proposalToConfirm.batchItems ?? []).map(
+              (item) => typeof item === "object" && item !== null && "tool" in item ? item.tool : null,
+            ),
+          ];
+          if (tools.some((tool) => typeof tool === "string" && tool.startsWith("employees."))) {
+            const created = tools.filter((tool) => tool === "employees.create").length;
+            notifyEmployeeRecordsChanged({
+              appId: proposalToConfirm.appId,
+              ...(created ? { created } : {}),
+            });
           }
         }
       }

@@ -888,6 +888,33 @@ describe("AssistantView Component (F09 B13b)", () => {
     expect(otherUi).toBe(screen.getByTestId("other-ui"));
   });
 
+  it("sửa nhân viên qua AI cập nhật riêng bảng sau khi thực thi, không cập nhật trước xác nhận", async () => {
+    const list = vi.fn()
+      .mockResolvedValueOnce({ items: [{ id: "employee-1", employeeCode: "NV001", fullName: "Nguyễn Văn A", workPhone: "0901111111" }] })
+      .mockResolvedValueOnce({ items: [{ id: "employee-1", employeeCode: "NV001", fullName: "Nguyễn Văn A", workPhone: "0901234567" }] });
+    const component: NormalizedComponent = {
+      id: "employee-update-list", type: "table", componentVersion: 1,
+      featureId: "hr.employees", resource: "employees", zone: "main", order: 0, hidden: false,
+    };
+    mockProposeAiAction.mockResolvedValueOnce({ ok: true, data: employeeUpdateProposal() });
+    mockConfirmAiAction.mockResolvedValueOnce({ ok: true, data: { status: "executed" } });
+    render(<>
+      <TableComponent component={component} dataSource={{ list } as unknown as DataSource} appId={ERP_ID} />
+      <AssistantView initialApps={[{ id: ERP_ID, name: "ERP Vật tư", version: 1 }]} />
+    </>);
+    const table = screen.getByTestId("table-employee-update-list");
+    expect((await within(table).findAllByText("0901111111")).length).toBeGreaterThan(0);
+    const textarea = screen.getByTestId("assistant-query-input");
+    fireEvent.change(textarea, { target: { value: "Sửa nhân viên NV001 số điện thoại thành 0901234567" } });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+    expect(await screen.findByText("Xác nhận sửa")).toBeTruthy();
+    expect(list).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText("Xác nhận sửa"));
+    await waitFor(() => expect(within(table).getAllByText("0901234567").length).toBeGreaterThan(0));
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(within(table).queryByText("0901111111")).toBeNull();
+  });
+
   it("xác nhận chờ phê duyệt cấp 2 hiển thị trạng thái chờ duyệt và tin nhắn kết quả", async () => {
     mockConfirmAiAction.mockResolvedValueOnce({
       ok: true,
