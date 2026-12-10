@@ -164,6 +164,6 @@ The wordmark shown above uses branding concept A, which is a **proposal**, not a
 
 ## License
 
-This project is licensed under the **Apache License, Version 2.0** (see the full text in [LICENSE](LICENSE)).
+This project is licensed under the **GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)** (see [LICENSE](LICENSE)).
 
-The Apache-2.0 license is chosen so anyone can freely use, study, modify, and redistribute the software—including for commercial and enterprise deployments—while preserving copyright notices, license headers, and patent protection for contributors and users. Third-party dependencies and fonts (such as `Be Vietnam Pro` under SIL OFL 1.1) remain subject to their respective open-source licenses.
+You may use, study, modify, and redistribute the software, including commercially, under the AGPL's terms. If you distribute a modified version, you must make its corresponding source available under the same license; modified versions offered to users over a network must also offer those users access to their corresponding source. Third-party dependencies and fonts (such as `Be Vietnam Pro` under SIL OFL 1.1) retain their own licenses. Previously distributed versions under Apache-2.0 remain available under that license.

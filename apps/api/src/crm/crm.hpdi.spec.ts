@@ -1,6 +1,6 @@
 /*
  * Copyright 2026 DigiX Lab
- * Licensed under the Apache License, Version 2.0 (the "License");
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import type { Pool, PoolClient } from 'pg';
 import { CrmRepository } from './crm.repository';
