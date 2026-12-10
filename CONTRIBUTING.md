@@ -46,4 +46,4 @@ Note: the API's `lint` script uses `--fix` and may modify files. Review those ch
 
 Be respectful in all project discussions. If you discover a security vulnerability, **do not post exploit details, tokens, or sensitive data in a public issue**. Contact the maintainers privately before disclosure.
 
-Before contributing third-party code or assets, make sure you have the right to share them and identify their source and license. Original project source code is licensed under the [Apache License 2.0](LICENSE); third-party assets and dependencies may carry their own compatible open-source licenses.
+Before contributing third-party code or assets, make sure you have the right to share them and identify their source and license. Original project source code is licensed under [AGPL-3.0-or-later](LICENSE); third-party assets and dependencies retain their own licenses. Only contribute code you are authorized to license under AGPL-3.0-or-later.

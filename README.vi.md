@@ -185,6 +185,6 @@ Wordmark ở đầu trang dùng concept A, hiện là **đề xuất** chứ ch�
 
 ## Giấy phép (License)
 
-Dự án được phát hành theo giấy phép **Apache License, Version 2.0** (toàn văn tại [LICENSE](LICENSE)).
+Dự án được phát hành theo giấy phép **GNU Affero General Public License phiên bản 3.0 hoặc mới hơn (AGPL-3.0-or-later)** (toàn văn tại [LICENSE](LICENSE)).
 
-Mục đích lựa chọn giấy phép Apache-2.0 là cho phép cộng đồng và doanh nghiệp tự do sử dụng, nghiên cứu, chỉnh sửa và phân phối lại mã nguồn (bao gồm cả mục đích thương mại), đồng thời bảo vệ bản quyền, yêu cầu giữ nguyên thông báo giấy phép và cung cấp cơ chế bảo vệ bằng sáng chế minh bạch cho cả người đóng góp lẫn người sử dụng. Các thư viện và tài nguyên bên thứ ba (như font `Be Vietnam Pro` theo SIL OFL 1.1) tuân theo giấy phép nguồn mở tương ứng của chúng.
+Bạn có thể sử dụng, nghiên cứu, sửa đổi và phân phối phần mềm, kể cả cho mục đích thương mại, theo các điều khoản AGPL. Khi phân phối bản sửa đổi, bạn phải cung cấp mã nguồn tương ứng theo cùng giấy phép; bản sửa đổi phục vụ người dùng qua mạng cũng phải cho họ truy cập mã nguồn tương ứng. Thư viện và tài nguyên bên thứ ba (như font `Be Vietnam Pro` theo SIL OFL 1.1) giữ nguyên giấy phép riêng. Các phiên bản đã phân phối theo Apache-2.0 vẫn có thể được sử dụng theo giấy phép đó.

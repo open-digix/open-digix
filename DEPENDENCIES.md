@@ -1,6 +1,6 @@
 # Dependencies and Licenses
 
-This document lists the third-party dependencies, development dependencies, and container infrastructure components used by **DigiX Lab** (licensed under [Apache-2.0](LICENSE)), along with their versions and licenses.
+This document lists the third-party dependencies, development dependencies, and container infrastructure components used by **DigiX Lab** (licensed under [AGPL-3.0-or-later](LICENSE)), along with their versions and licenses.
 
 > Package versions and licenses are derived from `apps/api/package.json`, `apps/web/package.json`, their corresponding `package-lock.json` / `node_modules` metadata, and the Docker Compose / Dockerfile definitions in this repository.
 

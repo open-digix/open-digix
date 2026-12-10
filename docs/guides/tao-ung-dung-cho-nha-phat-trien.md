@@ -14,23 +14,28 @@ Web Builder ở `http://localhost:3000/builder`, Gateway ở `http://localhost:3
 
 ## 2. Tạo ứng dụng từ chức năng đã có
 
-1. Kiểm tra danh mục hiện hành tại `GET /v1/catalog/features` và preset tại `GET /v1/catalog/presets` qua Gateway với token OIDC và tenant context. Chỉ chọn chức năng có `status: "supported"`; bổ sung các `dependencies` cần thiết.
-2. Trong Builder, chọn **Tạo ứng dụng mới** → ERP, CRM hoặc từ trống → chọn chức năng → nhập tên/mã → **Lưu bản nháp**. Lối vào chỉ là gợi ý; danh sách `features` lưu trong nháp mới quyết định ứng dụng có gì.
-3. Trong `/builder/<appId>`, cấu hình **Vai trò**, **Trang & menu** và các thành phần gắn với `featureId`/`resource`/`action` được danh mục công bố. Lưu, kiểm tra **Xem trước**, sửa các mục **Thiếu** ở thẻ **Xuất bản**, rồi xuất bản bằng tài khoản có quyền. Gán vai trò ở thẻ **Thành viên** để người dùng mở được ứng dụng đã publish.
+1. Kiểm tra danh mục hiện hành tại `GET /v1/catalog/features` và preset tại `GET /v1/catalog/presets` qua Gateway với token OIDC và tenant context.
+   Chỉ chọn chức năng có `status: "supported"`; bổ sung các `dependencies` cần thiết.
+2. Trong Builder, chọn **Tạo ứng dụng mới** → ERP, CRM hoặc từ trống → chọn chức năng → nhập tên/mã → **Lưu bản nháp**.
+   Lối vào chỉ là gợi ý; danh sách `features` lưu trong nháp mới quyết định ứng dụng có gì.
+3. Trong `/builder/<appId>`, cấu hình **Vai trò**, **Trang & menu** và các thành phần gắn với `featureId`/`resource`/`action` được danh mục công bố.
+   Lưu, kiểm tra **Xem trước**, sửa các mục **Thiếu** ở thẻ **Xuất bản**, rồi xuất bản bằng tài khoản có quyền.
+   Gán vai trò ở thẻ **Thành viên** để người dùng mở được ứng dụng đã publish.
 
 Không cần tạo một Next.js route hoặc NestJS controller riêng cho **mỗi ứng dụng cấu hình**: Builder lưu cấu hình có phiên bản; runtime chung hiển thị trang theo app và quyền. Mẫu cấu hình để tham khảo nằm ở `docs/examples/`, nhưng đó là fixture thiết kế, **không phải** dữ liệu tự động được nạp vào database.
 
 ### Nếu tự động hóa qua API
 
-Đường đi của UI là ví dụ triển khai ở `apps/web/lib/app-config/actions.ts` và `client.ts`; phía server là `apps/api/src/builder/builder-application.controller.ts` và `builder-draft.controller.ts`. Các bước chính:
+Đường đi của UI là ví dụ triển khai ở `apps/web/lib/app-config/actions.ts` và `client.ts`;
+phía server là `apps/api/src/builder/builder-application.controller.ts` và `builder-draft.controller.ts`. Các bước chính:
 
-| Bước | API hiện có | Lưu ý |
-| --- | --- | --- |
-| Tạo | `POST /v1/apps` | Gửi `schemaVersion: "2.5"`, `name`, `appKey`, `startingPoint` tùy chọn; lưu `appId`, `version`, `lockVersion` trả về. |
-| Đọc/sửa nháp | `GET`, `PATCH /v1/apps/:appId/drafts/:version` | `PATCH` gửi **toàn bộ** `definition` và `lockVersion` mới nhất; bản v2.5 yêu cầu header `Idempotency-Key`. Đọc lại nháp nếu gặp xung đột phiên bản. |
-| Kiểm tra/xem trước | `POST .../validate`, `POST .../preview` | Kiểm vấn đề `issues` và xem trước theo role; preview không cấp quyền thật hay xuất bản. |
-| Xuất bản | `POST .../publish` | Gửi `expectedChecksum`, `lockVersion` của snapshot đã lưu và `Idempotency-Key`; server kiểm lại quyền và cấu hình. Không dùng checksum cũ sau khi sửa nháp. |
-| Chạy | `GET /v1/apps/:appId/runtime` | Chỉ trả cấu hình published phù hợp quyền; mở ứng dụng từ `/apps`. |
+| Bước               | API hiện có                                    | Lưu ý                                                                                                                                                       |
+| ------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tạo                | `POST /v1/apps`                                | Gửi `schemaVersion: "2.5"`, `name`, `appKey`, `startingPoint` tùy chọn; lưu `appId`, `version`, `lockVersion` trả về.                                       |
+| Đọc/sửa nháp       | `GET`, `PATCH /v1/apps/:appId/drafts/:version` | `PATCH` gửi **toàn bộ** `definition` và `lockVersion` mới nhất; bản v2.5 yêu cầu header `Idempotency-Key`. Đọc lại nháp nếu gặp xung đột phiên bản.         |
+| Kiểm tra/xem trước | `POST .../validate`, `POST .../preview`        | Kiểm vấn đề `issues` và xem trước theo role; preview không cấp quyền thật hay xuất bản.                                                                     |
+| Xuất bản           | `POST .../publish`                             | Gửi `expectedChecksum`, `lockVersion` của snapshot đã lưu và `Idempotency-Key`; server kiểm lại quyền và cấu hình. Không dùng checksum cũ sau khi sửa nháp. |
+| Chạy               | `GET /v1/apps/:appId/runtime`                  | Chỉ trả cấu hình published phù hợp quyền; mở ứng dụng từ `/apps`.                                                                                           |
 
 Gọi API qua Gateway với `Authorization: Bearer <token>` và `X-Tenant-Id` của **membership hiện hành**, không dùng header để tự cấp quyền. Định dạng chi tiết của `definition` xem [schema draft](../reference/schema/digix-app-draft-v2.5.schema.json) và [schema published](../reference/schema/digix-app-v2.5.schema.json). Không chèn thẳng bản ghi vào DB để bỏ qua validate/publish/audit; không đưa JavaScript, SQL hoặc URL API tùy ý vào cấu hình.
 
