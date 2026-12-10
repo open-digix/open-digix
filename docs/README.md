@@ -7,6 +7,7 @@ trạng thái từ vị trí của tài liệu trong cây thư mục.
 ## Hướng dẫn sử dụng
 
 - [Tạo ứng dụng trong Builder](guides/tao-ung-dung.md) — từ chọn chức năng, lưu bản nháp đến kiểm tra và xuất bản.
+- [Tạo ứng dụng cho nhà phát triển](guides/tao-ung-dung-cho-nha-phat-trien.md) — cấu hình/API, mở rộng danh mục chức năng và kiểm chứng runtime.
 
 ## Sản phẩm
 
