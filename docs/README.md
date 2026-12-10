@@ -4,6 +4,10 @@ Mục lục tài liệu dự án, phân theo nhu cầu của người đọc. Tr
 “bản nháp” hay “đã triển khai” được ghi trong từng tài liệu; không suy diễn
 trạng thái từ vị trí của tài liệu trong cây thư mục.
 
+## Hướng dẫn sử dụng
+
+- [Tạo ứng dụng trong Builder](guides/tao-ung-dung.md) — từ chọn chức năng, lưu bản nháp đến kiểm tra và xuất bản.
+
 ## Sản phẩm
 
 - [SRS DigiX Lab v2.5](product/requirements/SRS%20DigiX%20Lab%20-%20%C4%90%E1%BA%B7c%20t%E1%BA%A3%20y%C3%AAu%20c%E1%BA%A7u%20ph%E1%BA%A7n%20m%E1%BB%81m.md) — phạm vi ERP/CRM lắp ghép **đề xuất**, chờ đội xác nhận/triển khai.
